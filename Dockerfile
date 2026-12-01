@@ -6,7 +6,7 @@ COPY scripts/build_scalar_assets.sh ./scripts/
 RUN bash scripts/build_scalar_assets.sh
 
 # API·초기화와 Worker는 같은 잠금 파일에서 필요한 의존성 그룹만 선택한다.
-FROM ghcr.io/astral-sh/uv:0.9.2 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.10 AS uv
 # Model Revision은 학습 Runtime을 기록하므로 다시 빌드해도 Python이 바뀌지 않도록 digest로 고정한다.
 FROM python:3.12.16-slim-bookworm@sha256:dbecf082dea1850bcd45039ab8658daf263620e5f662944a15dd508dc851f7a3
 
