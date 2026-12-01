@@ -1,7 +1,7 @@
 # 모델 생산 Pipeline Runtime. SOS API·Worker와 분리하고, 모델 계산은 SOS와 같은 ML 의존성 판본을 쓴다.
 FROM ghcr.io/astral-sh/uv:0.9.2 AS uv
 # SOS 이미지와 같은 고정 Python 기반을 사용한다.
-FROM python:3.12.16-slim-bookworm@sha256:dbecf082dea1850bcd45039ab8658daf263620e5f662944a15dd508dc851f7a3
+FROM python:3.15.2-slim-bookworm@sha256:498829c717b1e59fc42f0e7865eafe4e04ca0f70a3769d4ae70ba218df54507c
 COPY --from=uv /uv /uvx /usr/local/bin/
 ENV UV_PYTHON_DOWNLOADS=never \
     UV_LINK_MODE=copy \
