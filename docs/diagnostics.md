@@ -141,9 +141,21 @@ Worker의 `worker.staging.cleanup_failed`는 정리를 모두 시도한 뒤 실�
 
 ### 7.3.7 모델 생산·연결
 
-1. `make status`에서 `dagster-postgres`, `dagster-code`, `dagster-webserver`, `dagster-daemon` 상태를 확인한다. Dagster 장애는 기존 SOS 판본·Scoring·서빙에 영향을 주지 않는다.
-2. 생산 Run이 `register_in_mlflow`까지 성공했다면 MLflow 버전은 이미 있으므로 다시 학습하지 않는다. `connect_to_sos` 단계의 성공 결과(`sos_model_revision`)나 SOS 연결 Job을 먼저 확인한다. 이미 게시된 `model_revision_id`가 있으면 해당 판본을 그대로 제공·배포한다. 연결 Job이 실행 중이면 그 상태를 조회하고, 접수되지 않았거나 실패·취소가 확정되어 판본이 없는 경우에만 공급 스크립트 또는 연결 API로 다시 연결한다. 같은 MLflow 버전이라는 이유만으로 Dagster와 CLI의 서로 다른 제출이 같은 SOS 판본을 재사용하지는 않는다. CLI 공급을 선택하는 새 생산 Run은 `connect_to_sos: false`로 실행한다.
-3. 연결 Job이 `SOS-ML-IMPORT-SOURCE-UNAVAILABLE`이면 MLflow 상태와 모델 이름·버전(READY)을 확인한다. `SOS-ML-IMPORT-INVALID`면 패키지 파일·구조 또는 검증 점수 재현 실패이므로 생산 Pipeline의 패키지를 확인한다. `SOS-ML-MODEL-RUNTIME-INCOMPATIBLE`이면 생산 환경의 Python minor·numpy·scikit-learn을 SOS와 맞춘다.
+#### 생산 환경 확인
+
+`make status`에서 `dagster-postgres`, `dagster-code`, `dagster-webserver`, `dagster-daemon` 상태를 확인한다. Dagster 장애는 기존 SOS 판본·Scoring·서빙에 영향을 주지 않는다.
+
+#### SOS 연결 및 재시도
+
+- **기존 생산 결과:** 생산 Run이 `register_in_mlflow`까지 성공했다면 MLflow 버전은 이미 있으므로 다시 학습하지 않는다. `connect_to_sos` 단계의 성공 결과(`sos_model_revision`)나 SOS 연결 Job을 먼저 확인한다.
+- **연결 상태별 처리:** 이미 게시된 `model_revision_id`가 있으면 해당 판본을 그대로 제공·배포한다. 연결 Job이 실행 중이면 그 상태를 조회하고, 접수되지 않았거나 실패·취소가 확정되어 판본이 없는 경우에만 공급 스크립트 또는 연결 API로 다시 연결한다.
+- **중복 방지:** 같은 MLflow 버전이라는 이유만으로 Dagster와 CLI의 서로 다른 제출이 같은 SOS 판본을 재사용하지는 않는다. CLI 공급을 선택하는 새 생산 Run은 `connect_to_sos: false`로 실행한다.
+
+#### 연결 오류별 대응
+
+- 연결 Job이 `SOS-ML-IMPORT-SOURCE-UNAVAILABLE`이면 MLflow 상태와 모델 이름·버전(READY)을 확인한다.
+- `SOS-ML-IMPORT-INVALID`면 패키지 파일·구조 또는 검증 점수 재현 실패이므로 생산 Pipeline의 패키지를 확인한다.
+- `SOS-ML-MODEL-RUNTIME-INCOMPATIBLE`이면 생산 환경의 Python minor·numpy·scikit-learn을 SOS와 맞춘다.
 
 <a name="wiki-tracking"></a>
 <a name="mlflow-기록모델-등록-재시도"></a>
@@ -159,11 +171,28 @@ Worker의 `worker.staging.cleanup_failed`는 정리를 모두 시도한 뒤 실�
 
 ### 7.3.9 온라인 서빙 장애·전환 실패
 
-1. `GET /api/serving/endpoints/{id}`의 `ready`, `runtime.reachable`, `runtime.active`·`runtime.pending`의 `status`·`status_reason`을 확인한다. 웹에서는 **온라인 서빙** 화면이 같은 값을 보인다. `status_reason`은 실패 원인의 마지막 문장이거나 자원을 기다리는 이유다. `OUT_OF_SYNC`는 서빙 Runtime에 의도와 다른 Config가 적용된 상태이며 컨트롤러가 다음 조정에서 되돌린다. 실패 메시지 전체와 복제본 로그는 Ray Dashboard(`http://localhost:9609`)의 Serve 화면에서 `runtime_application` 이름으로 찾는다. 컨테이너 표준 출력(`make logs`)에는 남지 않는다.
-2. `runtime.reachable`이 거짓이면 `make status`에서 `serving`·`serving-controller` 상태를 확인한다. Ray가 재시작되면 컨트롤러가 다음 조정에서 같은 Config를 다시 적용하며, 그동안 추론은 `SOS-SERVING-UNAVAILABLE` 또는 `SOS-SERVING-NOT-READY`로 응답한다.
-3. `ready`가 참인데 추론이 409(`SOS-ML-MODEL-ARCHIVED`·`SOS-ML-MODEL-INVALID`)이면 활성 판본이나 그 그룹이 보관됐거나 삭제 중이다. 복원하거나 다른 판본으로 전환한다.
-4. 전환 대상이 배포 실패면 기존 활성 판본은 그대로 요청을 처리한다. `status_reason`이 Runtime 불일치면 서빙 이미지의 Python minor·numpy·scikit-learn이 판본의 학습 Runtime과 다른 것이므로 같은 Runtime에서 학습한 판본을 공급한다. 원인을 고치기 전에는 전환을 취소한다.
-5. 컨트롤러 구조화 로그(`make logs`의 `serving-controller`)로 흐름을 따라간다. `serving.config.applied`는 Config 적용, `serving.application.failed`(`endpoint_id`·`model_revision_id`·`status`)는 애플리케이션 실패(상태가 바뀔 때 한 번), `serving.revision.activated`는 전환 시점이다. `serving.reconcile.unavailable`(`failure_type`·`status`)로 Ray 연결 장애와 Config 거절을 구분한다.
+#### 상태 및 로그 확인
+
+- **조회 경로:** `GET /api/serving/endpoints/{id}`의 `ready`, `runtime.reachable`, `runtime.active`·`runtime.pending`의 `status`·`status_reason`을 확인한다. 웹에서는 **온라인 서빙** 화면이 같은 값을 보인다.
+- **상태 해석:** `status_reason`은 실패 원인의 마지막 문장이거나 자원을 기다리는 이유다. `OUT_OF_SYNC`는 서빙 Runtime에 의도와 다른 Config가 적용된 상태이며 컨트롤러가 다음 조정에서 되돌린다.
+- **복제본 로그:** 실패 메시지 전체와 복제본 로그는 Ray Dashboard(`http://localhost:9609`)의 Serve 화면에서 `runtime_application` 이름으로 찾는다. 컨테이너 표준 출력(`make logs`)에는 남지 않는다.
+
+#### 장애 유형별 대응
+
+- **Runtime 연결 장애:** `runtime.reachable`이 거짓이면 `make status`에서 `serving`·`serving-controller` 상태를 확인한다. Ray가 재시작되면 컨트롤러가 다음 조정에서 같은 Config를 다시 적용하며, 그동안 추론은 `SOS-SERVING-UNAVAILABLE` 또는 `SOS-SERVING-NOT-READY`로 응답한다.
+- **추론 요청 거부:** `ready`가 참인데 추론이 409(`SOS-ML-MODEL-ARCHIVED`·`SOS-ML-MODEL-INVALID`)이면 활성 판본이나 그 그룹이 보관됐거나 삭제 중이다. 복원하거나 다른 판본으로 전환한다.
+- **판본 전환 실패:** 전환 대상이 배포 실패면 기존 활성 판본은 그대로 요청을 처리한다. `status_reason`이 Runtime 불일치면 서빙 이미지의 Python minor·numpy·scikit-learn이 판본의 학습 Runtime과 다른 것이므로 같은 Runtime에서 학습한 판본을 공급한다. 원인을 고치기 전에는 전환을 취소한다.
+
+#### 컨트롤러 이벤트
+
+`make logs`의 `serving-controller` 구조화 로그에서 다음 이벤트를 확인한다.
+
+| 이벤트 | 의미 | 확인 항목 |
+| --- | --- | --- |
+| `serving.config.applied` | Config 적용 | 적용 시점 |
+| `serving.application.failed` | 애플리케이션 실패 | 상태 변경 시 한 번 기록된 `endpoint_id`·`model_revision_id`·`status` |
+| `serving.revision.activated` | 판본 활성화 | 전환 시점 |
+| `serving.reconcile.unavailable` | 조정 실패 | `failure_type`·`status`로 Ray 연결 장애와 Config 거절 구분 |
 6. 서빙 의도와 판본은 SOS DB가 정본이다. Ray에 적용된 Config가 의도와 다르거나 애플리케이션이 사라지면 컨트롤러가 다음 조정에서 의도한 Config를 다시 적용하므로, 변경은 SOS로 요청한다.
 
 <a name="wiki-verify"></a>
