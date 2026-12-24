@@ -1,8 +1,12 @@
 # 워크플로
 
+[기술 설계 위키](README.md) · [프로젝트 홈](../README.md)
+
 SOS는 데이터 이해·가공·학습·평가·추론·관측을 필요한 만큼 독립 실행하거나 조합한다. 모두에게 하나의 선형 파이프라인을 요구하지 않는다.
 
 모델 생산 Pipeline(Dagster)의 Run은 SOS Job을 만들지 않는다. 학습·평가·MLflow 등록이 끝난 뒤 생산 Pipeline이 고정 모델 버전의 연결을 요청하면, SOS는 연결 Job(`ml_import`) 하나로 패키지를 검증·게시한다. 생산 Run 성공, MLflow 등록, SOS 연결 성공, SOS 판본의 MLflow 등록 기록은 각각 다른 상태다. 연결 Job은 다른 ML Job과 같은 소유권·멱등성·취소 계약을 따르며, 생산 Pipeline의 Run을 종료하면 대기 중인 연결에도 취소를 요청한다.
+
+<a name="wiki-jobs"></a>
 
 ## 실행 단위와 Job 상태
 
@@ -23,11 +27,29 @@ SOS는 데이터 이해·가공·학습·평가·추론·관측을 필요한 만
 
 모델 영구 삭제는 학습 Job 완료·MLflow 등록·과거 결과의 확정과 다른 관리 수명주기다. 삭제 의도(`Deleting`)와 Registry/S3 실제 삭제 확인을 구분하며 실패 시 완료를 주장하지 않는다. 삭제된 모델이 과거 Scoring과 연결돼 있더라도 그 Scoring 결과 자체는 새 삭제 지시 없이 제거하지 않는다. 새 Job은 삭제 중이거나 삭제된 모델을 로딩하지 않는다.
 
+<a name="wiki-delivery"></a>
+
 ## 독립 결과와 외부 전송
 
-학습의 완료와 모델 평가의 신뢰성은 다르다. Model Revision·Scoring Result·정책·Evaluation·Explanation은 각자의 판본을 가지며 같은 점수에 다른 정책을 적용하더라도 재학습을 강제하지 않는다. 의미의 정본은 [Contracts](contracts.md)다.
+학습의 완료와 모델 평가의 신뢰성은 다르다. Model Revision·Scoring Result·정책·Evaluation·Explanation은 각자의 판본을 가지며 같은 점수에 다른 정책을 적용하더라도 재학습을 강제하지 않는다. [점수·판정·평가 계약](contracts.md#wiki-evaluation)에서 재사용 조건을 확인한다.
+
+```mermaid
+flowchart LR
+    M[모델 판본] --> S[적용 데이터 점수]
+    D[적용 Dataset 판본] --> S
+    C[보정용 점수] --> P[판정 정책]
+    S --> A[판정 결과]
+    P --> A
+    A --> E[판정 평가]
+    L[정답 레이블] --> E
+    S --> X[점수 설명]
+```
+
+위 그림은 정답이 있는 이상탐지에서 판정 정책을 평가하는 예다. 같은 점수에 적용할 정책만 바꾸면 판정 결과와 그 평가는 달라질 수 있다. 점수 설명은 독립적으로 요청할 수 있다.
 
 성공·실패·취소한 ML Job은 각기 FINISHED·FAILED·KILLED MLflow Run 상태로 기록한다. 전송 의도는 Worker 종료·실행 전 취소·Worker 중단 뒤 복구 중 어느 경로로 끝나든 Job의 최종 상태와 같은 트랜잭션에 남긴다. Dataset 없는 Job(Playground 단일 입력 설명)은 Dataset 참조 없이 출처 Job을 기록하고, 원본 학습의 Experiment에 묶는다. 모델 Registry 판본은 성공한 학습·연결에서만 생성한다. MLflow Run과 Registry 등록은 ML Job과 별도로 `Pending → Sending → Succeeded / Retry` 상태를 가진다. 외부 등록 실패는 완료한 학습·연결 성공을 뒤집지 않으며, 등록은 SOS 판본의 기록이므로 Scoring·제공·서빙을 막지 않는다. 외부 시스템과 원자적 트랜잭션을 공유하지 않으므로 재시도에서 중복 Run/Model Version을 검사한다. MLflow에 연결하지 못하면 Worker는 잠시 전송을 멈추고 Job 실행을 계속하며, 이후 남은 전송을 다시 시도한다. 연결 구현은 [Runtimes](runtimes.md)를 따른다.
+
+<a name="wiki-publication"></a>
 
 ## 데이터·결과 게시와 복구
 
@@ -38,6 +60,8 @@ Worker는 실행 잠금의 소유권과 **현재 Running Attempt**를 확인한 
 **Iceberg Append는 외부 Snapshot 커밋**이다. 대기 중 취소는 가능하지만 현재 실행 중인 적재의 취소는 커밋 롤백을 보장하지 못하므로 거부한다. 중단된 작업은 자동 재적재하지 않고 Attempt 식별자와 Catalog Snapshot 근거를 대조한 뒤 별도로 처리한다. Snapshot Tag 보호 후 DB 게시가 실패했더라도 Tag를 제거하거나 재시도 성공을 추정하지 않는다. 보존 의도와 실제 Tag 확인은 [ADR 0003](adr/0003-snapshot-identity-audit.md)과 [Diagnostics](diagnostics.md)를 따른다.
 
 Dataset 등록과 Understanding Profile 계산 역시 독립적인 사건이다. 프로파일 작업의 실패·취소가 원본의 유효성을 변경하지 않고, 성공한 분석 결과는 원본 판본에 연결된다.
+
+<a name="wiki-lifecycle"></a>
 
 ## 연구와 서비스 연결
 

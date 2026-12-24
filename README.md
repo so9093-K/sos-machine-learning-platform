@@ -6,9 +6,7 @@
 - **ML Execution Platform:** 데이터 처리, 학습, 평가, 추론 및 배포
 - **ML Service Platform:** 외부 시스템과 AI 에이전트가 API·SDK로 이용하는 ML 기능
 
-제품 방향과 기준 이미지는 [Platform Identity](docs/vision/PLATFORM_IDENTITY.md)를,
-설계 및 문서 책임은 [문서 안내](docs/README.md)를 참고하세요.
-협업 규칙은 [AGENTS.md](AGENTS.md)에 있습니다.
+[실행과 첫 분석](docs/getting-started.md) · [기술 설계 위키](docs/README.md) · [제품 비전](docs/vision/PLATFORM_IDENTITY.md) · [협업 규칙](AGENTS.md)
 
 ## 시작하기
 

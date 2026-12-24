@@ -1,6 +1,10 @@
 # 아키텍처
 
+[기술 설계 위키](README.md) · [프로젝트 홈](../README.md)
+
 SOS는 **Research Platform · ML Execution Platform · ML Service Platform**의 능력을 공통 API로 연결한다. 논리적 책임을 구분하되 처음부터 별도 서버나 프로세스로 배포해야 한다는 뜻은 아니다.
+
+<a name="wiki-structure"></a>
 
 ## 논리적 구성
 
@@ -21,6 +25,8 @@ SOS는 **Research Platform · ML Execution Platform · ML Service Platform**의 
 
 계층은 기능 구현의 필수 완료 순서가 아니라 기반 계약과 그 위의 경험이 서로를 뒷받침하는 관계를 나타낸다.
 
+<a name="wiki-boundaries"></a>
+
 ## 변하지 않아야 할 경계
 
 1. **API-first:** 클라이언트 종류에 따라 핵심 기능이나 권한 판정이 달라지지 않는다.
@@ -32,6 +38,8 @@ SOS는 **Research Platform · ML Execution Platform · ML Service Platform**의 
 7. **크기와 무관한 실행:** 데이터 크기에 따라 기능·처리 경로·계산 의미를 나누지 않는다. 데이터는 배치로 읽고, 전체 순서가 필요한 계산(분위수·순위 지표·정렬)은 외부 정렬과 디스크 Spill로 정확하게 계산한다. 실행 자원으로 수용할 수 없을 때만 자원 부족을 보고한다. 모델 적합처럼 알고리즘 자체가 요구하는 자원은 해당 Runtime의 실행 조건으로 다룬다.
 
 구체적인 판본과 호환성은 [Contracts](contracts.md), 사용자 행동은 [Experience](experience.md), 실행 상태는 [Workflows](workflows.md), 환경 격리는 [Runtimes](runtimes.md)가 정본이다.
+
+<a name="wiki-implementation"></a>
 
 ## 현재 구현과 논리적 책임
 

@@ -1,6 +1,10 @@
 # Runtime
 
+[기술 설계 위키](README.md) · [프로젝트 홈](../README.md)
+
 Runtime은 학습·평가·추론 등 **계산을 실제로 수행하는 환경**이다. 플랫폼의 제어 상태와 실행 환경은 논리적으로 분리하며, 같은 호스트나 컨테이너에서 시작해도 이 경계를 유지한다.
+
+<a name="wiki-requirements"></a>
 
 ## 실행 요구와 실제 환경
 
@@ -8,6 +12,8 @@ Runtime은 학습·평가·추론 등 **계산을 실제로 수행하는 환경*
 - **Resolved Runtime:** 실제 실행에 사용된 코드·의존성·시스템 라이브러리·하드웨어 등 결과에 영향을 주는 환경의 식별 근거다.
 
 학습한 모델의 전처리·입력 서명·직렬화 형식과 복원 환경의 호환성을 확인해야 한다. 파일이 저장되었다고 로드 가능하거나 안전한 것은 아니다. 현재 모델 복원 호환성은 Python minor 버전과 직렬화에 관여하는 numpy·scikit-learn의 정확한 버전으로 판단하며, Python 패치 차이만으로 기존 모델을 사용 불가로 만들지 않는다. 실행 이미지의 Python 기반은 digest로 고정해 다시 빌드해도 학습·복원 환경이 조용히 바뀌지 않게 하고, 호환되지 않는 모델은 입력 오류가 아닌 실행 환경 불일치로 안내한다. 난수 고정만으로 모든 실행 결과가 동일해지는 것도 아니다. 충돌하는 의존성이나 신뢰 수준이 다른 외부 코드를 하나의 무제한 실행 환경에 넣지 않는다.
+
+<a name="wiki-resources"></a>
 
 ## 자원 수용과 물리 격리
 
@@ -21,6 +27,8 @@ Worker는 자식 실행의 시간·메모리·스테이징 사용량을 감시�
 
 공유 예약은 여러 호스트의 실물 메모리 용량을 자동 보증하지 않는다. 다중 호스트 스케줄링·GPU 격리·임의 사용자 코드의 안전 실행은 실제 실행 인프라와 별도 검증이 필요하다.
 
+<a name="wiki-external"></a>
+
 ## 데이터·외부 시스템 경계
 
 공개 데이터 가져오기는 Worker가 카탈로그에 고정한 원본 위치로만 나가는 연결을 쓴다([ADR 0026](adr/0026-public-data-import.md)). 받은 원본은 Worker 캐시(`<SOS 홈>/public-sources/<SHA-256>.zip`)의 다시 받을 수 있는 사본이고, 해시가 맞을 때만 다시 쓴다. 외부 연결이 막힌 환경에서는 이 기능만 쓸 수 없다.
@@ -30,6 +38,8 @@ Dataset 캐시는 재사용 가능한 로컬 복사본이며 원본 S3 객체·�
 API·초기화는 기본 의존성을 사용하고 ML 계산용 numpy·joblib·scikit-learn·SHAP·skops는 `ml` dependency group으로 설치한다. 모델 생산 Pipeline(Dagster)은 `dagster`와 `ml` 그룹을 함께 설치해 SOS와 같은 ML 판본으로 학습한다. 학습 제출·Fork의 매개변수 검증은 SDK를 로딩하지 않는다. 개발 검사는 실제 ML 계산을 포함하므로 `dev` 그룹에 `ml`을 포함한다. 호스트 Worker 실행에는 `uv sync --locked --group ml`을 사용하고, 등록 Feature 실행에는 `--group feast`를 함께 선택한다. `serving` 그룹은 `ml`에 Ray Serve를 더한 서빙 이미지용이다. 컨테이너 이미지는 Dockerfile의 `SOS_UV_GROUPS` 인자로 그룹을 고른다.
 
 MLflow는 Experiment·Run과 생산 Pipeline의 원본 Registry, SOS 판본의 등록 기록을 맡는다. SOS는 Worker가 게시한 모델 위치·SHA-256·Feature·Runtime·권한을 검증한 뒤 실행하고, 판본의 사용 여부는 MLflow 없이 SOS가 정한다. 외부 Registry 등록만으로 임의 직렬화 파일을 신뢰하지 않는다. SOS가 학습한 판본은 신뢰된 SOS 실행 환경만 쓴 joblib으로, MLflow에서 연결한 판본은 허용 타입만 복원하는 skops와 판본 기록의 전처리로 복원한다. 인증정보는 서버 측에만 제공한다. 연결 상태의 의미는 [Workflows](workflows.md)를 따른다.
+
+<a name="wiki-feast"></a>
 
 ## Feast 전문 Runtime
 
@@ -61,6 +71,8 @@ SELECT만 허용하며, DDL·Feature 적용·폐기 권한을 주지 않는다. 
 일반 사용자·외부 네트워크에 직접 공개하지 않는다. Feast UI는 관리용 정의
 탐색이며 Dataset·Job·Model 사용자 동작은 기존 SOS API로 수행한다.
 
+<a name="wiki-serving"></a>
+
 ## 온라인 서빙 Runtime
 
 온라인 추론은 Ray Serve가 실행한다([ADR 0019](adr/0019-ray-serve-online-serving.md)). `serving` 컨테이너가 Ray head와 Serve 복제본을 실행한다. 추론의 공식 경로는 SOS API이므로 Serve 포트는 호스트에 공개하지 않고, Ray Dashboard는 복제본 상태·로그를 보는 로컬 운영 도구로 localhost에만 공개한다([ADR 0020](adr/0020-serving-operator-visibility.md)). 복제본은 DB 자격 증명 없이 판본 기록이 가리키는 S3 아티팩트만 읽고, Worker와 같은 신뢰 복원 함수로 모델을 복원한다.
@@ -72,6 +84,8 @@ SELECT만 허용하며, DDL·Feature 적용·폐기 권한을 주지 않는다. 
 API의 `/api/ready`는 DB·객체 저장소를 API의 필수 의존성으로, Job Worker와 온라인 서빙 Runtime을 따로 실행되는 기능으로 구분해 보고한다. Worker가 멈춰도 API와 온라인 추론은 계속 동작하며 상태는 `degraded`다. 온라인 서빙은 서빙 중인 Endpoint가 있으면 실제 추론 Proxy로, 없으면 Ray head의 응답으로 판정한다. 서빙할 애플리케이션이 없으면 Ray는 추론 Proxy를 준비하지 않기 때문이다.
 
 추론 요청은 Dashboard를 선행 조회하지 않고 실제 응답의 판본·시작 설정 지문·출력 계약을 검증한다. Endpoint의 준비 상태는 실제 복제본 응답으로, 온라인 서빙 기능의 연결은 Serve HTTP Proxy의 생존 경로로 확인한다. 배포 Config 관측·복구와 추론 준비의 경계는 [ADR 0022](adr/0022-serving-inference-readiness.md)를 따른다.
+
+<a name="wiki-scope"></a>
 
 ## 현재 구현의 범위
 
