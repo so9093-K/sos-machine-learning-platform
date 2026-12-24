@@ -117,7 +117,9 @@ Worker의 `worker.staging.cleanup_failed`는 정리를 모두 시도한 뒤 실�
 <a name="wiki-commit"></a>
 <a name="worker-중단iceberg-커밋-여부-불확실"></a>
 
-### 7.3.5 Worker 중단·Iceberg 커밋 여부 불확실
+<a name="735-worker-중단iceberg-커밋-여부-불확실"></a>
+
+### 7.3.5 Worker 중단 및 Iceberg 커밋 확인
 
 1. Job ID·Attempt ID·`request_id`, 실패 단계 및 `job.recover` 감사 기록을 대조한다.
 2. Iceberg의 `sos.attempt-id` Snapshot 속성으로 실제 Append 커밋을 검증한다.

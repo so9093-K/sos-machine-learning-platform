@@ -31,7 +31,9 @@ SOS는 **Research Platform · ML Execution Platform · ML Service Platform**의 
 <a name="wiki-boundaries"></a>
 <a name="변하지-않아야-할-경계"></a>
 
-## 3.2 변하지 않아야 할 경계
+<a name="32-변하지-않아야-할-경계"></a>
+
+## 3.2 핵심 책임 경계
 
 1. **API-first:** 클라이언트 종류에 따라 핵심 기능이나 권한 판정이 달라지지 않는다.
 2. **제어와 실행 분리:** 오래 걸리는 계산을 API 요청 처리와 분리해 Job으로 실행한다.

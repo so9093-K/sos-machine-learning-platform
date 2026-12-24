@@ -93,12 +93,14 @@ make down      # 컨테이너 종료, 데이터 볼륨 보존
 
 모델 연결은 다음 두 경로 중 하나를 선택한다. Dagster에서 이미 연결한 MLflow 버전을 공급 스크립트로 다시 연결하면 별도의 연결 Job과 SOS Model Revision이 만들어질 수 있다.
 
-| 연결 경로 | Dagster 설정 | 연결 이후 |
+| 연결 경로 | Dagster 설정 | 후속 작업 |
 | --- | --- | --- |
-| Dagster에서 SOS 연결까지 실행 | `connect_to_sos: true` (기본값) | 결과의 SOS 판본을 그대로 제공·배포 |
-| 공급 스크립트로 SOS 연결 | `connect_to_sos: false` | MLflow 이름·고정 버전을 CLI에 전달 |
+| Dagster 자동 연결 | `connect_to_sos: true` (기본값) | 결과의 SOS 판본을 그대로 제공·배포 |
+| 공급 스크립트 연결 | `connect_to_sos: false` | MLflow 이름·고정 버전을 CLI에 전달 |
 
-### Dagster에서 SOS 연결까지 실행
+<a name="dagster에서-sos-연결까지-실행"></a>
+
+### Dagster를 통한 SOS 자동 연결
 
 Dagster의 `anomaly_production` Job이 Run 설정 `topic`(기본 `activity_anomaly`)이 정한 입력 Feature로 학습 데이터를 시간순 Train·Calibration·Test로 나누어 학습·평가하고, 모델 패키지(`sos_model.json`·`estimator.skops`)를 MLflow 모델 버전으로 등록한 뒤 SOS에 연결을 요청한다. 학습 파일은 `dagster/inputs`(또는 `SOS_PIPELINE_INPUT_DIR`)에 두고 Run 설정의 `data_path`에 `/data/inputs/<파일>`로 지정한다. 파일에는 UTC 시각 `ts`(문자열이면 오프셋 포함)와 주제의 입력 Feature가 필요하다. `registered_model`을 생략하면 `<주제>-if`(예: `activity-anomaly-if`)로 등록한다. SOS 연결에는 공급 계정 토큰의 해시를 `SOS_AUTH_TOKEN_HASHES`에 `kind: service`, `roles: [automation]`으로 등록하고, 원문은 `SOS_SUPPLY_TOKEN`으로 실행 환경에 주입한 뒤 Compose를 기동한다. 공급 토큰은 Dagster Code Location에만 전달되며 API·Web 컨테이너에는 전달되지 않는다.
 
@@ -116,7 +118,9 @@ ops:
 
 성공한 `connect_to_sos` 단계의 `sos_model_revision` Materialization에서 `model_revision_id`를 확인한다. SOS의 `/models/<model_revision_id>`를 열어 모델 상세에서 제공 설명·모델 제공·선택적 온라인 배포를 진행한다. 이 판본을 제공·배포하려고 `--mlflow-model`로 다시 연결하지 않는다. 연결 성공은 사용자 제공이나 온라인 배포 완료를 의미하지 않는다.
 
-### 네트워크 흐름 이상 탐지: 공개 데이터로 학습·기준 평가
+<a name="네트워크-흐름-이상-탐지-공개-데이터로-학습기준-평가"></a>
+
+### 네트워크 흐름 이상 탐지 모델의 공개 데이터 학습 및 기준 평가
 
 네트워크 흐름 주제(`network_flow_anomaly`)는 [CIC-IDS2017 정정판(CNS2022)](https://intrusion-detection.distrinet-research.be/CNS2022/Dataset_Download.html)을 학습과 기준 평가에 쓸 수 있다. 원본은 연구 목적으로 공개되며 논문 인용을 요구하고 재배포 조건이 명시되지 않았으므로, 저장소·이미지에 넣지 않고 원본에서 받은 zip을 변환한다.
 

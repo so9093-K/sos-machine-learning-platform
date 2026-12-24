@@ -4,9 +4,13 @@
 
 [프로젝트 홈](../README.md) · [시작하기](getting-started.md) · [장애 대응](diagnostics.md#wiki-runbooks) · [변경 이력](../CHANGELOG.md)
 
-SOS의 제품 목표와 설계 원칙, 데이터와 모델의 생명주기, 실행 및 운영 기준을 다룬다. 현재 지원 범위는 [실행 환경](runtimes.md#wiki-scope)과 [검증 범위](testing.md#wiki-coverage)에서 확인한다.
+SOS의 제품 목표와 설계 원칙, 데이터와 모델의 생명주기, 실행 및 운영 기준을 다룬다.
+
+**현재 지원 범위** · [실행 환경](runtimes.md#wiki-scope) · [검증 범위](testing.md#wiki-coverage)
 
 <a name="영역별-정본과-목차"></a>
+
+<a name="어디에서-확인할까"></a>
 
 ## 목차
 
@@ -32,15 +36,15 @@ SOS의 제품 목표와 설계 원칙, 데이터와 모델의 생명주기, 실�
   - [2.5 상호작용의 원칙](experience.md#wiki-interaction)
 - **[3. 플랫폼 아키텍처](architecture.md)**
   - [3.1 논리적 구성](architecture.md#wiki-structure)
-  - [3.2 변하지 않아야 할 경계](architecture.md#wiki-boundaries)
+  - [3.2 핵심 책임 경계](architecture.md#wiki-boundaries)
   - [3.3 현재 구현과 논리적 책임](architecture.md#wiki-implementation)
 - **[4. 데이터 아키텍처와 공통 계약](contracts.md)**
   - [4.1 공통 개념과 식별](contracts.md#wiki-common)
     - [4.1.1 핵심 개념](contracts.md#wiki-concepts)
-    - [4.1.2 모든 경계에서 지킬 규칙](contracts.md#wiki-boundaries)
+    - [4.1.2 공통 설계 원칙](contracts.md#wiki-boundaries)
   - [4.2 데이터 판본과 입력](contracts.md#wiki-data)
     - [4.2.1 데이터 해석과 분석 범위](contracts.md#wiki-interpretation)
-    - [4.2.2 데이터·실행에 적용하는 계약](contracts.md#wiki-dataset)
+    - [4.2.2 데이터 및 실행 계약](contracts.md#wiki-dataset)
     - [4.2.3 등록 Feature](contracts.md#wiki-feature)
 - **[5. 머신러닝 설계](contracts.md#wiki-models)**
   - [5.1 분석 문제와 책임](contracts.md#wiki-analysis)
@@ -91,7 +95,7 @@ SOS의 제품 목표와 설계 원칙, 데이터와 모델의 생명주기, 실�
     - [7.3.2 운영자 원인 조회와 커밋 경계](diagnostics.md#wiki-trace)
     - [7.3.3 감사 기록 또는 관측 서비스 장애](diagnostics.md#wiki-audit)
     - [7.3.4 PostgreSQL·S3 저장 실패](diagnostics.md#wiki-storage)
-    - [7.3.5 Worker 중단·Iceberg 커밋 여부 불확실](diagnostics.md#wiki-commit)
+    - [7.3.5 Worker 중단 및 Iceberg 커밋 확인](diagnostics.md#wiki-commit)
     - [7.3.6 공개 데이터 가져오기](diagnostics.md#wiki-public)
     - [7.3.7 모델 생산·연결](diagnostics.md#wiki-production)
     - [7.3.8 MLflow 기록·모델 등록 재시도](diagnostics.md#wiki-tracking)
@@ -99,7 +103,7 @@ SOS의 제품 목표와 설계 원칙, 데이터와 모델의 생명주기, 실�
   - [7.4 코드 변경과 검증](diagnostics.md#wiki-verify)
 - **[8. 개발 및 검증 기준](testing.md)**
   - [8.1 변경 범위와 책임](testing.md#wiki-change)
-  - [8.2 검증 선택](testing.md#wiki-risk)
+  - [8.2 검증 선택 기준](testing.md#wiki-risk)
   - [8.3 실행 명령](testing.md#wiki-commands)
   - [8.4 CI 범위와 추가 검증](testing.md#wiki-coverage)
   - [8.5 설계 문서 관리](testing.md#wiki-maintenance)
@@ -118,27 +122,11 @@ SOS의 제품 목표와 설계 원칙, 데이터와 모델의 생명주기, 실�
 
 필드·타입은 구현과 자동 생성 OpenAPI, 환경설정은 [Compose 구성](../compose.yaml)과 실제 설정 코드, 실행 명령은 [Makefile](../Makefile)과 [사용 안내](getting-started.md)를 기준으로 한다.
 
-| 기술 | 공식 문서 | SOS에서 맡는 역할 |
+| 기술 | 공식 문서 | 플랫폼 내 역할 |
 | --- | --- | --- |
 | 모델 생산과 기록 | [Dagster](https://docs.dagster.io/) · [MLflow](https://mlflow.org/docs/latest/) | [생산과 연결의 경계](adr/0024-model-production-realignment.md) |
 | 데이터와 Feature | [Iceberg](https://iceberg.apache.org/) · [Feast](https://docs.feast.dev/) | [테이블 쓰기](contracts.md#wiki-ownership) · [등록 Feature](contracts.md#wiki-feature) |
 | 온라인 추론 | [Ray Serve](https://docs.ray.io/en/latest/serve/index.html) | [복제본 실행과 전환](runtimes.md#wiki-serving) |
-
-<a name="어디에서-확인할까"></a>
-
-<details>
-<summary>질문별 바로가기</summary>
-
-| 질문 | 먼저 볼 곳 | 이어서 볼 곳 |
-| --- | --- | --- |
-| 모델을 만들고 제공하는 사람과 사용하는 사람은 어떻게 다른가? | [이용자별 경험](experience.md#wiki-roles) | [모델 공급](experience.md#wiki-supply) |
-| 모델에 내 데이터가 맞지 않으면 무엇을 확인하는가? | [모델 활용](experience.md#wiki-use) | [입력 조건](contracts.md#wiki-scoring) |
-| 모델을 다시 학습하지 않고 판정 기준을 바꿀 수 있는가? | [점수와 판정 정책](contracts.md#wiki-policy) | [결과 간 관계](workflows.md#wiki-delivery) |
-| 모델을 제공하면 학습 자료도 공개되는가? | [공개 범위](contracts.md#wiki-evidence) | [평가 근거 공개 결정](adr/0027-published-evaluation-evidence.md) |
-| 모델 등록은 성공했는데 추론 요청이 실패하면? | [온라인 서빙 장애](diagnostics.md#wiki-serving) | [배포와 추론 준비의 차이](adr/0022-serving-inference-readiness.md) |
-| Worker가 중단된 뒤 쓰기 작업을 다시 실행해도 되는가? | [외부 커밋 확인](diagnostics.md#wiki-commit) | [게시와 복구](workflows.md#wiki-publication) |
-
-</details>
 
 <a name="변경할-때"></a>
 
