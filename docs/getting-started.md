@@ -1,6 +1,12 @@
 # 시작하기
 
+[기술 설계 위키](README.md) · [프로젝트 홈](../README.md)
+
 SOS의 로컬 개발 환경을 실행하고 데이터 탐색과 준비된 모델의 활용을 시작하는 안내다. 모델과 Feature는 개발 환경에서 만들고 배포 과정이 SOS에 공급하며, SOS 웹은 그 기능을 이해하고 활용하는 곳이다. 각 목적은 독립적으로 시작할 수 있다.
+
+[환경 실행](#wiki-start) · [첫 데이터](#wiki-dataset) · [모델 활용](#wiki-apply) · [모델 공급](#wiki-supply) · [Feature 등록](#wiki-features) · [종료와 문제 해결](#wiki-shutdown)
+
+<a name="wiki-setup"></a>
 
 ## 실행 준비
 
@@ -24,6 +30,8 @@ PY
 
 출력된 `SOS_AUTH_TOKEN_HASHES=...` 한 줄을 `.env`에 추가한다. **Bearer Token 원문은 `.env`나 Git에 넣지 말고 별도로 안전하게 보관**한다. 토큰 지문 매핑이 없으면 API는 기동하지 않는다. 다른 계정은 같은 형식으로 지문을 추가하며, 역할은 `viewer`·`researcher`·`operator`·`administrator`와 서비스 계정 전용 `automation`이다.
 
+<a name="wiki-start"></a>
+
 ## 실행과 접속
 
 ```bash
@@ -40,6 +48,8 @@ Web UI의 인증 화면에 보관한 Bearer Token을 입력한다. 토큰은 브
 
 저장소 루트 `.env`의 포트·자원 설정은 Compose가 해당 서비스에 전달한다. Web을 호스트에서 실행할 때도 루트 `.env`를 읽는다. Python API·CLI를 호스트에서 직접 실행하면 `.env`를 자동으로 읽지 않으므로 필요한 연결 설정을 실행 환경에 전달한다. 설정 변경은 해당 컨테이너를 재생성한 뒤 적용된다.
 
+<a name="wiki-dataset"></a>
+
 ## 첫 Dataset 탐색
 
 1. 홈의 **데이터 탐색 시작** 또는 메뉴의 **데이터 → 데이터 탐색**을 연다. **데이터 추가·연결 → 파일 가져오기**로 CSV·Parquet·TSV/TXT를 등록한다. CSV는 UTF-8·쉼표 구분·첫 행 헤더 형식이어야 하며, Excel에서는 'CSV UTF-8(쉼표로 분리)'로 저장한다. TSV/TXT는 UTF-8 탭 구분 데이터이며 등록 시 헤더 유무를 지정한다.
@@ -48,6 +58,8 @@ Web UI의 인증 화면에 보관한 Bearer Token을 입력한다. 토큰은 브
 
 미리보기와 부분 데이터 분석은 전체 Dataset의 분포를 보장하지 않는다. 파일 등록 성공은 모든 행의 품질 검증 완료를 뜻하지 않는다.
 
+<a name="wiki-apply"></a>
+
 ## 준비된 모델 활용
 
 1. 홈의 **모델 목록** 또는 메뉴의 **ML 분석 → 모델 활용**에서 제공 중인 모델과 목적·적용 대상·한계 설명을 본다. **모델 상세**에서 입력 조건(필수 Feature 이름·자료형)과 생성·평가 근거를 확인하고 **데이터에 적용**으로 이동한다. Playground 주제가 있는 모델은 그 주제의 Playground로 이동한다.
@@ -55,6 +67,8 @@ Web UI의 인증 화면에 보관한 Bearer Token을 입력한다. 토큰은 브
 3. 점수 분포·점수순 관측값·선택적 설명을 살펴보고, 필요하면 결과 화면 상단의 **평가·판정 정책·점수 설명**을 이어서 실행한다. 이전 실행은 **작업 이력 → 모델 적용 작업**에서 찾는다.
 
 메뉴의 **ML 분석 → 비지도 학습 → 이상 탐지 → 활동 이상 탐지**는 활용 방법을 보여주고, 같은 화면에서 입력 조건(44개 숫자형 활동 Feature, 관측 시각 컬럼은 선택)에 맞는 제공 모델을 자신의 Dataset·직접 입력에 적용해 결과와 API 연동 방법까지 확인하게 한다. 이상 점수는 사고 확정·정확도·확률이 아니며, 원시 로그에서 Feature를 자동 생성하지 않는다.
+
+<a name="wiki-shutdown"></a>
 
 ## 종료와 문제 해결
 
@@ -65,11 +79,13 @@ make restart   # 애플리케이션 컨테이너 재시작
 make down      # 컨테이너 종료, 데이터 볼륨 보존
 ```
 
-**`docker compose down --volumes`는 데이터를 삭제하므로 일반적인 종료 절차에 사용하지 않는다.** 실행 중 Job 상태가 불확실하거나 접수 후 화면 갱신만 실패했다면 중복 제출 전에 기존 Job·Attempt 상태를 확인한다. 오류 코드·요청 ID에 따른 확인과 복구는 [Diagnostics](diagnostics.md)를 따른다.
+**`docker compose down --volumes`는 데이터를 삭제하므로 일반적인 종료 절차에 사용하지 않는다.** 실행 중 Job 상태가 불확실하거나 접수 후 화면 갱신만 실패했다면 중복 제출 전에 기존 Job·Attempt 상태를 확인한다. 오류 코드·요청 ID에 따른 확인과 복구는 [장애 대응 절차](diagnostics.md#wiki-runbooks)를 따른다.
 
 이 Compose 구성은 로컬 개발 환경이다. 외부 공개용 TLS·OIDC, 비신뢰 코드 샌드박스, 강한 물리적 자원 격리는 제공하지 않는다. 자원·격리는 [Runtimes](runtimes.md), 저장소 권한과 Snapshot 보존은 [Contracts](contracts.md#iceberg-테이블-쓰기-권한)를 따른다.
 
 호스트에서 검증을 실행하려면 Python 3.12·uv·Node.js 24를 준비하고 `make validate`와 `cd web && npm run test:navigation`을 사용한다. 범위는 [Testing & CI](testing.md)를 따른다.
+
+<a name="wiki-supply"></a>
 
 ## 모델 공급 (개발·배포)
 
@@ -77,12 +93,14 @@ make down      # 컨테이너 종료, 데이터 볼륨 보존
 
 모델 연결은 다음 두 경로 중 하나를 선택한다. Dagster에서 이미 연결한 MLflow 버전을 공급 스크립트로 다시 연결하면 별도의 연결 Job과 SOS Model Revision이 만들어질 수 있다.
 
-| 연결 경로 | Dagster 설정 | 연결 이후 |
+| 연결 경로 | Dagster 설정 | 후속 작업 |
 | --- | --- | --- |
-| Dagster에서 SOS 연결까지 실행 | `connect_to_sos: true` (기본값) | 결과의 SOS 판본을 그대로 제공·배포 |
-| 공급 스크립트로 SOS 연결 | `connect_to_sos: false` | MLflow 이름·고정 버전을 CLI에 전달 |
+| Dagster 자동 연결 | `connect_to_sos: true` (기본값) | 결과의 SOS 판본을 그대로 제공·배포 |
+| 공급 스크립트 연결 | `connect_to_sos: false` | MLflow 이름·고정 버전을 CLI에 전달 |
 
-### Dagster에서 SOS 연결까지 실행
+<a name="dagster에서-sos-연결까지-실행"></a>
+
+### Dagster를 통한 SOS 자동 연결
 
 Dagster의 `anomaly_production` Job이 Run 설정 `topic`(기본 `activity_anomaly`)이 정한 입력 Feature로 학습 데이터를 시간순 Train·Calibration·Test로 나누어 학습·평가하고, 모델 패키지(`sos_model.json`·`estimator.skops`)를 MLflow 모델 버전으로 등록한 뒤 SOS에 연결을 요청한다. 학습 파일은 `dagster/inputs`(또는 `SOS_PIPELINE_INPUT_DIR`)에 두고 Run 설정의 `data_path`에 `/data/inputs/<파일>`로 지정한다. 파일에는 UTC 시각 `ts`(문자열이면 오프셋 포함)와 주제의 입력 Feature가 필요하다. `registered_model`을 생략하면 `<주제>-if`(예: `activity-anomaly-if`)로 등록한다. SOS 연결에는 공급 계정 토큰의 해시를 `SOS_AUTH_TOKEN_HASHES`에 `kind: service`, `roles: [automation]`으로 등록하고, 원문은 `SOS_SUPPLY_TOKEN`으로 실행 환경에 주입한 뒤 Compose를 기동한다. 공급 토큰은 Dagster Code Location에만 전달되며 API·Web 컨테이너에는 전달되지 않는다.
 
@@ -100,7 +118,9 @@ ops:
 
 성공한 `connect_to_sos` 단계의 `sos_model_revision` Materialization에서 `model_revision_id`를 확인한다. SOS의 `/models/<model_revision_id>`를 열어 모델 상세에서 제공 설명·모델 제공·선택적 온라인 배포를 진행한다. 이 판본을 제공·배포하려고 `--mlflow-model`로 다시 연결하지 않는다. 연결 성공은 사용자 제공이나 온라인 배포 완료를 의미하지 않는다.
 
-### 네트워크 흐름 이상 탐지: 공개 데이터로 학습·기준 평가
+<a name="네트워크-흐름-이상-탐지-공개-데이터로-학습기준-평가"></a>
+
+### 네트워크 흐름 이상 탐지 모델의 공개 데이터 학습 및 기준 평가
 
 네트워크 흐름 주제(`network_flow_anomaly`)는 [CIC-IDS2017 정정판(CNS2022)](https://intrusion-detection.distrinet-research.be/CNS2022/Dataset_Download.html)을 학습과 기준 평가에 쓸 수 있다. 원본은 연구 목적으로 공개되며 논문 인용을 요구하고 재배포 조건이 명시되지 않았으므로, 저장소·이미지에 넣지 않고 원본에서 받은 zip을 변환한다.
 
@@ -157,9 +177,13 @@ Endpoint를 삭제하려면 먼저 중단한다. Endpoint가 활성·전환 대�
 
 제공 중인 모델은 먼저 제공을 중단해야 삭제할 수 있다. 모델을 소유한 자동화 계정이 `GET /api/ml/models/{id}/deletion-impact`로 영향을 확인한 뒤 `DELETE /api/ml/models/{id}`로 삭제한다. MLflow Version과 S3 모델 파일은 제거되고 과거 Job·Scoring·평가 근거는 보존된다.
 
+<a name="wiki-features"></a>
+
 ## Feature 등록 (개발·배포)
 
 Feast Feature Service의 등록·시점 조회·폐기는 `automation` 계정이 SOS API로 실행하며 웹 화면은 제공하지 않는다. 등록(`POST /api/features/services/jobs`)과 조회(`POST /api/features/retrieval/jobs`)는 별개 Job이고, 조회 결과 Dataset을 모델 학습 입력으로 사용한다. 폐기는 `POST /api/features/services/{registration_job_id}/retirement/jobs`로 요청한다. 요청 필드는 API Reference, 의미는 [Contracts](contracts.md#등록-feature)를 따른다.
+
+<a name="wiki-tools"></a>
 
 ## 로컬 운영 도구
 
