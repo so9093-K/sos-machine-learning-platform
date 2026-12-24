@@ -1,4 +1,8 @@
-# Architecture Decision Records
+<a name="architecture-decision-records"></a>
+
+# 9. 아키텍처 결정 기록(ADR)
+
+[기술 설계 위키](../README.md)
 
 장기적인 영향이 있는 기술·아키텍처 결정만 기록한다. 사소한 변경은 PR에 기록한다.
 
@@ -12,8 +16,9 @@
 현재 설계는 각 영역의 정본에서 확인한다. 아래 목록에서 `Superseded`는 전체 대체를 뜻한다. `Accepted`에도 일부 조항이 바뀐 기록이 있으므로 괄호 안의 후속 결정을 함께 읽는다.
 
 <a name="wiki-data"></a>
+<a name="데이터저장소권한"></a>
 
-## 데이터·저장소·권한
+## 9.1 데이터·저장소·권한
 
 - [0001 — Dataset·Job 결과 게시의 저장소 간 일관성](0001-data-publication.md) · Accepted (결과 객체 즉시 보상 삭제 조항은 [0002](0002-object-lifecycle.md)가 대체)
 - [0002 — 객체 수명주기·장기 보존과 대조 정책](0002-object-lifecycle.md) · Accepted ([0001](0001-data-publication.md)의 일부 결정 대체)
@@ -26,8 +31,9 @@
 - [0026 — 검증한 공개 데이터 가져오기](0026-public-data-import.md) · Accepted
 
 <a name="wiki-runtime"></a>
+<a name="실행자원검증"></a>
 
-## 실행·자원·검증
+## 9.2 실행·자원·검증
 
 - [0005 — 비동기 Job 제출 식별과 외부 커밋 안전성](0005-job-submission-identity.md) · Accepted
 - [0007 — 공통 실행 자원 수용 및 물리 격리 경계](0007-execution-admission.md) · Accepted
@@ -37,8 +43,9 @@
 - [0013 — 레거시 검증 자동화 초기화](0013-validation-reset.md) · Accepted ([0009](0009-test-engineering-portability.md) 대체·[0011](0011-compose-native-validation.md) 검증 관리 조항 종료)
 
 <a name="wiki-models"></a>
+<a name="모델-생산관리활용"></a>
 
-## 모델 생산·관리·활용
+## 9.3 모델 생산·관리·활용
 
 - [0012 — ML 실험·이상 점수·외부 추적의 책임 경계](0012-ml-experiment-boundaries.md) · Accepted (관리 정본·외부 Tracking 조항은 [0015](0015-mlflow-management-ownership.md)가 대체)
 - [0015 — MLflow 모델·실험 관리 정본 전환](0015-mlflow-management-ownership.md) · Accepted ([0012](0012-ml-experiment-boundaries.md)의 관리 책임 제안 대체 · 등록 전 사용 금지와 모델 그룹 정본은 [0025](0025-sos-owned-model-use-decision.md)가 대체)
@@ -50,8 +57,9 @@
 - [0027 — 제공 모델의 공개 평가 근거](0027-published-evaluation-evidence.md) · Accepted
 
 <a name="wiki-serving"></a>
+<a name="온라인-서빙"></a>
 
-## 온라인 서빙
+## 9.4 온라인 서빙
 
 - [0019 — Ray Serve 기반 온라인 서빙](0019-ray-serve-online-serving.md) · Accepted (Dashboard 비공개 조항은 [0020](0020-serving-operator-visibility.md)이 대체)
 - [0020 — 온라인 서빙 운영 가시성과 실제 상태 정합성](0020-serving-operator-visibility.md) · Accepted ([0019](0019-ray-serve-online-serving.md)의 Dashboard 비공개 조항 대체 · API 준비 판정은 [0022](0022-serving-inference-readiness.md)가 대체)

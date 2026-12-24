@@ -4,42 +4,117 @@
 
 [프로젝트 홈](../README.md) · [시작하기](getting-started.md) · [장애 대응](diagnostics.md#wiki-runbooks) · [변경 이력](../CHANGELOG.md)
 
-## 어디에서 확인할까?
+SOS의 제품 목표와 설계 원칙, 데이터와 모델의 생명주기, 실행 및 운영 기준을 다룬다. 현재 지원 범위는 [실행 환경](runtimes.md#wiki-scope)과 [검증 범위](testing.md#wiki-coverage)에서 확인한다.
 
-| 질문 | 먼저 볼 곳 | 이어서 볼 곳 |
-| --- | --- | --- |
-| 모델을 만들고 제공하는 사람과 사용하는 사람은 어떻게 다른가? | [이용자별 경험](experience.md#wiki-roles) | [모델 공급](experience.md#wiki-supply) |
-| 모델에 내 데이터가 맞지 않으면 무엇을 확인하는가? | [모델 활용](experience.md#wiki-use) | [입력 조건](contracts.md#wiki-evaluation) |
-| 모델을 다시 학습하지 않고 판정 기준을 바꿀 수 있는가? | [점수와 판정 정책](contracts.md#wiki-evaluation) | [결과 간 관계](workflows.md#wiki-delivery) |
-| 모델을 제공하면 학습 자료도 공개되는가? | [공개 범위](contracts.md#wiki-evidence) | [평가 근거 공개 결정](adr/0027-published-evaluation-evidence.md) |
-| 모델 등록은 성공했는데 추론 요청이 실패하면? | [온라인 서빙 장애](diagnostics.md#wiki-serving) | [배포와 추론 준비의 차이](adr/0022-serving-inference-readiness.md) |
-| Worker가 중단된 뒤 쓰기 작업을 다시 실행해도 되는가? | [외부 커밋 확인](diagnostics.md#wiki-commit) | [게시와 복구](workflows.md#wiki-publication) |
+<a name="영역별-정본과-목차"></a>
 
-## 영역별 정본과 목차
+## 목차
 
-설계 영역의 링크는 해당 주제를 관리하는 문서로 이어진다. 제품 비전은 장기 목표를, 설계 계약은 구현이 지켜야 할 조건을 설명한다. 현재 지원 범위는 [실행 환경](runtimes.md#wiki-scope)과 [검증 범위](testing.md#wiki-coverage)를 함께 확인한다.
-
-| 설계 영역 | 주요 항목 |
-| --- | --- |
-| **1. [프로젝트 정체성](vision/PLATFORM_IDENTITY.md)** | [장기 가치](vision/PLATFORM_IDENTITY.md#비전의-장기-가치) · [연구 경험](vision/PLATFORM_IDENTITY.md#4-연구-경험) · [공통 설계 철학](vision/PLATFORM_IDENTITY.md#공통-설계-철학) |
-| **2. [사용자 경험](experience.md)** | [데이터 준비](experience.md#wiki-prepare) · [분석 주제](experience.md#wiki-topics) · [결과 조사](experience.md#wiki-investigate) · [제공과 중단](experience.md#wiki-offering) · [상호작용](experience.md#wiki-interaction) |
-| **3. [플랫폼 아키텍처](architecture.md)** | [논리적 구성](architecture.md#wiki-structure) · [책임 경계](architecture.md#wiki-boundaries) · [현재 구현](architecture.md#wiki-implementation) |
-| **4. [데이터 및 머신러닝 계약](contracts.md)** | [공통 개념](contracts.md#wiki-concepts) · [데이터 판본](contracts.md#wiki-data) · [Feature](contracts.md#wiki-feature) · [모델 출처](contracts.md#wiki-model) · [평가](contracts.md#wiki-evaluation) · [Playground](contracts.md#wiki-playground) · [Endpoint](contracts.md#wiki-endpoint) |
-| **5. [실행](workflows.md)과 [배포](runtimes.md)** | [Job과 Attempt](workflows.md#wiki-jobs) · [결과 게시](workflows.md#wiki-publication) · [자원 격리](runtimes.md#wiki-resources) · [서빙 Runtime](runtimes.md#wiki-serving) · [로컬 실행](getting-started.md#wiki-start) |
-| **6. [보안](contracts.md#wiki-permissions)과 [운영 안정성](diagnostics.md)** | [접근 권한](contracts.md#wiki-visibility) · [보존](contracts.md#wiki-retention) · [오류 응답](diagnostics.md#wiki-errors) · [로그 보안](diagnostics.md#wiki-logs) · [감사 기록](diagnostics.md#wiki-trace) |
-| **7. [개발 및 검증](testing.md)** | [협업 기준](../AGENTS.md) · [검증 선택](testing.md#wiki-risk) · [실행 명령](testing.md#wiki-commands) · [CI 범위](testing.md#wiki-coverage) |
-| **8. [아키텍처 결정 기록](adr/README.md)** | [데이터](adr/README.md#wiki-data) · [실행](adr/README.md#wiki-runtime) · [모델](adr/README.md#wiki-models) · [서빙](adr/README.md#wiki-serving) |
-| **9. [참고 자료](#wiki-references)** | 구현 기준과 외부 구성요소의 공식 문서 |
-
-## 변경할 때
-
-- 같은 규칙은 한 곳에서 정의한다. 사용자 행동은 경험 문서에, 여러 구성요소가 공유하는 의미는 계약에, 실제 복구 절차는 운영 문서에 둔다. 다른 영역에서는 해당 절을 연결한다.
-- 장기 결정이 바뀌면 현행 설계와 [ADR의 대체 관계](adr/README.md)를 함께 갱신한다. 일회성 조사와 작업 경과는 PR에 남긴다.
-- 종료된 전환 절차와 더 이상 유효하지 않은 설명은 해당 변경에서 제거한다. DB 업그레이드 경로인 Migration 파일은 유지한다. 데이터 초기화와 스키마 기준선 재설정을 명시적으로 결정한 경우에만 이전 Migration과 해당 데이터 전용 코드를 함께 제거한다.
+- **[1. 프로젝트 정체성](vision/PLATFORM_IDENTITY.md)**
+  - [1.1 비전의 장기 가치](vision/PLATFORM_IDENTITY.md#비전의-장기-가치)
+  - [1.2 제품 정체성](vision/PLATFORM_IDENTITY.md#1-제품-정체성)
+  - [1.3 연구 경험](vision/PLATFORM_IDENTITY.md#4-연구-경험)
+  - [1.4 공통 설계 철학](vision/PLATFORM_IDENTITY.md#공통-설계-철학)
+- **[2. 사용자 경험](experience.md)**
+  - [2.1 이용자별 경험](experience.md#wiki-roles)
+  - [2.2 데이터 이해와 준비](experience.md#wiki-prepare)
+    - [2.2.1 데이터 탐색](experience.md#wiki-explore)
+    - [2.2.2 Feature 정의](experience.md#wiki-features)
+    - [2.2.3 저장소·접근·보존](experience.md#wiki-access)
+  - [2.3 모델 선택과 결과 해석](experience.md#wiki-apply)
+    - [2.3.1 분석 주제](experience.md#wiki-topics)
+    - [2.3.2 모델 활용](experience.md#wiki-use)
+    - [2.3.3 결과 조사](experience.md#wiki-investigate)
+  - [2.4 모델 공급](experience.md#wiki-supply)
+    - [2.4.1 생산 경로와 판본의 출처](experience.md#wiki-origin)
+    - [2.4.2 제공과 중단](experience.md#wiki-offering)
+    - [2.4.3 온라인 배포와 전환](experience.md#wiki-deploy)
+  - [2.5 상호작용의 원칙](experience.md#wiki-interaction)
+- **[3. 플랫폼 아키텍처](architecture.md)**
+  - [3.1 논리적 구성](architecture.md#wiki-structure)
+  - [3.2 변하지 않아야 할 경계](architecture.md#wiki-boundaries)
+  - [3.3 현재 구현과 논리적 책임](architecture.md#wiki-implementation)
+- **[4. 데이터 아키텍처와 공통 계약](contracts.md)**
+  - [4.1 공통 개념과 식별](contracts.md#wiki-common)
+    - [4.1.1 핵심 개념](contracts.md#wiki-concepts)
+    - [4.1.2 모든 경계에서 지킬 규칙](contracts.md#wiki-boundaries)
+  - [4.2 데이터 판본과 입력](contracts.md#wiki-data)
+    - [4.2.1 데이터 해석과 분석 범위](contracts.md#wiki-interpretation)
+    - [4.2.2 데이터·실행에 적용하는 계약](contracts.md#wiki-dataset)
+    - [4.2.3 등록 Feature](contracts.md#wiki-feature)
+- **[5. 머신러닝 설계](contracts.md#wiki-models)**
+  - [5.1 분석 문제와 책임](contracts.md#wiki-analysis)
+    - [5.1.1 ML 기능별 책임과 공통화 경계](contracts.md#wiki-capabilities)
+    - [5.1.2 분석 주제](contracts.md#wiki-topic)
+  - [5.2 학습과 검증](contracts.md#wiki-training)
+    - [5.2.1 학습 범위와 실행 자원](contracts.md#wiki-train-input)
+    - [5.2.2 시간 분할과 검증 근거](contracts.md#wiki-split)
+  - [5.3 모델 등록과 공급](contracts.md#wiki-supply)
+    - [5.3.1 모델 출처와 연결](contracts.md#wiki-model)
+    - [5.3.2 모델 근거의 공개 범위](contracts.md#wiki-evidence)
+  - [5.4 추론 및 판정](contracts.md#wiki-evaluation)
+    - [5.4.1 추론 입력과 점수 산출](contracts.md#wiki-scoring)
+    - [5.4.2 판정 정책](contracts.md#wiki-policy)
+    - [5.4.3 관측치 식별과 순위 탐색](contracts.md#wiki-observations)
+  - [5.5 평가와 해석](contracts.md#wiki-assessment)
+    - [5.5.1 레이블과 평가 지표](contracts.md#wiki-metrics)
+    - [5.5.2 설명 방법과 해석 범위](contracts.md#wiki-explanation)
+  - [5.6 모델 활용 인터페이스](contracts.md#wiki-interfaces)
+    - [5.6.1 단일 관측치 Playground](contracts.md#wiki-playground)
+    - [5.6.2 온라인 서빙 Endpoint](contracts.md#wiki-endpoint)
+- **[6. 실행 및 배포 아키텍처](workflows.md#wiki-execution)**
+  - [6.1 작업 실행과 결과 관리](workflows.md#wiki-workflow)
+    - [6.1.1 실행 단위와 Job 상태](workflows.md#wiki-jobs)
+    - [6.1.2 독립 결과와 외부 전송](workflows.md#wiki-delivery)
+    - [6.1.3 데이터·결과 게시와 복구](workflows.md#wiki-publication)
+    - [6.1.4 연구와 서비스 연결](workflows.md#wiki-lifecycle)
+  - [6.2 실행 환경과 배포](runtimes.md)
+    - [6.2.1 실행 요구와 실제 환경](runtimes.md#wiki-requirements)
+    - [6.2.2 자원 수용과 물리 격리](runtimes.md#wiki-resources)
+    - [6.2.3 데이터·외부 시스템 경계](runtimes.md#wiki-external)
+    - [6.2.4 Feast 전문 Runtime](runtimes.md#wiki-feast)
+    - [6.2.5 온라인 서빙 Runtime](runtimes.md#wiki-serving)
+    - [6.2.6 현재 구현의 범위](runtimes.md#wiki-scope)
+- **[7. 보안 및 운영 안정성](diagnostics.md)**
+  - [7.1 권한과 보존](contracts.md#wiki-permissions)
+    - [7.1.1 권한과 표시 설정](contracts.md#wiki-visibility)
+    - [7.1.2 Iceberg 테이블 쓰기 권한](contracts.md#wiki-ownership)
+    - [7.1.3 Actor·보존 참조 계약](contracts.md#wiki-retention)
+  - [7.2 오류와 관측 기준](diagnostics.md#wiki-rules)
+    - [7.2.1 문제별 확인 기준](diagnostics.md#wiki-truth)
+    - [7.2.2 오류 응답과 호환성](diagnostics.md#wiki-errors)
+    - [7.2.3 Correlation과 로그 보안](diagnostics.md#wiki-logs)
+    - [7.2.4 로그 크기·보관 정책](diagnostics.md#wiki-limits)
+    - [7.2.5 MLflow Run 시각 및 기록 계약](diagnostics.md#wiki-time)
+  - [7.3 장애 진단과 복구](diagnostics.md#wiki-runbooks)
+    - [7.3.1 입력·권한 오류](diagnostics.md#wiki-input)
+    - [7.3.2 운영자 원인 조회와 커밋 경계](diagnostics.md#wiki-trace)
+    - [7.3.3 감사 기록 또는 관측 서비스 장애](diagnostics.md#wiki-audit)
+    - [7.3.4 PostgreSQL·S3 저장 실패](diagnostics.md#wiki-storage)
+    - [7.3.5 Worker 중단·Iceberg 커밋 여부 불확실](diagnostics.md#wiki-commit)
+    - [7.3.6 공개 데이터 가져오기](diagnostics.md#wiki-public)
+    - [7.3.7 모델 생산·연결](diagnostics.md#wiki-production)
+    - [7.3.8 MLflow 기록·모델 등록 재시도](diagnostics.md#wiki-tracking)
+    - [7.3.9 온라인 서빙 장애·전환 실패](diagnostics.md#wiki-serving)
+  - [7.4 코드 변경과 검증](diagnostics.md#wiki-verify)
+- **[8. 개발 및 검증 기준](testing.md)**
+  - [8.1 변경 범위와 책임](testing.md#wiki-change)
+  - [8.2 검증 선택](testing.md#wiki-risk)
+  - [8.3 실행 명령](testing.md#wiki-commands)
+  - [8.4 CI 범위와 추가 검증](testing.md#wiki-coverage)
+  - [8.5 설계 문서 관리](testing.md#wiki-maintenance)
+- **[9. 아키텍처 결정 기록(ADR)](adr/README.md)**
+  - [9.1 데이터·저장소·권한](adr/README.md#wiki-data)
+  - [9.2 실행·자원·검증](adr/README.md#wiki-runtime)
+  - [9.3 모델 생산·관리·활용](adr/README.md#wiki-models)
+  - [9.4 온라인 서빙](adr/README.md#wiki-serving)
+- **[10. 참고 자료](#wiki-references)**
 
 <a name="wiki-references"></a>
 
-## 참고 자료
+<a name="참고-자료"></a>
+
+## 10. 참고 자료
 
 필드·타입은 구현과 자동 생성 OpenAPI, 환경설정은 [Compose 구성](../compose.yaml)과 실제 설정 코드, 실행 명령은 [Makefile](../Makefile)과 [사용 안내](getting-started.md)를 기준으로 한다.
 
@@ -48,3 +123,23 @@
 | 모델 생산과 기록 | [Dagster](https://docs.dagster.io/) · [MLflow](https://mlflow.org/docs/latest/) | [생산과 연결의 경계](adr/0024-model-production-realignment.md) |
 | 데이터와 Feature | [Iceberg](https://iceberg.apache.org/) · [Feast](https://docs.feast.dev/) | [테이블 쓰기](contracts.md#wiki-ownership) · [등록 Feature](contracts.md#wiki-feature) |
 | 온라인 추론 | [Ray Serve](https://docs.ray.io/en/latest/serve/index.html) | [복제본 실행과 전환](runtimes.md#wiki-serving) |
+
+<a name="어디에서-확인할까"></a>
+
+<details>
+<summary>질문별 바로가기</summary>
+
+| 질문 | 먼저 볼 곳 | 이어서 볼 곳 |
+| --- | --- | --- |
+| 모델을 만들고 제공하는 사람과 사용하는 사람은 어떻게 다른가? | [이용자별 경험](experience.md#wiki-roles) | [모델 공급](experience.md#wiki-supply) |
+| 모델에 내 데이터가 맞지 않으면 무엇을 확인하는가? | [모델 활용](experience.md#wiki-use) | [입력 조건](contracts.md#wiki-scoring) |
+| 모델을 다시 학습하지 않고 판정 기준을 바꿀 수 있는가? | [점수와 판정 정책](contracts.md#wiki-policy) | [결과 간 관계](workflows.md#wiki-delivery) |
+| 모델을 제공하면 학습 자료도 공개되는가? | [공개 범위](contracts.md#wiki-evidence) | [평가 근거 공개 결정](adr/0027-published-evaluation-evidence.md) |
+| 모델 등록은 성공했는데 추론 요청이 실패하면? | [온라인 서빙 장애](diagnostics.md#wiki-serving) | [배포와 추론 준비의 차이](adr/0022-serving-inference-readiness.md) |
+| Worker가 중단된 뒤 쓰기 작업을 다시 실행해도 되는가? | [외부 커밋 확인](diagnostics.md#wiki-commit) | [게시와 복구](workflows.md#wiki-publication) |
+
+</details>
+
+<a name="변경할-때"></a>
+
+[설계 문서 관리](testing.md#wiki-maintenance) · [개발 및 협업 기준](../AGENTS.md)

@@ -1,12 +1,15 @@
-# 아키텍처
+<a name="아키텍처"></a>
+
+# 3. 플랫폼 아키텍처
 
 [기술 설계 위키](README.md) · [프로젝트 홈](../README.md)
 
 SOS는 **Research Platform · ML Execution Platform · ML Service Platform**의 능력을 공통 API로 연결한다. 논리적 책임을 구분하되 처음부터 별도 서버나 프로세스로 배포해야 한다는 뜻은 아니다.
 
 <a name="wiki-structure"></a>
+<a name="논리적-구성"></a>
 
-## 논리적 구성
+## 3.1 논리적 구성
 
 ![SOS Control Plane과 교체 가능한 Training·Serving Runtime의 책임 분리](references/control-plane-runtime-architecture.png)
 
@@ -26,8 +29,9 @@ SOS는 **Research Platform · ML Execution Platform · ML Service Platform**의 
 계층은 기능 구현의 필수 완료 순서가 아니라 기반 계약과 그 위의 경험이 서로를 뒷받침하는 관계를 나타낸다.
 
 <a name="wiki-boundaries"></a>
+<a name="변하지-않아야-할-경계"></a>
 
-## 변하지 않아야 할 경계
+## 3.2 변하지 않아야 할 경계
 
 1. **API-first:** 클라이언트 종류에 따라 핵심 기능이나 권한 판정이 달라지지 않는다.
 2. **제어와 실행 분리:** 오래 걸리는 계산을 API 요청 처리와 분리해 Job으로 실행한다.
@@ -40,8 +44,9 @@ SOS는 **Research Platform · ML Execution Platform · ML Service Platform**의 
 구체적인 판본과 호환성은 [Contracts](contracts.md), 사용자 행동은 [Experience](experience.md), 실행 상태는 [Workflows](workflows.md), 환경 격리는 [Runtimes](runtimes.md)가 정본이다.
 
 <a name="wiki-implementation"></a>
+<a name="현재-구현과-논리적-책임"></a>
 
-## 현재 구현과 논리적 책임
+## 3.3 현재 구현과 논리적 책임
 
 Job 저장소는 실행 소유권·Attempt·취소 판정과 종료 트랜잭션을 담당한다. 실행 결과 조합 계층이 결과 유형별 게시와 Tracking 전송 의도를 연결하고, 각 게시 함수는 자산 참조·감사를 같은 DB 연결에 기록한다. 게시 함수는 별도 트랜잭션이나 외부 SDK 호출을 시작하지 않는다. Worker는 자식 프로세스의 격리·예산·취소·소유권을 감독하고, 연산 실행과 Attempt 파일·게시 입력 준비는 실행 계층에 위임한다. Job 저장소에 모델·평가별 게시 인자를 전달하지 않는다.
 

@@ -1,12 +1,15 @@
-# Runtime
+<a name="runtime"></a>
+
+# 6.2 실행 환경과 배포
 
 [기술 설계 위키](README.md) · [프로젝트 홈](../README.md)
 
 Runtime은 학습·평가·추론 등 **계산을 실제로 수행하는 환경**이다. 플랫폼의 제어 상태와 실행 환경은 논리적으로 분리하며, 같은 호스트나 컨테이너에서 시작해도 이 경계를 유지한다.
 
 <a name="wiki-requirements"></a>
+<a name="실행-요구와-실제-환경"></a>
 
-## 실행 요구와 실제 환경
+## 6.2.1 실행 요구와 실제 환경
 
 - **Runtime Specification:** 작업이 요구하는 프레임워크·의존성·기능·자원·실행 권한이다. 특정 스케줄러나 컨테이너 제품을 전제하지 않는다.
 - **Resolved Runtime:** 실제 실행에 사용된 코드·의존성·시스템 라이브러리·하드웨어 등 결과에 영향을 주는 환경의 식별 근거다.
@@ -14,8 +17,9 @@ Runtime은 학습·평가·추론 등 **계산을 실제로 수행하는 환경*
 학습한 모델의 전처리·입력 서명·직렬화 형식과 복원 환경의 호환성을 확인해야 한다. 파일이 저장되었다고 로드 가능하거나 안전한 것은 아니다. 현재 모델 복원 호환성은 Python minor 버전과 직렬화에 관여하는 numpy·scikit-learn의 정확한 버전으로 판단하며, Python 패치 차이만으로 기존 모델을 사용 불가로 만들지 않는다. 실행 이미지의 Python 기반은 digest로 고정해 다시 빌드해도 학습·복원 환경이 조용히 바뀌지 않게 하고, 호환되지 않는 모델은 입력 오류가 아닌 실행 환경 불일치로 안내한다. 난수 고정만으로 모든 실행 결과가 동일해지는 것도 아니다. 충돌하는 의존성이나 신뢰 수준이 다른 외부 코드를 하나의 무제한 실행 환경에 넣지 않는다.
 
 <a name="wiki-resources"></a>
+<a name="자원-수용과-물리-격리"></a>
 
-## 자원 수용과 물리 격리
+## 6.2.2 자원 수용과 물리 격리
 
 실행 요청은 **논리적 자원 예약 → 실제 실행 예산 → 격리·관측**을 구분한다. 현재 API와 Worker는 공유 PostgreSQL 예약을 통해 동시 실행을 조정한다. 요청 예산이 수용되지 않으면 실행을 시작하지 않으며, 동기 요청에는 용량 오류를 반환하고 Worker Job은 대기 상태로 남긴다. 논리 예약·DuckDB 메모리 설정·RSS 폴링은 OS 수준의 메모리·CPU·디스크 격리가 아니다.
 
@@ -28,8 +32,9 @@ Worker는 자식 실행의 시간·메모리·스테이징 사용량을 감시�
 공유 예약은 여러 호스트의 실물 메모리 용량을 자동 보증하지 않는다. 다중 호스트 스케줄링·GPU 격리·임의 사용자 코드의 안전 실행은 실제 실행 인프라와 별도 검증이 필요하다.
 
 <a name="wiki-external"></a>
+<a name="데이터외부-시스템-경계"></a>
 
-## 데이터·외부 시스템 경계
+## 6.2.3 데이터·외부 시스템 경계
 
 공개 데이터 가져오기는 Worker가 카탈로그에 고정한 원본 위치로만 나가는 연결을 쓴다([ADR 0026](adr/0026-public-data-import.md)). 받은 원본은 Worker 캐시(`<SOS 홈>/public-sources/<SHA-256>.zip`)의 다시 받을 수 있는 사본이고, 해시가 맞을 때만 다시 쓴다. 외부 연결이 막힌 환경에서는 이 기능만 쓸 수 없다.
 
@@ -40,8 +45,9 @@ API·초기화는 기본 의존성을 사용하고 ML 계산용 numpy·joblib·s
 MLflow는 Experiment·Run과 생산 Pipeline의 원본 Registry, SOS 판본의 등록 기록을 맡는다. SOS는 Worker가 게시한 모델 위치·SHA-256·Feature·Runtime·권한을 검증한 뒤 실행하고, 판본의 사용 여부는 MLflow 없이 SOS가 정한다. 외부 Registry 등록만으로 임의 직렬화 파일을 신뢰하지 않는다. SOS가 학습한 판본은 신뢰된 SOS 실행 환경만 쓴 joblib으로, MLflow에서 연결한 판본은 허용 타입만 복원하는 skops와 판본 기록의 전처리로 복원한다. 인증정보는 서버 측에만 제공한다. 연결 상태의 의미는 [Workflows](workflows.md)를 따른다.
 
 <a name="wiki-feast"></a>
+<a name="feast-전문-runtime"></a>
 
-## Feast 전문 Runtime
+## 6.2.4 Feast 전문 Runtime
 
 등록 Feature의 Historical Retrieval을 지원하는 Worker 이미지에 Feast 0.67.0을 설치한다.
 Feast SQL Registry는 SOS 메타데이터 DB와 분리된 PostgreSQL 서비스에 보관한다.
@@ -72,8 +78,9 @@ SELECT만 허용하며, DDL·Feature 적용·폐기 권한을 주지 않는다. 
 탐색이며 Dataset·Job·Model 사용자 동작은 기존 SOS API로 수행한다.
 
 <a name="wiki-serving"></a>
+<a name="온라인-서빙-runtime"></a>
 
-## 온라인 서빙 Runtime
+## 6.2.5 온라인 서빙 Runtime
 
 온라인 추론은 Ray Serve가 실행한다([ADR 0019](adr/0019-ray-serve-online-serving.md)). `serving` 컨테이너가 Ray head와 Serve 복제본을 실행한다. 추론의 공식 경로는 SOS API이므로 Serve 포트는 호스트에 공개하지 않고, Ray Dashboard는 복제본 상태·로그를 보는 로컬 운영 도구로 localhost에만 공개한다([ADR 0020](adr/0020-serving-operator-visibility.md)). 복제본은 DB 자격 증명 없이 판본 기록이 가리키는 S3 아티팩트만 읽고, Worker와 같은 신뢰 복원 함수로 모델을 복원한다.
 
@@ -86,8 +93,9 @@ API의 `/api/ready`는 DB·객체 저장소를 API의 필수 의존성으로, Jo
 추론 요청은 Dashboard를 선행 조회하지 않고 실제 응답의 판본·시작 설정 지문·출력 계약을 검증한다. Endpoint의 준비 상태는 실제 복제본 응답으로, 온라인 서빙 기능의 연결은 Serve HTTP Proxy의 생존 경로로 확인한다. 배포 Config 관측·복구와 추론 준비의 경계는 [ADR 0022](adr/0022-serving-inference-readiness.md)를 따른다.
 
 <a name="wiki-scope"></a>
+<a name="현재-구현의-범위"></a>
 
-## 현재 구현의 범위
+## 6.2.6 현재 구현의 범위
 
 모델 생산 Pipeline의 Dagster OSS Runtime은 별도 Python 이미지와 Code Location·Daemon·Webserver·메타데이터 DB를 사용하되 SOS와 동일한 uv.lock에서 설치한다. Run은 Code Location 컨테이너에서 실행되며 MLflow와 SOS API 자격(`SOS_SUPPLY_TOKEN`)만 받고 SOS DB·저장소 자격은 받지 않는다. 학습 입력 파일은 읽기 전용 마운트(`/data/inputs`)로 전달한다. PostgreSQL 드라이버는 현재 dagster-postgres의 upstream psycopg2 의존성과 맞추어 유지한다.
 
