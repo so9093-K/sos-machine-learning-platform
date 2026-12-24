@@ -13,7 +13,10 @@
 
 SOS는 데이터 이해·가공·학습·평가·추론·관측을 필요한 만큼 독립 실행하거나 조합한다. 모두에게 하나의 선형 파이프라인을 요구하지 않는다.
 
-모델 생산 Pipeline(Dagster)의 Run은 SOS Job을 만들지 않는다. 학습·평가·MLflow 등록이 끝난 뒤 생산 Pipeline이 고정 모델 버전의 연결을 요청하면, SOS는 연결 Job(`ml_import`) 하나로 패키지를 검증·게시한다. 생산 Run 성공, MLflow 등록, SOS 연결 성공, SOS 판본의 MLflow 등록 기록은 각각 다른 상태다. 연결 Job은 다른 ML Job과 같은 소유권·멱등성·취소 계약을 따르며, 생산 Pipeline의 Run을 종료하면 대기 중인 연결에도 취소를 요청한다.
+외부 생산 Run과 SOS Job은 독립적이다. 현재 Dagster는 학습·평가·MLflow 등록을 직접 수행하고, 고정 버전 연결을 요청할 때만 SOS가 연결 Job(`ml_import`) 하나로 패키지를 검증·게시한다.
+
+- **상태 구분** — 생산 Run 성공, 원본 MLflow 등록, SOS 연결, SOS 판본의 외부 등록 기록은 각각 확인한다.
+- **실행 제어** — 연결 Job에도 ML Job의 소유권·멱등성·취소 규칙이 적용된다. 생산 Run 종료 시 대기 중인 연결에도 취소를 요청한다.
 
 <a name="wiki-jobs"></a>
 <a name="실행-단위와-job-상태"></a>
@@ -42,7 +45,7 @@ SOS는 데이터 이해·가공·학습·평가·추론·관측을 필요한 만
 
 ### 6.1.2 독립 결과와 외부 전송
 
-학습의 완료와 모델 평가의 신뢰성은 다르다. Model Revision·Scoring Result·정책·Evaluation·Explanation은 각자의 판본을 가지며 같은 점수에 다른 정책을 적용하더라도 재학습을 강제하지 않는다. [판정 정책](contracts.md#wiki-policy)에서 재사용 조건을 확인한다.
+모델 판본·점수·정책·평가·설명은 각각 버전을 관리한다. [판정 정책](contracts.md#wiki-policy)의 재사용 조건을 충족하면 같은 점수에 새 정책을 적용할 수 있다. 학습 성공만으로 평가의 신뢰성이 보장되지는 않는다.
 
 ```mermaid
 flowchart LR

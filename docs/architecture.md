@@ -15,9 +15,9 @@ SOS는 **Research Platform · ML Execution Platform · ML Service Platform**의 
 
 - **공통 API:** 사람·웹·외부 시스템·AI 에이전트에 동일한 신원·권한·요청·결과 계약을 제공한다.
 - **Application / Control Plane:** SOS는 Dataset·Job/Attempt·정책·평가·모델의 불변 실행 참조 및 접근 권한을 관리한다. MLflow는 Experiment·Run과 생산 Pipeline이 등록한 원본 Registered Model/Version의 정본이다. 모델 그룹과 판본의 사용 허용은 SOS가 정한다([ADR 0025](adr/0025-sos-owned-model-use-decision.md)).
-- **Feature Store:** 등록 Feature의 Entity·Feature View·Feature Service와 Point-in-Time Historical Retrieval은 Feast가 관리한다. SOS는 원본 Dataset·Snapshot·조회 Job·불변 결과·Actor 권한을 소유한다. Data Preparation과 직접 모델 입력은 독립 기능이다. [ADR 0018](adr/0018-feast-feature-ownership.md)을 따른다.
-- **모델 생산:** 데이터 준비·학습·평가·MLflow 등록은 Dagster OSS의 생산 Pipeline이 직접 실행한다. 생산 Pipeline은 SOS DB·저장소에 접근하지 않고, 등록한 고정 모델 버전의 연결을 SOS API에 요청한다. SOS는 모델 패키지를 검증해 Model Revision으로 게시하고 이후 제공·적용·서빙·설명을 맡는다. SOS 안의 Dataset 학습은 독립 기능이다. [ADR 0024](adr/0024-model-production-realignment.md)를 따른다.
-- **Online Serving:** Endpoint의 의도(서빙·중단, 활성·전환 대상·직전 판본)는 SOS가, 복제본 실행·라우팅은 Ray Serve가 맡는다. 독립 `serving-controller`가 실제 상태를 의도에 맞추고 준비가 확인된 판본으로만 전환한다. 외부 요청은 SOS API의 인증·권한·입력 검증을 거친다. [ADR 0019](adr/0019-ray-serve-online-serving.md)를 따른다.
+- **Feature Store:** SOS는 원본·Snapshot·조회 이력·불변 결과와 접근 권한을 관리한다. 현재 Feast는 등록 정의와 시점 기준 조회를 맡는다. 데이터 준비와 직접 입력은 독립적으로 사용할 수 있다. [ADR 0018](adr/0018-feast-feature-ownership.md)
+- **모델 생산:** 외부 생산 환경은 SOS DB와 저장소에 직접 접근하지 않는다. 현재 Dagster가 학습·평가 후 MLflow에 등록한 고정 버전을 SOS API로 연결한다. SOS는 패키지를 검증해 판본으로 게시하며 내부 Dataset 학습도 별도로 지원한다. [ADR 0024](adr/0024-model-production-realignment.md)
+- **Online Serving:** SOS는 서빙 의도와 대상 판본을 관리하며 요청을 인증하고 권한과 입력을 검증한다. 현재 Ray Serve가 복제본과 라우팅을 맡고, `serving-controller`가 [전환 조건](contracts.md#wiki-endpoint)에 따라 실제 상태를 조정한다. [ADR 0019](adr/0019-ray-serve-online-serving.md)
 - **Execution Boundary:** Job 요청과 Runtime 요구를 실행기에 전달하고 시도·취소·결과·오류를 연결한다.
 - **Training / Evaluation / Serving Runtime:** 실제 계산을 수행하며 프레임워크나 배치 엔진의 내부 형식이 공통 계약을 바꾸지 않도록 분리한다.
 - **Data / Artifacts / Tracking:** 불변 결과와 그 참조 관계를 보관한다. 메타데이터, 원본 파일, 외부 추적은 각자 다른 정본을 가진다.

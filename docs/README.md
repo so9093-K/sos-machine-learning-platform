@@ -4,7 +4,7 @@
 
 [프로젝트 홈](../README.md) · [시작하기](getting-started.md) · [장애 대응](diagnostics.md#wiki-runbooks) · [변경 이력](../CHANGELOG.md)
 
-SOS의 제품 목표와 설계 원칙, 데이터와 모델의 생명주기, 실행 및 운영 기준을 다룬다.
+SOS의 제품 목표와 설계 원칙, 데이터와 모델의 생명주기, 실행 및 운영 기준을 다룬다. 사용자 경험은 작업 목적을, 기술 계약은 구성요소가 지켜야 할 조건을, 운영 문서는 실제 장애 대응 절차를 설명한다.
 
 **현재 지원 범위** · [실행 환경](runtimes.md#wiki-scope) · [검증 범위](testing.md#wiki-coverage)
 

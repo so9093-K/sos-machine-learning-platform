@@ -23,7 +23,9 @@ Runtime은 학습·평가·추론 등 **계산을 실제로 수행하는 환경*
 
 ## 6.2.2 자원 수용과 물리 격리
 
-실행 요청은 **논리적 자원 예약 → 실제 실행 예산 → 격리·관측**을 구분한다. 현재 API와 Worker는 공유 PostgreSQL 예약을 통해 동시 실행을 조정한다. 요청 예산이 수용되지 않으면 실행을 시작하지 않으며, 동기 요청에는 용량 오류를 반환하고 Worker Job은 대기 상태로 남긴다. 논리 예약·DuckDB 메모리 설정·RSS 폴링은 OS 수준의 메모리·CPU·디스크 격리가 아니다.
+논리적 예약으로 동시 실행을 조절하고, 실행 중에는 자원 사용량을 감시한다. 예약·DuckDB 설정·RSS 감시만으로 OS 수준의 메모리·CPU·디스크 격리를 보장할 수 없다.
+
+현재 API와 Worker는 PostgreSQL에서 예약을 공유한다. 예산이 부족하면 실행을 시작하지 않는다. 동기 요청에는 용량 오류를 반환하고 Worker Job은 대기 상태를 유지한다.
 
 Worker 서비스 진입점은 단일 소유 세션의 복구·heartbeat·Job 실행·선택적 MLflow 전송을 조합한다. 실행 감독자는 Tracking 연결을 소유하지 않는다. 현재 전송은 같은 프로세스에서 순차 수행하며, 별도 전송 프로세스나 잠금은 두지 않는다.
 
@@ -66,7 +68,7 @@ Dataset 캐시는 재사용 가능한 로컬 복사본이며 원본 S3 객체·�
 
 #### MLflow 연동
 
-- **기록과 게시:** MLflow는 Experiment·Run과 생산 Pipeline의 원본 Registry, SOS 판본의 등록 기록을 맡는다. SOS는 Worker가 게시한 모델 위치·SHA-256·Feature·Runtime·권한을 검증한 뒤 실행하고, 판본의 사용 여부는 MLflow 없이 SOS가 정한다.
+- **게시 판본:** [모델 기록의 관리 책임](contracts.md#wiki-model)에 따라 SOS는 게시 위치·SHA-256·Feature·Runtime·권한을 검증한다. 게시된 판본의 실행 여부는 MLflow와 독립적으로 판단한다.
 - **복원 조건:** 외부 Registry 등록만으로 임의 직렬화 파일을 신뢰하지 않는다. SOS가 학습한 판본은 신뢰된 SOS 실행 환경만 쓴 joblib으로, MLflow에서 연결한 판본은 허용 타입만 복원하는 skops와 판본 기록의 전처리로 복원한다.
 - **인증과 연결:** 인증정보는 서버 측에만 제공한다. 연결 상태의 의미는 [Workflows](workflows.md)를 따른다.
 
@@ -124,7 +126,7 @@ SELECT만 허용하며, DDL·Feature 적용·폐기 권한을 주지 않는다. 
 - **API 준비 상태:** API의 `/api/ready`는 DB·객체 저장소를 API의 필수 의존성으로, Job Worker와 온라인 서빙 Runtime을 따로 실행되는 기능으로 구분해 보고한다. Worker가 멈춰도 API와 온라인 추론은 계속 동작하며 상태는 `degraded`다.
 - **온라인 추론 준비 상태:** 온라인 서빙은 서빙 중인 Endpoint가 있으면 실제 추론 Proxy로, 없으면 Ray head의 응답으로 판정한다. 서빙할 애플리케이션이 없으면 Ray는 추론 Proxy를 준비하지 않기 때문이다.
 
-추론 요청은 Dashboard를 선행 조회하지 않고 실제 응답의 판본·시작 설정 지문·출력 계약을 검증한다. Endpoint의 준비 상태는 실제 복제본 응답으로, 온라인 서빙 기능의 연결은 Serve HTTP Proxy의 생존 경로로 확인한다. 배포 Config 관측·복구와 추론 준비의 경계는 [ADR 0022](adr/0022-serving-inference-readiness.md)를 따른다.
+추론 요청에서는 Dashboard를 선행 조회하지 않는다. 실제 복제본의 응답으로 Endpoint 준비 여부를 판단하고, 추론 응답의 판본·시작 설정 지문·출력 계약을 검증한다. 배포 상태 관측과 추론 준비의 경계는 [ADR 0022](adr/0022-serving-inference-readiness.md)를 따른다.
 
 <a name="wiki-scope"></a>
 <a name="현재-구현의-범위"></a>

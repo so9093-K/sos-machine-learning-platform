@@ -193,7 +193,10 @@ Worker의 `worker.staging.cleanup_failed`는 정리를 모두 시도한 뒤 실�
 | `serving.application.failed` | 애플리케이션 실패 | 상태 변경 시 한 번 기록된 `endpoint_id`·`model_revision_id`·`status` |
 | `serving.revision.activated` | 판본 활성화 | 전환 시점 |
 | `serving.reconcile.unavailable` | 조정 실패 | `failure_type`·`status`로 Ray 연결 장애와 Config 거절 구분 |
-6. 서빙 의도와 판본은 SOS DB가 정본이다. Ray에 적용된 Config가 의도와 다르거나 애플리케이션이 사라지면 컨트롤러가 다음 조정에서 의도한 Config를 다시 적용하므로, 변경은 SOS로 요청한다.
+
+**서빙 설정 복구**
+
+서빙 의도와 판본은 SOS DB가 정본이다. Ray에 적용된 Config가 의도와 다르거나 애플리케이션이 사라지면 컨트롤러가 다음 조정에서 의도한 Config를 다시 적용하므로, 변경은 SOS로 요청한다.
 
 <a name="wiki-verify"></a>
 <a name="코드-변경과-검증"></a>
