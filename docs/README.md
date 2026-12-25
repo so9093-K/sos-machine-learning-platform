@@ -17,8 +17,9 @@ SOS의 제품 목표와 설계 원칙, 데이터와 모델의 생명주기, 실�
 - **[1. 프로젝트 정체성](vision/PLATFORM_IDENTITY.md)**
   - [1.1 비전의 장기 가치](vision/PLATFORM_IDENTITY.md#비전의-장기-가치)
   - [1.2 제품 정체성](vision/PLATFORM_IDENTITY.md#1-제품-정체성)
-  - [1.3 연구 경험](vision/PLATFORM_IDENTITY.md#4-연구-경험)
-  - [1.4 공통 설계 철학](vision/PLATFORM_IDENTITY.md#공통-설계-철학)
+  - [1.3 제품 정보 구조](vision/PLATFORM_IDENTITY.md#제품-정보-구조)
+  - [1.4 연구 경험](vision/PLATFORM_IDENTITY.md#4-연구-경험)
+  - [1.5 공통 설계 철학](vision/PLATFORM_IDENTITY.md#공통-설계-철학)
 - **[2. 사용자 경험](experience.md)**
   - [2.1 이용자 및 역할](experience.md#wiki-roles)
     - [2.1.1 이용 주체](experience.md#wiki-actors)
