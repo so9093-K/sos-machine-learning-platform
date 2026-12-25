@@ -4,7 +4,8 @@ import { usePagedJobs } from "./usePagedJobs";
 import type {
   DecisionPolicyRevision, EvaluationRevision, ExplanationResult, Job, ScoringResult,
 } from "./types";
-import { formatRecordedAt, jobStatusLabel, policyModeLabel } from "./display-format";
+import { jobConditionLabel, policyConditionLabel, reviewedLabel } from "./analysis-history";
+import { formatRecordedAt, jobStatusLabel } from "./display-format";
 import { EvaluationSummary } from "./EvaluationSummary";
 
 export type DecisionView = "policy" | "evaluation" | "explanation";
@@ -300,7 +301,7 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
       {policyHistory.items.filter(job => job.spec.scoring_result_id === scoring.id)
         .map(job => <button key={job.id} className="secondary"
           onClick={() => void restorePolicy(job.id)}>
-          기준 {formatRecordedAt(job.created_at)} · {jobStatusLabel(job.status)}
+          {policyConditionLabel(job.spec)} · {formatRecordedAt(job.created_at)} · {jobStatusLabel(job.status)}
         </button>)}
       {policyHistory.nextCursor && <button className="secondary"
         onClick={() => void policyHistory.loadMore().catch(e => setError(formatError(e)))}>
@@ -308,9 +309,9 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
       </button>}
     </div>
     {policy && <div className="result">
-      <p>{policyModeLabel(policy.mode)} · 적용 임계값 {metric(policy.threshold)} · 이상 판정
-        {" "}{String(policy.decision_summary.predicted_anomalies ?? "—")}건</p>
-      <p className="hint">동점이 있으면 분위수로 설정한 경보 비율과 실제 판정 비율은 다를 수 있습니다.</p>
+      <p>{policyConditionLabel(policy)} · 적용 임계값 {metric(policy.threshold)} · 실제 검토 대상
+        {" "}{reviewedLabel(policy.decision_summary)}</p>
+      {policy.mode === "quantile" && <p className="hint">상위 비율은 목표입니다. 점수에 동점이 있으면 실제 검토 비율과 다를 수 있습니다.</p>}
       <button type="button" className="secondary"
         onClick={() => onOpenResult("policy", policy.id)}>판정 기준 상세 →</button>
     </div>}
@@ -331,7 +332,7 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
           job.status === "Succeeded" && job.spec.scoring_result_id === scoring.id &&
           typeof job.result?.policy_revision_id === "string"
         ).map(job => <option key={job.id} value={String(job.result?.policy_revision_id)}>
-          {formatRecordedAt(job.created_at)} · {String(job.result?.policy_revision_id).slice(0, 8)}
+          {policyConditionLabel(job.spec)} · {formatRecordedAt(job.created_at)}
         </option>)}
         <option value="manual">다른 판정 기준 · ID 직접 입력</option>
       </select>
@@ -356,7 +357,7 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
       onClick={() => void policyHistory.loadMore().catch(e => setError(formatError(e)))}>
       이전 판정 기준 조회
     </button>}
-    {policy && <p className="hint">{policyModeLabel(policy.mode)} · 점수 경계 {metric(policy.threshold)} · 적용 가능 여부는 제출 시 확인합니다.</p>}
+    {policy && <p className="hint">{policyConditionLabel(policy)} · 점수 경계 {metric(policy.threshold)} · 적용 가능 여부는 제출 시 확인합니다.</p>}
     <button className="primary-action" disabled={!canEvaluate}
       onClick={() => void createEvaluation()}>평가 실행</button>
     {evaluationJob && <p role="status">평가 작업 · {jobStatusLabel(evaluationJob.status)}
@@ -370,7 +371,7 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
       {evaluationHistory.items.filter(job => job.spec.scoring_result_id === scoring.id)
         .map(job => <button key={job.id} className="secondary"
           disabled={evaluationBusy} onClick={() => void restoreEvaluation(job.id)}>
-          평가 {formatRecordedAt(job.created_at)} · {jobStatusLabel(job.status)}
+          {jobConditionLabel(job, policyHistory.items)} · {formatRecordedAt(job.created_at)} · {jobStatusLabel(job.status)}
         </button>)}
       {evaluationHistory.nextCursor && <button className="secondary"
         onClick={() => void evaluationHistory.loadMore().catch(e => setError(formatError(e)))}>

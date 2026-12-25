@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { formatError, request } from "./api";
 import { formatRecordedAt, jobStatusLabel } from "./display-format";
 import { modelLabLabels, type ModelLabTree } from "./ModelLabTaxonomy";
-import type { JobPage, ModelOfferingPage } from "./types";
+import { jobModelId, useModelNames } from "./analysis-history";
+import type { AnalysisTopic, JobPage, ModelOfferingPage } from "./types";
 import type { WorkspaceTab } from "./PlatformNavigation";
 
 type DatasetLink = { id: string; name: string; kind: string };
@@ -14,6 +15,7 @@ type Props = {
   canPrepare?: boolean;
   onNavigate: (tab: WorkspaceTab) => void;
   topics: ModelLabTree;
+  topicItems: readonly AnalysisTopic[] | null;
   topicsLoading: boolean;
   topicsError: boolean;
   onRetryTopics: () => void;
@@ -26,7 +28,7 @@ type Props = {
 
 const kindLabels: Record<string, string> = { file: "파일", iceberg: "Iceberg 테이블" };
 
-export function PlatformOverview({ datasets, onNavigate, topics, topicsError, topicsLoading, onRetryTopics,
+export function PlatformOverview({ datasets, onNavigate, topics, topicItems, topicsError, topicsLoading, onRetryTopics,
   onOpenTopic, onOpenResult, datasetsLoading, datasetsError, onOpenDataset, canViewModels = true,
   canWrite = true, canPrepare = true }: Props) {
   const subjects = topics.flatMap(group => group.tasks.flatMap(task => task.topics));
@@ -39,6 +41,7 @@ export function PlatformOverview({ datasets, onNavigate, topics, topicsError, to
       .catch(() => { if (active) setRecent("error"); });
     return () => { active = false; };
   }, [canViewModels]);
+  const modelName = useModelNames(Array.isArray(recent) ? recent.map(jobModelId) : [], topicItems);
   const [modelState, setModelState] = useState<"loading" | "ready" | "empty" | "error">("loading");
   const [modelError, setModelError] = useState("");
   const [reload, setReload] = useState(0);
@@ -99,12 +102,16 @@ export function PlatformOverview({ datasets, onNavigate, topics, topicsError, to
         : <div className="platform-compact-list">{recent.map(job => {
           const result = job.result?.scoring_result_id;
           const name = datasets.find(item => item.id === job.dataset_id)?.name ?? "데이터 분석";
+          const model = modelName(jobModelId(job));
           return <button key={job.id} type="button" className="platform-list-link ghost"
             onClick={() => job.status === "Succeeded" && typeof result === "string"
               ? onOpenResult(result) : onNavigate("ml-jobs")}>
             <span className="platform-analysis">
               <span className="platform-resource-name" title={name}>{name}</span>
-              <time dateTime={job.created_at}>{formatRecordedAt(job.created_at)}</time>
+              <span className="platform-analysis-meta">
+                {model && <span title={jobModelId(job) ?? undefined}>{model}</span>}
+                <time dateTime={job.created_at}>{formatRecordedAt(job.created_at)}</time>
+              </span>
             </span>
             <small>{jobStatusLabel(job.status)} · {job.status === "Succeeded" && typeof result === "string" ? "결과" : "작업 이력"} →</small>
           </button>;

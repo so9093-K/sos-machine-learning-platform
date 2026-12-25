@@ -326,6 +326,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,su
 :is(button, a).platform-list-link.ghost:hover { color:var(--sos-accent); }
 a.platform-list-link.ghost span { color:var(--sos-muted); font-size:12px; }
 .platform-analysis { display:grid; min-width:0; gap:4px; }
+.platform-analysis-meta { display:flex; flex-wrap:wrap; gap:2px 12px; color:var(--sos-muted); font-size:var(--sos-caption-size); }
 .analysis-history-entry { display:flex; align-items:center; gap:6px 12px; flex-wrap:wrap; text-align:left; min-width:0; }
 .analysis-history-entry .platform-resource-name { flex:1 1 12rem; }
 .analysis-history-entry time, .platform-analysis time { color:var(--sos-muted); font-size:var(--sos-caption-size); font-variant-numeric:tabular-nums; }

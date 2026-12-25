@@ -251,6 +251,32 @@ try {
   assert.equal(isTopicCompatible({ features: ["a", "b"], output_type: "class_probability_v1" }, topic), false);
   assert.equal(isTopicCompatible({ features: ["a"], output_type: "anomaly_score_v1" }, topic), false);
   assert.equal(isTopicCompatible({ features: ["a", "c"], output_type: "anomaly_score_v1" }, topic), false);
+  // 이력은 시각만이 아니라 판정 조건과 모델로 구별한다. 목표 비율과 실제 검토 비율은 따로 표시한다.
+  const { jobConditionLabel, modelDisplayName, policyConditionLabel, reviewedLabel } =
+    await vite.ssrLoadModule("/src/analysis-history.ts");
+  assert.equal(policyConditionLabel({ mode: "quantile", alert_fraction: 0.05, threshold: null }), "상위 5% 기준");
+  assert.equal(policyConditionLabel({ mode: "quantile", alert_fraction: 0.00001 }), "상위 0.001% 기준");
+  assert.equal(policyConditionLabel({ mode: "fixed", alert_fraction: null, threshold: 0.65 }), "고정 임계값 0.65");
+  assert.equal(policyConditionLabel({ mode: "fixed", threshold: 0 }), "고정 임계값 0");
+  assert.equal(reviewedLabel({ predicted_anomalies: 104, score_count: 2000, alert_rate: 0.052 }),
+    "104건 / 2,000건 (5.2%)");
+  assert.equal(reviewedLabel({ predicted_anomalies: 134, score_count: 2010, alert_rate: 134 / 2010 }),
+    "134건 / 2,010건 (6.67%)");
+  assert.equal(reviewedLabel({ predicted_anomalies: 1, score_count: 100000, alert_rate: 0.00001 }),
+    "1건 / 100,000건 (0.001%)");
+  assert.equal(reviewedLabel({}), "미정의");
+  const policyJobs = [{ kind: "ml_policy", result: { policy_revision_id: "policy-a" },
+    spec: { scoring_result_id: "score-a", mode: "quantile", alert_fraction: 0.05, threshold: null } }];
+  const evaluated = (scoring, policy) => jobConditionLabel(
+    { kind: "ml_evaluate", result: null, spec: { scoring_result_id: scoring, policy_revision_id: policy } }, policyJobs);
+  assert.equal(evaluated("score-a", "policy-a"), "상위 5% 기준");
+  assert.equal(evaluated("score-b", "policy-a"), "상위 5% 기준 (다른 점수에서 산정)");
+  assert.equal(evaluated("score-a", null), "판정 기준 없음");
+  assert.equal(evaluated("score-a", "0123456789"), "판정 기준 01234567");
+  const activityModel = { features: ["a", "b"], output_type: "anomaly_score_v1", algorithm: "isolation_forest",
+    id: "model-0001", registry_version: "3" };
+  assert.equal(modelDisplayName(activityModel, [{ ...topic, name: "활동 이상 탐지" }]), "활동 이상 탐지 · v3");
+  assert.equal(modelDisplayName(activityModel, null), "Isolation Forest · v3");
   console.log("Navigation, result identity and input contracts: assertions passed");
 } finally {
   await vite.close();
