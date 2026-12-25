@@ -10,7 +10,7 @@ import type { PlaygroundRun } from "./ModelLabPlayground";
 import { canApplyModel, modelAvailableForNewWork, useModelOffering } from "./ModelOffering";
 import { modelCreatedLabel } from "./ModelCreationEvidence";
 import { isTopicCompatible } from "./ModelLabTaxonomy";
-import { taskGuides, topicGuides, topicTree, TaxonomyTrail, useTopicCatalog,
+import { GuideCards, taskGuides, topicGuides, topicTree, TaxonomyTrail, useTopicCatalog,
   type TaxonomyLinks } from "./ModelLabGuide";
 import { algorithmLabel, formatRecordedAt, modelVersionLabel } from "./display-format";
 import type { MLResourceKind } from "./PlatformNavigation";
@@ -163,6 +163,10 @@ export function TopicPlayground({ topicId, datasets, selectedDatasetId, preferre
   return <div className="playground-page">
     {trail && <TaxonomyTrail learningType={trail.learningType} task={trail.task} topic={topicId} links={links} />}
 
+    {/* 쓸모와 결과의 의미는 제공 모델이 없어도 볼 수 있게 펼쳐 둔다. */}
+    <p className="guide-lead">{guide.summary}</p>
+    <GuideCards heading="활용 방법" items={guide.uses} />
+
     {/* 적용 화면이 자체 카드이므로 바깥은 카드로 감싸지 않는다. */}
     <section className="guide-section playground-try" aria-labelledby="playground-try-heading">
       <h2 id="playground-try-heading">모델 적용</h2>
@@ -229,20 +233,8 @@ export function TopicPlayground({ topicId, datasets, selectedDatasetId, preferre
       </>}
     </section>
 
-    {canUpload && guide.publicData && <details className="panel playground-details">
-      <summary>공개 기준 데이터 등록</summary>
-      <p className="hint">{guide.publicData}</p>
-      <PublicDataImport topicId={topicId} onImported={dataset => {
-        onDatasetRegistered(dataset);
-        onSelectDataset(dataset.id);
-      }} />
-    </details>}
-
-    {taskGuides.anomaly_detection.reading && <details className="panel playground-details">
-      <summary>이상 점수 해석 방법</summary>
-      <div className="guide-cards">{taskGuides.anomaly_detection.reading.map(item =>
-        <article key={item.title} className="guide-card"><h3>{item.title}</h3><p>{item.text}</p></article>)}</div>
-    </details>}
+    {taskGuides.anomaly_detection.reading &&
+      <GuideCards heading="결과 해석" items={taskGuides.anomaly_detection.reading} />}
 
     {chosen && <ModelApiUsage model={chosen.model} endpoint={endpoint} endpointError={current?.error ?? ""}
       onRecheckEndpoint={() => setServingCheck(value => value + 1)} canInfer={canInfer}
@@ -256,12 +248,14 @@ export function TopicPlayground({ topicId, datasets, selectedDatasetId, preferre
       </article>)}</div>
     </details>}
 
-    <details className="panel playground-details">
-      <summary>활용 방법</summary>
-      <div className="guide-cards">{guide.uses.map(item => <article key={item.title} className="guide-card">
-        <h3>{item.title}</h3><p>{item.text}</p>
-      </article>)}</div>
-    </details>
+    {canUpload && guide.publicData && <details className="panel playground-details">
+      <summary>공개 기준 데이터 등록</summary>
+      <p className="hint">{guide.publicData}</p>
+      <PublicDataImport topicId={topicId} onImported={dataset => {
+        onDatasetRegistered(dataset);
+        onSelectDataset(dataset.id);
+      }} />
+    </details>}
 
     {topic && <details className="panel playground-details">
       <summary>입력 조건 · 모델 정보</summary>

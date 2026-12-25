@@ -147,7 +147,7 @@ export function TaxonomyTrail({ learningType, task, topic, links }: {
   </nav>;
 }
 
-function GuideCards({ heading, items }: { heading: string; items: GuideItem[] }) {
+export function GuideCards({ heading, items }: { heading: string; items: GuideItem[] }) {
   return <section className="guide-section" aria-label={heading}>
     <h2>{heading}</h2>
     <div className="guide-cards">{items.map(item => <article key={item.title} className="guide-card">
