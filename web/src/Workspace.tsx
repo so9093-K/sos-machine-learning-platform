@@ -353,7 +353,7 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
         datasets={datasets.map(d => ({ id: d.id, name: d.name, kind: d.kind }))}
         canViewModels={actor.capabilities.includes("job.read")}
         canWrite={canWrite} canPrepare={canRun}
-        onNavigate={setTab} onOpenTopic={openTopic} topics={topicCatalog.tree}
+        onNavigate={setTab} onOpenTopic={openTopic} topics={topicCatalog.tree} topicItems={topicCatalog.items}
         topicsLoading={!topicCatalog.items && !topicCatalog.error} topicsError={Boolean(topicCatalog.error)}
         onRetryTopics={topicCatalog.reload} onOpenResult={id => openResource("scoring", id)}
         datasetsLoading={catalog.loading} datasetsError={Boolean(catalog.readError)}
@@ -491,7 +491,7 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
         onOpenModelCatalog={() => navigateWithContext("ml", { datasetId: context.datasetId })}
         onScoring={startScoring} onApplyModel={model => void applyModel(model)} />}
       {tab === "scoring" && !resource && <ScoringWorkspace
-        datasets={datasets} preferredModelId={context.modelId ?? ""}
+        datasets={datasets} topics={topicCatalog.items} preferredModelId={context.modelId ?? ""}
         selectedDatasetId={context.datasetId ?? ""}
         onSelectDataset={datasetId => selectContext({ ...context, datasetId })}
         hasMoreDatasets={Boolean(catalog.nextCursor)} onLoadMoreDatasets={loadMoreDatasets}
@@ -505,7 +505,7 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
           preferredScoringId={context.scoringId ?? ""}
           onScoringSelected={scoringId => selectContext({ ...context, scoringId })}
           onNavigate={setTab} canRun={canRun} canCancel={canCancel}
-          onOpenResource={openResource} datasets={datasets} />}
+          onOpenResource={openResource} datasets={datasets} topics={topicCatalog.items} />}
       {actor.capabilities.includes("model.manage") && tab === "serving" && <ServingOperations onOpenResource={openResource}
         canOpenOperatorTools={canInspectStorage || canViewAudit} />}
       {canInspectStorage && tab === "storage" && <StoragePanel />}
@@ -514,7 +514,7 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
         active={tab === "ml-jobs" ? "ml" : "data"}
         onChange={view => setTab(view === "ml" ? "ml-jobs" : "jobs")}
         onNavigate={setTab} onOpenResource={openResource} datasets={datasets}
-        canCancel={canCancel}>
+        topics={topicCatalog.items} canCancel={canCancel}>
         {tab === "jobs" && <JobsPanel jobs={[...dataJobs.jobs, ...dataJobs.explorations].sort((a, b) =>
           b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id))}
           datasets={datasets} busy={busy} canCancel={canCancel}

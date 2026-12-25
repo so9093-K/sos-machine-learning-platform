@@ -2,20 +2,11 @@ import { useEffect, useState } from "react";
 import { formatError, request } from "./api";
 import { usePagedJobs } from "./usePagedJobs";
 import type { MLResourceKind, WorkspaceTab } from "./PlatformNavigation";
-import type { Dataset } from "./types";
+import type { AnalysisTopic, Dataset, JobSummary } from "./types";
+import { jobConditionLabel, jobModelId, useModelNames } from "./analysis-history";
 import { formatRecordedAt, jobStatusLabel } from "./display-format";
 
 type Kind = "scoring" | "policy" | "evaluation" | "explanation";
-type JobLike = {
-  id: string;
-  status: string;
-  created_at: string;
-  dataset_id?: string | null;
-  result?: object | null;
-  error?: string | null;
-  error_code?: string | null;
-  cancel_requested?: boolean;
-};
 const operations: Record<Kind, {
   label: string; tab: WorkspaceTab; resource: MLResourceKind; field: string;
 }> = {
@@ -25,13 +16,12 @@ const operations: Record<Kind, {
   explanation: { label: "설명", tab: "explanations", resource: "explanation", field: "explanation_result_id" },
 };
 type Activity = { id: string; kind: Kind; status: string; created: string;
-  datasetId: string | null; resultId: string | null; error: string | null; errorCode: string | null;
+  datasetId: string | null; modelId: string | null; condition: string | null; resultId: string | null; error: string | null; errorCode: string | null;
   cancelRequested: boolean };
-function toActivity(job: JobLike, kind: Kind): Activity {
-  const result = job.result as Record<string, unknown> | null | undefined;
-  const value = result?.[operations[kind].field];
+function toActivity(job: JobSummary, kind: Kind, policyJobs: readonly JobSummary[]): Activity {
+  const value = job.result?.[operations[kind].field];
   return { id: job.id, kind, status: job.status, created: job.created_at,
-    datasetId: job.dataset_id ?? null,
+    datasetId: job.dataset_id ?? null, modelId: jobModelId(job), condition: jobConditionLabel(job, policyJobs),
     resultId: typeof value === "string" ? value : null,
     error: job.error ?? null, errorCode: job.error_code ?? null,
     cancelRequested: job.cancel_requested === true };
@@ -111,11 +101,12 @@ function ActivityJobDetails({ job, canCancel, onChanged }: {
 }
 
 /** 조회된 Job 페이지에 있는 활동만 보여준다. 전체 Job 수나 완료 진행률을 추정하지 않는다. */
-export function MLActivityPanel({ compact = false, canCancel = false, datasets = [], onNavigate,
+export function MLActivityPanel({ compact = false, canCancel = false, datasets = [], topics, onNavigate,
   onOpenResource, onViewAll }: {
   compact?: boolean;
   canCancel?: boolean;
   datasets?: Dataset[];
+  topics: readonly AnalysisTopic[] | null;
   onNavigate: (tab: WorkspaceTab) => void;
   onOpenResource: (kind: MLResourceKind, id: string) => void;
   onViewAll?: () => void;
@@ -138,10 +129,11 @@ export function MLActivityPanel({ compact = false, canCancel = false, datasets =
   }
   useEffect(() => { void refresh(); }, []);
   const items = (Object.keys(operations) as Kind[])
-    .flatMap(kind => sources[kind].items.map(job => toActivity(job, kind)))
+    .flatMap(kind => sources[kind].items.map(job => toActivity(job, kind, policy.items)))
     .filter(job => filter === "all" || filter === job.kind)
     .sort((a, b) => b.created.localeCompare(a.created) || b.id.localeCompare(a.id))
     .slice(0, compact ? 4 : undefined);
+  const modelName = useModelNames(items.map(job => job.modelId), topics);
   // 작업 이력 화면에서는 위의 종류 탭이 제목 역할을 하므로 같은 제목을 반복하지 않는다.
   return <section className="panel ml-activity" aria-labelledby={compact ? "recent-ml-heading" : undefined}
     aria-label={compact ? undefined : "모델 적용 작업"}>
@@ -166,11 +158,11 @@ export function MLActivityPanel({ compact = false, canCancel = false, datasets =
     <div className="ml-activity-list">
       {items.map(job => <article className="ml-activity-row" key={job.kind + ":" + job.id}>
         <div className="ml-activity-title">
-          <strong>{operations[job.kind].label}
+          <strong>{operations[job.kind].label}{job.condition && ` · ${job.condition}`}
             {job.datasetId && <span> · {datasets.find(d => d.id === job.datasetId)?.name ??
               "Dataset " + job.datasetId.slice(0, 8)}</span>}</strong>
           <span className="ml-activity-meta" title={"Job " + job.id}>
-            {formatRecordedAt(job.created)}</span>
+            {[modelName(job.modelId), formatRecordedAt(job.created)].filter(Boolean).join(" · ")}</span>
           {job.status === "Failed" && <span className="ml-activity-error" title={job.errorCode ?? undefined}>
             {job.error ?? job.errorCode ?? "작업 실패"}</span>}
         </div>

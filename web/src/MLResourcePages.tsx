@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { describeError, formatError, request, type ErrorNotice as Notice } from "./api";
 import { ErrorNotice } from "./ErrorNotice";
 import { usePagedJobs } from "./usePagedJobs";
@@ -10,18 +10,21 @@ import { SensitivityChart } from "./FeatureSensitivity";
 import { MLDecisionPanel, type DecisionView } from "./MLDecisionPanel";
 import { ModelAreaNavigation, type MLNavigationContext, type MLResourceKind, type WorkspaceTab } from "./PlatformNavigation";
 import type {
-  Dataset, ModelRevision, ScoringResult, DecisionPolicyRevision, EvaluationRevision,
+  AnalysisTopic, Dataset, ModelRevision, ScoringResult, DecisionPolicyRevision, EvaluationRevision,
   ExplanationResult, ModelOffering, ModelOfferingPage,
 } from "./types";
 import {
   algorithmLabel, explanationMethodLabel, formatRecordedAt, jobStatusLabel, modelVersionLabel,
-  policyModeLabel, scoreDirectionLabel,
+  scoreDirectionLabel,
 } from "./display-format";
 import { ModelServingPanel } from "./ModelServingPanel";
 import { ModelCreationEvidence, modelCreatedLabel, modelImportSource } from "./ModelCreationEvidence";
 import { ModelEvaluationEvidence } from "./ModelEvaluationEvidence";
 import { canApplyModel, ModelOfferingPanel, modelAvailableForNewWork, useModelOffering } from "./ModelOffering";
 import { EvaluationSummary } from "./EvaluationSummary";
+import {
+  jobConditionLabel, jobModelId, policyConditionLabel, reviewedLabel, useModelNames,
+} from "./analysis-history";
 
 type OpenResource = (kind: MLResourceKind, id: string) => void;
 const resultConfig = {
@@ -261,14 +264,13 @@ export function MLResourceDetail({ kind, id, onNavigateResult, onOpenResource, o
       const r = data as DecisionPolicyRevision;
       return <>
         <dl className="ml-resource-fields">
-          <Field label="판정 방식">{policyModeLabel(r.mode)}</Field>
-          <Field label="임계값">{amount(r.threshold)}</Field>
-          <Field label="설정 경보 비율">{r.alert_fraction === null ? "해당 없음" : amount(r.alert_fraction)}</Field>
-          <Field label="실제 이상 판정 건수">{amount(r.decision_summary.predicted_anomalies)}</Field>
+          <Field label="판정 기준">{policyConditionLabel(r)}</Field>
+          <Field label="적용 임계값">{amount(r.threshold)}</Field>
+          <Field label="실제 검토 대상">{reviewedLabel(r.decision_summary)}</Field>
           <Field label="기준 점수 결과"><ResourceLink label="점수 결과 상세" id={r.scoring_result_id}
             onOpen={() => onOpenResource("scoring", r.scoring_result_id)} /></Field>
         </dl>
-        <p className="hint">동점이 있을 때 설정된 경보 비율과 실제 판정 비율은 다를 수 있습니다.</p>
+        {r.mode === "quantile" && <p className="hint">상위 비율은 목표입니다. 점수에 동점이 있으면 실제 검토 비율과 다를 수 있습니다.</p>}
       </>;
     })()}
     {kind === "evaluation" && (() => {
@@ -310,11 +312,11 @@ function revisionId(job: { result: { [key: string]: unknown } | null }, key: str
 }
 
 type JobRow = { status: string; created_at: string; error?: string | null; error_code?: string | null };
-/** 작업 이력 한 줄: 대상·상태·시각을 보이고 실패하면 원인 메시지를 함께 보인다. */
-function JobRowSummary({ job, subject }: { job: JobRow; subject: string }) {
+/** 작업 이력 한 줄: 대상·구별 정보·상태·시각을 보이고 실패하면 원인 메시지를 함께 보인다. */
+function JobRowSummary({ job, subject, detail }: { job: JobRow; subject: string; detail?: string | null }) {
   return <span className="ml-resource-row-summary">
     <strong>{subject}</strong>
-    <small>{jobStatusLabel(job.status)} · {formatRecordedAt(job.created_at)}</small>
+    <small>{detail && `${detail} · `}{jobStatusLabel(job.status)} · {formatRecordedAt(job.created_at)}</small>
     {job.status === "Failed" && <small className="ml-resource-row-error" title={job.error_code ?? undefined}>
       {job.error ?? job.error_code ?? "작업 실패"}</small>}
   </span>;
@@ -323,7 +325,8 @@ function JobRowSummary({ job, subject }: { job: JobRow; subject: string }) {
 /** 특정 학습 화면을 거치지 않고 Model Revision과 Dataset으로 Scoring한다. */
 export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets, preferredModelId, canRun, canCancel,
   onOpenResource, onModelSelected, onNavigate, isAdministrator = false,
-  hasMoreDatasets = false, onLoadMoreDatasets, canUpload = false, onDatasetRegistered, onPrepareInput }: {
+  hasMoreDatasets = false, onLoadMoreDatasets, canUpload = false, onDatasetRegistered, onPrepareInput, topics }: {
+  topics: readonly AnalysisTopic[] | null;
   selectedDatasetId?: string; onSelectDataset?: (id: string) => void;
   datasets: Dataset[]; preferredModelId: string; canRun: boolean; canCancel: boolean; isAdministrator?: boolean;
   onOpenResource: OpenResource; onModelSelected: (id: string) => void;
@@ -335,6 +338,7 @@ export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets,
   const [offered, setOffered] = useState<ModelOffering[]>([]);
   const [offeredCursor, setOfferedCursor] = useState<string | null>(null);
   const scores = usePagedJobs("ml_score");
+  const modelName = useModelNames(scores.items.map(jobModelId), topics);
   const [model, setModel] = useState<ModelRevision | null>(null);
   const [error, setError] = useState("");
   const [resultFocused, setResultFocused] = useState(false);
@@ -439,7 +443,7 @@ export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets,
       <div className="ml-resource-list">
         {scores.items.map(j => <div key={j.id} className="ml-resource-row">
           <JobRowSummary job={j} subject={datasets.find(d => d.id === j.dataset_id)?.name ??
-            (j.dataset_id ? shortId(j.dataset_id) : "Dataset 미상")} />
+            (j.dataset_id ? shortId(j.dataset_id) : "Dataset 미상")} detail={modelName(jobModelId(j))} />
           {revisionId(j,"scoring_result_id") &&
             <button className="secondary"
               onClick={() => onOpenResource("scoring", revisionId(j,"scoring_result_id")!)}>
@@ -456,13 +460,15 @@ export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets,
 
 /** Scoring Result를 직접 선택해 정책·평가·설명을 독립 실행한다. */
 export function DecisionWorkspace({ view, preferredScoringId, canRun, canCancel,
-  onOpenResource, onScoringSelected, onNavigate, datasets = [] }: {
+  onOpenResource, onScoringSelected, onNavigate, datasets = [], topics }: {
+  topics: readonly AnalysisTopic[] | null;
   view: DecisionView; preferredScoringId: string; datasets?: Dataset[];
   canRun: boolean; canCancel: boolean; onOpenResource: OpenResource;
   onScoringSelected: (id: string) => void;
   onNavigate: (tab: "scoring") => void;
 }) {
   const scores = usePagedJobs("ml_score");
+  const modelName = useModelNames(scores.items.map(jobModelId), topics);
   const policies = usePagedJobs("ml_policy");
   const evaluations = usePagedJobs("ml_evaluate");
   const explanations = usePagedJobs("ml_explain");
@@ -480,6 +486,8 @@ export function DecisionWorkspace({ view, preferredScoringId, canRun, canCancel,
   useEffect(() => {
     void scores.refresh().catch(e => setError(formatError(e)));
     void history.refresh().catch(e => setError(formatError(e)));
+    // 평가 이력의 판정 조건은 판정 기준 작업에서 읽는다.
+    if (view === "evaluation") void policies.refresh().catch(e => setError(formatError(e)));
   }, [view]);
   useEffect(() => {
     let active = true; setScoring(null); setError("");
@@ -489,18 +497,19 @@ export function DecisionWorkspace({ view, preferredScoringId, canRun, canCancel,
       .catch(e => { if (active) setError(formatError(e)); });
     return () => { active = false; };
   }, [loadedScoringId, scoringLookupRevision]);
-  // 점수 결과 ID 대신 분석한 Dataset과 계산 시각으로 고른다.
-  const available = useMemo(() => {
+  // 점수 결과 ID 대신 분석한 Dataset·모델과 계산 시각으로 고른다.
+  const available = (() => {
     const options = new Map<string, string>();
     for (const job of scores.items) {
       const id = revisionId(job, "scoring_result_id");
       if (!id || options.has(id)) continue;
       const dataset = datasets.find(d => d.id === job.dataset_id)?.name ??
         (job.dataset_id ? shortId(job.dataset_id) : "Dataset 미상");
-      options.set(id, `${dataset} · ${formatRecordedAt(job.created_at)}`);
+      options.set(id, [dataset, modelName(jobModelId(job)), formatRecordedAt(job.created_at)]
+        .filter(Boolean).join(" · "));
     }
     return options;
-  }, [scores.items, datasets]);
+  })();
   const config = resultConfig[view];
   return <div className="ml-resource-workspace">
     <section className="panel">
@@ -563,7 +572,8 @@ export function DecisionWorkspace({ view, preferredScoringId, canRun, canCancel,
       </div>
       <div className="ml-resource-list">
         {history.items.map(j => <div className="ml-resource-row" key={j.id}>
-          <JobRowSummary job={j} subject={config.title} />
+          <JobRowSummary job={j} subject={[config.title, jobConditionLabel(j, policies.items)].filter(Boolean).join(" · ")}
+            detail={datasets.find(d => d.id === j.dataset_id)?.name} />
           {revisionId(j,config.field) && <button className="secondary"
             onClick={() => onOpenResource(view, revisionId(j,config.field)!)}>
             결과 열기 →
