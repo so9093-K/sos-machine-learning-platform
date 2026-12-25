@@ -33,6 +33,10 @@ REPLICA_CPUS = 0.25
 FAILED_STATUSES = frozenset({"DEPLOY_FAILED", "UNHEALTHY"})
 # Ray가 실제로 적용한 Config에서 의도와 비교하는 항목. Ray는 제출한 값을 그대로 돌려준다.
 _COMPARED = ("import_path", "route_prefix", "args", "deployments")
+# 복제본이 모델 복원과 응답에 쓰는 판본 기록. 보관·Registry 등록처럼 게시 뒤 바뀌는 상태를 넣으면
+# 같은 모델인데도 지문이 달라져 정상 응답이 거부되고 복제본이 다시 배포된다.
+_REPLICA_FIELDS = ("id", "algorithm", "features", "params", "runtime", "job_id", "attempt_id",
+                   "location", "sha256", "lifecycle_state")
 
 
 def application_name(endpoint_id: str, revision_id: str) -> str:
@@ -45,7 +49,8 @@ def route_prefix(endpoint_id: str, revision_id: str) -> str:
 
 
 def application_config(endpoint_id: str, revision: dict) -> dict:
-    """Endpoint·판본 하나의 Serve 애플리케이션. 같은 판본 기록은 같은 설정을 만든다."""
+    """Endpoint·판본 하나의 Serve 애플리케이션. 판본 행을 어떻게 조회했든 같은 모델은 같은 설정을 만든다."""
+    revision = {name: revision[name] for name in _REPLICA_FIELDS}
     deployments = [{"name": "model", "num_replicas": 1,
                     "ray_actor_options": {"num_cpus": REPLICA_CPUS}}]
     # 판본 기록·배포 설정이 바뀌면 지문도 바뀐다. 복제본은 시작할 때 받은 지문을 그대로 알린다.
