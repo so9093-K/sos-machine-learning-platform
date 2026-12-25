@@ -349,7 +349,7 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
         datasetSelected={Boolean(selected)} waitingForJob={tab === "jobs"}
         onReturn={() => { if (preparingModel.model) void applyModel(preparingModel.model, selected); }}
         onDismiss={() => selectContext({ ...context, modelId: undefined })} />}
-      {tab === "overview" && <PlatformOverview brandName={brandName}
+      {tab === "overview" && <PlatformOverview
         datasets={datasets.map(d => ({ id: d.id, name: d.name, kind: d.kind }))}
         canViewModels={actor.capabilities.includes("job.read")}
         canWrite={canWrite} canPrepare={canRun}

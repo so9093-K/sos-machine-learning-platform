@@ -156,7 +156,7 @@ export function TopicPlayground({ topicId, datasets, selectedDatasetId, preferre
   const guide = topicGuides[topicId];
   if (!guide || (catalog.items && !topic)) return <section className="panel">
     <h2>알 수 없는 분석 주제</h2>
-    <p className="muted">요청한 분석 주제를 찾을 수 없습니다. 왼쪽 메뉴의 분석 주제에서 다시 선택하세요.</p>
+    <p className="muted">요청한 분석 주제를 찾을 수 없습니다. 메뉴의 분석 주제에서 다시 선택하세요.</p>
   </section>;
   const groups = topicFeatureGroups[topicId] ?? [];
 
@@ -166,7 +166,7 @@ export function TopicPlayground({ topicId, datasets, selectedDatasetId, preferre
     {/* 적용 화면이 자체 카드이므로 바깥은 카드로 감싸지 않는다. */}
     <section className="guide-section playground-try" aria-labelledby="playground-try-heading">
       <h2 id="playground-try-heading">모델 적용</h2>
-      <p className="muted">제공 모델을 Dataset 또는 직접 입력한 값에 적용해 이상 점수를 계산하고, 점수가 높은 관측의 입력값을 학습 기준과 비교합니다.</p>
+      <p className="muted">데이터를 선택하거나 값을 직접 입력해 이상 점수를 확인합니다.</p>
       {(catalog.error || offeredError) && <div role="alert" className="guide-state">
         <p>모델을 불러오지 못했습니다. {catalog.error || offeredError}</p>
         <button type="button" className="secondary" onClick={() => { catalog.reload(); setRetry(value => value + 1); }}>
@@ -212,7 +212,7 @@ export function TopicPlayground({ topicId, datasets, selectedDatasetId, preferre
             <summary>기준 데이터 평가 · {evidence.length}개 데이터셋</summary>
             <PublishedEvaluations items={evidence} />
           </details>}
-          {!chosen.offered && <p className="hint">사용자에게 제공되지 않은 판본입니다. {isAdministrator
+          {!chosen.offered && <p className="hint">일반 사용자에게 제공되지 않은 모델 버전입니다. {isAdministrator
             ? "관리자 권한으로 적용합니다." : "소유자 권한으로 적용합니다."}</p>}
         </div>
         {!canRun && <div className="playground-notice" role="status">
@@ -238,11 +238,11 @@ export function TopicPlayground({ topicId, datasets, selectedDatasetId, preferre
       }} />
     </details>}
 
-    {taskGuides.anomaly_detection.reading && <section className="guide-section" aria-labelledby="playground-reading">
-      <h2 id="playground-reading">결과 해석</h2>
+    {taskGuides.anomaly_detection.reading && <details className="panel playground-details">
+      <summary>이상 점수 해석 방법</summary>
       <div className="guide-cards">{taskGuides.anomaly_detection.reading.map(item =>
         <article key={item.title} className="guide-card"><h3>{item.title}</h3><p>{item.text}</p></article>)}</div>
-    </section>}
+    </details>}
 
     {chosen && <ModelApiUsage model={chosen.model} endpoint={endpoint} endpointError={current?.error ?? ""}
       onRecheckEndpoint={() => setServingCheck(value => value + 1)} canInfer={canInfer}
@@ -268,14 +268,14 @@ export function TopicPlayground({ topicId, datasets, selectedDatasetId, preferre
       <p>입력 항목 {topic.required_features.length}개 · {guide.input.summary}</p>
       {[...groups.map(group => ({ id: group.id, title: group.title,
         names: topic.required_features.filter(name => group.features.includes(name)) })),
-        { id: "other", title: "그 밖의 Feature", names: topic.required_features.filter(name =>
+        { id: "other", title: "기타 입력 항목", names: topic.required_features.filter(name =>
           !groups.some(group => group.features.includes(name))) }]
         .filter(group => group.names.length > 0).map(group => <div key={group.id} className="playground-feature-group">
           <strong>{group.title} · {group.names.length}개</strong>
           <p>{group.names.map(activityFeatureLabel).join(" · ")}</p>
         </div>)}
       {chosen && <p className="hint">{algorithmLabel(chosen.model.algorithm)} · {modelVersionLabel(chosen.model)}
-        · {modelCreatedLabel(chosen.model)} {formatRecordedAt(chosen.model.created_at)} · 판본 {chosen.model.id}</p>}
+        · {modelCreatedLabel(chosen.model)} {formatRecordedAt(chosen.model.created_at)} · 모델 버전 ID {chosen.model.id}</p>}
     </details>}
   </div>;
 }

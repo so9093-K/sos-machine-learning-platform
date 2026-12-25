@@ -62,21 +62,21 @@ export function ModelCatalog({ onOpenModel, onScoreModel, canRun = false, datase
   }
   return <section className="panel model-version-panel" aria-labelledby="offered-models-heading">
     <div className="panel-head"><div><h2 id="offered-models-heading">{title}</h2>
-      <p>준비된 모델의 목적과 입력 조건을 확인한 뒤 자신의 Dataset에 적용합니다.</p></div>
+      <p>준비된 모델의 목적과 입력 조건을 확인한 뒤 내 데이터에 적용합니다.</p></div>
       <div className="actions">
         <button type="button" className="secondary" onClick={() => setRevision(x => x + 1)}>새로고침</button>
       </div>
     </div>
     {!canRun && <p className="hint">조회 전용 · 모델 설명과 입력 조건을 확인할 수 있습니다. 데이터 적용에는 작업 실행 권한이 필요합니다.</p>}
     {datasetId && <div className="model-dataset-context">
-      <strong>선택 Dataset · {datasetName || "선택한 Dataset"}</strong>
-      <p className="hint">모델별 Feature 이름·자료형을 비교합니다. 입력 구조 일치는 성능·업무 적합성 검증이 아닙니다.</p>
+      <strong>선택 데이터 · {datasetName || "선택한 데이터"}</strong>
+      <p className="hint">입력 항목의 이름과 자료형을 비교합니다. 성능과 업무 적합성은 별도 확인이 필요합니다.</p>
       {onClearDataset && <>
-        <button type="button" className="secondary" onClick={onClearDataset}>Dataset 선택 해제</button>
-        <p className="hint">선택 해제 후 모델 적용 화면에서 다른 Dataset을 고르거나 값 직접 입력을 확인할 수 있습니다.</p>
+        <button type="button" className="secondary" onClick={onClearDataset}>데이터 선택 해제</button>
+        <p className="hint">선택 해제 후 모델 적용 화면에서 다른 데이터를 고르거나 값 직접 입력을 확인할 수 있습니다.</p>
       </>}
-      {!currentSchema?.columns && !currentSchema?.error && <p role="status">Dataset 입력 구조 확인 중…</p>}
-      {currentSchema?.error && <p role="alert">Dataset 입력 구조 조회 실패 · {currentSchema.error}</p>}
+      {!currentSchema?.columns && !currentSchema?.error && <p role="status">데이터 구조 확인 중…</p>}
+      {currentSchema?.error && <p role="alert">데이터 구조 조회 실패 · {currentSchema.error}</p>}
     </div>}
     {loading && <p role="status">사용할 수 있는 모델을 조회하고 있습니다.</p>}
     {error && <p role="alert">{error}</p>}

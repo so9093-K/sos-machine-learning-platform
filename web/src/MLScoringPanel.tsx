@@ -5,7 +5,7 @@ import { usePagedJobs } from "./usePagedJobs";
 import { ScoringObservationExplorer } from "./ScoringObservationExplorer";
 import type { MLResourceKind } from "./PlatformNavigation";
 import type { Dataset, DatasetColumns, Job, ModelRevision, ScoringResult } from "./types";
-import { formatDtype, jobStatusLabel } from "./display-format";
+import { formatDtype, formatRecordedAt, jobStatusLabel } from "./display-format";
 
 type Props = {
   selectedDatasetId?: string;
@@ -21,7 +21,7 @@ type Props = {
   canUpload?: boolean;
   onDatasetRegistered?: (dataset: Dataset) => void;
   onResultViewChange?: (visible: boolean) => void;
-  /** 선택한 Dataset의 입력 구조가 모델과 일치하는지 확인될 때마다 알린다. */
+  /** 선택한 데이터의 입력 구조가 모델과 일치하는지 확인될 때마다 알린다. */
   onInputReadyChange?: (datasetId: string, ready: boolean) => void;
   onTryObservation?: (
     features: Record<string, number | null>, rowIndex: number, score: number,
@@ -134,7 +134,7 @@ export function MLScoringPanel({
   }, [selectedJob?.status, selectedJob?.result?.scoring_result_id, resultRetry]);
 
   useEffect(() => {
-    if (selectedJob?.id) resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (selectedJob?.id) resultRef.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
   }, [selectedJob?.id]);
 
   const checkedColumns = columnStatus === "ready" && columnsDatasetId === datasetId;
@@ -257,7 +257,7 @@ export function MLScoringPanel({
 
   return <section className={`panel ml-scoring-panel${visibleResult ? " scoring-has-result" : ""}`} aria-label="독립 이상 점수 계산">
     {previousJobNotice && <div role="status" className="notice-blocked">
-      이전 Dataset에서 시작한 점수 계산 Job은 자동 취소되지 않습니다.
+      이전 데이터의 분석 작업은 자동 취소되지 않습니다.
       완료 여부는 작업 이력에서 확인할 수 있습니다.
       <button type="button" className="secondary" onClick={() => setPreviousJobNotice(false)}>
         안내 닫기
@@ -268,9 +268,9 @@ export function MLScoringPanel({
       <details><summary>요청 오류와 복구 정보</summary><p>{error}</p></details>
     </div>}
     {selectedJob && <div className="result scoring-result-first" ref={resultRef}>
-      {!visibleResult && <h4>Dataset 분석 · {jobStatusLabel(selectedJob.status)}</h4>}
-      {!visibleResult && <p className="hint">분석 중인 Dataset: <strong>{
-        datasets.find(d => d.id === selectedJob.dataset_id)?.name ?? "현재 목록 밖의 Dataset"}</strong></p>}
+      {!visibleResult && <h4>데이터 분석 · {jobStatusLabel(selectedJob.status)}</h4>}
+      {!visibleResult && <p className="hint">분석 대상 · <strong>{
+        datasets.find(d => d.id === selectedJob.dataset_id)?.name ?? "현재 목록에 없는 데이터"}</strong></p>}
       {!TERMINAL.has(selectedJob.status) && <p className="scoring-result-preview">
         완료되면 이 자리에 전체 관측값의 점수 분포와 점수가 높은 관측값이 표시됩니다.</p>}
       {canCancel && ["Queued", "Running"].includes(selectedJob.status) &&
@@ -302,8 +302,8 @@ export function MLScoringPanel({
         <p role="status">완료된 분석의 결과 판본을 조회하는 중입니다.</p>}
       {visibleResult && <div className="scoring-result-complete">
         {model.creation_evidence_visible && visibleResult.dataset_id === model.dataset_id && visibleResult.dataset_version === model.dataset_version &&
-          <p className="hint">학습에 사용한 동일 Dataset 판본의 결과입니다.
-            독립된 Test 데이터에서 얻은 성능으로 해석하지 마세요.</p>}
+          <p className="hint">학습에 사용한 데이터와 같은 버전입니다.
+            별도의 시험 데이터에서 얻은 성능으로 해석하지 마세요.</p>}
         <ScoringObservationExplorer key={visibleResult.id} result={visibleResult} canRun={canRun}
           canCancel={canCancel} onOpenResource={onOpenResource} onTryObservation={onTryObservation} />
         {(typeof visibleResult.ranking_metrics?.average_precision === "number" ||
@@ -325,7 +325,7 @@ export function MLScoringPanel({
       const form = <div className="scoring-next-analysis-body">
     <div className="form-row">
       <label>등록 데이터 선택
-        <select aria-label="모델에 적용할 Dataset" value={datasetId}
+        <select aria-label="모델에 적용할 데이터" value={datasetId}
           disabled={submitted || uploading}
           onChange={e => chooseDataset(e.target.value)}>
           <option value="">분석할 데이터 선택</option>
@@ -334,7 +334,7 @@ export function MLScoringPanel({
         </select>
       </label>
       <label>정답 레이블 (선택 · 0/1 숫자형)
-        <select aria-label="Scoring 정답 레이블" value={labelColumn}
+        <select aria-label="정답 레이블" value={labelColumn}
           disabled={submitted || uploading}
           onChange={e => setLabelColumn(e.target.value)}>
           <option value="">레이블 없음</option>
@@ -345,7 +345,7 @@ export function MLScoringPanel({
         </select>
       </label>
       {checkedColumns && <label>관측 시각 (선택)
-        <select aria-label="Scoring 관측 시각 컬럼" value={timeColumn}
+        <select aria-label="관측 시각 항목" value={timeColumn}
           disabled={submitted || uploading}
           onChange={e => setTimeColumnChoice(e.target.value)}>
           <option value="">관측 시각 보존 안 함</option>
@@ -366,18 +366,18 @@ export function MLScoringPanel({
             event.currentTarget.value = "";
           }} />
       </label>
-      <p className="hint">CSV·Parquet 파일을 Dataset으로 등록한 뒤 입력 조건을 확인합니다.
+      <p className="hint">CSV·Parquet 파일을 데이터로 등록한 뒤 입력 조건을 확인합니다.
         등록이 끝나도 점수 계산은 자동 제출하지 않습니다. 선택 모델에 기록된 Feature 이름·자료형의 데이터가 필요합니다.</p>
       {uploading && <div role="status" className="scoring-upload-status">
         <p>{uploadProgress?.phase === "registering"
-          ? "파일 전송 완료 · 서버에서 검증하고 Dataset을 등록하고 있습니다."
+          ? "파일 전송 완료 · 서버에서 검증하고 데이터를 등록하고 있습니다."
           : `파일 전송 중 · ${uploadProgress?.total ? Math.floor(100 * uploadProgress.loaded / uploadProgress.total) : 0}%`}</p>
         {uploadProgress?.phase === "transferring" && uploadProgress.total > 0 &&
           <progress max={uploadProgress.total} value={uploadProgress.loaded} aria-label="파일 전송 진행률" />}
       </div>}
       {uploadError && <div role="alert" className="notice-blocked">
         <strong>파일을 등록하지 못했습니다.</strong>
-        <p>파일 형식과 크기, 연결 상태를 확인해 주세요. 등록 여부가 불확실하면 Dataset 목록에서 먼저 확인해 주세요.</p>
+        <p>파일 형식과 크기, 연결 상태를 확인해 주세요. 등록 여부가 불확실하면 데이터 목록에서 먼저 확인해 주세요.</p>
         <details><summary>오류 진단 정보</summary><p>{uploadError}</p></details>
       </div>}
     </details>}
@@ -387,21 +387,21 @@ export function MLScoringPanel({
         void onLoadMoreDatasets().catch(e => setError(formatError(e)))
           .finally(() => setLoadingMoreDatasets(false));
       }}>
-      {loadingMoreDatasets ? "Dataset 불러오는 중…" : "데이터 추가 조회"}
+      {loadingMoreDatasets ? "데이터 조회 중…" : "데이터 추가 조회"}
     </button>}
-    {columnStatus === "loading" && <p role="status">Dataset의 입력 컬럼을 확인하는 중입니다.</p>}
+    {columnStatus === "loading" && <p role="status">데이터의 입력 컬럼을 확인하는 중입니다.</p>}
     {columnStatus === "error" && <div role="alert"><p>입력 컬럼을 조회하지 못했습니다: {columnError}</p>
       <button type="button" className="secondary" onClick={() => setColumnsRetry(value => value + 1)}>입력 구조 재조회</button></div>}
     {checkedColumns && <ModelDatasetCompatibility model={model} columns={columns}
       onPrepare={onPrepareInput && datasetId ? () => onPrepareInput(datasetId) : undefined} />}
     {model.creation_evidence_visible && datasetId === model.dataset_id && <p className="hint">
-      모델 학습에 사용한 Dataset과 같은 ID입니다. 판본이 같다면 해당 점수는 독립 Test 성능이 아닙니다.
+      학습 데이터와 같은 ID입니다. 버전도 같으면 독립적인 평가에 사용할 수 없습니다.
     </p>}
     {!datasetId && <p className="scoring-action-hint">분석할 데이터를 먼저 선택하세요.</p>}
-    {datasetId && !inputReady && columnStatus === "loading" && <p className="scoring-action-hint">Dataset의 입력 조건을 확인하는 중입니다.</p>}
+    {datasetId && !inputReady && columnStatus === "loading" && <p className="scoring-action-hint">데이터의 입력 조건을 확인하는 중입니다.</p>}
     {!canRun && <p className="scoring-action-hint">현재 계정에는 점수 계산 실행 권한이 없습니다.</p>}
     <button className="primary-action" disabled={!canRun || submitted || uploading || !inputReady} onClick={() => void create()}>
-      {submitted ? "점수 계산 요청 중…" : "이 Dataset 분석 시작 →"}
+      {submitted ? "점수 계산 요청 중…" : "분석 실행 →"}
     </button>
     {datasets.length > 0 && canUpload && onDatasetRegistered && <details className="scoring-file-input"
       open={datasets.length === 0 || uploading || Boolean(uploadError) || undefined}>
@@ -414,18 +414,18 @@ export function MLScoringPanel({
             event.currentTarget.value = "";
           }} />
       </label>
-      <p className="hint">CSV·Parquet 파일을 Dataset으로 등록한 뒤 입력 조건을 확인합니다.
+      <p className="hint">CSV·Parquet 파일을 데이터로 등록한 뒤 입력 조건을 확인합니다.
         등록이 끝나도 점수 계산은 자동 제출하지 않습니다. 선택 모델에 기록된 Feature 이름·자료형의 데이터가 필요합니다.</p>
       {uploading && <div role="status" className="scoring-upload-status">
         <p>{uploadProgress?.phase === "registering"
-          ? "파일 전송 완료 · 서버에서 검증하고 Dataset을 등록하고 있습니다."
+          ? "파일 전송 완료 · 서버에서 검증하고 데이터를 등록하고 있습니다."
           : `파일 전송 중 · ${uploadProgress?.total ? Math.floor(100 * uploadProgress.loaded / uploadProgress.total) : 0}%`}</p>
         {uploadProgress?.phase === "transferring" && uploadProgress.total > 0 &&
           <progress max={uploadProgress.total} value={uploadProgress.loaded} aria-label="파일 전송 진행률" />}
       </div>}
       {uploadError && <div role="alert" className="notice-blocked">
         <strong>파일을 등록하지 못했습니다.</strong>
-        <p>파일 형식과 크기, 연결 상태를 확인해 주세요. 등록 여부가 불확실하면 Dataset 목록에서 먼저 확인해 주세요.</p>
+        <p>파일 형식과 크기, 연결 상태를 확인해 주세요. 등록 여부가 불확실하면 데이터 목록에서 먼저 확인해 주세요.</p>
         <details><summary>오류 진단 정보</summary><p>{uploadError}</p></details>
       </div>}
     </details>}
@@ -434,7 +434,7 @@ export function MLScoringPanel({
       <p className="hint">모델 학습 때의 Feature 이름·자료형이 일치해야 합니다. 실제 값은 실행 시 검증합니다.
         결과 레이블을 지정한 경우에만 지원되는 순위 지표를 계산합니다.
         원본의 명시적 시간대가 있는 관측 시각만 결과에 보존하며,
-        관측 시각의 보존만으로 시간 분할이나 독립 Test 평가를 의미하지 않습니다.
+        관측 시각을 보존해도 시간 분할이나 독립 평가가 보장되지는 않습니다.
         이상 점수는 사건 확률이 아닙니다.</p>
     </details>
     <details className="scoring-history" onToggle={event => {
@@ -446,12 +446,15 @@ export function MLScoringPanel({
     }}><summary>이 모델의 이전 점수 계산</summary>
     <div className="steps">
       {historyError && <p role="alert">이전 점수 계산 이력을 확인하지 못했습니다: {historyError}</p>}
-      <strong>이 모델의 점수 계산 이력</strong>
-      {available.map(item => <button key={item.id} className="secondary"
+      {available.map(item => <button key={item.id} className="secondary analysis-history-entry"
         type="button" disabled={submitted || uploading}
         aria-pressed={selectedJob?.id === item.id}
         onClick={() => void selectHistory(item.id)}>
-        {item.id.slice(0, 8)} · {jobStatusLabel(item.status)}
+        <span className="platform-resource-name">
+          {datasets.find(dataset => dataset.id === item.dataset_id)?.name ?? "데이터 분석"}
+        </span>
+        <time dateTime={item.created_at}>{formatRecordedAt(item.created_at)}</time>
+        {jobStatusLabel(item.status)}
         {loadingHistoryId === item.id ? " · 결과 조회 중…" : selectedJob?.id === item.id ? " · 선택됨" : " · 결과 확인"}
       </button>)}
       {available.length === 0 && <p className="hint">현재 조회한 이력에 이 모델의 점수 계산 기록이 없습니다.</p>}

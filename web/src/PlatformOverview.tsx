@@ -8,7 +8,6 @@ import type { WorkspaceTab } from "./PlatformNavigation";
 
 type DatasetLink = { id: string; name: string; kind: string };
 type Props = {
-  brandName: string;
   datasets: DatasetLink[];
   canViewModels?: boolean;
   canWrite?: boolean;
@@ -27,7 +26,7 @@ type Props = {
 
 const kindLabels: Record<string, string> = { file: "파일", iceberg: "Iceberg 테이블" };
 
-export function PlatformOverview({ brandName, datasets, onNavigate, topics, topicsError, topicsLoading, onRetryTopics,
+export function PlatformOverview({ datasets, onNavigate, topics, topicsError, topicsLoading, onRetryTopics,
   onOpenTopic, onOpenResult, datasetsLoading, datasetsError, onOpenDataset, canViewModels = true,
   canWrite = true, canPrepare = true }: Props) {
   const subjects = topics.flatMap(group => group.tasks.flatMap(task => task.topics));
@@ -53,10 +52,6 @@ export function PlatformOverview({ brandName, datasets, onNavigate, topics, topi
     return () => { active = false; };
   }, [reload, canViewModels]);
   return <div className="platform-home">
-    <section className="platform-intro">
-      <span className="eyebrow">{brandName} · EXPLORE · UNDERSTAND · APPLY</span>
-      <p>데이터의 특징을 살펴보고 내 데이터에 모델을 적용해 결과를 해석합니다.</p>
-    </section>
     <section aria-labelledby="available-work-heading">
       <h2 className="platform-section-title" id="available-work-heading">주요 기능</h2>
       <div className="platform-destinations">
@@ -69,12 +64,11 @@ export function PlatformOverview({ brandName, datasets, onNavigate, topics, topi
         </article>
         <article className="panel platform-destination">
           <h3>모델 활용</h3>
-          <p>제공된 모델의 목적과 입력 조건을 확인하고 데이터에 적용합니다.</p>
+          <p>모델을 선택해 내 데이터나 직접 입력한 값으로 시험합니다.</p>
           {!canViewModels ? <p>모델 조회 권한 없음</p> : <>
-            <p role="status">{modelState === "loading" ? "모델 제공 상태 확인 중…"
-              : modelState === "ready" ? "제공 모델 있음 · 목적·입력 조건 확인 후 선택"
+            {modelState !== "ready" && <p role="status">{modelState === "loading" ? "모델 제공 상태 확인 중…"
               : modelState === "empty" ? "현재 사용 가능한 모델 없음"
-              : "모델 목록 조회 실패"}</p>
+              : "모델 목록 조회 실패"}</p>}
             {modelState === "error" && <p role="alert">{modelError}</p>}
             {(modelState === "empty" || modelState === "error") &&
               <button type="button" className="secondary" onClick={() => setReload(value => value + 1)}>모델 목록 재조회</button>}
@@ -90,7 +84,7 @@ export function PlatformOverview({ brandName, datasets, onNavigate, topics, topi
       </div> : topicsLoading ? <p role="status">분석 주제 조회 중…</p>
         : !subjects.length ? <p>현재 이용 가능한 분석 주제가 없습니다.</p>
         : <div className="platform-outlook-actions">{subjects.map(topic =>
-          <button key={topic.id} type="button" onClick={() => onOpenTopic(topic.id)}>
+          <button key={topic.id} className="secondary" type="button" onClick={() => onOpenTopic(topic.id)}>
             {modelLabLabels(topic)[2]} →
           </button>)}</div>}
     </section>
@@ -108,7 +102,10 @@ export function PlatformOverview({ brandName, datasets, onNavigate, topics, topi
           return <button key={job.id} type="button" className="platform-list-link ghost"
             onClick={() => job.status === "Succeeded" && typeof result === "string"
               ? onOpenResult(result) : onNavigate("ml-jobs")}>
-            <span className="platform-resource-name">{name} · {formatRecordedAt(job.created_at)}</span>
+            <span className="platform-analysis">
+              <span className="platform-resource-name" title={name}>{name}</span>
+              <time dateTime={job.created_at}>{formatRecordedAt(job.created_at)}</time>
+            </span>
             <small>{jobStatusLabel(job.status)} · {job.status === "Succeeded" && typeof result === "string" ? "결과" : "작업 이력"} →</small>
           </button>;
         })}</div>}
@@ -127,7 +124,7 @@ export function PlatformOverview({ brandName, datasets, onNavigate, topics, topi
         <div className="platform-compact-list">
           {datasets.slice(0, 5).map(dataset => <button key={dataset.id} type="button"
             className="platform-list-link ghost" onClick={() => onOpenDataset(dataset.id)}>
-            <span className="platform-resource-name">{dataset.name}</span>
+            <span className="platform-resource-name" title={dataset.name}>{dataset.name}</span>
             <small>{kindLabels[dataset.kind] ?? dataset.kind} · 탐색 →</small>
           </button>)}
         </div>}

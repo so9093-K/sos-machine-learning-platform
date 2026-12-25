@@ -10,6 +10,14 @@ import { ObservationInvestigation } from "./ObservationInvestigation";
 import type { MLResourceKind } from "./PlatformNavigation";
 import type { ScoringObservations, ScoringResult } from "./types";
 
+export function observationPageSize(width: number) {
+  return width <= 650 ? 10 : 25;
+}
+
+export function observationNeedsScroll(stacked: boolean, top: number, height: number) {
+  return stacked || top < 0 || top >= height - 120;
+}
+
 function shortIdentifier(value: string, limit = 12): string {
   return value.length > limit ? value.slice(0, limit) + "…" : value;
 }
@@ -74,11 +82,13 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
   const [selectedRow, setSelectedRow] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [rowLimit, setRowLimit] = useState(25);
+  const [rowLimit, setRowLimit] = useState(() =>
+    observationPageSize(typeof window === "undefined" ? Infinity : window.innerWidth));
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   const pendingMore = useRef(false);
   const pageRequest = useRef(0);
+  const selectedButton = useRef<HTMLButtonElement>(null);
   const detailRef = useRef<HTMLElement>(null);
   const summary = result.score_summary as Record<string, unknown>;
   const scope = summary.temporal_scope && typeof summary.temporal_scope === "object"
@@ -116,22 +126,33 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
     return () => { active = false; };
   }, [result.id, retry, rowLimit]);
 
-  function chooseObservation(rowIndex: number) {
-    // 기본으로 보이는 첫 행을 직접 눌러도 명시적 선택으로 상태가 바뀐다.
-    setSelectedRow(rowIndex);
-    if (selected?.row_index === rowIndex) return;
-    // 다른 관측값으로 전환할 때 상세의 시작 부분이 시야 밖이면 결과를 보여준다.
-    // 이미 요약이 보이는 데스크톱에서는 불필요한 자동 스크롤을 하지 않는다.
+  function showDetail() {
     window.requestAnimationFrame(() => {
       const detail = detailRef.current;
       if (!detail) return;
-      const bounds = detail.getBoundingClientRect();
       const stacked = window.matchMedia("(max-width: 1080px)").matches;
-      if (!stacked && bounds.top >= 0 && bounds.top < window.innerHeight - 120) return;
+      if (!observationNeedsScroll(stacked, detail.getBoundingClientRect().top, window.innerHeight)) return;
+      detail.focus({ preventScroll: true });
       detail.scrollIntoView({
         behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
         block: "start",
       });
+    });
+  }
+
+  function chooseObservation(rowIndex: number) {
+    // 기본 미리보기와 같은 행도 직접 선택하면 상세로 이동한다.
+    setSelectedRow(rowIndex);
+    showDetail();
+  }
+
+  function returnToList() {
+    setListCollapsed(false);
+    window.requestAnimationFrame(() => {
+      const row = selectedButton.current;
+      if (!row) return;
+      row.focus({ preventScroll: true });
+      row.scrollIntoView({ block: "nearest", inline: "nearest" });
     });
   }
 
@@ -158,14 +179,14 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
     {showHeading && <header className="scoring-workspace-heading">
       <h3>점수 결과</h3>
     </header>}
-    {partitionLabel && <p className="scoring-scope">계산 범위: {partitionLabel} · {result.row_count.toLocaleString("ko-KR")}건</p>}
-    {summary.training_data_reused === true && <p className="hint">학습에 사용한 Dataset 판본의 점수입니다. 독립 검증 데이터의 성능을 나타내지 않습니다.</p>}
+    {partitionLabel && <p className="scoring-scope">계산 범위 · {partitionLabel} · {result.row_count.toLocaleString("ko-KR")}건</p>}
+    {summary.training_data_reused === true && <p className="hint">학습에 사용한 데이터와 같은 버전입니다. 독립 검증 데이터의 성능을 나타내지 않습니다.</p>}
     <div className="scoring-result-summary" aria-label="분석 결과 요약">
-      <div><span>분석한 관측값</span><strong>{result.row_count.toLocaleString("ko-KR")}건</strong></div>
+      <div><span>분석 대상</span><strong>{result.row_count.toLocaleString("ko-KR")}건</strong></div>
       <div><span>최고 이상 점수</span><strong title={readable(summary.score_max)}>{summaryScore(summary.score_max)}</strong></div>
       <div><span>평균 이상 점수</span><strong title={readable(summary.score_mean)}>{summaryScore(summary.score_mean)}</strong></div>
     </div>
-    <p className="scoring-result-interpretation"><small>점수가 높은 순서이며 판정 기준을 적용한 결과가 아닙니다. 점수는 사건 발생 확률을 뜻하지 않습니다.</small></p>
+    <p className="scoring-result-interpretation"><small>이상 점수 순위 · 판정 기준 미적용. 점수는 사건 발생 확률을 뜻하지 않습니다.</small></p>
     <section className="scoring-distribution" aria-label="전체 이상 점수 분포">
       <div className="scoring-distribution-heading">
         <h4>전체 관측값의 점수 분포</h4>
@@ -174,8 +195,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
       {histogram
         ? <DataChart option={histogram} ariaLabel="점수화한 전체 관측값의 이상 점수 구간별 관측 수" />
         : <p className="hint">이 결과에는 검증 가능한 전체 점수 분포가 없습니다. 실제 요약값과 관측값 목록은 확인할 수 있습니다.</p>}
-      <p className="scoring-distribution-stats">평균 점수 <strong>{readable(summary.score_mean)}</strong>
-        <span aria-hidden="true"> · </span>점수 범위 <strong>{readable(summary.score_min)} ~ {readable(summary.score_max)}</strong></p>
+      <p className="scoring-distribution-stats">점수 범위 <strong>{readable(summary.score_min)} ~ {readable(summary.score_max)}</strong></p>
       <p className="hint">점수가 높을수록 이 모델에서 이례적인 입력입니다.
         {histogram && selectedScore !== null ? " 점선은 현재 표시 중인 관측값의 위치이며 판정 임계값이 아닙니다." : ""}</p>
     </section>
@@ -188,7 +208,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
           onClick={() => previousItem && chooseObservation(previousItem.row_index)}>← 이전 관측값</button>
         <button type="button" className="secondary" disabled={!nextItem}
           onClick={() => nextItem && chooseObservation(nextItem.row_index)}>다음 관측값 →</button>
-        <button type="button" className="ghost" onClick={() => setListCollapsed(false)}>목록 표시</button>
+        <button type="button" className="ghost" onClick={returnToList}>목록 복귀</button>
       </div>}
       <section className="scoring-observation-list-panel" aria-label="점수가 높은 관측값 목록"
         hidden={listCollapsed}>
@@ -197,10 +217,10 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
             <h4>점수 상위 관측값</h4>
             <label className="observation-page-size">조회 단위
               <select aria-label="관측값 조회 단위" value={rowLimit} onChange={event => setRowLimit(Number(event.target.value))}>
-                {[25, 50, 100].map(n => <option key={n} value={n}>{n}건</option>)}
+                {[10, 25, 50, 100].map(n => <option key={n} value={n}>{n}건</option>)}
               </select>
             </label>
-            {selected && <button type="button" className="ghost" onClick={() => setListCollapsed(true)}>
+            {selected && <button type="button" className="ghost" onClick={() => { setListCollapsed(true); showDetail(); }}>
               상세 확대</button>}
           </div>
           <p>점수가 높은 관측값 · 전체 {result.row_count.toLocaleString("ko-KR")}건 중
@@ -221,6 +241,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
         <div className="scoring-observation-list">
           {loaded?.items.map((item, index) =>
             <button key={item.row_index} type="button"
+              ref={selected?.row_index === item.row_index ? selectedButton : undefined}
               className="surface-button scoring-observation-choice"
               aria-current={selected?.row_index === item.row_index ? "true" : undefined}
               aria-pressed={userSelected && selected?.row_index === item.row_index}
@@ -240,12 +261,14 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
             </button>)}
           {loaded?.next_cursor && <button type="button" className="secondary"
             disabled={loadingMore} onClick={() => void more()}>
-            {loadingMore ? "다음 관측값 불러오는 중…" : `다음 관측값 ${rowLimit}건 불러오기`}
+            {loadingMore ? "다음 관측값 불러오는 중…" : `관측값 ${rowLimit}건 추가 조회`}
           </button>}
         </div>
       </section>
       <section className="scoring-observation-detail" ref={detailRef} tabIndex={-1}
         aria-label="현재 표시 중인 관측값 상세">
+        {selected && !listCollapsed && <button type="button" className="secondary observation-return"
+          onClick={returnToList}>← 관측값 목록</button>}
         {selected
           ? <ObservationInvestigation
               key={result.id + ":" + selected.row_index}

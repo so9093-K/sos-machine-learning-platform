@@ -76,12 +76,12 @@ export function ModelDatasetCompatibility({ model, columns, compact = false, onP
 }) {
   const input = checkModelDatasetInput(model, columns);
   if (input.ready) return <div className="scoring-input-ready" role="status">
-    <strong>선택한 Dataset 입력 구조 일치</strong>
+    <strong>선택한 데이터 입력 구조 일치</strong>
     {!compact && <p className="hint">이름·자료형 일치 · 값과 결측은 실행할 때 확인하며, 업무 적합성을 뜻하지는 않습니다.</p>}
   </div>;
   if (compact) return <div className="notice-blocked" role="status">
-    <strong>선택한 Dataset에 적용할 수 없음</strong>
-    {input.missing.length > 0 && <p>필수 Feature {input.missing.length}개 없음 · {input.missing.slice(0, 3).join(", ")}{input.missing.length > 3 ? " 외" : ""}</p>}
+    <strong>선택한 데이터에 적용할 수 없음</strong>
+    {input.missing.length > 0 && <p>필수 입력 항목 {input.missing.length}개 없음 · {input.missing.slice(0, 3).join(", ")}{input.missing.length > 3 ? " 외" : ""}</p>}
     {input.mismatches.length > 0 && <p>자료형 불일치 {input.mismatches.length}개 · {input.mismatches.slice(0, 3).map(item =>
       `${item.name}: 실제 ${item.actual} / 요구 ${item.expected}`).join(", ")}{input.mismatches.length > 3 ? " 외" : ""}</p>}
   </div>;
@@ -99,11 +99,11 @@ export function ModelDatasetCompatibility({ model, columns, compact = false, onP
   const inPreparation = input.renamed.length + input.castable.length;
   const inSource = absent.length + sourceTypes.length;
   return <div className="notice-blocked model-input-check" role="status">
-    <strong>선택한 Dataset에 적용할 수 없음</strong>
-    <p>필수 Feature {model.features.length}개 중 이름·자료형 일치 {matched}개</p>
+    <strong>선택한 데이터에 적용할 수 없음</strong>
+    <p>필수 입력 항목 {model.features.length}개 중 이름·자료형 일치 {matched}개</p>
     {inPreparation > 0 && <section className="input-fix" aria-label="데이터 준비에서 해결">
       <strong>데이터 준비에서 해결 · {inPreparation}개</strong>
-      <p className="hint">원본은 그대로 두고 변환 결과를 새 Dataset으로 만듭니다.</p>
+      <p className="hint">원본은 그대로 두고 변환 결과를 새 데이터로 만듭니다.</p>
       {input.renamed.length > 0 && <>
         <p className="input-fix-kind">이름 변경 · 대소문자·공백·구분자만 다른 컬럼입니다. 같은 값인지 확인한 뒤 바꾸세요.</p>
         <NameList items={input.renamed.map(item => `${visibleName(item.actual)} → ${item.name}` +
@@ -119,9 +119,9 @@ export function ModelDatasetCompatibility({ model, columns, compact = false, onP
     </section>}
     {inSource > 0 && <section className="input-fix" aria-label="원본에서 준비">
       <strong>원본에서 준비 · {inSource}개</strong>
-      <p className="hint">데이터 준비로는 새 Feature를 만들거나 실수형 외 자료형으로 바꿀 수 없습니다. 원본 데이터를 만드는 단계에서 준비해 다시 등록하세요.</p>
+      <p className="hint">데이터 준비로는 새 입력 항목을 만들거나 실수형 외 자료형으로 바꿀 수 없습니다. 원본 데이터를 만드는 단계에서 준비해 다시 등록하세요.</p>
       {absent.length > 0 && <>
-        <p className="input-fix-kind">없는 Feature</p>
+        <p className="input-fix-kind">누락된 입력 항목</p>
         <NameList items={absent} />
       </>}
       {sourceTypes.length > 0 && <>

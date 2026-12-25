@@ -43,11 +43,11 @@ export function DataSourceBar(props: Props) {
   // 펼쳤을 때만 공개 데이터 목록을 조회한다.
   const [publicOpen, setPublicOpen] = useState(false);
   return <div className="data-source-bar">
-    {loading && datasets.length === 0 && <p className="muted" role="status">Dataset 조회 중…</p>}
-    {!loading && !readError && datasets.length === 0 && <p className="muted">등록된 Dataset이 없습니다.</p>}
-    {datasets.length > 0 && <label className="data-source-select">Dataset
-      <select aria-label="현재 Dataset" value={selected} onChange={event => onChoose(event.target.value)}>
-        <option value="">Dataset 선택</option>
+    {loading && datasets.length === 0 && <p className="muted" role="status">데이터 조회 중…</p>}
+    {!loading && !readError && datasets.length === 0 && <p className="muted">등록된 데이터가 없습니다.</p>}
+    {datasets.length > 0 && <label className="data-source-select">데이터
+      <select aria-label="현재 데이터" value={selected} onChange={event => onChoose(event.target.value)}>
+        <option value="">데이터 선택</option>
         {pendingLabel && <option value={selected}>{pendingLabel}</option>}
         {datasets.map(item => <option key={item.id} value={item.id}>
           {item.name}{item.kind === "iceberg" ? " · Iceberg" : ""}</option>)}
