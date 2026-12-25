@@ -1191,8 +1191,12 @@ main details > summary { cursor:pointer; font-size:13px; font-weight:600; color:
 .public-data-entry > summary { cursor:pointer; font-weight:600; }
 
 /* 공개 평가 근거: 검토량과 실제 포착을 나란히 보인다. */
-.published-evaluations td small { display:block; color:var(--sos-muted); font-size:11px; }
-.published-evaluations table { font-size:13px; }
+.published-evaluations td small, .policy-comparison td small { display:block; color:var(--sos-muted); font-size:11px; }
+.published-evaluations table, .policy-comparison table { font-size:13px; }
+.policy-comparison { display:grid; gap:10px; min-width:0; }
+.policy-comparison h4, .policy-comparison p { margin:0; }
+.policy-comparison-absent { color:var(--sos-muted); }
+.policy-comparison-actions { display:flex; gap:6px; }
 .model-offering-evidence { margin-top:16px; }
 .model-offering-evidence h4 { margin:0 0 6px; }
 .published-evidence-summary { flex-basis:100%; margin-top:6px; }

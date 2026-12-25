@@ -10,6 +10,7 @@ from .ml_input import model_input_issues, ordered_playground_input
 from .ml_policy_contract import validate_policy_for_scoring
 from .pagination import decode_cursor, page_from_rows
 from .schemas import (
+    AppliedPolicyPageOut,
     DecisionPolicyRevisionOut,
     EvaluationRevisionOut,
     ExplanationResultOut,
@@ -358,5 +359,24 @@ def ml_results_router(store: Store, access: ResourceAccess) -> APIRouter:
             raise HTTPException(status_code=404, detail="점수 결과를 찾을 수 없습니다.")
         access.check_ownership(actor, item["owner_actor"], "scoring_result", result_id)
         return item
+
+    @router.get(
+        "/api/ml/scoring/results/{result_id}/policies",
+        tags=["Decision Policies"],
+        summary="점수 결과에 적용한 판정 기준 비교",
+        description="이 점수에서 만든 기준과 이 점수의 평가에 재사용한 기준을 계정 소유권 범위에서 조회합니다. "
+                    "검토량은 이 점수에 적용한 값이며, 이 점수를 평가하지 않은 기준의 evaluation은 null입니다.",
+        response_model=AppliedPolicyPageOut,
+    )
+    def applied_policies(
+        result_id: str, limit: int = Query(default=20, ge=1, le=50),
+        cursor: str | None = Query(default=None, max_length=512), actor: Actor = READ_JOB_DEP,
+    ):
+        required_scoring_result(result_id, actor)
+        rows = store.list_applied_policies(
+            result_id, owner_actor=None if actor.privileged else actor.id,
+            limit=limit + 1, before=decode_cursor(cursor, "판정 기준"),
+        )
+        return page_from_rows(rows, limit)
 
     return router

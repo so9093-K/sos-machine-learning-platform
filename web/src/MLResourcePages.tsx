@@ -23,7 +23,7 @@ import { ModelEvaluationEvidence } from "./ModelEvaluationEvidence";
 import { canApplyModel, ModelOfferingPanel, modelAvailableForNewWork, useModelOffering } from "./ModelOffering";
 import { EvaluationSummary } from "./EvaluationSummary";
 import {
-  jobConditionLabel, jobModelId, policyConditionLabel, reviewedLabel, useModelNames,
+  jobConditionLabel, jobModelId, policyConditionLabel, reviewedLabel, useEvaluationPolicies, useModelNames,
 } from "./analysis-history";
 
 type OpenResource = (kind: MLResourceKind, id: string) => void;
@@ -472,6 +472,7 @@ export function DecisionWorkspace({ view, preferredScoringId, canRun, canCancel,
   const policies = usePagedJobs("ml_policy");
   const evaluations = usePagedJobs("ml_evaluate");
   const explanations = usePagedJobs("ml_explain");
+  const evaluationPolicies = useEvaluationPolicies(evaluations.items);
   const histories = { policy: policies, evaluation: evaluations, explanation: explanations };
   const history = histories[view];
   const [scoringId, setScoringId] = useState(preferredScoringId);
@@ -486,8 +487,6 @@ export function DecisionWorkspace({ view, preferredScoringId, canRun, canCancel,
   useEffect(() => {
     void scores.refresh().catch(e => setError(formatError(e)));
     void history.refresh().catch(e => setError(formatError(e)));
-    // 평가 이력의 판정 조건은 판정 기준 작업에서 읽는다.
-    if (view === "evaluation") void policies.refresh().catch(e => setError(formatError(e)));
   }, [view]);
   useEffect(() => {
     let active = true; setScoring(null); setError("");
@@ -572,7 +571,7 @@ export function DecisionWorkspace({ view, preferredScoringId, canRun, canCancel,
       </div>
       <div className="ml-resource-list">
         {history.items.map(j => <div className="ml-resource-row" key={j.id}>
-          <JobRowSummary job={j} subject={[config.title, jobConditionLabel(j, policies.items)].filter(Boolean).join(" · ")}
+          <JobRowSummary job={j} subject={[config.title, jobConditionLabel(j, evaluationPolicies)].filter(Boolean).join(" · ")}
             detail={datasets.find(d => d.id === j.dataset_id)?.name} />
           {revisionId(j,config.field) && <button className="secondary"
             onClick={() => onOpenResource(view, revisionId(j,config.field)!)}>

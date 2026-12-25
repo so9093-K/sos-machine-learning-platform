@@ -431,6 +431,32 @@ class ModelEvaluationPageOut(BaseModel):
     next_cursor: str | None = None
 
 
+class PolicyReviewOut(BaseModel):
+    """조회한 점수 결과에 기준을 적용했을 때의 실제 검토량."""
+
+    score_count: int
+    predicted_anomalies: int
+    alert_rate: float
+
+
+class AppliedPolicyOut(BaseModel):
+    """한 점수 결과에 적용한 판정 기준.
+
+    `policy.scoring_result_id`는 기준을 만든 점수 결과이며 조회한 결과와 다를 수 있다. 그때
+    `policy.decision_summary`는 기준을 만든 점수의 집계이고, 조회한 점수의 검토량은 `review`다.
+    `evaluation`은 조회한 점수에서 이 기준을 평가한 최신 판본이며 평가하지 않았으면 null이다.
+    """
+
+    policy: DecisionPolicyRevisionOut
+    review: PolicyReviewOut
+    evaluation: EvaluationRevisionOut | None
+
+
+class AppliedPolicyPageOut(BaseModel):
+    items: list[AppliedPolicyOut]
+    next_cursor: str | None = None
+
+
 class MLTemporalSplitSpec(BaseModel):
     """시간순 Train/Calibration/Test 경계. Train 이외 구간은 학습에 사용하지 않는다."""
 

@@ -252,7 +252,7 @@ try {
   assert.equal(isTopicCompatible({ features: ["a"], output_type: "anomaly_score_v1" }, topic), false);
   assert.equal(isTopicCompatible({ features: ["a", "c"], output_type: "anomaly_score_v1" }, topic), false);
   // 이력은 시각만이 아니라 판정 조건과 모델로 구별한다. 목표 비율과 실제 검토 비율은 따로 표시한다.
-  const { jobConditionLabel, modelDisplayName, policyConditionLabel, reviewedLabel } =
+  const { jobConditionLabel, modelDisplayName, policyConditionLabel, policyMetrics, reviewedLabel } =
     await vite.ssrLoadModule("/src/analysis-history.ts");
   assert.equal(policyConditionLabel({ mode: "quantile", alert_fraction: 0.05, threshold: null }), "상위 5% 기준");
   assert.equal(policyConditionLabel({ mode: "quantile", alert_fraction: 0.00001 }), "상위 0.001% 기준");
@@ -265,14 +265,23 @@ try {
   assert.equal(reviewedLabel({ predicted_anomalies: 1, score_count: 100000, alert_rate: 0.00001 }),
     "1건 / 100,000건 (0.001%)");
   assert.equal(reviewedLabel({}), "미정의");
-  const policyJobs = [{ kind: "ml_policy", result: { policy_revision_id: "policy-a" },
-    spec: { scoring_result_id: "score-a", mode: "quantile", alert_fraction: 0.05, threshold: null } }];
+  const policies = { "policy-a": { scoring_result_id: "score-a", mode: "quantile", alert_fraction: 0.05, threshold: 0.7 },
+    "0123456789": "error" };
   const evaluated = (scoring, policy) => jobConditionLabel(
-    { kind: "ml_evaluate", result: null, spec: { scoring_result_id: scoring, policy_revision_id: policy } }, policyJobs);
+    { kind: "ml_evaluate", spec: { scoring_result_id: scoring, policy_revision_id: policy } }, policies);
   assert.equal(evaluated("score-a", "policy-a"), "상위 5% 기준");
   assert.equal(evaluated("score-b", "policy-a"), "상위 5% 기준 (다른 점수에서 산정)");
+  assert.equal(evaluated("score-a", "policy-loading"), null);
   assert.equal(evaluated("score-a", null), "판정 기준 없음");
   assert.equal(evaluated("score-a", "0123456789"), "판정 기준 01234567");
+  // 레이블이 없거나 평가하지 않은 기준을 0%로 표시하지 않는다. 계산된 0과 정의되지 않은 값도 구별한다.
+  const labeled = { label_column: "label" };
+  const measured = decision_metrics => policyMetrics({ label_coverage: "full", decision_metrics }, labeled);
+  assert.deepEqual(measured({ precision: 0.8, recall: 0 }), { precision: "80%", recall: "0%" });
+  assert.deepEqual(measured({ precision: null, recall: 0 }), { precision: "미정의", recall: "0%" });
+  assert.equal(policyMetrics(null, labeled), "평가하지 않음");
+  assert.equal(policyMetrics(null, { label_column: null }), "레이블 없음");
+  assert.equal(policyMetrics({ label_coverage: "none", decision_metrics: {} }, { label_column: null }), "레이블 없음");
   const activityModel = { features: ["a", "b"], output_type: "anomaly_score_v1", algorithm: "isolation_forest",
     id: "model-0001", registry_version: "3" };
   assert.equal(modelDisplayName(activityModel, [{ ...topic, name: "활동 이상 탐지" }]), "활동 이상 탐지 · v3");
