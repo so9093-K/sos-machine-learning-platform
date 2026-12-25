@@ -10,7 +10,7 @@ SOS의 로컬 개발 환경을 실행하고 데이터 탐색과 준비된 모델
 
 ## 실행 준비
 
-Docker Compose와 GNU Make가 필요하다. 개발용 Compose는 Token 인증이 필수이므로, 저장소 루트에서 `.env.example`을 복사한 후 관리자 토큰을 생성한다. 아래 명령에는 Python 3가 필요하다.
+Docker Compose와 GNU Make가 필요하다. x86_64·ARM64(Apple Silicon 포함)에서 같은 명령을 쓴다. 개발용 Compose는 Token 인증이 필수이므로, 저장소 루트에서 `.env.example`을 복사한 후 관리자 토큰을 생성한다. 아래 명령에는 Python 3가 필요하다.
 
 ```bash
 test -e .env || cp .env.example .env
