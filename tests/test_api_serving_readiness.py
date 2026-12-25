@@ -12,9 +12,29 @@ from sos_platform.serving_client import ServingClient, ServingUnavailable, appli
 from sos_platform.store import Store
 
 
+def revision_row() -> dict:
+    """컨트롤러가 읽는 판본 행. 게시 뒤 바뀌는 보관·Registry 상태도 함께 읽힌다."""
+    return {"id": "model-a", "algorithm": "isolation_forest", "features": ["x"], "params": {},
+            "job_id": "job-a", "attempt_id": "attempt-a", "location": "s3://bucket/model",
+            "sha256": "a" * 64, "lifecycle_state": "Active", "archived_at": None,
+            "registry_model": None, "registry_version": None,
+            "runtime": {"feature_dtypes": ["Float64"], "output": ISOLATION_FOREST_OUTPUT.record()}}
+
+
+def test_digest_follows_model_not_operational_state():
+    """보관·Registry 등록·조회 경로 차이는 복제본을 바꾸지 않고, 모델이 바뀌면 지문도 바뀐다."""
+    def digest(**changes) -> str:
+        return application_config("endpoint-a", {**revision_row(), **changes})["args"]["digest"]
+
+    assert digest(group_archived_at=None) == digest()
+    assert digest(registry_model="sos-if-a", registry_version="1") == digest()
+    assert digest(archived_at="2026-11-01T00:00:00Z") == digest()
+    assert digest(sha256="b" * 64) != digest()
+    assert digest(runtime={"feature_dtypes": ["Float32"]}) != digest()
+
+
 def test_predict_obeys_runtime_readiness_and_replica_digest(tmp_path, monkeypatch):
-    model = {"id": "model-a", "algorithm": "isolation_forest", "features": ["x"],
-             "lifecycle_state": "Active", "runtime": {"feature_dtypes": ["Float64"], "output": ISOLATION_FOREST_OUTPUT.record()}}
+    model = revision_row()
     endpoint = {"id": "endpoint-a", "name": "activity", "desired_state": "serving",
                 "active_model_revision_id": model["id"], "pending_model_revision_id": "model-b",
                 "previous_model_revision_id": None, "owner_actor": "local-admin",
@@ -39,7 +59,8 @@ def test_predict_obeys_runtime_readiness_and_replica_digest(tmp_path, monkeypatc
     client.is_ready = lambda *args: ServingClient.is_ready(client, *args)
     monkeypatch.setattr(ServingClient, "from_env", lambda: client)
     monkeypatch.setattr(Store, "get_serving_endpoint", lambda *_: endpoint)
-    monkeypatch.setattr(Store, "get_model_revision", lambda *_: model)
+    # 단건 조회는 사용 판정용 그룹 보관 상태를 함께 돌려준다. 컨트롤러의 조회에는 없다.
+    monkeypatch.setattr(Store, "get_model_revision", lambda *_: {**model, "group_archived_at": None})
     monkeypatch.setattr(Store, "serving_applications", lambda *_: [
         {"endpoint_id": endpoint["id"], "revision": model}])
     api = TestClient(create_app(tmp_path, identity=IdentitySettings("development", {})))
