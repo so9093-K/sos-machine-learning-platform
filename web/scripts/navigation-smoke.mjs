@@ -87,6 +87,16 @@ try {
   assert.equal(contextPath("topic", { ...nextNavigationContext(route, "topic"), topicId: "network_flow_anomaly" }),
     "/topics/network-flow-anomaly?dataset=data+one");
 
+  const { observationPageSize, observationNeedsScroll } =
+    await vite.ssrLoadModule("/src/ScoringObservationExplorer.tsx");
+  assert.equal(observationPageSize(390), 10);
+  assert.equal(observationPageSize(650), 10);
+  assert.equal(observationPageSize(651), 25);
+  assert.equal(observationNeedsScroll(true, 1900, 840), true);
+  assert.equal(observationNeedsScroll(false, 1900, 840), true);
+  assert.equal(observationNeedsScroll(false, 200, 840), false);
+  assert.equal(observationNeedsScroll(false, -30, 840), true);
+
   const { evaluationPolicyId } = await vite.ssrLoadModule("/src/MLDecisionPanel.tsx");
   assert.equal(evaluationPolicyId("", "", undefined, false), null);
   assert.equal(evaluationPolicyId("manual", "", undefined, false), undefined);

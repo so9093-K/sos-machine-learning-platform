@@ -114,22 +114,20 @@ export function ModelApiUsage({ model, datasetId, lastRun, endpoint, endpointErr
     }
   }
 
-  return <section className="panel api-usage" aria-labelledby="api-usage-heading">
-    <div className="panel-head"><div>
-      <h2 id="api-usage-heading">서비스 연동</h2>
-      <p>화면에서 해본 계산을 API로 그대로 요청합니다. 결과를 검토 대기열의 우선순위나 정기 점검 알림에 활용할 수 있습니다.</p>
-    </div></div>
+  return <details className="panel playground-details api-usage">
+    <summary>서비스 연동 · API 요청 예시</summary>
+    <p className="hint">직접 입력한 값은 온라인 추론으로, 전체 데이터는 분석 작업으로 요청합니다.</p>
     <div className="api-usage-flows" role="group" aria-label="연결 방식">
       <button type="button" className="secondary" aria-pressed={flow === "online"}
         onClick={() => setFlow("online")}>온라인 추론</button>
       <button type="button" className="secondary" aria-pressed={flow === "dataset"}
-        onClick={() => setFlow("dataset")}>Dataset 전체 점수</button>
+        onClick={() => setFlow("dataset")}>전체 데이터 분석</button>
     </div>
     {flow === "online" && !endpoint && <div className="api-online-state">
       <p className="muted" role={endpointError ? "alert" : undefined}>{endpointError
         ? `온라인 API 상태를 확인하지 못했습니다. ${endpointError}`
         : "이 모델은 아직 온라인 API로 배포되지 않았습니다. 모델 공급 과정에서 배포되면 이곳에서 호출 방법과 실제 요청을 제공합니다. " +
-          "지금은 Dataset 전체 점수를 API로 요청할 수 있습니다."}</p>
+          "전체 데이터 분석은 API로 요청할 수 있습니다."}</p>
       <button type="button" className="secondary" onClick={onRecheckEndpoint}>다시 확인</button>
     </div>}
     {flow === "online" && endpoint && !ready && <p className="muted" role="status">
@@ -146,12 +144,12 @@ export function ModelApiUsage({ model, datasetId, lastRun, endpoint, endpointErr
       <button type="button" className="secondary" disabled={!ready || trial.busy}
         onClick={() => void sendTrial()}>{trial.busy ? "요청 중…" : "요청 전송"}</button>
       {trial.result && typeof trialScore === "number" && <p role="status">
-        응답 · 이상 점수 <strong>{formatPlaygroundScore(trialScore)}</strong> · 판본 {trial.result.model_revision_id.slice(0, 8)}
+        응답 · 이상 점수 <strong>{formatPlaygroundScore(trialScore)}</strong> · 모델 버전 {trial.result.model_revision_id.slice(0, 8)}
         {lastRun && lastRun.modelRevisionId === trial.result.model_revision_id && (trialScore === lastRun.score
           ? " · 값 직접 입력 결과와 같은 점수입니다."
           : ` · 값 직접 입력 결과(${formatPlaygroundScore(lastRun.score)})와 다릅니다.`)}</p>}
       {trial.error && <p role="alert">요청 실패 · {trial.error}</p>}
     </div>}
     <a className="api-reference-link" href="/docs" target="_blank" rel="noreferrer">API Reference · 요청·응답 전체 형식 ↗</a>
-  </section>;
+  </details>;
 }
