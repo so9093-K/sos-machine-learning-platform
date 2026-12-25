@@ -23,7 +23,7 @@ export function policyLabel(policy: PublishedEvaluation["policy"]): string {
  */
 export function PublishedEvaluations({ items }: { items: PublishedEvaluation[] }) {
   if (!items.length) return <p className="hint">공급자가 공개한 평가 근거가 없습니다. 정답 레이블이 있는 자기 데이터로 점수를
-    계산한 뒤 판정 정책·평가를 실행해 확인할 수 있습니다.</p>;
+    계산한 뒤 판정 기준·평가를 실행해 확인할 수 있습니다.</p>;
   return <div className="published-evaluations">
     <p className="hint">공급자가 공개한 기준 데이터의 결과입니다. 데이터가 다르면 결과도 다르며, 자기 데이터의 판정 기준은
       자기 점수 분포로 정합니다. 검토 대상이 늘면 더 많이 잡지만 확인할 양도 늘어납니다.</p>
@@ -92,7 +92,7 @@ export function PublishedEvaluationsEditor({ modelId, offering, onSaved }: {
   if (loadError) return <p role="alert">평가 목록을 불러오지 못했습니다. {loadError}</p>;
   if (!evaluations) return <p role="status" className="hint">이 판본의 평가를 확인하는 중입니다.</p>;
   if (!evaluations.length) return <p className="hint">이 판본으로 만든 평가가 없습니다. 레이블이 있는 기준 데이터로 점수를 계산하고
-    판정 정책·평가를 실행하면 여기서 공개할 수 있습니다.</p>;
+    판정 기준·평가를 실행하면 여기서 공개할 수 있습니다.</p>;
   return <div className="published-evaluations-editor">
     <p className="hint">공개한 평가는 집계 수치와 아래 설명만 사용자에게 보입니다. 평가에 쓴 Dataset과 관측값은 공개하지 않습니다.
       설명에는 기준 데이터와 조건(예: 공개 데이터 이름·기간·레이블 정의)을 적습니다.</p>

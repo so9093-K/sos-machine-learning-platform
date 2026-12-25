@@ -144,7 +144,7 @@ export function ModelApiUsage({ model, datasetId, lastRun, endpoint, endpointErr
     </>}
     {flow === "online" && endpoint && canInfer && input.features && <div className="api-trial">
       <button type="button" className="secondary" disabled={!ready || trial.busy}
-        onClick={() => void sendTrial()}>{trial.busy ? "요청 중…" : "이 요청 보내기"}</button>
+        onClick={() => void sendTrial()}>{trial.busy ? "요청 중…" : "요청 전송"}</button>
       {trial.result && typeof trialScore === "number" && <p role="status">
         응답 · 이상 점수 <strong>{formatPlaygroundScore(trialScore)}</strong> · 판본 {trial.result.model_revision_id.slice(0, 8)}
         {lastRun && lastRun.modelRevisionId === trial.result.model_revision_id && (trialScore === lastRun.score

@@ -114,7 +114,7 @@ export function ModelDatasetCompatibility({ model, columns, compact = false, onP
         <p className="input-fix-kind">실수형({PREPARATION_CAST_DTYPE}) 변환 · 숫자로 읽을 수 없는 값이 있으면 변환이 실패합니다.</p>
         <NameList items={input.castable.map(typeChange)} />
       </>}
-      {onPrepare && <button type="button" className="secondary" onClick={onPrepare}>데이터 준비에서 맞추기 →</button>}
+      {onPrepare && <button type="button" className="secondary" onClick={onPrepare}>데이터 준비 · 입력 변환 →</button>}
       {onPrepare && inSource > 0 && <p className="hint">데이터 준비 후에도 아래 {inSource}개는 원본에서 준비해야 합니다.</p>}
     </section>}
     {inSource > 0 && <section className="input-fix" aria-label="원본에서 준비">

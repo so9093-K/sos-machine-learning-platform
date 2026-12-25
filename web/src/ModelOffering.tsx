@@ -92,8 +92,8 @@ function OfferingEditor({ model, offering, disabled, statusError, onSaved, onRet
   const form = <form onSubmit={event => { event.preventDefault(); void change("save"); }}>
     <label htmlFor={fieldId}>사용 목적·적용 대상·주의사항 (필수)</label>
     <ul id={`${fieldId}-guide`} className="hint model-offering-guide">
-      <li><strong>사용 목적</strong> · 어떤 업무에 쓰는 모델인지</li>
-      <li><strong>적용 대상</strong> · 어떤 데이터와 환경에 맞는지</li>
+      <li><strong>사용 목적</strong> · 적용 업무와 분석 목표</li>
+      <li><strong>적용 대상</strong> · 적합한 데이터와 사용 환경</li>
       <li><strong>주의사항</strong> · 학습 데이터의 특성, 맞지 않는 데이터나 상황</li>
     </ul>
     <p className="hint">모델 목록 카드에는 앞부분만 표시되므로 사용 목적을 첫 줄에 적으세요.
@@ -175,7 +175,7 @@ export function ModelOfferingPanel({ model, offering, error, loading, canManage,
       <h4>공개 평가 근거</h4>
       <PublishedEvaluations items={offering.published_evaluations ?? []} />
       {canManage && model.lifecycle_state === "Active" && <details className="input-fix-more">
-        <summary>공개할 평가 고르기</summary>
+        <summary>공개 평가 선택</summary>
         <PublishedEvaluationsEditor key={model.id} modelId={model.id} offering={offering} onSaved={onSaved} />
       </details>}
     </section>

@@ -95,12 +95,12 @@ export function ModelCatalog({ onOpenModel, onScoreModel, canRun = false, datase
         <div className="model-index-actions">
           <button type="button" disabled={!canRun || Boolean(datasetId &&
             (!currentSchema?.columns || !checkModelDatasetInput(item.model, currentSchema.columns).ready))}
-            onClick={() => onScoreModel(item.model)}>{datasetId ? "선택 Dataset에 적용 →" : "데이터에 적용 →"}</button>
+            onClick={() => onScoreModel(item.model)}>{datasetId ? "선택 데이터에 적용 →" : "데이터에 적용 →"}</button>
           <button type="button" className="secondary" onClick={() => onOpenModel(item.model.id)}>모델 상세</button>
         </div>
       </article>)}
     </div>
     {cursor && <button type="button" className="secondary" disabled={loadingMore}
-      onClick={() => void loadMore()}>모델 더 보기</button>}
+      onClick={() => void loadMore()}>모델 추가 조회</button>}
   </section>;
 }

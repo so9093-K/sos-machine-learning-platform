@@ -63,9 +63,9 @@ export function ModelInputBanner({ model, loading, error, onRetry, columns, data
 }) {
   const check = model && columns ? checkModelDatasetInput(model, columns) : null;
   const blockers = check ? check.missing.length + check.mismatches.length : 0;
-  return <section className="model-input-banner" aria-label="모델 입력 맞추기">
+  return <section className="model-input-banner" aria-label="모델 입력 변환">
     <div>
-      <span className="eyebrow">모델 입력 맞추기</span>
+      <span className="eyebrow">모델 입력 변환</span>
       {model && <strong>{algorithmLabel(model.algorithm)} · {modelVersionLabel(model)}</strong>}
       {loading && <p role="status" className="hint">적용할 모델을 확인하는 중입니다.</p>}
       {error && <p role="alert">적용할 모델을 확인하지 못했습니다. {error}
@@ -80,7 +80,7 @@ export function ModelInputBanner({ model, loading, error, onRetry, columns, data
     <div className="model-input-banner-actions">
       {!waitingForJob && <button type="button" className="secondary" disabled={!model || !datasetSelected}
         onClick={onReturn}>선택한 Dataset으로 모델 적용 →</button>}
-      <button type="button" className="ghost" onClick={onDismiss}>맞추기 종료</button>
+      <button type="button" className="ghost" onClick={onDismiss}>변환 종료</button>
     </div>
   </section>;
 }
@@ -100,8 +100,8 @@ export function ModelInputPreparation({ model, columns, steps, transformed, onAd
   const pending = pendingInputSteps(model, columns, steps);
   const capacity = Math.max(0, MAX_TRANSFORM_STEPS - steps.length);
   const after = transformed ? checkModelDatasetInput(model, transformed) : null;
-  return <section className="panel model-input-preparation" aria-label="모델 입력 조건 맞추기">
-    <div className="panel-head"><div><h3>모델 입력 조건 맞추기</h3>
+  return <section className="panel model-input-preparation" aria-label="모델 입력 조건 변환">
+    <div className="panel-head"><div><h3>모델 입력 조건 변환</h3>
       <p>변환 결과가 모델의 Feature 이름·자료형과 맞는지 미리보기로 확인한 뒤 전체 변환을 실행합니다.</p>
     </div></div>
     {current.ready

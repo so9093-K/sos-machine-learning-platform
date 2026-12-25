@@ -78,6 +78,25 @@ try {
     { datasetId: "one" });
   // 데이터 탐색 → 목록 → 모델 상세 → 적용과 직접 URL에서 선택 Dataset을 이어 간다.
   const sourceData = routeAt("/data", "?dataset=data+one");
+  // 분류를 경유하거나 주제 링크를 새 탭에서 열어도 선택한 데이터 유지
+  let route = sourceData;
+  for (const [tab, taxonomyId] of [["learning", "unsupervised"], ["task", "anomaly_detection"]]) {
+    route = routeFromPath(contextPath(tab, { ...nextNavigationContext(route, tab), taxonomyId }));
+    assert.deepEqual(route.context, { taxonomyId, datasetId: "data one" });
+  }
+  assert.equal(contextPath("topic", { ...nextNavigationContext(route, "topic"), topicId: "network_flow_anomaly" }),
+    "/topics/network-flow-anomaly?dataset=data+one");
+
+  const { evaluationPolicyId } = await vite.ssrLoadModule("/src/MLDecisionPanel.tsx");
+  assert.equal(evaluationPolicyId("", "", undefined, false), null);
+  assert.equal(evaluationPolicyId("manual", "", undefined, false), undefined);
+  assert.equal(evaluationPolicyId("manual", "a", undefined, false), undefined);
+  assert.equal(evaluationPolicyId("manual", "a", "b", false), undefined);
+  assert.equal(evaluationPolicyId("manual", " a ", "a", false), "a");
+  assert.equal(evaluationPolicyId("a", "", "a", true), undefined);
+  assert.equal(evaluationPolicyId("a", "", undefined, false), undefined);
+  assert.equal(evaluationPolicyId("a", "", "a", false), "a");
+
   const modelsPath = contextPath("ml", nextNavigationContext(sourceData, "ml"));
   assert.equal(modelsPath, "/models?dataset=data+one");
   const modelDetailPath = resourcePath("model", "model-a", sourceData.context);

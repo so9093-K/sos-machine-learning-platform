@@ -1,8 +1,8 @@
 import type { EvaluationRevision } from "./types";
 
 const kindLabels: Record<string, string> = {
-  labeled: "레이블 기반 판정 평가 · 판정 정책을 정답 레이블과 비교했습니다.",
-  ranking_only: "레이블 기반 순위 평가 · 판정 정책이 없어 판정 지표는 계산하지 않았습니다.",
+  labeled: "레이블 기반 판정 평가 · 판정 기준을 정답 레이블과 비교했습니다.",
+  ranking_only: "레이블 기반 순위 평가 · 판정 기준이 없어 판정 지표는 계산하지 않았습니다.",
   unlabeled: "레이블 없는 평가 · 정답 레이블이 없어 판정 건수와 비율만 제공합니다.",
 };
 const relationLabels: Record<string, string> = {
@@ -70,7 +70,7 @@ export function EvaluationSummary({ evaluation }: { evaluation: EvaluationRevisi
   if (relation) fields.push(["정책 기준 관계", relationLabels[relation] ?? relation]);
   return <>
     <p className="evaluation-kind">{kind === "unlabeled" && metrics.threshold == null
-      ? "레이블 없는 평가 · 판정 정책이 없어 점수 요약만 제공합니다."
+      ? "레이블 없는 평가 · 판정 기준이 없어 점수 요약만 제공합니다."
       : kindLabels[kind] ?? kind}</p>
     <dl className="ml-resource-fields">
       {fields.map(([label, value]) => <div className="ml-resource-field" key={label}>

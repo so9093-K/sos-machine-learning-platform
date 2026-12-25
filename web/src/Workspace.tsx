@@ -80,8 +80,8 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
     if (selectionActive) setSelected(context.datasetId ?? "");
   }, [selectionActive, tab, context.datasetId]);
   const taxonomyLinks: TaxonomyLinks = {
-    onOpenLearningType: id => navigateWithContext("learning", { taxonomyId: id }),
-    onOpenTask: id => navigateWithContext("task", { taxonomyId: id }),
+    onOpenLearningType: id => navigateWithContext("learning", { ...nextNavigationContext({ tab, resource, context }, "learning"), taxonomyId: id }),
+    onOpenTask: id => navigateWithContext("task", { ...nextNavigationContext({ tab, resource, context }, "task"), taxonomyId: id }),
     onOpenTopic: topicId => openTopic(topicId),
   };
   /** 분류 트리·과제 화면에서 고른 주제를 연다. 데이터 문맥은 주제 화면 이동 규칙대로 잇는다. */
@@ -291,10 +291,10 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
     pageTitle={tab === "learning" ? learningTypeGuides[context.taxonomyId ?? ""]?.title
       : tab === "task" ? taskGuides[context.taxonomyId ?? ""]?.title
       : tab === "topic" ? topicGuides[topicId]?.title
-      : resource ? { model: "모델 상세", scoring: "점수 결과", policy: "판정 정책",
+      : resource ? { model: "모델 상세", scoring: "점수 결과", policy: "판정 기준",
         evaluation: "평가 결과", explanation: "설명 결과" }[resource.kind] : undefined}
     modelResource={resource} onNavigate={setTab}
-    onOpenTaxonomy={(target, id) => navigateWithContext(target, { taxonomyId: id })}
+    onOpenTaxonomy={(target, id) => navigateWithContext(target, { ...nextNavigationContext({ tab, resource, context }, target), taxonomyId: id })}
     onOpenTopic={openTopic}
     onSignOut={onSignOut} canConfigure={canConfigure}
     brandName={brandName} brandReady={brandReady} brandLoadError={brandLoadError}
@@ -310,10 +310,10 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
         <button onClick={() => setError(null)} aria-label="오류 닫기">×</button></div>}
       {catalog.readError && ["overview", "understanding", "preview", "profile", "preparation", "topic"].includes(tab) &&
         <div role="alert" className="alert error">
-          Dataset 목록을 확인하지 못했습니다. 현재 화면의 데이터 선택이 제한될 수 있습니다.
+          데이터 목록을 확인하지 못했습니다. 현재 화면의 데이터 선택이 제한될 수 있습니다.
           <details><summary>문제 정보</summary>{catalog.readError}</details>
           <button type="button" className="secondary" onClick={() => void catalog.retry()}>
-            Dataset 다시 조회
+            데이터 목록 재조회
           </button>
         </div>}
       {dataJobs.jobsError && tab === "jobs" &&
@@ -353,7 +353,10 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
         datasets={datasets.map(d => ({ id: d.id, name: d.name, kind: d.kind }))}
         canViewModels={actor.capabilities.includes("job.read")}
         canWrite={canWrite} canPrepare={canRun}
-        onNavigate={setTab} onOpenLearningType={taxonomyLinks.onOpenLearningType}
+        onNavigate={setTab} onOpenTopic={openTopic} topics={topicCatalog.tree}
+        topicsLoading={!topicCatalog.items && !topicCatalog.error} topicsError={Boolean(topicCatalog.error)}
+        onRetryTopics={topicCatalog.reload} onOpenResult={id => openResource("scoring", id)}
+        datasetsLoading={catalog.loading} datasetsError={Boolean(catalog.readError)}
         onOpenDataset={id => chooseDataset(id, "understanding")} />}
       {tab === "learning" && <LearningTypePage id={context.taxonomyId ?? ""} links={taxonomyLinks} />}
       {tab === "task" && <AnalysisTaskPage id={context.taxonomyId ?? ""} links={taxonomyLinks} />}
@@ -481,6 +484,7 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
         onOpenModel={id => openResource("model", id)} onScoreModel={model => void applyModel(model)} />}
       {resource && <MLResourceDetail key={resource.kind + ":" + resource.id}
         kind={resource.kind} id={resource.id} onOpenResource={openResource}
+        onNavigateResult={navigateWithContext}
         canRun={canRun} canCancel={canCancel}
         canManageModel={actor.capabilities.includes("model.manage")} isAdministrator={actor.roles.includes("administrator")}
         onOpenServing={() => navigateWithContext("serving", {})}

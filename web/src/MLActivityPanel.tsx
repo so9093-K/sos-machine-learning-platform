@@ -20,7 +20,7 @@ const operations: Record<Kind, {
   label: string; tab: WorkspaceTab; resource: MLResourceKind; field: string;
 }> = {
   scoring: { label: "점수 계산", tab: "scoring", resource: "scoring", field: "scoring_result_id" },
-  policy: { label: "판정 정책", tab: "policies", resource: "policy", field: "policy_revision_id" },
+  policy: { label: "판정 기준", tab: "policies", resource: "policy", field: "policy_revision_id" },
   evaluation: { label: "평가", tab: "evaluations", resource: "evaluation", field: "evaluation_revision_id" },
   explanation: { label: "설명", tab: "explanations", resource: "explanation", field: "explanation_result_id" },
 };
@@ -147,7 +147,7 @@ export function MLActivityPanel({ compact = false, canCancel = false, datasets =
     aria-label={compact ? undefined : "모델 적용 작업"}>
     <div className="panel-head"><div>
       {compact && <h3 id="recent-ml-heading">최근 모델 적용 작업</h3>}
-      <p>점수 계산·판정 정책·평가·설명 작업입니다.</p>
+      <p>점수 계산·판정 기준·평가·설명 작업입니다.</p>
     </div>
       {compact
         ? <button className="secondary" onClick={onViewAll ?? (() => onNavigate("ml-jobs"))}>작업 이력 →</button>
@@ -190,13 +190,13 @@ export function MLActivityPanel({ compact = false, canCancel = false, datasets =
           onChanged={() => void refresh()}/>}
       </article>)}
       {!loading && items.length === 0 && <p className="muted">
-        {error ? "일부 이력을 조회하지 못해 표시할 작업이 없습니다." : "현재 조회된 ML Job이 없습니다."}
+        {error ? "일부 이력을 조회하지 못해 표시할 작업이 없습니다." : "조회된 모델 작업이 없습니다."}
       </p>}
     </div>
     {!compact && filter !== "all" && sources[filter].nextCursor &&
       <button className="secondary" onClick={() =>
         void sources[filter].loadMore().catch(e => setError(formatError(e)))}>
-        이전 {operations[filter].label} Job 더 보기
+        이전 {operations[filter].label} 작업 추가 조회
       </button>}
     {!compact && filter === "all" &&
       <p className="hint">더 오래된 작업을 찾으려면 작업 유형을 선택한 다음 이전 페이지를 조회하세요.</p>}

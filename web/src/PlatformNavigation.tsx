@@ -24,7 +24,7 @@ type WorkspaceRoute = {
   tab: WorkspaceTab; resource: ResourceRoute; context: MLNavigationContext;
 };
 
-const MODEL_INPUT_TABS: ReadonlyArray<WorkspaceTab> = ["ml", "topic", "scoring"];
+const DATASET_CONTEXT_TABS: ReadonlyArray<WorkspaceTab> = ["ml", "topic", "scoring", "learning", "task"];
 
 const DATA_TABS: ReadonlyArray<WorkspaceTab> = ["understanding", "preparation", "preview", "profile", "jobs"];
 const TAXONOMY_TABS: ReadonlyArray<WorkspaceTab> = ["learning", "task"];
@@ -67,7 +67,7 @@ export function contextPath(tab: WorkspaceTab, context: MLNavigationContext): st
     params.set("model", context.modelId);
   }
   if (isDecisionTab(tab) && context.scoringId) params.set("scoring", context.scoringId);
-  if (context.datasetId && MODEL_INPUT_TABS.includes(tab)) params.set("dataset", context.datasetId);
+  if (context.datasetId && DATASET_CONTEXT_TABS.includes(tab)) params.set("dataset", context.datasetId);
   const base = TAXONOMY_TABS.includes(tab) && context.taxonomyId
     ? `${paths[tab]}/${encodeURIComponent(context.taxonomyId)}`
     : tab === "topic" ? `${paths.topic}/${encodeURIComponent(topicSlug(context.topicId ?? DEFAULT_TOPIC))}`
@@ -112,7 +112,7 @@ export function routeAt(pathname: string, search: string): WorkspaceRoute {
     if (pathname.startsWith(paths[tab] + "/")) {
       const id = pathname.slice(paths[tab].length + 1);
       if (id && !id.includes("/")) {
-        try { return { tab, resource: null, context: { taxonomyId: decodeURIComponent(id) } }; }
+        try { return { tab, resource: null, context: { ...inputDatasetContext(new URLSearchParams(search)), taxonomyId: decodeURIComponent(id) } }; }
         catch { /* 잘못 인코딩된 URL은 기본 화면으로 돌린다. */ }
       }
     }
@@ -164,8 +164,8 @@ function nextContext(previous: WorkspaceRoute, tab: WorkspaceTab): MLNavigationC
     return { modelId, ...(datasetId ? { datasetId } : {}) };
   }
   if (previous.context.datasetId &&
-      ((MODEL_INPUT_TABS.includes(tab) && (DATA_TABS.includes(previous.tab) || MODEL_INPUT_TABS.includes(previous.tab))) ||
-       (DATA_TABS.includes(tab) && MODEL_INPUT_TABS.includes(previous.tab)))) {
+      ((DATASET_CONTEXT_TABS.includes(tab) && (DATA_TABS.includes(previous.tab) || DATASET_CONTEXT_TABS.includes(previous.tab))) ||
+       (DATA_TABS.includes(tab) && DATASET_CONTEXT_TABS.includes(previous.tab)))) {
     return { datasetId: previous.context.datasetId };
   }
   if (isDecisionTab(tab) && isDecisionTab(previous.tab)) {
@@ -242,8 +242,8 @@ const groups: ReadonlyArray<{ title: string; items: NavItem[]; taxonomy?: boolea
     { tab: "preparation", label: "데이터 준비" },
   ] },
   { title: "ML 분석", taxonomy: true, items: [{ tab: "ml", label: "모델 활용" }] },
-  { title: "작업·운영", items: [
-    { tab: "jobs", label: "작업 이력" },
+  { title: "활동", items: [{ tab: "jobs", label: "작업 이력" }] },
+  { title: "운영", items: [
     { tab: "serving", label: "온라인 서빙" },
     { tab: "storage", label: "저장소 상태" },
     { tab: "audit", label: "보안 감사" },
@@ -253,7 +253,7 @@ const groups: ReadonlyArray<{ title: string; items: NavItem[]; taxonomy?: boolea
 const modelTools: ReadonlyArray<NavItem> = [
   { tab: "scoring", label: "모델 적용" },
   { tab: "evaluations", label: "평가" },
-  { tab: "policies", label: "판정 정책" },
+  { tab: "policies", label: "판정 기준" },
   { tab: "explanations", label: "점수 설명" },
 ];
 export function isModelsArea(tab: WorkspaceTab): boolean {
@@ -274,8 +274,8 @@ export function ModelAreaNavigation({ active, context, resource, onNavigate }: {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault(); onNavigate(item.tab);
     }}>{item.label}</a>;
-  // 모델 목록·상세에서는 아직 다룰 결과가 없으므로 결과 도구를 보이지 않는다.
-  if (active === "ml") return null;
+  // 분석 전에는 결과 도구를 숨기고 결과 상세에서 해당 점수를 연결한다.
+  if (active === "ml" || (active === "scoring" && !resource)) return null;
   return <nav className="model-area-navigation model-tools" aria-label="모델 적용과 결과 도구">
     {modelTools.map(item => link(item, active === item.tab))}
   </nav>;
@@ -305,7 +305,7 @@ export function PlatformNavigation({ active, onNavigate, onOpenTaxonomy, onOpenT
   // 화면에서 모델을 적용할 수 있는 주제만 연결한다. 미구현 주제 링크를 생성하지 않는다.
   const topics = catalog.tree;
   const taxonomyLink = (tab: "learning" | "task", id: string, label: string, kind: string) => <a
-    href={contextPath(tab, { taxonomyId: id })} className="workspace-link model-lab-tree-link"
+    href={contextPath(tab, { ...nextNavigationContext({ tab: active, resource, context }, tab), taxonomyId: id })} className="workspace-link model-lab-tree-link"
     aria-current={active === tab && context.taxonomyId === id ? "page" : undefined}
     onClick={event => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -354,7 +354,7 @@ export function PlatformNavigation({ active, onNavigate, onOpenTaxonomy, onOpenT
             event.preventDefault();
             onNavigate("topic");
           }}>
-          <span className="model-lab-tree-name">활동 이상 탐지 화면 열기</span>
+          <span className="model-lab-tree-name">활동 이상 탐지</span>
         </a>}
         {topics.map(learning => {
           const learningKey = "learning:" + learning.id;
@@ -377,7 +377,7 @@ export function PlatformNavigation({ active, onNavigate, onOpenTaxonomy, onOpenT
                   </div>
                   {isExpanded(taskKey) && <div className="model-lab-tree-children">
                     {task.topics.map(topic => <a key={topic.id}
-                      className="workspace-link model-lab-topic-link" href={contextPath("topic", { topicId: topic.id })}
+                      className="workspace-link model-lab-topic-link" href={contextPath("topic", { ...nextNavigationContext({ tab: active, resource, context }, "topic"), topicId: topic.id })}
                       aria-current={active === "topic" && (context.topicId ?? DEFAULT_TOPIC) === topic.id ? "page" : undefined}
                       onClick={event => {
                         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

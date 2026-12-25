@@ -18,7 +18,7 @@ const actionLabels: Record<string, string> = {
   "serving.endpoint_resumed": "서빙 재개", "serving.endpoint_deleted": "서빙 Endpoint 삭제",
   "serving.revision_requested": "서빙 판본 전환 요청", "serving.revision_activated": "서빙 판본 전환 완료",
   "serving.revision_cancelled": "서빙 판본 전환 취소", "serving.rollback_requested": "서빙 되돌리기 요청",
-  "policy.publish": "판정 정책 게시", "evaluation.publish": "평가 결과 게시",
+  "policy.publish": "판정 기준 게시", "evaluation.publish": "평가 결과 게시",
   "explanation.publish": "설명 결과 게시", "mlflow.export": "MLflow 기록",
   "snapshot.retain": "Snapshot 보존", "instance.configure": "인스턴스 설정",
 };

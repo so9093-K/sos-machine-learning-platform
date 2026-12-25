@@ -64,11 +64,11 @@ export function ModelApplicationWorkspace({ selectedDatasetId, onSelectDataset, 
     <div className="model-lab-start-choice">
       <div className="model-lab-usage-tabs" role="group" aria-label="분석할 데이터">
         <button type="button" className="secondary" aria-pressed={usage === "dataset"}
-          onClick={() => setUsage("dataset")}>Dataset 분석</button>
+          onClick={() => setUsage("dataset")}>데이터 분석</button>
         <button type="button" className="secondary" aria-pressed={usage === "playground"}
           onClick={() => setUsage("playground")}>값 직접 입력</button>
       </div>
-      <p className="hint">{usage === "playground" ? "한 관측값의 특징을 바꾸고, 계산 전후 점수를 비교합니다." : "Dataset 전체를 점수화하고, 관심 관측값을 값 직접 입력으로 가져옵니다."}</p>
+      <p className="hint">{usage === "playground" ? "한 관측값의 특징을 바꾸고, 계산 전후 점수를 비교합니다." : "데이터 전체의 점수를 계산하고, 관심 관측값을 값 직접 입력으로 가져옵니다."}</p>
     </div>
     <div hidden={usage !== "playground"} ref={playgroundPanel}>
       <ModelLabPlayground model={model} canRun={canRun} canCancel={canCancel}

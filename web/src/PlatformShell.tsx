@@ -6,17 +6,17 @@ import { PlatformNavigation, ModelAreaNavigation, isModelsArea,
   type WorkspaceTab, type MLNavigationContext, type ResourceRoute } from "./PlatformNavigation";
 
 const pageLabels: Record<WorkspaceTab, { title: string; description: string }> = {
-  overview: { title: "Workspace", description: "데이터 탐색 · 모델 활용 · 실행 근거" },
+  overview: { title: "Workspace", description: "데이터 탐색 · 모델 활용 · 결과 이해" },
   understanding: { title: "데이터 탐색", description: "구조·품질 이해 · 조건 조회 · 분포 탐색" },
   preview: { title: "데이터 탐색", description: "구조·품질 이해 · 조건 조회 · 분포 탐색" },
   profile: { title: "데이터 탐색", description: "구조·품질 이해 · 조건 조회 · 분포 탐색" },
-  preparation: { title: "데이터 준비", description: "원본 선택 · 변환 편집 · 결과 Dataset" },
+  preparation: { title: "데이터 준비", description: "원본 선택 · 변환 편집 · 변환 결과" },
   learning: { title: "학습 유형", description: "개요 · 활용 상황 · 분석 과제" },
   task: { title: "분석 과제", description: "원리 · 활용 방법 · 결과 해석 · 주제" },
   topic: { title: "분석 주제", description: "활용 방법 · 모델 적용 · 결과 해석 · 서비스 연동" },
   ml: { title: "모델 활용", description: "모델 선택 · 입력 확인 · 적용 · 결과 이해" },
-  scoring: { title: "모델 적용", description: "Dataset 분석 · 직접 입력 · 점수 결과" },
-  policies: { title: "판정 정책", description: "점수 결과 선택 · 판정 기준 · 작업 이력" },
+  scoring: { title: "모델 적용", description: "데이터 분석 · 직접 입력 · 점수 결과" },
+  policies: { title: "판정 기준", description: "점수 결과 선택 · 판정 기준 · 작업 이력" },
   evaluations: { title: "평가 결과", description: "점수 결과 선택 · 평가 · 작업 이력" },
   explanations: { title: "점수 설명", description: "점수 결과 선택 · 관측값 설명 · 작업 이력" },
   jobs: { title: "작업 이력", description: "데이터·탐색 작업 · 모델 적용 작업" },
@@ -53,7 +53,7 @@ export function PlatformShell({ actor, section, pageTitle, onNavigate, onOpenTax
   const [localOperatorHost, setLocalOperatorHost] = useState(false);
   // 좁은 화면에서는 메뉴가 업무 화면을 밀어내지 않도록 접어 두고, 화면 이동 후 다시 접는다.
   const [menuOpen, setMenuOpen] = useState(false);
-  useEffect(() => { setMenuOpen(false); }, [section, modelContext.datasetId, modelContext.modelId, modelContext.dataJobId, modelResource?.id]);
+  useEffect(() => { setMenuOpen(false); }, [section, modelContext.datasetId, modelContext.modelId, modelContext.topicId, modelContext.taxonomyId, modelContext.dataJobId, modelResource?.id]);
   useEffect(() => {
     setLocalOperatorHost(isLocalOperatorHost());
   }, []);
@@ -108,15 +108,16 @@ export function PlatformShell({ actor, section, pageTitle, onNavigate, onOpenTax
         <p>{label.description}</p>
       </div>
         <div className="header-meta">
-          <span className="environment">{actor.mode === "development" ? "로컬 인증" : "토큰 인증"}</span>
           <div className="auth-status">
-            <span>{actor.actor_id} · {actor.roles.map(role => ({ administrator: "관리자", researcher: "분석 사용자", viewer: "조회 사용자", operator: "운영자" }[role] ?? role)).join(" · ")}</span>
+            <details><summary>계정 정보</summary>
+              <span>{actor.mode === "development" ? "로컬 인증" : "토큰 인증"} · {actor.actor_id} · {actor.roles.map(role => ({ administrator: "관리자", researcher: "분석 사용자", viewer: "조회 사용자", operator: "운영자" }[role] ?? role)).join(" · ")}</span>
+            </details>
             {actor.mode !== "development" &&
-              <button type="button" className="ghost" onClick={onSignOut}>인증 해제</button>}
+              <button type="button" className="ghost" onClick={onSignOut}>로그아웃</button>}
           </div>
         </div>
       </header>
-      {isModelsArea(section) && <ModelAreaNavigation active={section}
+      {isModelsArea(section) && (!modelResource || modelResource.kind === "scoring") && <ModelAreaNavigation active={section}
         context={modelContext} resource={modelResource} onNavigate={onNavigate} />}
       {children}
     </main>
