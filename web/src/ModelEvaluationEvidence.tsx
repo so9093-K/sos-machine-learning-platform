@@ -61,7 +61,7 @@ function EvaluationEvidenceDetails({ modelId, evaluation, onOpenResource }: {
       <button type="button" className="secondary" onClick={() => onOpenResource("evaluation", evaluation.id)}>평가 상세 →</button>
       <button type="button" className="secondary" onClick={() => onOpenResource("scoring", scoring.id)}>
         {scope?.partition === "test" ? "Test 점수 결과 →" : "평가한 점수 결과 →"}</button>
-      {policy && <button type="button" className="secondary" onClick={() => onOpenResource("policy", policy.id)}>판정 정책 →</button>}
+      {policy && <button type="button" className="secondary" onClick={() => onOpenResource("policy", policy.id)}>판정 기준 →</button>}
     </div>
     <details>
       <summary>평가 입력·점수·정책 조건</summary>
@@ -73,8 +73,8 @@ function EvaluationEvidenceDetails({ modelId, evaluation, onOpenResource }: {
         : <p>시간 분할 근거 없음 · 별도 Test 구간이나 통계적 독립성을 가정하지 않습니다.</p>}
       {scoring.score_summary.training_data_reused === true && <p>학습에 사용한 동일 Dataset 판본의 점수입니다. 독립 Test 평가가 아닙니다.</p>}
       <p>정답 레이블 컬럼 · {scoring.label_column ?? "없음"}</p>
-      <p>{policy ? `판정 정책 · ${policyModeLabel(policy.mode)} · 임계값 ${policy.threshold.toLocaleString("ko-KR", { maximumSignificantDigits: 6 })}`
-        : "판정 정책 없음 · 이상 여부를 확정하는 임계값은 제공하지 않습니다."}</p>
+      <p>{policy ? `판정 기준 · ${policyModeLabel(policy.mode)} · 임계값 ${policy.threshold.toLocaleString("ko-KR", { maximumSignificantDigits: 6 })}`
+        : "판정 기준 없음 · 이상 여부를 확정하는 임계값은 제공하지 않습니다."}</p>
       {policy && scoring.score_direction === "higher_is_more_anomalous" &&
         <p>이상 점수가 임계값 이상이면 이상 후보로 판정합니다. 사건의 확정 판정은 아닙니다.</p>}
     </details>

@@ -8,7 +8,7 @@ import { ScoringObservationExplorer } from "./ScoringObservationExplorer";
 import { ShapContributionChart } from "./ShapExplanation";
 import { SensitivityChart } from "./FeatureSensitivity";
 import { MLDecisionPanel, type DecisionView } from "./MLDecisionPanel";
-import type { MLResourceKind } from "./PlatformNavigation";
+import { ModelAreaNavigation, type MLNavigationContext, type MLResourceKind, type WorkspaceTab } from "./PlatformNavigation";
 import type {
   Dataset, ModelRevision, ScoringResult, DecisionPolicyRevision, EvaluationRevision,
   ExplanationResult, ModelOffering, ModelOfferingPage,
@@ -25,7 +25,7 @@ import { EvaluationSummary } from "./EvaluationSummary";
 
 type OpenResource = (kind: MLResourceKind, id: string) => void;
 const resultConfig = {
-  policy: { title: "판정 정책", api: "/api/ml/policies", field: "policy_revision_id" },
+  policy: { title: "판정 기준", api: "/api/ml/policies", field: "policy_revision_id" },
   evaluation: { title: "평가", api: "/api/ml/evaluations", field: "evaluation_revision_id" },
   explanation: { title: "설명", api: "/api/ml/explanations", field: "explanation_result_id" },
 } as const;
@@ -109,8 +109,9 @@ export function ExplanationEvidence({ result }: { result: ExplanationResult }) {
 }
 
 /** 불변 ID로 직접 조회하므로 목록 첫 페이지나 이전 학습 화면을 요구하지 않는다. */
-export function MLResourceDetail({ kind, id, onOpenResource, onScoring, onApplyModel, canRun, canCancel,
+export function MLResourceDetail({ kind, id, onNavigateResult, onOpenResource, onScoring, onApplyModel, canRun, canCancel,
   canManageModel = false, isAdministrator = false, onOpenModelCatalog, onOpenServing }: {
+  onNavigateResult: (tab: WorkspaceTab, context: MLNavigationContext) => void;
   kind: MLResourceKind; id: string; onOpenResource: OpenResource;
   onScoring: (modelId: string) => void;
   onApplyModel: (model: ModelRevision) => void;
@@ -149,7 +150,7 @@ export function MLResourceDetail({ kind, id, onOpenResource, onScoring, onApplyM
   const datasetName = useDatasetName(kind === "scoring" || (kind === "model" && canReadCreation)
     ? sourceDatasetId : null);
   if (current?.error) return <section className="panel">
-    <h2>결과 열기 실패</h2>
+    <h2>결과 조회 실패</h2>
     <ErrorNotice title="요청한 결과를 열 수 없습니다" notice={current.error}>
       <p className="hint">다른 계정의 결과이거나 삭제된 결과는 열 수 없습니다. 주소와 접근 권한을 확인하세요.</p>
       <button className="secondary" onClick={() => setRetry(value => value + 1)}>다시 조회</button>
@@ -157,8 +158,14 @@ export function MLResourceDetail({ kind, id, onOpenResource, onScoring, onApplyM
   </section>;
   if (!current?.data) return <section className="panel" role="status">결과를 불러오는 중입니다.</section>;
   const data = current.data;
+  // 주소의 임의 쿼리 대신 조회한 결과가 참조하는 점수만 전달한다.
+  const scoringId = "scoring_result_id" in data ? data.scoring_result_id : undefined;
   // 화면 제목은 셸이 보이므로 여기서는 생성 시각만 덧붙인다.
   return <section className="panel ml-resource-detail">
+    {scoringId && (kind === "evaluation" || kind === "policy" || kind === "explanation") &&
+      <ModelAreaNavigation active={kind === "evaluation" ? "evaluations" : kind === "policy" ? "policies" : "explanations"}
+        resource={null} context={{ scoringId }}
+        onNavigate={tab => onNavigateResult(tab, tab === "scoring" ? {} : { scoringId })} />}
     {kind !== "model" && <p className="ml-resource-created">생성 {formatRecordedAt(data.created_at)}</p>}
     {kind === "model" && (() => {
       const m = data as ModelRevision;
@@ -208,7 +215,7 @@ export function MLResourceDetail({ kind, id, onOpenResource, onScoring, onApplyM
           canManage={canManageModel && Boolean(modelOffering.offering) && !modelOffering.error && !modelOffering.loading && (modelOwned || isAdministrator)}
           onOpenServing={onOpenServing} />
         <details className="ml-resource-evidence">
-          <summary>{creation ? `판본·${imported ? "연결" : "학습"} Job·Runtime 근거` : "판본·Runtime 근거"}</summary>
+          <summary>{creation ? `모델 버전 · ${imported ? "연결" : "학습"} 작업 · 실행 환경` : "모델 버전 및 실행 환경"}</summary>
           <dl className="ml-resource-fields">
             <Field label="모델 판본 ID">{m.id}</Field>
             {creation && (imported
@@ -226,7 +233,7 @@ export function MLResourceDetail({ kind, id, onOpenResource, onScoring, onApplyM
     {kind === "scoring" && (() => {
       const r = data as ScoringResult;
       return <>
-        <dl className="ml-resource-fields"><Field label="분석 Dataset">{datasetName}</Field></dl>
+        <dl className="ml-resource-fields"><Field label="분석 데이터">{datasetName}</Field></dl>
         <ScoringObservationExplorer key={r.id} result={r} canRun={canRun} showHeading={false}
           canCancel={canCancel} onOpenResource={onOpenResource} />
         <div className="ml-resource-actions">
@@ -234,9 +241,9 @@ export function MLResourceDetail({ kind, id, onOpenResource, onScoring, onApplyM
             이 모델로 다른 입력 분석 →</button>
         </div>
         <details className="ml-resource-evidence">
-          <summary>모델·입력 기술 근거</summary>
+          <summary>모델 및 입력 정보</summary>
           <dl className="ml-resource-fields">
-            <Field label="모델 판본"><ResourceLink label="모델 판본 열기" id={r.model_revision_id}
+            <Field label="모델 판본"><ResourceLink label="모델 버전 상세" id={r.model_revision_id}
               onOpen={() => onOpenResource("model", r.model_revision_id)} /></Field>
             <Field label="Dataset ID · 판본">{r.dataset_id} · {r.dataset_version}</Field>
             <Field label="Feature 서명">{r.feature_names.join(", ")}</Field>
@@ -254,11 +261,11 @@ export function MLResourceDetail({ kind, id, onOpenResource, onScoring, onApplyM
       const r = data as DecisionPolicyRevision;
       return <>
         <dl className="ml-resource-fields">
-          <Field label="정책 방식">{policyModeLabel(r.mode)}</Field>
+          <Field label="판정 방식">{policyModeLabel(r.mode)}</Field>
           <Field label="임계값">{amount(r.threshold)}</Field>
           <Field label="설정 경보 비율">{r.alert_fraction === null ? "해당 없음" : amount(r.alert_fraction)}</Field>
           <Field label="실제 이상 판정 건수">{amount(r.decision_summary.predicted_anomalies)}</Field>
-          <Field label="기준 점수 결과"><ResourceLink label="점수 결과 열기" id={r.scoring_result_id}
+          <Field label="기준 점수 결과"><ResourceLink label="점수 결과 상세" id={r.scoring_result_id}
             onOpen={() => onOpenResource("scoring", r.scoring_result_id)} /></Field>
         </dl>
         <p className="hint">동점이 있을 때 설정된 경보 비율과 실제 판정 비율은 다를 수 있습니다.</p>
@@ -271,7 +278,7 @@ export function MLResourceDetail({ kind, id, onOpenResource, onScoring, onApplyM
         <div className="ml-resource-actions">
           <ResourceLink label="평가한 점수 결과" id={r.scoring_result_id}
             onOpen={() => onOpenResource("scoring", r.scoring_result_id)} />
-          {r.policy_revision_id && <ResourceLink label="적용한 판정 정책" id={r.policy_revision_id}
+          {r.policy_revision_id && <ResourceLink label="적용한 판정 기준" id={r.policy_revision_id}
             onOpen={() => onOpenResource("policy", r.policy_revision_id!)} />}
         </div>
         <p className="hint">레이블·분모가 없거나 불충분한 지표는 미정의입니다. 동일 점수로 정한 임계값의 평가를 독립 검증 성능으로 해석하지 마세요.</p>
@@ -282,10 +289,10 @@ export function MLResourceDetail({ kind, id, onOpenResource, onScoring, onApplyM
       return <>
         <dl className="ml-resource-fields">
           <Field label="방법">{explanationMethodLabel(r.method)}</Field>
-          {r.scoring_result_id ? <Field label="출처"><ResourceLink label="점수 결과 열기"
+          {r.scoring_result_id ? <Field label="출처"><ResourceLink label="점수 결과 상세"
             id={r.scoring_result_id} onOpen={() => onOpenResource("scoring", r.scoring_result_id!)} /></Field>
             : <Field label="출처">단일 입력 점수 계산 · {shortId(r.playground_job_id ?? "출처 없음")}</Field>}
-          <Field label="모델 판본"><ResourceLink label="모델 판본 열기" id={r.model_revision_id}
+          <Field label="모델 판본"><ResourceLink label="모델 버전 상세" id={r.model_revision_id}
             onOpen={() => onOpenResource("model", r.model_revision_id)} /></Field>
           {r.row_index !== null && r.row_index !== undefined &&
             <Field label="결과 내부 행 번호">{r.row_index}</Field>}
@@ -392,7 +399,7 @@ export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets,
         </select>
       </label>
       {offeredCursor && <button type="button" className="secondary" onClick={() => void loadMoreOffered()}>
-        모델 더 보기</button>}
+        모델 추가 조회</button>}
       {current && <div className="model-choice-summary">
         <p>{algorithmLabel(current.algorithm)} · {modelVersionLabel(current)} · {modelCreatedLabel(current)} {formatRecordedAt(current.created_at)}
           · 입력 Feature {current.features.length}개
@@ -436,13 +443,13 @@ export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets,
           {revisionId(j,"scoring_result_id") &&
             <button className="secondary"
               onClick={() => onOpenResource("scoring", revisionId(j,"scoring_result_id")!)}>
-              점수 결과 열기 →
+              점수 결과 상세 →
             </button>}
         </div>)}
         {scores.items.length === 0 && <p className="muted">조회된 점수 계산이 없습니다.</p>}
       </div>
       {scores.nextCursor && <button className="secondary"
-        onClick={() => void scores.loadMore().catch(e => setError(formatError(e)))}>이전 작업 더 보기</button>}
+        onClick={() => void scores.loadMore().catch(e => setError(formatError(e)))}>이전 작업 조회</button>}
     </section>}
   </div>;
 }
@@ -529,12 +536,12 @@ export function DecisionWorkspace({ view, preferredScoringId, canRun, canCancel,
         </details>
       </div>
       {scores.nextCursor && <button className="secondary"
-        onClick={() => void scores.loadMore().catch(e => setError(formatError(e)))}>이전 점수 결과 더 보기</button>}
+        onClick={() => void scores.loadMore().catch(e => setError(formatError(e)))}>이전 점수 결과 조회</button>}
       {scoring && scoring.id === loadedScoringId && preferredScoringId === loadedScoringId &&
         scoringId.trim() === loadedScoringId &&
         <p>점수화된 행 {scoring.row_count.toLocaleString("ko-KR")}건 · 생성 {formatRecordedAt(scoring.created_at)}</p>}
       {!loadedScoringId && <div className="steps">
-        <p className="hint">평가·정책·설명은 이미 계산된 점수 결과를 독립적으로 재사용합니다.
+        <p className="hint">평가·판정·설명은 이미 계산된 점수 결과를 독립적으로 재사용합니다.
           기존 결과 ID를 선택하거나 먼저 모델 점수를 계산하세요.</p>
         <button type="button" className="secondary" onClick={() => onNavigate("scoring")}>
           모델 점수화 화면으로 →
@@ -565,7 +572,7 @@ export function DecisionWorkspace({ view, preferredScoringId, canRun, canCancel,
         {history.items.length === 0 && <p className="muted">조회된 {config.title} Job이 없습니다.</p>}
       </div>
       {history.nextCursor && <button className="secondary"
-        onClick={() => void history.loadMore().catch(e => setError(formatError(e)))}>이전 결과 더 보기</button>}
+        onClick={() => void history.loadMore().catch(e => setError(formatError(e)))}>이전 결과 조회</button>}
     </section>
   </div>;
 }

@@ -184,7 +184,7 @@ export function TopicPlayground({ topicId, datasets, selectedDatasetId, preferre
       {selection.state === "none" && offered !== null && topic && <div className="playground-notice">
         <p className="muted">
         {nextCursor ? "현재 조회한 목록에 호환 모델이 없습니다. 다음 제공 모델을 조회할 수 있습니다."
-          : `${title}용 제공 모델이 없습니다. 개발·배포 담당자의 모델 제공 후 Dataset을 적용할 수 있습니다.`}</p>
+          : `${title}용 제공 모델이 없습니다. 모델이 제공되면 데이터를 분석할 수 있습니다.`}</p>
         {!nextCursor && <button type="button" className="secondary" disabled={loadingModels}
           onClick={() => { setRequestCursor(null); setRetry(value => value + 1); }}>제공 모델 다시 조회</button>}
       </div>}
@@ -208,8 +208,8 @@ export function TopicPlayground({ topicId, datasets, selectedDatasetId, preferre
             {onlineReady ? "온라인 API 사용 가능" : "온라인 API 준비 중"}</span>}
           <button type="button" className="ghost" onClick={() => onOpenResource("model", chosen.model.id)}>모델 상세 →</button>
           <p className="muted model-offering-description">{chosen.description || "아직 작성된 제공 설명이 없습니다."}</p>
-          {evidence.length > 0 && <details className="published-evidence-summary" open>
-            <summary>공개 평가 근거 · {evidence.length}개 기준 데이터</summary>
+          {evidence.length > 0 && <details className="published-evidence-summary">
+            <summary>기준 데이터 평가 · {evidence.length}개 데이터셋</summary>
             <PublishedEvaluations items={evidence} />
           </details>}
           {!chosen.offered && <p className="hint">사용자에게 제공되지 않은 판본입니다. {isAdministrator
@@ -230,7 +230,7 @@ export function TopicPlayground({ topicId, datasets, selectedDatasetId, preferre
     </section>
 
     {canUpload && guide.publicData && <details className="panel playground-details">
-      <summary>공개 기준 데이터 가져오기</summary>
+      <summary>공개 기준 데이터 등록</summary>
       <p className="hint">{guide.publicData}</p>
       <PublicDataImport topicId={topicId} onImported={dataset => {
         onDatasetRegistered(dataset);
@@ -250,7 +250,7 @@ export function TopicPlayground({ topicId, datasets, selectedDatasetId, preferre
       datasetId={selectedDatasetId && readyDatasetId === selectedDatasetId ? selectedDatasetId : undefined} />}
 
     {guide.input.steps && <details className="panel playground-details">
-      <summary>입력 데이터 만들기</summary>
+      <summary>입력 데이터 준비</summary>
       <div className="guide-cards">{guide.input.steps.map(item => <article key={item.title} className="guide-card">
         <h3>{item.title}</h3><p>{item.text}</p>
       </article>)}</div>
@@ -265,7 +265,7 @@ export function TopicPlayground({ topicId, datasets, selectedDatasetId, preferre
 
     {topic && <details className="panel playground-details">
       <summary>입력 조건 · 모델 정보</summary>
-      <p>입력 Feature {topic.required_features.length}개 · {guide.input.summary}</p>
+      <p>입력 항목 {topic.required_features.length}개 · {guide.input.summary}</p>
       {[...groups.map(group => ({ id: group.id, title: group.title,
         names: topic.required_features.filter(name => group.features.includes(name)) })),
         { id: "other", title: "그 밖의 Feature", names: topic.required_features.filter(name =>

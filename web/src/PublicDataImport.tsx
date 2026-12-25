@@ -128,7 +128,7 @@ export function PublicDataImport({ topicId, onImported }: {
             </div>
             <button type="button" className="secondary" disabled={!consent || busy}
               onClick={() => void start(source, part.id)}>
-              {busy ? "가져오는 중…" : job?.status === "Succeeded" ? "다시 가져오기" : "가져오기"}</button>
+              {busy ? "가져오는 중…" : job?.status === "Succeeded" ? "재등록" : "데이터 등록"}</button>
           </li>;
         })}</ul>
       </section>;

@@ -188,7 +188,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
           onClick={() => previousItem && chooseObservation(previousItem.row_index)}>← 이전 관측값</button>
         <button type="button" className="secondary" disabled={!nextItem}
           onClick={() => nextItem && chooseObservation(nextItem.row_index)}>다음 관측값 →</button>
-        <button type="button" className="ghost" onClick={() => setListCollapsed(false)}>목록 펼치기</button>
+        <button type="button" className="ghost" onClick={() => setListCollapsed(false)}>목록 표시</button>
       </div>}
       <section className="scoring-observation-list-panel" aria-label="점수가 높은 관측값 목록"
         hidden={listCollapsed}>
@@ -201,7 +201,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
               </select>
             </label>
             {selected && <button type="button" className="ghost" onClick={() => setListCollapsed(true)}>
-              목록 접고 상세 넓게 보기</button>}
+              상세 확대</button>}
           </div>
           <p>점수가 높은 관측값 · 전체 {result.row_count.toLocaleString("ko-KR")}건 중
             {loaded ? ` 상위 ${loaded.items.length.toLocaleString("ko-KR")}건 조회` : " 조회 대기"}</p>

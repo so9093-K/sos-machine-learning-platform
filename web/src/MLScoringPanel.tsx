@@ -286,7 +286,7 @@ export function MLScoringPanel({
         <p>입력 값 확인 필요 · 무한대처럼 정의되지 않은 값이 있으면 데이터 준비의 '무한값을 결측으로'를 적용한 뒤 다시 분석합니다.
           결측은 모델의 학습 기준값으로 대체됩니다.</p>
         {onPrepareInput && <button type="button" className="secondary"
-          onClick={() => onPrepareInput(selectedJob.dataset_id ?? datasetId)}>데이터 준비에서 맞추기 →</button>}
+          onClick={() => onPrepareInput(selectedJob.dataset_id ?? datasetId)}>데이터 준비 · 입력 변환 →</button>}
       </div>}
       {selectedJob.status === "Succeeded" &&
         !hasResultReference &&
@@ -314,22 +314,22 @@ export function MLScoringPanel({
           {typeof visibleResult.ranking_metrics?.roc_auc === "number" &&
             <p>ROC-AUC · {value(visibleResult.ranking_metrics.roc_auc)}</p>}
           <p className="hint">정답 레이블과 계산 조건이 충족된 경우에만 표시합니다.
-            판정 정책과 판정 정확도는 별도 평가 대상입니다.</p>
+            판정 기준과 판정 정확도는 별도 평가 대상입니다.</p>
         </details>}
         <button type="button" className="secondary" onClick={() => onOpenResult(visibleResult.id)}>
-          모델·Dataset 판본과 기술 근거 열기 →
+          결과 상세 · 판정 기준 · 평가 →
         </button>
       </div>}
     </div>}
     {(() => {
       const form = <div className="scoring-next-analysis-body">
     <div className="form-row">
-      <label>기존 Dataset 선택
+      <label>등록 데이터 선택
         <select aria-label="모델에 적용할 Dataset" value={datasetId}
           disabled={submitted || uploading}
           onChange={e => chooseDataset(e.target.value)}>
-          <option value="">분석할 Dataset 선택</option>
-          {datasetId && !datasets.some(item => item.id === datasetId) && <option value={datasetId}>선택한 Dataset · 목록 외</option>}
+          <option value="">분석할 데이터 선택</option>
+          {datasetId && !datasets.some(item => item.id === datasetId) && <option value={datasetId}>선택한 데이터 · 목록 외</option>}
           {datasets.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
         </select>
       </label>
@@ -387,7 +387,7 @@ export function MLScoringPanel({
         void onLoadMoreDatasets().catch(e => setError(formatError(e)))
           .finally(() => setLoadingMoreDatasets(false));
       }}>
-      {loadingMoreDatasets ? "Dataset 불러오는 중…" : "Dataset 더 보기"}
+      {loadingMoreDatasets ? "Dataset 불러오는 중…" : "데이터 추가 조회"}
     </button>}
     {columnStatus === "loading" && <p role="status">Dataset의 입력 컬럼을 확인하는 중입니다.</p>}
     {columnStatus === "error" && <div role="alert"><p>입력 컬럼을 조회하지 못했습니다: {columnError}</p>
@@ -397,7 +397,7 @@ export function MLScoringPanel({
     {model.creation_evidence_visible && datasetId === model.dataset_id && <p className="hint">
       모델 학습에 사용한 Dataset과 같은 ID입니다. 판본이 같다면 해당 점수는 독립 Test 성능이 아닙니다.
     </p>}
-    {!datasetId && <p className="scoring-action-hint">분석할 Dataset을 먼저 선택하세요.</p>}
+    {!datasetId && <p className="scoring-action-hint">분석할 데이터를 먼저 선택하세요.</p>}
     {datasetId && !inputReady && columnStatus === "loading" && <p className="scoring-action-hint">Dataset의 입력 조건을 확인하는 중입니다.</p>}
     {!canRun && <p className="scoring-action-hint">현재 계정에는 점수 계산 실행 권한이 없습니다.</p>}
     <button className="primary-action" disabled={!canRun || submitted || uploading || !inputReady} onClick={() => void create()}>
@@ -457,14 +457,14 @@ export function MLScoringPanel({
       {available.length === 0 && <p className="hint">현재 조회한 이력에 이 모델의 점수 계산 기록이 없습니다.</p>}
       {nextCursor && <button className="secondary"
         onClick={() => void loadMore().catch(e => setHistoryError(formatError(e)))}>
-        이전 점수 계산 더 보기
+        이전 점수 계산 조회
       </button>}
     </div>
     </details>
       </div>;
       return selectedJob
         ? <details key={visibleResult ? "completed" : "selected"} className="scoring-next-analysis">
-            <summary>다른 Dataset 분석</summary>{form}</details>
+            <summary>다른 데이터 분석</summary>{form}</details>
         : form;
     })()}
   </section>;

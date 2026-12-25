@@ -53,7 +53,7 @@ export function DataSourceBar(props: Props) {
           {item.name}{item.kind === "iceberg" ? " · Iceberg" : ""}</option>)}
       </select>
     </label>}
-    {hasMore && <button type="button" className="secondary" disabled={busy} onClick={onLoadMore}>Dataset 더 보기</button>}
+    {hasMore && <button type="button" className="secondary" disabled={busy} onClick={onLoadMore}>데이터 추가 조회</button>}
     {canWrite && <details className="data-import-controls">
       <summary>데이터 추가·연결</summary>
       <div className="data-import-actions">
@@ -63,7 +63,7 @@ export function DataSourceBar(props: Props) {
             if (busy || !["Enter", " "].includes(event.key)) return;
             event.preventDefault(); uploadRef.current?.click();
           }}>
-          + 파일 가져오기 (CSV·Parquet·TSV·TXT)
+          + 파일 등록 (CSV·Parquet·TSV·TXT)
           {uploadPolicy && <small>최대 {mebibytes(uploadPolicy.max_size_bytes)} MiB</small>}
           <input ref={uploadRef} type="file"
             accept={uploadPolicy?.supported_extensions.join(",") ?? ".csv,.parquet,.tsv,.txt"}
@@ -95,7 +95,7 @@ export function DataSourceBar(props: Props) {
           </button>
         </div>
         <details className="public-data-entry" onToggle={event => setPublicOpen(event.currentTarget.open)}>
-          <summary>공개 데이터 가져오기</summary>
+          <summary>공개 데이터 등록</summary>
           {publicOpen && <PublicDataImport onImported={onPublicImported} />}
         </details>
       </div>
