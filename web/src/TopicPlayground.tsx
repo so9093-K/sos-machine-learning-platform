@@ -213,7 +213,7 @@ export function TopicPlayground({ topicId, datasets, selectedDatasetId, preferre
           <button type="button" className="ghost" onClick={() => onOpenResource("model", chosen.model.id)}>모델 상세 →</button>
           <p className="muted model-offering-description">{chosen.description || "아직 작성된 제공 설명이 없습니다."}</p>
           {evidence.length > 0 && <details className="published-evidence-summary">
-            <summary>기준 데이터 평가 · {evidence.length}개 데이터셋</summary>
+            <summary>기준 데이터 평가 · {evidence.length}건</summary>
             <PublishedEvaluations items={evidence} />
           </details>}
           {!chosen.offered && <p className="hint">일반 사용자에게 제공되지 않은 모델 버전입니다. {isAdministrator

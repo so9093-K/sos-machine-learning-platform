@@ -1691,6 +1691,20 @@ export interface components {
             /** Name */
             name: string;
         };
+        /**
+         * EvaluationPolicyOut
+         * @description 평가에 쓴 판정 기준의 조건. `scoring_result_id`는 기준을 만든 점수이며 평가한 점수와 다를 수 있다.
+         */
+        EvaluationPolicyOut: {
+            /** Alert Fraction */
+            alert_fraction: number | null;
+            /** Mode */
+            mode: string;
+            /** Scoring Result Id */
+            scoring_result_id: string;
+            /** Threshold */
+            threshold: number;
+        };
         /** EvaluationRevisionOut */
         EvaluationRevisionOut: {
             /** Attempt Id */
@@ -2380,10 +2394,45 @@ export interface components {
             /** Model Revision Id */
             model_revision_id: string;
         };
+        /**
+         * ModelEvaluationOut
+         * @description 모델의 평가 목록 항목. 무엇을 어떤 기준으로 평가했는지로 구별한다.
+         */
+        ModelEvaluationOut: {
+            /** Attempt Id */
+            attempt_id: string;
+            /** Created At */
+            created_at: string;
+            /**
+             * Dataset Name
+             * @description 평가한 점수를 계산한 Dataset 이름
+             */
+            dataset_name: string;
+            /** Decision Metrics */
+            decision_metrics: {
+                [key: string]: unknown;
+            };
+            /** Id */
+            id: string;
+            /** Job Id */
+            job_id: string;
+            /** Label Coverage */
+            label_coverage: string;
+            /** @description 판정 기준 없이 순위만 평가했으면 null */
+            policy: components["schemas"]["EvaluationPolicyOut"] | null;
+            /** Policy Revision Id */
+            policy_revision_id: string | null;
+            /** Ranking Metrics */
+            ranking_metrics: {
+                [key: string]: unknown;
+            } | null;
+            /** Scoring Result Id */
+            scoring_result_id: string;
+        };
         /** ModelEvaluationPageOut */
         ModelEvaluationPageOut: {
             /** Items */
-            items: components["schemas"]["EvaluationRevisionOut"][];
+            items: components["schemas"]["ModelEvaluationOut"][];
             /** Next Cursor */
             next_cursor?: string | null;
         };

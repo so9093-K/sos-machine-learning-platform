@@ -34,6 +34,7 @@ export type ScoringResult = components["schemas"]["ScoringResultOut"];
 export type DecisionPolicyRevision = components["schemas"]["DecisionPolicyRevisionOut"];
 export type EvaluationRevision = components["schemas"]["EvaluationRevisionOut"];
 export type AppliedPolicy = components["schemas"]["AppliedPolicyOut"];
+export type ModelEvaluation = components["schemas"]["ModelEvaluationOut"];
 export type ModelEvaluationPage = components["schemas"]["ModelEvaluationPageOut"];
 export type ExplanationResult = components["schemas"]["ExplanationResultOut"];
 

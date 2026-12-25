@@ -426,8 +426,24 @@ class EvaluationRevisionOut(BaseModel):
     created_at: str
 
 
+class EvaluationPolicyOut(BaseModel):
+    """평가에 쓴 판정 기준의 조건. `scoring_result_id`는 기준을 만든 점수이며 평가한 점수와 다를 수 있다."""
+
+    scoring_result_id: str
+    mode: str
+    threshold: float
+    alert_fraction: float | None
+
+
+class ModelEvaluationOut(EvaluationRevisionOut):
+    """모델의 평가 목록 항목. 무엇을 어떤 기준으로 평가했는지로 구별한다."""
+
+    dataset_name: str = Field(description="평가한 점수를 계산한 Dataset 이름")
+    policy: EvaluationPolicyOut | None = Field(description="판정 기준 없이 순위만 평가했으면 null")
+
+
 class ModelEvaluationPageOut(BaseModel):
-    items: list[EvaluationRevisionOut]
+    items: list[ModelEvaluationOut]
     next_cursor: str | None = None
 
 
