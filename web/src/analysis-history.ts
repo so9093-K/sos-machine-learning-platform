@@ -7,7 +7,7 @@ import { request } from "./api";
 import { algorithmLabel, modelVersionLabel, policyModeLabel } from "./display-format";
 import { isTopicCompatible } from "./ModelLabTaxonomy";
 import type {
-  AnalysisTopic, DecisionPolicyRevision, EvaluationRevision, JobSummary, ModelRevision, ScoringResult,
+  AnalysisTopic, DecisionPolicyRevision, EvaluationRevision, JobSummary, ModelEvaluation, ModelRevision, ScoringResult,
 } from "./types";
 
 type PolicyCondition = { mode?: unknown; alert_fraction?: unknown; threshold?: unknown };
@@ -47,6 +47,14 @@ export function jobConditionLabel(job: HistoryJob,
 /** 다른 점수에서 만든 기준이면 그 비율이 적용한 점수의 비율로 읽히지 않도록 함께 표시한다. */
 export function appliedPolicyLabel(policy: PolicyReference, scoringId: unknown): string {
   return policyConditionLabel(policy) + (policy.scoring_result_id === scoringId ? "" : " (다른 점수에서 산정)");
+}
+
+/** 모델의 평가를 구별하는 데이터와 판정 기준. */
+export function modelEvaluationLabel(
+  evaluation: Pick<ModelEvaluation, "dataset_name" | "policy" | "scoring_result_id" | "label_coverage">): string {
+  return [evaluation.dataset_name,
+    evaluation.policy ? appliedPolicyLabel(evaluation.policy, evaluation.scoring_result_id) : "판정 기준 없음",
+    evaluation.label_coverage === "none" ? "레이블 없음" : ""].filter(Boolean).join(" · ");
 }
 
 /** 정밀도·재현율. 값이 없으면 0으로 보이지 않도록 레이블 없음·평가하지 않음을 구별한 문구를 돌려준다. */

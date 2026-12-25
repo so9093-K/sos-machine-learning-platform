@@ -24,6 +24,13 @@ def _evaluation_item(row) -> dict:
     return item
 
 
+def _model_evaluation_item(row) -> dict:
+    item = _evaluation_item(row)
+    policy = {field: item.pop(f"policy_{field}")
+              for field in ("scoring_result_id", "mode", "threshold", "alert_fraction")}
+    return {**item, "policy": policy if item["policy_revision_id"] else None}
+
+
 def _model_item(row) -> dict:
     item = dict(row)
     for field in MODEL_JSON_FIELDS:
@@ -262,7 +269,10 @@ class ModelStoreMixin:
         self, revision_id: str, *, owner_actor: str | None, limit: int,
         before: dict | None = None,
     ) -> list[dict]:
-        """평가의 실제 Scoring 참조로 모델을 대조하고 열람 가능한 판본만 반환한다."""
+        """평가의 실제 Scoring 참조로 모델을 대조하고 열람 가능한 판본만 반환한다.
+
+        항목마다 평가한 Dataset 이름과 판정 기준의 조건을 함께 반환한다. 기준 없는 평가의 `policy`는 None이다.
+        """
         filters = ["s.model_revision_id=:model"]
         params = {"model": revision_id, "limit": limit}
         if owner_actor is not None:
@@ -273,12 +283,16 @@ class ModelStoreMixin:
             params.update(before)
         with self.connection() as db:
             rows = db.execute(text(
-                "SELECT e.* FROM evaluation_revisions e "
+                "SELECT e.*,d.name AS dataset_name,p.scoring_result_id AS policy_scoring_result_id,"
+                "p.mode AS policy_mode,p.threshold AS policy_threshold,"
+                "p.alert_fraction AS policy_alert_fraction FROM evaluation_revisions e "
                 "JOIN scoring_results s ON s.id=e.scoring_result_id "
+                "JOIN datasets d ON d.id=s.dataset_id "
+                "LEFT JOIN decision_policy_revisions p ON p.id=e.policy_revision_id "
                 "WHERE " + " AND ".join(filters) + " "
                 "ORDER BY e.created_at DESC,e.id DESC LIMIT :limit"
             ), params).mappings().all()
-        return [_evaluation_item(row) for row in rows]
+        return [_model_evaluation_item(row) for row in rows]
 
     def list_applied_policies(
         self, scoring_result_id: str, *, owner_actor: str | None, limit: int,

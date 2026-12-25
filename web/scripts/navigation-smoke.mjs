@@ -252,7 +252,7 @@ try {
   assert.equal(isTopicCompatible({ features: ["a"], output_type: "anomaly_score_v1" }, topic), false);
   assert.equal(isTopicCompatible({ features: ["a", "c"], output_type: "anomaly_score_v1" }, topic), false);
   // 이력은 시각만이 아니라 판정 조건과 모델로 구별한다. 목표 비율과 실제 검토 비율은 따로 표시한다.
-  const { jobConditionLabel, modelDisplayName, policyConditionLabel, policyMetrics, reviewedLabel } =
+  const { jobConditionLabel, modelDisplayName, modelEvaluationLabel, policyConditionLabel, policyMetrics, reviewedLabel } =
     await vite.ssrLoadModule("/src/analysis-history.ts");
   assert.equal(policyConditionLabel({ mode: "quantile", alert_fraction: 0.05, threshold: null }), "상위 5% 기준");
   assert.equal(policyConditionLabel({ mode: "quantile", alert_fraction: 0.00001 }), "상위 0.001% 기준");
@@ -274,6 +274,21 @@ try {
   assert.equal(evaluated("score-a", "policy-loading"), null);
   assert.equal(evaluated("score-a", null), "판정 기준 없음");
   assert.equal(evaluated("score-a", "0123456789"), "판정 기준 01234567");
+  const listed = { dataset_name: "wed.parquet", scoring_result_id: "score-a", label_coverage: "full",
+    policy: policies["policy-a"] };
+  assert.equal(modelEvaluationLabel(listed), "wed.parquet · 상위 5% 기준");
+  assert.equal(modelEvaluationLabel({ ...listed, scoring_result_id: "score-b" }),
+    "wed.parquet · 상위 5% 기준 (다른 점수에서 산정)");
+  assert.equal(modelEvaluationLabel({ ...listed, policy: null, label_coverage: "none" }),
+    "wed.parquet · 판정 기준 없음 · 레이블 없음");
+  // 생산 기록의 임계값은 기록이 공개된 판본에서만 판정 기준으로 고를 수 있다.
+  const { producedThreshold } = await vite.ssrLoadModule("/src/ModelCreationEvidence.tsx");
+  const producedModel = evaluation => ({ source_kind: "mlflow_registry", source: { training: { evaluation } } });
+  assert.deepEqual(producedThreshold(producedModel({ alert_fraction: 0.005, calibration_threshold: 0.6267 })),
+    { threshold: 0.6267, condition: "Calibration 구간의 점수 상위 0.5%" });
+  assert.equal(producedThreshold(producedModel({ calibration_threshold: 0 })).threshold, 0);
+  assert.equal(producedThreshold(producedModel(undefined)), null);
+  assert.equal(producedThreshold({ source_kind: "mlflow_registry" }), null);
   // 레이블이 없거나 평가하지 않은 기준을 0%로 표시하지 않는다. 계산된 0과 정의되지 않은 값도 구별한다.
   const labeled = { label_column: "label" };
   const measured = decision_metrics => policyMetrics({ label_coverage: "full", decision_metrics }, labeled);

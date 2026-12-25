@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
+import { modelEvaluationLabel } from "./analysis-history";
 import { formatError, request } from "./api";
 import { formatRecordedAt } from "./display-format";
-import type { EvaluationRevision, ModelEvaluationPage, ModelOfferingState, PublishedEvaluation } from "./types";
+import type { ModelEvaluation, ModelEvaluationPage, ModelOfferingState, PublishedEvaluation } from "./types";
 
 const percent = (value: unknown) => typeof value === "number" && Number.isFinite(value)
   ? `${(value * 100).toLocaleString("ko-KR", { maximumFractionDigits: 1 })}%` : "—";
@@ -58,7 +59,7 @@ type Draft = Record<string, { selected: boolean; note: string }>;
 export function PublishedEvaluationsEditor({ modelId, offering, onSaved }: {
   modelId: string; offering: ModelOfferingState; onSaved: (value: ModelOfferingState) => void;
 }) {
-  const [evaluations, setEvaluations] = useState<EvaluationRevision[] | null>(null);
+  const [evaluations, setEvaluations] = useState<ModelEvaluation[] | null>(null);
   const [loadError, setLoadError] = useState("");
   const [draft, setDraft] = useState<Draft>({});
   const [saving, setSaving] = useState(false);
@@ -104,7 +105,7 @@ export function PublishedEvaluationsEditor({ modelId, offering, onSaved }: {
           <label className="public-source-consent">
             <input type="checkbox" checked={value.selected}
               onChange={event => setDraft(current => ({ ...current, [item.id]: { ...value, selected: event.target.checked } }))} />
-            평가 {formatRecordedAt(item.created_at)} · 레이블 {item.label_coverage === "full" ? "있음" : "없음"}
+            {modelEvaluationLabel(item)} · {formatRecordedAt(item.created_at)}
           </label>
           <p className="hint">판정 기준 점수 {decimal(metrics.threshold)} · 검토 대상 {percent(metrics.alert_rate)} · 정밀도 {percent(metrics.precision)} · 재현율 {percent(metrics.recall)}
             · AP {decimal((item.ranking_metrics as Record<string, unknown> | null)?.average_precision)}</p>

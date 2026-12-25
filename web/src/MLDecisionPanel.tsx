@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { formatError, request, submitJob } from "./api";
 import { usePagedJobs } from "./usePagedJobs";
 import type {
-  DecisionPolicyRevision, EvaluationRevision, ExplanationResult, Job, ScoringResult,
+  DecisionPolicyRevision, EvaluationRevision, ExplanationResult, Job, ModelRevision, ScoringResult,
 } from "./types";
 import { appliedPolicyLabel, jobConditionLabel, policyConditionLabel, useEvaluationPolicies } from "./analysis-history";
 import { PolicyComparison, useAppliedPolicies } from "./PolicyComparison";
 import { formatRecordedAt, jobStatusLabel } from "./display-format";
 import { EvaluationSummary } from "./EvaluationSummary";
+import { producedThreshold } from "./ModelCreationEvidence";
 
 export type DecisionView = "policy" | "evaluation" | "explanation";
 type Props = {
@@ -30,7 +31,9 @@ export function evaluationPolicyId(selection: string, draft: string, loadedId: s
 
 /** Scoring Result를 변경하지 않고 정책·평가·개별 점수 설명을 재실행한다. */
 export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult }: Props) {
-  const [mode, setMode] = useState<"fixed" | "quantile">("quantile");
+  // produced는 모델 생산 기록의 임계값을 고정 임계값으로 제출하는 선택이다.
+  const [mode, setMode] = useState<"fixed" | "quantile" | "produced">("quantile");
+  const [produced, setProduced] = useState<ReturnType<typeof producedThreshold>>(null);
   const [fixed, setFixed] = useState(0.5);
   const [fraction, setFraction] = useState(0.05);
   const [rowIndex, setRowIndex] = useState(0);
@@ -58,6 +61,15 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
     void read?.catch(e => { if (alive) setError(formatError(e)); });
     return () => { alive = false; };
   }, [scoring.id, view]);
+
+  // 생산 기록은 소유자·관리자만 볼 수 있다. 볼 수 없거나 조회하지 못하면 이 선택만 빠지고 다른 방식은 그대로 쓴다.
+  useEffect(() => {
+    let alive = true;
+    if (view === "policy") void request<ModelRevision>(`/api/ml/models/${encodeURIComponent(scoring.model_revision_id)}`)
+      .then(model => { if (alive) setProduced(producedThreshold(model)); })
+      .catch(() => undefined);
+    return () => { alive = false; };
+  }, [scoring.model_revision_id, view]);
 
   // 사용자가 별도 작업을 시작하는 동안에도 각 Job의 상태를 독립적으로 갱신한다.
   useEffect(() => {
@@ -203,8 +215,8 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
     try {
       const job = await submitJob<Job>("/api/ml/policies/jobs", {
         scoring_result_id: scoring.id,
-        mode,
-        threshold: mode === "fixed" ? fixed : null,
+        mode: mode === "quantile" ? "quantile" : "fixed",
+        threshold: mode === "fixed" ? fixed : mode === "produced" ? produced?.threshold ?? null : null,
         alert_fraction: mode === "quantile" ? fraction : null,
       });
       setPolicyJob(job);
@@ -251,21 +263,24 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
     <div className="form-row">
       <label>판정 방식
         <select aria-label="판정 방식" value={mode}
-          onChange={e => setMode(e.target.value as "fixed" | "quantile")}>
+          onChange={e => setMode(e.target.value as typeof mode)}>
           <option value="fixed">고정 임계값</option>
           <option value="quantile">현재 점수 결과의 상위 분위수</option>
+          {produced && <option value="produced">모델 생산 시 정한 임계값</option>}
         </select>
       </label>
       {mode === "fixed" ? <label>고정 점수 경계
         <input type="number" step="any" aria-label="고정 점수 경계" value={fixed}
           onChange={e => setFixed(Number(e.target.value))} />
-      </label> : <label>상위 경보 비율
+      </label> : mode === "quantile" && <label>상위 경보 비율
         <input type="number" step="0.01" min="0.01" max="0.99" aria-label="상위 경보 비율"
           value={fraction} onChange={e => setFraction(Number(e.target.value))} />
       </label>}
     </div>
+    {mode === "produced" && produced && <p className="hint">점수 {metric(produced.threshold)} 이상 · 모델을 만들 때 {produced.condition}로 정한 값입니다.
+      이 점수에서는 검토 비율이 다를 수 있습니다.</p>}
     <button className="primary-action" disabled={!canRun || (policyJob !== null && !DONE.has(policyJob.status)) ||
-      (mode === "fixed" ? !Number.isFinite(fixed) : !(fraction > 0 && fraction < 1))}
+      (mode === "fixed" ? !Number.isFinite(fixed) : mode === "quantile" && !(fraction > 0 && fraction < 1))}
       onClick={() => void createPolicy()}>판정 기준 생성</button>
     {policyJob && <p role="status">판정 기준 생성 · {jobStatusLabel(policyJob.status)}
       {policyJob.cancel_requested && policyJob.status === "Running" && " · 취소 요청됨"}

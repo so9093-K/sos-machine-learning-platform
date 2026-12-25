@@ -4,51 +4,78 @@ import hashlib
 import json
 
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine
 
 from sos_platform.api import create_app
+from sos_platform.schema_db import (
+    datasets,
+    decision_policy_revisions,
+    evaluation_revisions,
+    scoring_results,
+)
 from sos_platform.security import Actor, IdentitySettings
 from sos_platform.store import Store
 
 
-def _evaluation(identifier, *, owner="supplier", scoring="score-a"):
+def _evaluation(identifier, *, owner="supplier", scoring="score-a", policy=None):
     return {
-        "id": identifier, "job_id": "job", "attempt_id": "attempt",
-        "scoring_result_id": scoring, "policy_revision_id": None,
+        "id": identifier, "job_id": identifier, "attempt_id": identifier,
+        "scoring_result_id": scoring, "policy_revision_id": policy,
         "label_coverage": "none", "decision_metrics": {"score_count": 48},
         "ranking_metrics": None, "owner_actor": owner, "created_at": "2026-10-29T00:00:00Z",
     }
 
 
+def _scoring(identifier, model, dataset):
+    return {
+        "id": identifier, "job_id": identifier, "attempt_id": identifier, "model_revision_id": model,
+        "dataset_id": dataset, "dataset_version": "v1", "location": "s3://scores", "sha256": "0" * 64,
+        "row_count": 48, "score_direction": "higher_is_more_anomalous", "feature_names": "[]",
+        "score_summary": "{}", "owner_actor": "supplier", "created_at": "2026-10-28T00:00:00Z",
+    }
+
+
 def test_model_evaluations_join_scoring_and_keep_owner_and_cursor_scope():
-    """SQLite에서 조회 SQL을 실행해 다른 모델·다른 소유자의 평가 혼입을 막는다."""
+    """SQLite에서 조회 SQL을 실행해 다른 모델·다른 소유자의 평가 혼입을 막고 평가 대상을 구별한다."""
     store = object.__new__(Store)
     store.engine = create_engine("sqlite://")
     try:
+        for table in (datasets, scoring_results, decision_policy_revisions, evaluation_revisions):
+            table.create(store.engine)
         with store.connection() as db:
-            db.execute(text("CREATE TABLE scoring_results (id TEXT, model_revision_id TEXT)"))
-            db.execute(text(
-                "CREATE TABLE evaluation_revisions (id TEXT, scoring_result_id TEXT, "
-                "owner_actor TEXT, created_at TEXT, decision_metrics TEXT, ranking_metrics TEXT)"
-            ))
-            db.execute(text("INSERT INTO scoring_results VALUES ('score-a','model-a'),('score-b','model-b')"))
-            rows = [
-                _evaluation("a"), _evaluation("b"), _evaluation("c", owner="other"),
-                _evaluation("d", scoring="score-b"),
-            ]
-            for row in rows:
-                db.execute(text(
-                    "INSERT INTO evaluation_revisions VALUES "
-                    "(:id,:scoring_result_id,:owner_actor,:created_at,:decision_metrics,:ranking_metrics)"
-                ), {**row, "decision_metrics": json.dumps(row["decision_metrics"])})
+            db.execute(datasets.insert(), [
+                {"id": f"data-{day}", "name": f"{day}.parquet", "kind": "file", "location": "s3://data",
+                 "version": "v1", "created_at": "2026-10-27T00:00:00Z"} for day in ("tuesday", "wednesday")
+            ])
+            db.execute(scoring_results.insert(), [
+                _scoring("score-a", "model-a", "data-tuesday"), _scoring("score-b", "model-b", "data-tuesday"),
+                _scoring("score-c", "model-a", "data-wednesday"),
+            ])
+            # score-c에서 만든 기준을 score-a의 평가에 재사용한다.
+            db.execute(decision_policy_revisions.insert(), [{
+                "id": "policy-c", "job_id": "policy-c", "attempt_id": "policy-c", "scoring_result_id": "score-c",
+                "mode": "quantile", "threshold": 0.6, "alert_fraction": 0.05, "decision_summary": "{}",
+                "owner_actor": "supplier", "created_at": "2026-10-28T00:00:00Z",
+            }])
+            db.execute(evaluation_revisions.insert(), [
+                {**row, "decision_metrics": json.dumps(row["decision_metrics"])} for row in (
+                    _evaluation("a"), _evaluation("b", policy="policy-c"), _evaluation("c", owner="other"),
+                    _evaluation("d", scoring="score-b"), _evaluation("e", scoring="score-c", owner="other"),
+                )
+            ])
         own = store.list_model_evaluations("model-a", owner_actor="supplier", limit=1)
         assert [row["id"] for row in own] == ["b"]
         assert own[0]["decision_metrics"] == {"score_count": 48}
+        assert own[0]["dataset_name"] == "tuesday.parquet"
+        assert own[0]["policy"] == {"scoring_result_id": "score-c", "mode": "quantile",
+                                    "threshold": 0.6, "alert_fraction": 0.05}
         older = store.list_model_evaluations("model-a", owner_actor="supplier", limit=5,
                                              before={"created_at": own[0]["created_at"], "id": "b"})
-        assert [row["id"] for row in older] == ["a"]
+        assert [(row["id"], row["policy"]) for row in older] == [("a", None)]
         all_visible = store.list_model_evaluations("model-a", owner_actor=None, limit=5)
-        assert [row["id"] for row in all_visible] == ["c", "b", "a"]
+        assert [(row["id"], row["dataset_name"]) for row in all_visible] == [
+            ("e", "wednesday.parquet"), ("c", "tuesday.parquet"), ("b", "tuesday.parquet"), ("a", "tuesday.parquet"),
+        ]
         assert store.list_model_evaluations("no-model", owner_actor=None, limit=5) == []
     finally:
         store.engine.dispose()
@@ -70,8 +97,9 @@ def test_model_evidence_api_preserves_private_evaluation_access(tmp_path, monkey
     } if mid == "model-a" else None)
     monkeypatch.setattr(Store, "get_model_offering", lambda *args: {"withdrawn_at": None})
     queries = []
-    rows = [_evaluation(f"00000000-0000-4000-8000-{i:012d}") for i in (3, 2, 1)]
-    consumer_evaluation = _evaluation("00000000-0000-4000-8000-000000000004", owner="consumer")
+    subject = {"dataset_name": "tuesday.parquet", "policy": None}
+    rows = [{**_evaluation(f"00000000-0000-4000-8000-{i:012d}"), **subject} for i in (3, 2, 1)]
+    consumer_evaluation = {**_evaluation("00000000-0000-4000-8000-000000000004", owner="consumer"), **subject}
 
     def listed(self, mid, **kwargs):
         queries.append((mid, kwargs))

@@ -854,6 +854,7 @@ button.scoring-observation-choice { display:flex; gap:10px; justify-content:spac
 .model-evaluation-evidence details { margin-top:14px; overflow-wrap:anywhere; }
 .model-evaluation-picker { display:grid; gap:6px; margin:12px 0; max-width:100%; }
 .model-evaluation-evidence select { max-width:100%; }
+.model-evaluation-subject { font-weight:600; overflow-wrap:anywhere; }
 .model-evaluation-detail .ml-resource-fields { grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 18px; }
 .model-evaluation-detail .ml-resource-field { border:0; padding:0; }
 .model-evaluation-detail .ml-resource-field:last-child { grid-column:1 / -1; }
@@ -938,7 +939,7 @@ button.scoring-observation-choice { display:flex; gap:10px; justify-content:spac
 .model-creation-evidence details { margin-top:14px; }
 
 /* 모델 제공: 소유자가 작성한 목적·적용 대상·한계 설명을 판본과 함께 보인다. */
-.model-offering { display:grid; gap:8px; margin:16px 0; padding:16px; border:1px solid var(--sos-border);
+.model-offering { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; margin:16px 0; padding:16px; border:1px solid var(--sos-border);
   border-radius:10px; }
 .model-offering h3 { font-size:15px; margin:0; }
 .model-offering p { margin:0; font-size:13px; line-height:1.6; }
@@ -1166,9 +1167,9 @@ main details > summary { cursor:pointer; font-size:13px; font-weight:600; color:
 
 /* 실행 근거는 실제 행 수·판본을 먼저 요약하고, 기술 상세는 펼쳐 확인한다. */
 .execution-facts { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr)); gap:12px; }
-.execution-facts > div { display:grid; gap:4px; }
+.execution-facts > div { display:grid; gap:4px; min-width:0; }
 .execution-facts dt { color:var(--sos-muted); font-size:12px; }
-.execution-facts dd { margin:0; font-weight:600; font-variant-numeric:tabular-nums; }
+.execution-facts dd { margin:0; font-weight:600; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .model-serving { border-top:1px solid var(--sos-border); padding-top:14px; margin-top:14px; min-width:0; }
 .model-serving-list { list-style:none; padding:0; display:grid; gap:10px; }
 .model-serving-list li { display:grid; gap:4px; overflow-wrap:anywhere; }

@@ -1,9 +1,10 @@
 import { useEffect, useId, useState } from "react";
 import { ApiError, formatError, request } from "./api";
-import { EvaluationSummary, evaluationTypeLabel } from "./EvaluationSummary";
+import { modelEvaluationLabel } from "./analysis-history";
+import { EvaluationSummary } from "./EvaluationSummary";
 import { formatRecordedAt, policyModeLabel, scoreDirectionLabel } from "./display-format";
 import type { MLResourceKind } from "./PlatformNavigation";
-import type { DecisionPolicyRevision, EvaluationRevision, ModelEvaluationPage, ScoringResult } from "./types";
+import type { DecisionPolicyRevision, ModelEvaluation, ModelEvaluationPage, ScoringResult } from "./types";
 
 type Failure = { message: string; restricted: boolean };
 function failure(cause: unknown): Failure {
@@ -22,7 +23,7 @@ function EvidenceFailure({ error, onRetry }: { error: Failure; onRetry: () => vo
 
 /** 평가·점수·정책의 불변 참조를 대조한 뒤 실제 조건과 지표만 표시한다. */
 function EvaluationEvidenceDetails({ modelId, evaluation, onOpenResource }: {
-  modelId: string; evaluation: EvaluationRevision;
+  modelId: string; evaluation: ModelEvaluation;
   onOpenResource: (kind: MLResourceKind, id: string) => void;
 }) {
   const [revision, setRevision] = useState(0);
@@ -55,6 +56,7 @@ function EvaluationEvidenceDetails({ modelId, evaluation, onOpenResource }: {
   const end = scope?.partition === "calibration" ? scope.calibration_end : null;
   return <div className="model-evaluation-detail">
     <h4>{scope?.partition === "test" ? "Test 평가 결과" : "점수 결과 평가"}</h4>
+    <p className="model-evaluation-subject">{modelEvaluationLabel(evaluation)}</p>
     <p className="hint">평가 {formatRecordedAt(evaluation.created_at)} · 기록된 평가이며 사용자 데이터의 성능 보장은 아닙니다.</p>
     <EvaluationSummary evaluation={evaluation} />
     <div className="ml-resource-actions">
@@ -119,8 +121,8 @@ export function ModelEvaluationEvidence({ modelId, onOpenResource, supplierEvide
           : "이 계정에서 확인된 평가 근거가 없습니다. 학습·Registry 등록만으로 성능을 판단할 수 없습니다."}</p>}
       {page.items.length > 1 && <div className="model-evaluation-picker"><label htmlFor={selectId}>평가 선택</label>
         <select id={selectId} value={selected?.id ?? ""} onChange={event => setSelectedId(event.target.value)}>
-        {page.items.map(item => <option key={item.id} value={item.id}>{evaluationTypeLabel(item)}
-          {` · ${formatRecordedAt(item.created_at)} · ${item.id.slice(0, 8)}`}</option>)}
+        {page.items.map(item => <option key={item.id} value={item.id}>
+          {`${modelEvaluationLabel(item)} · ${formatRecordedAt(item.created_at)}`}</option>)}
       </select></div>}
       {selected && <EvaluationEvidenceDetails key={selected.id} modelId={modelId} evaluation={selected} onOpenResource={onOpenResource} />}
       {(cursor || page.next_cursor) && <div className="ml-resource-actions">

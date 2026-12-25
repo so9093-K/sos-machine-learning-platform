@@ -20,6 +20,15 @@ export function modelImportSource(model: ModelRevision): ModelImportSource | nul
     ? model.source as ModelImportSource : null;
 }
 
+/** 생산 Pipeline이 Calibration 구간의 점수로 정한 임계값. 기록이 없거나 볼 수 없는 판본이면 null이다. */
+export function producedThreshold(model: ModelRevision): { threshold: number; condition: string } | null {
+  const evaluation = modelImportSource(model)?.training?.evaluation;
+  if (typeof evaluation?.calibration_threshold !== "number") return null;
+  return { threshold: evaluation.calibration_threshold,
+    condition: typeof evaluation.alert_fraction === "number"
+      ? `Calibration 구간의 점수 상위 ${rate(evaluation.alert_fraction)}` : "Calibration 구간의 점수" };
+}
+
 /** 판본이 만들어진 방식의 짧은 표기. 생산 방식은 소비자 응답에도 공개된다. */
 export function modelCreatedLabel(model: Pick<ModelRevision, "source_kind">): string {
   return model.source_kind === "mlflow_registry" ? "연결" : "학습";
@@ -34,12 +43,15 @@ function rate(value: unknown): string {
 function ProducedTrainingInput({ model, source }: { model: ModelRevision; source: ModelImportSource }) {
   const rows = source.training?.rows;
   const evaluation = source.training?.evaluation;
+  const criterion = producedThreshold(model);
   return <div className="model-training-input">
     <dl className="execution-facts">
       <div><dt>생산 Pipeline</dt><dd>{source.training?.producer ?? "기록 없음"}</dd></div>
       <div><dt>학습 입력</dt><dd>{recordedRows(rows?.train)} × {model.features.length} Feature</dd></div>
       {rows?.calibration != null && <div><dt>Calibration 구간</dt><dd>{recordedRows(rows.calibration)}</dd></div>}
       {rows?.test != null && <div><dt>Test 구간</dt><dd>{recordedRows(rows.test)}</dd></div>}
+      {criterion && <div><dt>생산 시 정한 임계값</dt>
+        <dd>{criterion.threshold.toLocaleString("ko-KR", { maximumFractionDigits: 5 })} · {criterion.condition}</dd></div>}
       {evaluation?.test && <div><dt>Test 판정 비율</dt><dd>{rate(evaluation.test.alert_rate)}
         {typeof evaluation.alert_fraction === "number" && ` · 기준 ${rate(evaluation.alert_fraction)}`}</dd></div>}
       <div><dt>결측 처리</dt><dd>Train 중앙값 대체</dd></div>
