@@ -953,6 +953,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ml/scoring/results/{result_id}/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 점수 결과에 적용한 판정 기준 비교
+         * @description 이 점수에서 만든 기준과 이 점수의 평가에 재사용한 기준을 계정 소유권 범위에서 조회합니다. 검토량은 이 점수에 적용한 값이며, 이 점수를 평가하지 않은 기준의 evaluation은 null입니다.
+         */
+        get: operations["applied_policies_api_ml_scoring_results__result_id__policies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ml/tracking/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -1390,6 +1410,26 @@ export interface components {
             required_features: string[];
             /** Task Type */
             task_type: string;
+        };
+        /**
+         * AppliedPolicyOut
+         * @description 한 점수 결과에 적용한 판정 기준.
+         *
+         *     `policy.scoring_result_id`는 기준을 만든 점수 결과이며 조회한 결과와 다를 수 있다. 그때
+         *     `policy.decision_summary`는 기준을 만든 점수의 집계이고, 조회한 점수의 검토량은 `review`다.
+         *     `evaluation`은 조회한 점수에서 이 기준을 평가한 최신 판본이며 평가하지 않았으면 null이다.
+         */
+        AppliedPolicyOut: {
+            evaluation: components["schemas"]["EvaluationRevisionOut"] | null;
+            policy: components["schemas"]["DecisionPolicyRevisionOut"];
+            review: components["schemas"]["PolicyReviewOut"];
+        };
+        /** AppliedPolicyPageOut */
+        AppliedPolicyPageOut: {
+            /** Items */
+            items: components["schemas"]["AppliedPolicyOut"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
         };
         /** AttemptOut */
         AttemptOut: {
@@ -2531,6 +2571,18 @@ export interface components {
             training_score_summary: {
                 [key: string]: unknown;
             };
+        };
+        /**
+         * PolicyReviewOut
+         * @description 조회한 점수 결과에 기준을 적용했을 때의 실제 검토량.
+         */
+        PolicyReviewOut: {
+            /** Alert Rate */
+            alert_rate: number;
+            /** Predicted Anomalies */
+            predicted_anomalies: number;
+            /** Score Count */
+            score_count: number;
         };
         /** PredictionOut */
         PredictionOut: {
@@ -5144,6 +5196,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScoringObservationsOut"];
+                };
+            };
+            /** @description Structured API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemOut"];
+                };
+            };
+        };
+    };
+    applied_policies_api_ml_scoring_results__result_id__policies_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                result_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppliedPolicyPageOut"];
                 };
             };
             /** @description Structured API error */

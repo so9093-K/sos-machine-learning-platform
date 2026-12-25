@@ -4,7 +4,8 @@ import { usePagedJobs } from "./usePagedJobs";
 import type {
   DecisionPolicyRevision, EvaluationRevision, ExplanationResult, Job, ScoringResult,
 } from "./types";
-import { jobConditionLabel, policyConditionLabel, reviewedLabel } from "./analysis-history";
+import { appliedPolicyLabel, jobConditionLabel, policyConditionLabel, useEvaluationPolicies } from "./analysis-history";
+import { PolicyComparison, useAppliedPolicies } from "./PolicyComparison";
 import { formatRecordedAt, jobStatusLabel } from "./display-format";
 import { EvaluationSummary } from "./EvaluationSummary";
 
@@ -14,7 +15,7 @@ type Props = {
   view: DecisionView;
   canRun: boolean;
   canCancel: boolean;
-  onOpenResult: (kind: DecisionView, id: string) => void;
+  onOpenResult: (kind: DecisionView | "scoring", id: string) => void;
 };
 
 const DONE = new Set(["Succeeded", "Failed", "Cancelled"]);
@@ -44,16 +45,17 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
   const [explanationJob, setExplanationJob] = useState<Job | null>(null);
   const [explanation, setExplanation] = useState<ExplanationResult | null>(null);
   const [error, setError] = useState("");
-  const policyHistory = usePagedJobs("ml_policy");
+  const appliedPolicies = useAppliedPolicies(scoring.id);
   const evaluationHistory = usePagedJobs("ml_evaluate");
+  const evaluations = evaluationHistory.items.filter(job => job.spec.scoring_result_id === scoring.id);
+  const evaluationPolicies = useEvaluationPolicies(evaluations);
   const explanationHistory = usePagedJobs("ml_explain");
 
   useEffect(() => {
     let alive = true;
-    const reads = view === "policy" ? [policyHistory.refresh()] :
-      view === "evaluation" ? [evaluationHistory.refresh(), policyHistory.refresh()] :
-      [explanationHistory.refresh()];
-    void Promise.all(reads).catch(e => { if (alive) setError(formatError(e)); });
+    const read = view === "evaluation" ? evaluationHistory.refresh() :
+      view === "explanation" ? explanationHistory.refresh() : null;
+    void read?.catch(e => { if (alive) setError(formatError(e)); });
     return () => { alive = false; };
   }, [scoring.id, view]);
 
@@ -68,17 +70,6 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
     }, 1500);
     return () => { active = false; clearInterval(timer); };
   }, [policyJob?.id, policyJob?.status]);
-
-  useEffect(() => {
-    let alive = true;
-    const id = policyJob?.result?.policy_revision_id;
-    if (policyJob?.status === "Succeeded" && typeof id === "string") {
-      void request<DecisionPolicyRevision>(`/api/ml/policies/${id}`)
-        .then(x => { if (alive) setPolicy(x); })
-        .catch(e => { if (alive) setError(formatError(e)); });
-    }
-    return () => { alive = false; };
-  }, [policyJob?.status, policyJob?.result?.policy_revision_id]);
 
   useEffect(() => {
     if (!evaluationJob || DONE.has(evaluationJob.status)) return;
@@ -125,14 +116,13 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
   }, [explanationJob?.status, explanationJob?.result?.explanation_result_id]);
 
   useEffect(() => {
-    if (policyJob && DONE.has(policyJob.status)) {
-      void policyHistory.refresh().catch(e => setError(formatError(e)));
-    }
+    if (policyJob && DONE.has(policyJob.status)) void appliedPolicies.refresh();
   }, [policyJob?.id, policyJob?.status]);
 
   useEffect(() => {
     if (evaluationJob && DONE.has(evaluationJob.status)) {
       void evaluationHistory.refresh().catch(e => setError(formatError(e)));
+      void appliedPolicies.refresh();
     }
   }, [evaluationJob?.id, evaluationJob?.status]);
 
@@ -142,19 +132,9 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
     }
   }, [explanationJob?.id, explanationJob?.status]);
 
-  async function restorePolicy(id: string) {
-    try {
-      setPolicy(null);
-      setEvaluation(null);
-      setEvaluationJob(null);
-      setPolicyJob(await request<Job>(`/api/jobs/${encodeURIComponent(id)}`));
-    } catch (e) { setError(formatError(e)); }
-  }
-
   async function loadPolicyById(identifier: string) {
     if (!identifier) return;
     setLoadingPolicy(true);
-    setPolicyJob(null);
     setPolicy(null);
     setError("");
     try {
@@ -220,9 +200,6 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
 
   async function createPolicy() {
     setError("");
-    setPolicy(null);
-    setEvaluation(null);
-    setEvaluationJob(null);
     try {
       const job = await submitJob<Job>("/api/ml/policies/jobs", {
         scoring_result_id: scoring.id,
@@ -296,25 +273,7 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
     {canCancel && policyJob && !DONE.has(policyJob.status) && !policyJob.cancel_requested &&
       <button className="secondary" onClick={() => void cancelPolicy()}>기준 생성 취소 요청</button>}
     {policyJob?.status === "Failed" && <p role="alert">기준 생성 실패 · {policyJob.error ?? policyJob.error_code}</p>}
-    <div className="job-list">
-      <strong>판정 기준 이력</strong>
-      {policyHistory.items.filter(job => job.spec.scoring_result_id === scoring.id)
-        .map(job => <button key={job.id} className="secondary"
-          onClick={() => void restorePolicy(job.id)}>
-          {policyConditionLabel(job.spec)} · {formatRecordedAt(job.created_at)} · {jobStatusLabel(job.status)}
-        </button>)}
-      {policyHistory.nextCursor && <button className="secondary"
-        onClick={() => void policyHistory.loadMore().catch(e => setError(formatError(e)))}>
-        이전 판정 기준 조회
-      </button>}
-    </div>
-    {policy && <div className="result">
-      <p>{policyConditionLabel(policy)} · 적용 임계값 {metric(policy.threshold)} · 실제 검토 대상
-        {" "}{reviewedLabel(policy.decision_summary)}</p>
-      {policy.mode === "quantile" && <p className="hint">상위 비율은 목표입니다. 점수에 동점이 있으면 실제 검토 비율과 다를 수 있습니다.</p>}
-      <button type="button" className="secondary"
-        onClick={() => onOpenResult("policy", policy.id)}>판정 기준 상세 →</button>
-    </div>}
+    <PolicyComparison scoring={scoring} policies={appliedPolicies} onOpenResult={onOpenResult} />
     </>}
     {view === "evaluation" && <>
     <label>판정 기준
@@ -328,11 +287,8 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
           if (value && value !== "manual") void loadPolicyById(value);
         }}>
         <option value="">기준 없음 · 정답 레이블이 있으면 순위 지표만 평가</option>
-        {policyHistory.items.filter(job =>
-          job.status === "Succeeded" && job.spec.scoring_result_id === scoring.id &&
-          typeof job.result?.policy_revision_id === "string"
-        ).map(job => <option key={job.id} value={String(job.result?.policy_revision_id)}>
-          {policyConditionLabel(job.spec)} · {formatRecordedAt(job.created_at)}
+        {appliedPolicies.items.map(({ policy: item }) => <option key={item.id} value={item.id}>
+          {appliedPolicyLabel(item, scoring.id)} · {formatRecordedAt(item.created_at)}
         </option>)}
         <option value="manual">다른 판정 기준 · ID 직접 입력</option>
       </select>
@@ -353,10 +309,6 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
         판정 기준 조회
       </button>
     </>)}
-    {policyHistory.nextCursor && <button type="button" className="secondary"
-      onClick={() => void policyHistory.loadMore().catch(e => setError(formatError(e)))}>
-      이전 판정 기준 조회
-    </button>}
     {policy && <p className="hint">{policyConditionLabel(policy)} · 점수 경계 {metric(policy.threshold)} · 적용 가능 여부는 제출 시 확인합니다.</p>}
     <button className="primary-action" disabled={!canEvaluate}
       onClick={() => void createEvaluation()}>평가 실행</button>
@@ -366,12 +318,13 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
     {canCancel && evaluationJob && !DONE.has(evaluationJob.status) && !evaluationJob.cancel_requested &&
       <button className="secondary" onClick={() => void cancelEvaluation()}>평가 취소 요청</button>}
     {evaluationJob?.status === "Failed" && <p role="alert">평가 실패 · {evaluationJob.error ?? evaluationJob.error_code}</p>}
+    <PolicyComparison scoring={scoring} policies={appliedPolicies} onOpenResult={onOpenResult} />
     <div className="job-list">
       <strong>이 점수의 평가 이력</strong>
-      {evaluationHistory.items.filter(job => job.spec.scoring_result_id === scoring.id)
-        .map(job => <button key={job.id} className="secondary"
+      {evaluations.map(job => <button key={job.id} className="secondary"
           disabled={evaluationBusy} onClick={() => void restoreEvaluation(job.id)}>
-          {jobConditionLabel(job, policyHistory.items)} · {formatRecordedAt(job.created_at)} · {jobStatusLabel(job.status)}
+          {[jobConditionLabel(job, evaluationPolicies), formatRecordedAt(job.created_at),
+            jobStatusLabel(job.status)].filter(Boolean).join(" · ")}
         </button>)}
       {evaluationHistory.nextCursor && <button className="secondary"
         onClick={() => void evaluationHistory.loadMore().catch(e => setError(formatError(e)))}>

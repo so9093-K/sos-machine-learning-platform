@@ -3,7 +3,7 @@ import { formatError, request } from "./api";
 import { usePagedJobs } from "./usePagedJobs";
 import type { MLResourceKind, WorkspaceTab } from "./PlatformNavigation";
 import type { AnalysisTopic, Dataset, JobSummary } from "./types";
-import { jobConditionLabel, jobModelId, useModelNames } from "./analysis-history";
+import { jobConditionLabel, jobModelId, useEvaluationPolicies, useModelNames } from "./analysis-history";
 import { formatRecordedAt, jobStatusLabel } from "./display-format";
 
 type Kind = "scoring" | "policy" | "evaluation" | "explanation";
@@ -18,10 +18,10 @@ const operations: Record<Kind, {
 type Activity = { id: string; kind: Kind; status: string; created: string;
   datasetId: string | null; modelId: string | null; condition: string | null; resultId: string | null; error: string | null; errorCode: string | null;
   cancelRequested: boolean };
-function toActivity(job: JobSummary, kind: Kind, policyJobs: readonly JobSummary[]): Activity {
+function toActivity(job: JobSummary, kind: Kind, policies: ReturnType<typeof useEvaluationPolicies>): Activity {
   const value = job.result?.[operations[kind].field];
   return { id: job.id, kind, status: job.status, created: job.created_at,
-    datasetId: job.dataset_id ?? null, modelId: jobModelId(job), condition: jobConditionLabel(job, policyJobs),
+    datasetId: job.dataset_id ?? null, modelId: jobModelId(job), condition: jobConditionLabel(job, policies),
     resultId: typeof value === "string" ? value : null,
     error: job.error ?? null, errorCode: job.error_code ?? null,
     cancelRequested: job.cancel_requested === true };
@@ -128,8 +128,9 @@ export function MLActivityPanel({ compact = false, canCancel = false, datasets =
     } finally { setLoading(false); }
   }
   useEffect(() => { void refresh(); }, []);
+  const policies = useEvaluationPolicies(evaluation.items);
   const items = (Object.keys(operations) as Kind[])
-    .flatMap(kind => sources[kind].items.map(job => toActivity(job, kind, policy.items)))
+    .flatMap(kind => sources[kind].items.map(job => toActivity(job, kind, policies)))
     .filter(job => filter === "all" || filter === job.kind)
     .sort((a, b) => b.created.localeCompare(a.created) || b.id.localeCompare(a.id))
     .slice(0, compact ? 4 : undefined);

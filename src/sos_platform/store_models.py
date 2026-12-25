@@ -3,7 +3,7 @@
 import json
 from collections.abc import Mapping
 
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 
 from .errors import ERRORS, InvalidRequestError
 from .model_use import GROUP_ARCHIVED, GROUP_JOIN, USABLE_SQL, locked_model, use_blocked
@@ -14,6 +14,14 @@ MODEL_JSON_FIELDS = ("features", "params", "training_score_summary", "runtime")
 
 class ModelOfferingUnavailable(Exception):
     """제공할 수 없는 모델 상태. 사유 문장은 사용자 안내에 그대로 쓴다."""
+
+
+def _evaluation_item(row) -> dict:
+    item = dict(row)
+    for field in ("decision_metrics", "ranking_metrics"):
+        if item[field] is not None:
+            item[field] = json.loads(item[field])
+    return item
 
 
 def _model_item(row) -> dict:
@@ -270,13 +278,61 @@ class ModelStoreMixin:
                 "WHERE " + " AND ".join(filters) + " "
                 "ORDER BY e.created_at DESC,e.id DESC LIMIT :limit"
             ), params).mappings().all()
+        return [_evaluation_item(row) for row in rows]
+
+    def list_applied_policies(
+        self, scoring_result_id: str, *, owner_actor: str | None, limit: int,
+        before: dict | None = None,
+    ) -> list[dict]:
+        """한 점수 결과에 적용된 판정 기준과 그 점수에서의 검토량·최신 평가를 반환한다.
+
+        이 점수에서 만든 기준과, 다른 점수에서 만들어 이 점수의 평가에 쓴 기준이 대상이다. 재사용한 기준의
+        `decision_summary`는 다른 점수의 집계이므로 검토량은 이 점수의 평가에서만 읽는다.
+
+        Args:
+            scoring_result_id: 조회 권한을 확인한 점수 결과.
+            owner_actor: 기준과 평가의 소유자 범위. None이면 전체.
+            limit: 최대 기준 수. 점수 결과와 소유자로 범위를 제한한 뒤에 적용한다.
+            before: 이전 페이지 마지막 기준의 `created_at`·`id`.
+
+        Returns:
+            list[dict]: 기준 생성 시각의 내림차순. `evaluation`은 이 점수를 평가하지 않았으면 None이다.
+        """
+        owned = "" if owner_actor is None else " AND owner_actor=:owner"
+        params = {"scoring": scoring_result_id, "limit": limit}
+        if owner_actor is not None:
+            params["owner"] = owner_actor
+        older = ""
+        if before:
+            older = " AND (created_at,id) < (:created_at,:id)"
+            params.update(before)
+        with self.connection() as db:
+            policies = db.execute(text(
+                "SELECT * FROM decision_policy_revisions WHERE id IN ("
+                "SELECT id FROM decision_policy_revisions WHERE scoring_result_id=:scoring "
+                "UNION SELECT policy_revision_id FROM evaluation_revisions "
+                "WHERE scoring_result_id=:scoring AND policy_revision_id IS NOT NULL" + owned + ")"
+                + owned + older + " ORDER BY created_at DESC,id DESC LIMIT :limit"
+            ), params).mappings().all()
+            evaluations = db.execute(text(
+                "SELECT * FROM (SELECT e.*,ROW_NUMBER() OVER (PARTITION BY policy_revision_id "
+                "ORDER BY created_at DESC,id DESC) AS recency FROM evaluation_revisions e "
+                "WHERE scoring_result_id=:scoring AND policy_revision_id IN :policies" + owned
+                + ") latest WHERE recency=1"
+            ).bindparams(bindparam("policies", expanding=True)), {
+                "scoring": scoring_result_id, "policies": [row["id"] for row in policies],
+                **({} if owner_actor is None else {"owner": owner_actor}),
+            }).mappings().all() if policies else []
+        latest = {row["policy_revision_id"]: _evaluation_item(row) for row in evaluations}
         items = []
-        for row in rows:
-            item = dict(row)
-            for field in ("decision_metrics", "ranking_metrics"):
-                if item[field] is not None:
-                    item[field] = json.loads(item[field])
-            items.append(item)
+        for row in policies:
+            policy = {**row, "decision_summary": json.loads(row["decision_summary"])}
+            evaluation = latest.get(policy["id"])
+            items.append({
+                "id": policy["id"], "created_at": policy["created_at"],
+                "policy": policy, "evaluation": evaluation,
+                "review": evaluation["decision_metrics"] if evaluation else policy["decision_summary"],
+            })
         return items
 
     def get_evaluation_revision(self, revision_id: str) -> dict | None:
@@ -292,11 +348,7 @@ class ModelStoreMixin:
             )
         if row is None:
             return None
-        item = dict(row)
-        for field in ("decision_metrics", "ranking_metrics"):
-            if item[field] is not None:
-                item[field] = json.loads(item[field])
-        return item
+        return _evaluation_item(row)
 
     def get_explanation_result(self, result_id: str) -> dict | None:
         """개별 점수 설명의 근거·민감도 결과를 조회한다."""
