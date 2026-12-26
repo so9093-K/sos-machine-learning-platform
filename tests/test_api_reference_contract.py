@@ -372,3 +372,34 @@ def test_model_training_evidence_is_private_in_detail_and_offering_list(tmp_path
     offering["withdrawn_at"] = model["created_at"]
     token = next(token for token, actor in actors.items() if actor.id == "consumer")
     assert client.get("/api/ml/models/model", headers={"Authorization": f"Bearer {token}"}).json()["creation_evidence_visible"] is False
+
+
+def test_result_scoped_job_list_keeps_owner_and_kind_filters(tmp_path, monkeypatch):
+    """선택 결과의 작업만 조회하며 기존 계정·종류 필터도 유지한다."""
+    token = "valid-test-token-for-scoped-job-history"
+    actor = Actor("researcher-a", "human", frozenset({"researcher"}))
+    identity = IdentitySettings("token", {hashlib.sha256(token.encode()).hexdigest(): actor})
+    calls = []
+
+    def jobs(self, **kwargs):
+        calls.append(kwargs)
+        return []
+
+    monkeypatch.setattr(Store, "jobs", jobs)
+    client = TestClient(create_app(tmp_path, identity=identity))
+    scoring_id = "00000000-0000-4000-8000-000000000001"
+    response = client.get(
+        "/api/jobs",
+        params={"kind": "ml_evaluate", "scoring_result_id": scoring_id, "limit": 10},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 200
+    assert response.json()["items"] == []
+    assert calls == [{
+        "limit": 11,
+        "before": None,
+        "actor_id": actor.id,
+        "kinds": ["ml_evaluate"],
+        "model_revision_id": None,
+        "scoring_result_id": scoring_id,
+    }]

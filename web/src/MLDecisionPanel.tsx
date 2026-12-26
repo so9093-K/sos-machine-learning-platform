@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
+import { WorkbenchSelect } from "./WorkbenchSelect";
+import { scoreText } from "./ScoreDistribution";
 import { formatError, request, submitJob } from "./api";
-import { usePagedJobs } from "./usePagedJobs";
 import type {
   DecisionPolicyRevision, EvaluationRevision, Job, ModelRevision, ScoringResult,
 } from "./types";
-import { appliedPolicyLabel, jobConditionLabel, policyConditionLabel, useEvaluationPolicies } from "./analysis-history";
+import { appliedPolicyLabel, policyConditionLabel, reviewedLabel } from "./analysis-history";
 import { PolicyComparison, useAppliedPolicies } from "./PolicyComparison";
 import { formatRecordedAt, jobStatusLabel } from "./display-format";
 import { EvaluationSummary } from "./EvaluationSummary";
@@ -17,6 +18,8 @@ type Props = {
   view: Exclude<DecisionView, "explanation">;
   canRun: boolean;
   canCancel: boolean;
+  initialFraction?: number; initialPolicyId?: string;
+  onEvaluatePolicy: (id:string)=>void; onHistoryRefresh:()=>void;
   onOpenResult: (kind: DecisionView | "scoring", id: string) => void;
 };
 
@@ -31,16 +34,16 @@ export function evaluationPolicyId(selection: string, draft: string, loadedId: s
 }
 
 /** Scoring Result를 변경하지 않고 정책·평가·개별 점수 설명을 재실행한다. */
-export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult }: Props) {
+export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult, initialFraction, initialPolicyId, onEvaluatePolicy, onHistoryRefresh }: Props) {
   // produced는 모델 생산 기록의 임계값을 고정 임계값으로 제출하는 선택이다.
   const [mode, setMode] = useState<PolicyMode>("quantile");
   const [produced, setProduced] = useState<ReturnType<typeof producedThreshold>>(null);
   const [fixed, setFixed] = useState(typeof scoring.score_summary.score_mean === "number" ? Number(scoring.score_summary.score_mean.toPrecision(8)) : NaN);
-  const [fraction, setFraction] = useState(0.05);
+  const [fraction, setFraction] = useState(initialFraction && initialFraction > 0 && initialFraction < 1 ? initialFraction : 0.05);
   const [policySubmitting, setPolicySubmitting] = useState(false);
   const [policyJob, setPolicyJob] = useState<Job | null>(null);
   const [policy, setPolicy] = useState<DecisionPolicyRevision | null>(null);
-  const [selection, setSelection] = useState("");
+  const [selection, setSelection] = useState(initialPolicyId ?? "");
   const [submitting, setSubmitting] = useState(false);
   const [policyIdDraft, setPolicyIdDraft] = useState("");
   const [loadingPolicy, setLoadingPolicy] = useState(false);
@@ -48,16 +51,11 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
   const [evaluation, setEvaluation] = useState<EvaluationRevision | null>(null);
   const [error, setError] = useState("");
   const appliedPolicies = useAppliedPolicies(scoring.id);
-  const evaluationHistory = usePagedJobs("ml_evaluate");
-  const evaluations = evaluationHistory.items.filter(job => job.spec.scoring_result_id === scoring.id);
-  const evaluationPolicies = useEvaluationPolicies(evaluations);
-
+  const labeled=Boolean(scoring.label_column);
+  // 분석 결과에서 전달된 기준은 선택만 확정하고 평가 요청은 명시적으로 실행한다.
   useEffect(() => {
-    let alive = true;
-    const read = view === "evaluation" ? evaluationHistory.refresh() : null;
-    void read?.catch(e => { if (alive) setError(formatError(e)); });
-    return () => { alive = false; };
-  }, [scoring.id, view]);
+    if (view === "evaluation" && initialPolicyId) void loadPolicyById(initialPolicyId);
+  }, [initialPolicyId,view]);
 
   // 생산 기록은 소유자·관리자만 볼 수 있다. 볼 수 없거나 조회하지 못하면 이 선택만 빠지고 다른 방식은 그대로 쓴다.
   useEffect(() => {
@@ -103,12 +101,12 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
   }, [evaluationJob?.status, evaluationJob?.result?.evaluation_revision_id]);
 
   useEffect(() => {
-    if (policyJob && DONE.has(policyJob.status)) void appliedPolicies.refresh();
+    if (policyJob && DONE.has(policyJob.status)) { void appliedPolicies.refresh(); onHistoryRefresh(); }
   }, [policyJob?.id, policyJob?.status]);
 
   useEffect(() => {
     if (evaluationJob && DONE.has(evaluationJob.status)) {
-      void evaluationHistory.refresh().catch(e => setError(formatError(e)));
+      onHistoryRefresh();
       void appliedPolicies.refresh();
     }
   }, [evaluationJob?.id, evaluationJob?.status]);
@@ -126,15 +124,6 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
       setPolicy(loaded);
     } catch (e) { setError(formatError(e)); }
     finally { setLoadingPolicy(false); }
-  }
-
-  async function restoreEvaluation(id: string) {
-    try {
-      setEvaluation(null);
-      setEvaluationJob(await request<Job>(
-        `/api/jobs/${encodeURIComponent(id)}`,
-      ));
-    } catch (e) { setError(formatError(e)); }
   }
 
   async function cancelPolicy() {
@@ -176,7 +165,9 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
 
   const selectedPolicyId = evaluationPolicyId(selection, policyIdDraft, policy?.id, loadingPolicy);
   const evaluationBusy = submitting || (evaluationJob !== null && !DONE.has(evaluationJob.status));
-  const canEvaluate = canRun && !evaluationBusy && selectedPolicyId !== undefined;
+  const sameScopeReview=policy?.scoring_result_id===scoring.id;
+  const canEvaluate = canRun && !evaluationBusy && selectedPolicyId !== undefined &&
+    (labeled || Boolean(selectedPolicyId && !sameScopeReview));
   async function createEvaluation() {
     if (!canEvaluate || selectedPolicyId === undefined) return;
     setSubmitting(true);
@@ -191,10 +182,18 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
     finally { setSubmitting(false); }
   }
 
-  const metric = (v: unknown) =>
-    typeof v === "number" && Number.isFinite(v) ? v.toFixed(5) : "미정의";
-  return <div className="steps" role="region" aria-label="판정 방식과 평가">
-    <h3>{view === "policy" ? "판정 기준 설정" : "모델 평가"}</h3>
+  const policyOptions = [
+    {value:"",label:labeled?"판정 기준 미적용 · 순위 평가":"판정 기준 선택"},
+    ...appliedPolicies.items.map(({policy:item})=>({value:item.id,label:appliedPolicyLabel(item,scoring.id)+" · "+formatRecordedAt(item.created_at)})),
+  ];
+  if (selection && selection!=="manual" && !policyOptions.some(item=>item.value===selection))
+    policyOptions.push({value:selection,label:policy?appliedPolicyLabel(policy,scoring.id):"선택한 판정 기준"});
+  policyOptions.push({value:"manual",label:"다른 결과의 기준 · ID"});
+  const latestPolicy=appliedPolicies.items.find(item=>item.policy.id===policyJob?.result?.policy_revision_id);
+  return <div className="decision-workspace" role="region" aria-label="판정 방식과 평가">
+    <div className="decision-heading"><div><h3>{view === "policy" ? "판정 기준 설정" : labeled ? "모델 평가" : "검토량 산정"}</h3>
+      <p className="muted">{view==="policy"?"점수 분포에서 검토 범위 결정":labeled?"실제 레이블과 모델 출력 비교":"기존 판정 기준을 현재 데이터에 적용"}</p></div>
+      <span className="chip">{labeled?"레이블 포함":"레이블 미포함"}</span></div>
     {error && <p role="alert">{error}</p>}
     {view === "policy" && <>
     <PolicyRuleEditor scoring={scoring} mode={mode} setMode={setMode} fixed={fixed} setFixed={setFixed}
@@ -208,26 +207,19 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
     {canCancel && policyJob && !DONE.has(policyJob.status) && !policyJob.cancel_requested &&
       <button className="secondary" onClick={() => void cancelPolicy()}>판정 기준 생성 취소</button>}
     {policyJob?.status === "Failed" && <p role="alert">기준 생성 실패 · {policyJob.error ?? policyJob.error_code}</p>}
-    <PolicyComparison scoring={scoring} policies={appliedPolicies} onOpenResult={onOpenResult} />
+    {latestPolicy && <div className="decision-saved" role="status"><div><span>저장된 기준 · {policyConditionLabel(latestPolicy.policy)}</span>
+      <strong>{reviewedLabel(latestPolicy.review)}</strong></div>
+      {canRun&&labeled&&<button type="button" className="secondary" onClick={()=>onEvaluatePolicy(latestPolicy.policy.id)}>이 기준 평가 →</button>}</div>}
+    <PolicyComparison scoring={scoring} policies={appliedPolicies} onOpenResult={onOpenResult}
+      onEvaluate={canRun&&labeled?onEvaluatePolicy:undefined} />
     </>}
     {view === "evaluation" && <>
-    <label>판정 기준
-      <select aria-label="평가용 판정 기준" disabled={loadingPolicy || evaluationBusy} value={selection}
-        onChange={event => {
-          const value = event.target.value;
-          setSelection(value);
-          setPolicyIdDraft("");
-          setPolicy(null);
-          setError("");
-          if (value && value !== "manual") void loadPolicyById(value);
-        }}>
-        <option value="">판정 기준 미적용 · 순위 평가</option>
-        {appliedPolicies.items.map(({ policy: item }) => <option key={item.id} value={item.id}>
-          {appliedPolicyLabel(item, scoring.id)} · {formatRecordedAt(item.created_at)}
-        </option>)}
-        <option value="manual">다른 판정 기준 · ID 직접 입력</option>
-      </select>
-    </label>
+    <section className="decision-evaluation-editor" aria-label="평가 설정">
+    <div className="decision-policy-picker"><span>판정 기준</span>
+      <WorkbenchSelect label="평가용 판정 기준" disabled={loadingPolicy||evaluationBusy} value={selection} options={policyOptions}
+        onChange={value=>{setSelection(value);setPolicyIdDraft("");setPolicy(null);setError("");
+          if(value&&value!=="manual")void loadPolicyById(value);}} />
+    </div>
     {selection === "manual" && <label>판정 기준 ID
       <input disabled={loadingPolicy || evaluationBusy} value={policyIdDraft}
         onChange={event => {
@@ -244,29 +236,22 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
         판정 기준 조회
       </button>
     </>)}
-    {policy && <p className="hint">{policyConditionLabel(policy)} · 점수 경계 {metric(policy.threshold)}</p>}
+    {policy && <div className="decision-selected-policy"><div><span>판정 조건</span><strong>{policyConditionLabel(policy)}</strong></div>
+      <div><span>점수 경계</span><strong>{scoreText(policy.threshold)}</strong></div>
+      <div><span>산정 데이터</span><strong>{sameScopeReview?"현재 분석":"다른 분석"}</strong></div></div>}
+    {!labeled&&sameScopeReview&&policy&&<div className="decision-saved"><div><span>실제 검토량 · 저장된 판정 결과</span>
+      <strong>{reviewedLabel(policy.decision_summary)}</strong></div><button type="button" className="secondary" onClick={()=>onOpenResult("policy",policy.id)}>기준 상세 →</button></div>}
+    {!labeled&&!selection&&<p className="muted">순위와 분포는 분석 결과에서 확인할 수 있습니다.</p>}
     <button className="primary-action" disabled={!canEvaluate}
-      onClick={() => void createEvaluation()}>평가 실행</button>
+      onClick={() => void createEvaluation()}>{labeled?"평가 실행":"검토량 산정"}</button>
+    </section>
     {evaluationJob && <p role="status">평가 작업 · {jobStatusLabel(evaluationJob.status)}
       {evaluationJob.cancel_requested && evaluationJob.status === "Running" && " · 취소 요청됨"}
     </p>}
     {canCancel && evaluationJob && !DONE.has(evaluationJob.status) && !evaluationJob.cancel_requested &&
       <button className="secondary" onClick={() => void cancelEvaluation()}>평가 취소 요청</button>}
     {evaluationJob?.status === "Failed" && <p role="alert">평가 실패 · {evaluationJob.error ?? evaluationJob.error_code}</p>}
-    <PolicyComparison scoring={scoring} policies={appliedPolicies} onOpenResult={onOpenResult} />
-    <div className="job-list">
-      <strong>이 점수의 평가 이력</strong>
-      {evaluations.map(job => <button key={job.id} className="secondary"
-          disabled={evaluationBusy} onClick={() => void restoreEvaluation(job.id)}>
-          {[jobConditionLabel(job, evaluationPolicies), formatRecordedAt(job.created_at),
-            jobStatusLabel(job.status)].filter(Boolean).join(" · ")}
-        </button>)}
-      {evaluationHistory.nextCursor && <button className="secondary"
-        onClick={() => void evaluationHistory.loadMore().catch(e => setError(formatError(e)))}>
-        이전 평가 조회
-      </button>}
-    </div>
-    {evaluation && <div className="result">
+    {evaluation && <div className="decision-evaluation-result">
       <EvaluationSummary evaluation={evaluation} />
       {(evaluation.policy_revision_id ?? null) !== selectedPolicyId &&
         <p className="hint">이전 평가 결과 · 선택 기준 변경</p>}
@@ -274,6 +259,9 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
       <button type="button" className="secondary"
         onClick={() => onOpenResult("evaluation", evaluation.id)}>평가 상세 →</button>
     </div>}
+    <PolicyComparison scoring={scoring} policies={appliedPolicies} onOpenResult={onOpenResult}
+      onEvaluate={canRun&&labeled?(id)=>{setSelection(id);setPolicyIdDraft("");void loadPolicyById(id);}:undefined}
+      evaluationBusy={evaluationBusy||loadingPolicy} />
     </>}
   </div>;
 }

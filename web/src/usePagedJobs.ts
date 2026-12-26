@@ -6,3 +6,9 @@ export function usePagedJobs(...kinds: JobKind[]) {
   return usePagedList<JobSummary>(
     "/api/jobs?" + kinds.map(kind => "kind=" + kind).join("&") + "&limit=20", job => job.id);
 }
+
+/** 점수 결과를 직접 참조한 작업만 페이지네이션한다. */
+export function useDecisionJobs(kind: JobKind, scoringId?: string) {
+  return usePagedList<JobSummary>(
+    "/api/jobs?kind=" + kind + "&limit=20" + (scoringId ? "&scoring_result_id=" + encodeURIComponent(scoringId) : ""), job => job.id);
+}

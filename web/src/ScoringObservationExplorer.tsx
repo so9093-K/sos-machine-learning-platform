@@ -45,7 +45,7 @@ export function observationSelectionLabel(userSelected: boolean): string {
 }
 
 export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenResource, onTryObservation, onOpenDataset,
-  showHeading = true }: {
+  onSetPolicy, showHeading = true }: {
   result: ScoringResult;
   /** 화면 제목이 이미 점수 결과일 때는 같은 제목을 반복하지 않는다. */
   showHeading?: boolean;
@@ -53,6 +53,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
   canCancel: boolean;
   onOpenResource: (kind: MLResourceKind, id: string) => void;
   onOpenDataset?: (datasetId: string)=>void;
+  onSetPolicy?: (alertFraction?: number)=>void;
   onTryObservation?: (
     features: Record<string, number | null>, rowIndex: number, score: number,
     scoringResultId: string, modelRevisionId: string, datasetId: string,
@@ -189,8 +190,14 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
       </div>
     </div>
     <section className="scoring-distribution" aria-label="전체 이상 점수 분포">
-      <ScoringRankScope key={rankScope.mode==="all"?"all":rankScope.mode+":"+rankScope.value} scope={rankScope} total={result.row_count}
+      <div className="scoring-rank-action-row"><ScoringRankScope key={rankScope.mode==="all"?"all":rankScope.mode+":"+rankScope.value} scope={rankScope} total={result.row_count}
         onChange={scope=>{setRankScope(scope);setListCollapsed(false);}}/>
+      {canRun && onSetPolicy && <div className="scoring-policy-transition">
+        <button type="button" className="ghost" onClick={()=>onSetPolicy(activeBin===undefined && rankCount<result.row_count && rankCount>0
+          ? rankScope.mode==="percent"?rankScope.value/100:rankCount/result.row_count : undefined)}>
+          {activeBin===undefined && rankCount<result.row_count && rankCount>0 ? "이 탐색 비율로 판정 기준 설정" : "판정 기준 설정"} →
+        </button>
+      </div>}</div>
       {histogram ? <>
         <ScoreDistribution histogram={histogram} label="이상 점수 분포"
           markers={[...(selectedScore!==null?[{label:userSelected?"선택 관측값":"기본 선택",shortLabel:"현재",score:selectedScore}]:[]),

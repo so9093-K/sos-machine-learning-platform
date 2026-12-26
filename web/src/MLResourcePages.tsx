@@ -2,7 +2,7 @@ import { useOfferedModels } from "./useOfferedModels";
 import { useEffect, useState } from "react";
 import { describeError, formatError, request, type ErrorNotice as Notice } from "./api";
 import { ErrorNotice } from "./ErrorNotice";
-import { usePagedJobs } from "./usePagedJobs";
+import { usePagedJobs, useDecisionJobs } from "./usePagedJobs";
 import { MLScoringPanel } from "./MLScoringPanel";
 import { ScoringObservationExplorer } from "./ScoringObservationExplorer";
 import { ShapContributionChart } from "./ShapExplanation";
@@ -186,6 +186,7 @@ export function MLResourceDetail({ kind, id, onNavigateResult, onOpenResource, o
         <ScoringObservationExplorer key={r.id} result={r} canRun={canRun} showHeading={false}
           canCancel={canCancel} onOpenResource={onOpenResource}
           onOpenDataset={datasetId=>onNavigateResult("preview",{datasetId})}
+          onSetPolicy={alertFraction=>onNavigateResult("policies",{scoringId:r.id,alertFraction})}
           onTryObservation={(_values, rowIndex, _score, scoringId, modelId) => {
             onTryObservation(modelId, r.dataset_id, scoringId, rowIndex); return null;
           }} />
@@ -401,20 +402,19 @@ export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets,
 }
 
 /** Scoring Result를 직접 선택해 정책·평가·설명을 독립 실행한다. */
-export function DecisionWorkspace({ view, preferredScoringId, canRun, canCancel,
-  onOpenResource, onScoringSelected, onNavigate, datasets = [], topics }: {
+export function DecisionWorkspace({ view, preferredScoringId, preferredFraction, preferredPolicyId, canRun, canCancel,
+  onOpenResource, onScoringSelected, onNavigate, onEvaluatePolicy, datasets = [], topics }: {
   topics: readonly AnalysisTopic[] | null;
   view: Exclude<DecisionView, "explanation">; preferredScoringId: string; datasets?: Dataset[];
+  preferredFraction?: number; preferredPolicyId?: string;
+  onEvaluatePolicy: (scoringId:string,policyId:string)=>void;
   canRun: boolean; canCancel: boolean; onOpenResource: OpenResource;
   onScoringSelected: (id: string) => void;
   onNavigate: (tab: "scoring") => void;
 }) {
   const scores = usePagedJobs("ml_score");
-  const policies = usePagedJobs("ml_policy");
-  const evaluations = usePagedJobs("ml_evaluate");
-  const evaluationPolicies = useEvaluationPolicies(evaluations.items);
-  const histories = { policy: policies, evaluation: evaluations };
-  const history = histories[view];
+  const history = useDecisionJobs(view === "policy" ? "ml_policy" : "ml_evaluate", preferredScoringId || undefined);
+  const evaluationPolicies = useEvaluationPolicies(view === "evaluation" ? history.items : []);
   // 주소에 확정된 결과 참조가 실제 선택이다. ID 입력칸에는 아직 제출하지 않은 초안만 둔다.
   const [draftScoringId, setDraftScoringId] = useState(preferredScoringId);
   const [showSelection, setShowSelection] = useState(!preferredScoringId);
@@ -457,7 +457,7 @@ export function DecisionWorkspace({ view, preferredScoringId, canRun, canCancel,
   })();
   const config = resultConfig[view];
   const currentScoring = scoring?.id === preferredScoringId ? scoring : null;
-  const relevantHistory = currentScoring ? history.items.filter(job => job.spec.scoring_result_id === currentScoring.id) : history.items;
+  const relevantHistory = preferredScoringId ? history.items.filter(job => job.spec.scoring_result_id === preferredScoringId) : history.items;
   return <div className="ml-resource-workspace">
     <section className="panel result-context">
       {currentScoring ? <div className="result-context-head">
@@ -508,15 +508,18 @@ export function DecisionWorkspace({ view, preferredScoringId, canRun, canCancel,
     {currentScoring && <section className="panel">
       <MLDecisionPanel key={currentScoring.id + view} scoring={currentScoring} view={view}
         canRun={canRun} canCancel={canCancel}
+        initialFraction={preferredFraction} initialPolicyId={preferredPolicyId}
+        onEvaluatePolicy={policyId=>onEvaluatePolicy(currentScoring.id,policyId)}
+        onHistoryRefresh={()=>void history.refresh().catch(e=>setError(formatError(e)))}
         onOpenResult={(kind,id) => onOpenResource(kind,id)} />
     </section>}
     <section className="panel">
       <div className="panel-head"><div><h2>작업 이력</h2>
-        <p>이전에 실행한 {config.title} 결과를 다시 엽니다.</p></div>
+        <p>{preferredScoringId?"선택한 분석 결과의 실행 이력":"전체 "+config.title+" 이력"}</p></div>
         <button className="secondary" onClick={() => void history.refresh().catch(e => setError(formatError(e)))}>새로고침</button>
       </div>
       <div className="ml-resource-list">
-        {history.items.map(j => <div className="ml-resource-row" key={j.id}>
+        {relevantHistory.map(j => <div className="ml-resource-row" key={j.id}>
           <JobRowSummary job={j} subject={[config.title, jobConditionLabel(j, evaluationPolicies)].filter(Boolean).join(" · ")}
             detail={datasets.find(d => d.id === j.dataset_id)?.name} />
           {revisionId(j,config.field) && <button className="secondary"

@@ -503,9 +503,10 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
         onPrepareInput={canRun ? prepareModelInput : undefined} />}
       {(tab === "policies" || tab === "evaluations") && !resource &&
         <DecisionWorkspace
-          key={tab} view={tab === "policies" ? "policy" : "evaluation"}
-          preferredScoringId={context.scoringId ?? ""}
-          onScoringSelected={scoringId => selectContext({ ...context, scoringId })}
+          key={tab+":"+ (context.scoringId??"")+":"+ (context.policyId??"")+":"+ (context.alertFraction??"")} view={tab === "policies" ? "policy" : "evaluation"}
+          preferredScoringId={context.scoringId ?? ""} preferredFraction={context.alertFraction} preferredPolicyId={context.policyId}
+          onScoringSelected={scoringId => selectContext({ scoringId })}
+          onEvaluatePolicy={(scoringId,policyId)=>navigateWithContext("evaluations",{scoringId,policyId})}
           onNavigate={setTab} canRun={canRun} canCancel={canCancel}
           onOpenResource={openResource} datasets={datasets} topics={topicCatalog.items} />}
       {actor.capabilities.includes("model.manage") && tab === "serving" && <ServingOperations onOpenResource={openResource}

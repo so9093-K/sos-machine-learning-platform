@@ -62,7 +62,7 @@ export function policyMetrics(evaluation: Pick<EvaluationRevision, "label_covera
   scoring: Pick<ScoringResult, "label_column">): string | { precision: string; recall: string } {
   if (evaluation ? evaluation.label_coverage === "none" : !scoring.label_column) return "레이블 없음";
   if (!evaluation) return "평가하지 않음";
-  const ratio = (value: unknown) => typeof value === "number" ? percent(value, { maximumFractionDigits: 1 }) : "미정의";
+  const ratio = (value: unknown) => typeof value === "number" && Number.isFinite(value) ? percent(value, { maximumSignificantDigits: 4 }) : "미정의";
   return { precision: ratio(evaluation.decision_metrics.precision), recall: ratio(evaluation.decision_metrics.recall) };
 }
 
