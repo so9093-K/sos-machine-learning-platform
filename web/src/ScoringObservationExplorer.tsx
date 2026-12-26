@@ -8,7 +8,9 @@ import { verifiedScoreHistogram, histogramBinStart } from "./score-distribution"
 import { EvidenceFacts } from "./EvidenceFacts";
 import { activityFeatureLabel, formatFeatureValue } from "./feature-presentation";
 import { formatObservedAt } from "./display-format";
-import { ObservationInvestigation } from "./ObservationInvestigation";
+import { ObservationInvestigation, type RankedObservation } from "./ObservationInvestigation";
+import { useModelRevision } from "./ModelInputPreparation";
+import { rankScopeCount, ScoringRankScope, type RankScope } from "./ScoringRankScope";
 import type { MLResourceKind } from "./PlatformNavigation";
 import type { ScoringObservations, ScoringResult } from "./types";
 
@@ -62,12 +64,14 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
   const [loadingMore, setLoadingMore] = useState(false);
   const [selectedBin, setSelectedBin] = useState<number | undefined>();
   // 순위 조회 범위는 저장된 판정과 독립적이다. 전체 결과가 점수 순위대로 조회되는 기존 계약을 활용한다.
-  const [rankPercent, setRankPercent] = useState(100);
+  const [rankScope, setRankScope] = useState<RankScope>({mode:"all"});
+  const [comparison,setComparison]=useState<RankedObservation|null>(null);
+  const modelState=useModelRevision(result.model_revision_id);
   const [rowLimit, setRowLimit] = useState(() =>
     observationPageSize(typeof window === "undefined" ? Infinity : window.innerWidth));
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
-  const pendingMore = useRef(false);
+  const pendingMore = useRef<number|null>(null);
   const pageRequest = useRef(0);
   const selectedButton = useRef<HTMLButtonElement>(null);
   const detailRef = useRef<HTMLElement>(null);
@@ -84,9 +88,11 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
   const histogram = verifiedScoreHistogram(summary, result.row_count);
   const activeBin = histogram && selectedBin !== undefined && histogram.counts[selectedBin] > 0 ? selectedBin : undefined;
   const firstRank = histogram && activeBin !== undefined ? histogramBinStart(histogram.counts, activeBin) : 0;
-  const rankCount = Math.min(result.row_count, Math.ceil(result.row_count * rankPercent / 100));
+  const rankCount = rankScopeCount(rankScope,result.row_count);
   const binCount = histogram && activeBin !== undefined ? histogram.counts[activeBin] : result.row_count;
   const availableCount = Math.max(0, Math.min(binCount, rankCount - firstRank));
+  const fractionLabel=(availableCount/result.row_count*100).toLocaleString("ko-KR",{maximumSignificantDigits:3});
+  const scopePercent=availableCount<result.row_count&&fractionLabel==="100"?"<100%":fractionLabel+"%";
   const scoreOrder = selected && loaded
     ? firstRank + loaded.items.findIndex(item => item.row_index === selected.row_index) + 1 : undefined;
 
@@ -94,14 +100,14 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
   const [listCollapsed, setListCollapsed] = useState(false);
   const [interest, setInterest] = useState("");
   const loadedItems = loaded?.items ?? [];
-  const featureNames = Object.keys(loadedItems[0]?.features ?? {});
+  const featureNames = result.feature_names;
   const interestFeature = featureNames.includes(interest) ? interest : "";
   const selectedIndex = selected ? loadedItems.findIndex(item => item.row_index === selected.row_index) : -1;
   const previousItem = selectedIndex > 0 ? loadedItems[selectedIndex - 1] : null;
   const nextItem = selectedIndex >= 0 ? loadedItems[selectedIndex + 1] ?? null : null;
 
   useEffect(() => {
-    pageRequest.current += 1;
+    pageRequest.current += 1; pendingMore.current=null; setLoadingMore(false);
     let active = true;
     setLoaded(null); setSelectedRow(null); setLoading(availableCount > 0); setError("");
     if (!availableCount) return;
@@ -120,7 +126,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
     window.requestAnimationFrame(() => {
       const detail = detailRef.current;
       if (!detail) return;
-      const stacked = window.matchMedia("(max-width: 1080px)").matches;
+      const stacked = (detail.parentElement?.clientWidth ?? 0)<=780;
       if (!observationNeedsScroll(stacked, detail.getBoundingClientRect().top, window.innerHeight)) return;
       detail.focus({ preventScroll: true });
       detail.scrollIntoView({
@@ -146,10 +152,11 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
     });
   }
 
-  async function more() {
-    if (!loaded?.next_cursor || pendingMore.current || loaded.items.length >= availableCount) return;
+  const canLoadMore=Boolean(loaded?.next_cursor&&loaded.items.length<availableCount);
+  async function more(selectNext=false) {
+    if (!loaded?.next_cursor || pendingMore.current!==null || loaded.items.length >= availableCount) return;
     const generation = pageRequest.current;
-    pendingMore.current = true; setLoadingMore(true); setError("");
+    pendingMore.current = generation; setLoadingMore(true); setError("");
     try {
       const next = await request<ScoringObservations>(
         "/api/ml/scoring/results/" + encodeURIComponent(result.id) +
@@ -157,12 +164,13 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
       );
       if (next.result_id !== result.id) throw new Error("조회 결과 버전이 변경됐습니다.");
       if (generation !== pageRequest.current) return;
+      const additions=next.items.filter(item=>!loaded.items.some(old=>old.row_index===item.row_index));
       setLoaded(previous => previous?.result_id === result.id ? {
-        ...next, items: [...previous.items,
-          ...next.items.filter(item => !previous.items.some(old => old.row_index === item.row_index))],
+        ...next, items: [...previous.items,...additions],
       } : previous);
+      if(selectNext&&additions.length)chooseObservation(additions[0].row_index);
     } catch (cause) { if (generation === pageRequest.current) setError(formatError(cause)); }
-    finally { pendingMore.current = false; setLoadingMore(false); }
+    finally { if(pendingMore.current===generation){pendingMore.current=null;setLoadingMore(false);} }
   }
 
   return <section className="scoring-observation-explorer" aria-label="모델 적용 분석 결과">
@@ -175,19 +183,20 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
         {partitionLabel && <span className="chip">{partitionLabel}</span>}
         {summary.training_data_reused === true && <span className="chip">동일 학습 데이터</span>}
       </div>
-      <div className="scoring-scope-control">
-        <span>순위 범위</span>
-        <WorkbenchSelect label="순위 조회 범위" value={String(rankPercent)}
-          options={[100, 1, 5, 10, 30].map(n => ({ value: String(n), label: n === 100 ? "전체 순위" : `상위 ${n}%` }))}
-          onChange={value => { setRankPercent(Number(value)); setListCollapsed(false); }} />
-        <span className="scoring-scope-count"><strong>{availableCount.toLocaleString("ko-KR")}건</strong> 조회 대상</span>
+      <div className="scoring-scope-count" aria-live="polite"><span>탐색 대상</span>
+        <strong>{availableCount.toLocaleString("ko-KR")}건</strong>
+        <span>{scopePercent}</span>
       </div>
     </div>
     <section className="scoring-distribution" aria-label="전체 이상 점수 분포">
+      <ScoringRankScope key={rankScope.mode==="all"?"all":rankScope.mode+":"+rankScope.value} scope={rankScope} total={result.row_count}
+        onChange={scope=>{setRankScope(scope);setListCollapsed(false);}}/>
       {histogram ? <>
         <ScoreDistribution histogram={histogram} label="이상 점수 분포"
-          markers={selectedScore !== null ? [{ label: userSelected ? "선택 관측값" : "기본 선택", score: selectedScore }] : []}
-          selectedBin={activeBin} onSelect={bin => { setSelectedBin(activeBin === bin ? undefined : bin); setListCollapsed(false); }} />
+          markers={[...(selectedScore!==null?[{label:userSelected?"선택 관측값":"기본 선택",shortLabel:"현재",score:selectedScore}]:[]),
+            ...(comparison&&comparison.observation.row_index!==selected?.row_index?[{label:"기준 관측",shortLabel:"기준",score:comparison.observation.anomaly_score,kind:"comparison" as const}]:[])]}
+          rankRange={rankCount<result.row_count||activeBin!==undefined?{start:firstRank,count:availableCount}:undefined}
+          directMarkers showLegend={false} selectedBin={activeBin} onSelect={bin => { setSelectedBin(activeBin === bin ? undefined : bin); setListCollapsed(false); }} />
         <div className="distribution-filter">
           <div className="scoring-scope-control"><span>점수 구간</span>
             <WorkbenchSelect label="점수 구간 선택" value={activeBin === undefined ? "all" : String(activeBin)}
@@ -196,8 +205,8 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
                   label: `${scoreText(histogram.edges[i])}–${scoreText(histogram.edges[i + 1])} · ${count.toLocaleString("ko-KR")}건` }] : [])]}
               onChange={value => { setSelectedBin(value === "all" ? undefined : Number(value)); setListCollapsed(false); }} />
           </div>
+          {(rankCount<result.row_count||activeBin!==undefined)&&<span className="scoring-scope-legend"><i/> 탐색 관측 수</span>}
           <ScoreMeaning />
-
         </div>
       </> : <p className="hint">점수 분포 미집계 · 순위별 탐색 가능</p>}
     </section>
@@ -208,8 +217,9 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
           {" "}/ 전체 {result.row_count.toLocaleString("ko-KR")}건 · 점수 {readable(selected.anomaly_score)}</span>
         <button type="button" className="secondary" disabled={!previousItem}
           onClick={() => previousItem && chooseObservation(previousItem.row_index)}>← 이전 관측값</button>
-        <button type="button" className="secondary" disabled={!nextItem}
-          onClick={() => nextItem && chooseObservation(nextItem.row_index)}>다음 관측값 →</button>
+        <button type="button" className="secondary" disabled={loadingMore||(!nextItem&&!canLoadMore)}
+          onClick={() => nextItem?chooseObservation(nextItem.row_index):void more(true)}>다음 관측값 →</button>
+        {error&&<span role="alert">{error}</span>}
         <button type="button" className="ghost" onClick={returnToList}><ArrowLeft size={15} aria-hidden="true" /> 목록 복귀</button>
       </div>}
       <section className="scoring-observation-list-panel" aria-label="점수순 관측값 목록"
@@ -237,7 +247,10 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
           {!loaded && <button type="button" className="secondary"
             onClick={() => setRetry(n => n + 1)}>관측값 다시 조회</button>}
         </div>}
-        {(!availableCount || loaded && loaded.items.length === 0) && <div className="scoring-empty"><p>현재 범위의 관측값 없음</p><button className="secondary" onClick={() => {setRankPercent(100);setSelectedBin(undefined);}}>전체 순위</button></div>}
+        {(!availableCount || loaded && loaded.items.length === 0) && <div className="scoring-empty"><p>현재 범위의 관측값 없음</p><div className="pg-actions">
+          {rankCount<result.row_count&&<button className="secondary" onClick={()=>setRankScope({mode:"all"})}>전체 순위</button>}
+          {activeBin!==undefined&&<button className="secondary" onClick={()=>setSelectedBin(undefined)}>전체 구간</button>}
+        </div></div>}
         <div className="scoring-observation-list">
           {loaded?.items.map((item, index) =>
             <button key={item.row_index} type="button"
@@ -253,6 +266,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
                 {(item.observation_id || item.observed_at) && <small>
                   {item.observation_id ? "관측 ID " + item.observation_id.slice(0, 8) + "… · " : ""}
                   결과 행 #{item.row_index.toLocaleString("ko-KR")}</small>}
+                {comparison?.observation.row_index===item.row_index&&<span className="scoring-reference-pill">비교 기준</span>}
                 {interestFeature && <small title={interestFeature}>{activityFeatureLabel(interestFeature)} · {typeof item.features[interestFeature] === "number" ? formatFeatureValue(interestFeature, item.features[interestFeature] as number) : "결측값"}</small>}
               </span>
               <span className="scoring-observation-score">
@@ -261,7 +275,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
             </button>)}
           {loaded?.next_cursor && loaded.items.length < availableCount && <button type="button" className="secondary"
             disabled={loadingMore} onClick={() => void more()}>
-            {loadingMore ? "다음 관측값 불러오는 중…" : `관측값 ${rowLimit}건 추가 조회`}
+            {loadingMore ? "다음 관측값 불러오는 중…" : `관측값 ${Math.min(rowLimit,availableCount-loaded.items.length)}건 추가 조회`}
           </button>}
         </div>
       </section>
@@ -273,6 +287,11 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
           ? <ObservationInvestigation
               key={result.id + ":" + selected.row_index}
               candidate={selected} result={result} onOpenDataset={onOpenDataset} scoreOrder={scoreOrder}
+              model={modelState.model?.id===result.model_revision_id?modelState.model:null}
+              modelError={modelState.error||(modelState.model&&modelState.model.id!==result.model_revision_id?"모델 판본 불일치":"")}
+              modelRetry={modelState.retry} comparison={comparison}
+              onPin={()=>scoreOrder!==undefined&&setComparison({observation:selected,rank:scoreOrder})}
+              onClearPin={()=>setComparison(null)}
               isDefaultObservation={!userSelected}
               canRun={canRun} canCancel={canCancel} onOpenResource={onOpenResource}
               onTryObservation={onTryObservation ? (features, rowIndex, score) =>

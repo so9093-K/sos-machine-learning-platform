@@ -1,132 +1,82 @@
-/** Scoring Result의 관측값 한 건과 명시적으로 계산한 설명 결과를 분석한다. */
-import { useEffect, useState } from "react";
-import { formatError, request } from "./api";
+/** 동일 분석 결과의 선택 관측과 비교 기준을 데이터·점수·원본 문맥에서 조사한다. */
+import { useState } from "react";
+import { Pin, X } from "lucide-react";
 import { FeatureResultDetails } from "./FeatureResultDetails";
 import type { MLResourceKind } from "./PlatformNavigation";
 import type { ModelRevision, ScoringObservations, ScoringResult } from "./types";
-import { ShapExplanation } from "./ShapExplanation";
-import { FeatureProfile } from "./FeatureProfile";
-import { featureUnit } from "./feature-presentation";
+import { ScoringFeatureExplanation } from "./ShapExplanation";
+import { ObservationFeatureComparison } from "./ObservationFeatureComparison";
+import { formatFeatureValue } from "./feature-presentation";
 import { formatObservedAt } from "./display-format";
 import { SourceObservation } from "./SourceObservation";
+import { scoreText } from "./ScoreDistribution";
 
 type Observation = ScoringObservations["items"][number];
-
-function numeric(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-function format(value: unknown): string {
-  const num = numeric(value);
-  return num === null ? "미정의" :
-    num.toLocaleString("ko-KR", { maximumFractionDigits: 6 });
-}
+export type RankedObservation = { observation: Observation; rank: number };
 
 export function ObservationInvestigation({
-  candidate, result, canRun, canCancel, onOpenResource,
-  scoreOrder, isDefaultObservation = false, onTryObservation, onOpenDataset,
+  candidate, result, model, modelError, modelRetry, canRun, canCancel, onOpenResource,
+  scoreOrder, isDefaultObservation = false, onTryObservation, onOpenDataset, comparison, onPin, onClearPin,
 }: {
-  candidate: Observation; result: ScoringResult;
+  candidate: Observation; result: ScoringResult; model: ModelRevision|null; modelError:string; modelRetry:()=>void;
   onOpenDataset?: (datasetId: string)=>void;
-  scoreOrder?: number;
+  scoreOrder?: number; comparison?: RankedObservation|null;
+  onPin:()=>void; onClearPin:()=>void;
   canRun: boolean; canCancel: boolean;
   onOpenResource: (kind: MLResourceKind, id: string) => void;
   isDefaultObservation?: boolean;
-  onTryObservation?: (
-    features: Record<string, number | null>, rowIndex: number, score: number,
-  ) => string | null;
+  onTryObservation?: (features: Record<string, number | null>, rowIndex: number, score: number) => string | null;
 }) {
-  const {id:scoringResultId, model_revision_id:modelRevisionId}=result;
-  const [model, setModel] = useState<ModelRevision | null>(null);
-  const [modelError, setModelError] = useState("");
-  const [experimentError, setExperimentError] = useState("");
-  const [modelReload, setModelReload] = useState(0);
-  useEffect(() => {
-    let active = true;
-    setModel(null); setModelError("");
-    void request<ModelRevision>("/api/ml/models/" + encodeURIComponent(modelRevisionId))
-      .then(next => {
-        if (!active) return;
-        if (next.id !== modelRevisionId) setModelError("선택한 분석과 모델이 일치하지 않습니다.");
-        else setModel(next);
-      })
-      .catch(reason => { if (active) setModelError(formatError(reason)); });
-    return () => { active = false; };
-  }, [modelRevisionId, modelReload]);
-  const medians = model?.runtime?.feature_reference_medians;
-  const referenceMap = model && Array.isArray(medians) &&
-    medians.length === model.features.length &&
-    medians.every(v => typeof v === "number" && Number.isFinite(v))
-    ? new Map(model.features.map((name, i) => [name, medians[i] as number])) : null;
-  const [shapVisited, setShapVisited] = useState(false);
-  const missing = Object.entries(candidate.features).filter(([, value]) => value === null || !Number.isFinite(value));
-  function referenceLabel(name: string): string {
-    if (referenceMap?.has(name)) return format(referenceMap.get(name));
-    if (modelError) return "조회 오류";
-    if (!model) return "조회 중";
-    return "비교 기준 없음";
-  }
-  function referenceDifference(name: string, value: number | null): string | null {
-    const reference = referenceMap?.get(name);
-    if (typeof value !== "number" || !Number.isFinite(value) ||
-        typeof reference !== "number" || !Number.isFinite(reference)) return null;
-    const difference = value - reference;
-    if (!Number.isFinite(difference)) return null;
-    if (difference === 0) return "0";
-    const magnitude = Math.abs(difference);
-    const amount = magnitude < 0.000001 ? magnitude.toExponential(2) : format(magnitude);
-    return `${difference > 0 ? "+" : "−"}${amount}`;
-  }
-  return <section className="observation-inspection"
-    aria-label={isDefaultObservation ? "기본 표시 관측값 분석" : "선택한 관측값 분석"}>
+  const [experimentError,setExperimentError]=useState("");
+  const sameReference=comparison?.observation.row_index===candidate.row_index;
+  const prior=comparison&&!sameReference?comparison.observation:undefined;
+  const delta=prior?candidate.anomaly_score-prior.anomaly_score:null;
+  const missing=Object.values(candidate.features).filter(value=>value===null).length;
+  const sameModel=model?.id===result.model_revision_id ? model : null;
+  const comparisonValues=prior?.features;
+  return <section className="observation-inspection" aria-label={isDefaultObservation?"기본 표시 관측값 분석":"선택한 관측값 분석"}>
     <div className="observation-title">
       <h5 id="observation-detail-heading" tabIndex={-1}>관측값 상세</h5>
-      {typeof scoreOrder === "number" && <span>순위 #{scoreOrder.toLocaleString("ko-KR")}</span>}
+      {scoreOrder!==undefined&&<span>#{scoreOrder.toLocaleString("ko-KR")} / {result.row_count.toLocaleString("ko-KR")} 순위</span>}
     </div>
-    <div className="observation-score"><span>이상 점수</span><strong>{format(candidate.anomaly_score)}</strong></div>
-    {!candidate.observed_at && !candidate.observation_id
-      ? <p className="observation-meta"><span>결과 행 <strong>#{candidate.row_index.toLocaleString("ko-KR")}</strong></span>
-          </p>
-      : <p className="observation-meta">
-            {candidate.observed_at && <span title={candidate.observed_at}>
-              관측 시각 <strong>{formatObservedAt(candidate.observed_at)}</strong></span>}
-            {candidate.observation_id && <span title={candidate.observation_id}>관측 ID <strong>{candidate.observation_id.slice(0,8)}…</strong></span>}
-            <span>결과 행 #{candidate.row_index.toLocaleString("ko-KR")}</span>
-
-          </p>}
-    {onTryObservation && canRun && <div className="observation-try-experiment">
-      <button type="button" className="secondary" onClick={() => {
-        setExperimentError(onTryObservation(candidate.features, candidate.row_index,
-          candidate.anomaly_score) ?? "");
-      }}>입력 실험</button>
-      {experimentError && <p role="alert">{experimentError}</p>}
-    </div>}
+    <div className="observation-metrics">
+      <div className="observation-score-primary"><span>이상 점수</span>
+        <strong title={String(candidate.anomaly_score)}>{scoreText(candidate.anomaly_score)}</strong></div>
+      {prior&&<div className="observation-score-compare">
+        <span>기준 · #{comparison!.rank.toLocaleString("ko-KR")}</span>
+        <strong title={String(prior.anomaly_score)}>{scoreText(prior.anomaly_score)}</strong>
+        <span>점수 차이</span><strong className={delta!>0?"positive":delta!<0?"negative":""}>{delta!>0?"+":delta!<0?"−":""}{scoreText(Math.abs(delta!))}</strong>
+      </div>}
+    </div>
+    <p className="observation-meta">
+      {candidate.observed_at&&<span title={candidate.observed_at}>{formatObservedAt(candidate.observed_at)}</span>}
+      {candidate.observation_id&&<span title={candidate.observation_id}>관측 ID <strong>{candidate.observation_id.slice(0,8)}…</strong></span>}
+      <span>결과 행 #{candidate.row_index.toLocaleString("ko-KR")}</span>
+    </p>
+    <div className="observation-actions">
+      {onTryObservation&&canRun&&<button type="button" className="secondary" onClick={()=>setExperimentError(onTryObservation(candidate.features,candidate.row_index,candidate.anomaly_score)??"")}>Playground →</button>}
+      <button type="button" className="ghost" aria-pressed={sameReference} disabled={scoreOrder===undefined} onClick={sameReference?onClearPin:onPin}>
+        <Pin size={15} aria-hidden="true"/>{sameReference?"기준 관측 해제":prior?"비교 기준 변경":"비교 기준 지정"}
+      </button>
+      {prior&&<button type="button" className="ghost" onClick={onClearPin} aria-label="비교 해제"><X size={15} aria-hidden="true"/> 비교 해제</button>}
+    </div>
+    {experimentError&&<p role="alert">{experimentError}</p>}
     <SourceObservation result={result} candidate={candidate} onOpenDataset={onOpenDataset}/>
     <section className="observation-features" aria-label="관측된 입력 특성">
-      {model && <FeatureProfile model={model} values={candidate.features} />}
-      {missing.length > 0 && <p className="hint">결측·비유효 입력 · {missing.length}개</p>}
-      {!model && !modelError &&
-        <p role="status">학습 기준 조회 중</p>}
-      {modelError && <div className="notice-blocked" role="alert">
-        <p>학습 중앙값 조회 실패: {modelError}</p>
-        <button type="button" className="secondary" onClick={() => setModelReload(n => n + 1)}>
-          학습 참조값 다시 조회
-        </button>
-      </div>}
-      {model && !referenceMap && <p className="hint">학습 기준값 미기록</p>}
-      <FeatureResultDetails key={scoringResultId + ":" + candidate.row_index}
-        summary={`전체 특성 · ${Object.keys(candidate.features).length}개`}
-        columns={["관측값 (원본 단위)", "학습 중앙값", "기준 대비 차이"]}
-        rows={Object.entries(candidate.features).map(([name, value]) => ({ feature: name,
-          values: [value === null ? "결측값" : format(value) + (featureUnit(name) ? "\u00a0" + featureUnit(name) : ""), referenceLabel(name), referenceDifference(name, value) ?? "미산정"],
-        }))} />
+      {missing>0&&<p className="hint">결측 입력 {missing}개</p>}
+      {!sameModel&&!modelError&&<p role="status">학습 기준 조회 중</p>}
+      {modelError&&<div className="notice-blocked" role="alert"><p>학습 기준 조회 실패 · {modelError}</p>
+        <button type="button" className="secondary" onClick={modelRetry}>다시 조회</button></div>}
+      {sameModel ? sameModel.explanation_methods.includes("permutation_shap_median_v1") ?
+        <ScoringFeatureExplanation candidate={candidate} scoringResultId={result.id} modelRevisionId={result.model_revision_id}
+          canRun={canRun} canCancel={canCancel} onOpenResource={onOpenResource}>
+          {attribution=><ObservationFeatureComparison model={sameModel} values={candidate.features}
+            comparisonValues={comparisonValues} comparisonLabel="기준 관측" attribution={attribution}/>}
+        </ScoringFeatureExplanation> : <><h5>관측 특성</h5><ObservationFeatureComparison model={sameModel} values={candidate.features}
+          comparisonValues={comparisonValues} comparisonLabel="기준 관측"/></> :
+        <FeatureResultDetails summary={`관측 특성 · ${Object.keys(candidate.features).length}개`}
+          columns={["관측값"]} rows={Object.entries(candidate.features).map(([name,value])=>({
+            feature:name,values:[value===null?"결측값":formatFeatureValue(name,value)]}))} />}
     </section>
-    {model?.explanation_methods.includes("permutation_shap_median_v1") && <details className="observation-secondary-analysis" onToggle={event => {
-      if (event.currentTarget.open) setShapVisited(true);
-    }}>
-      <summary>특성 기여도</summary>
-      {shapVisited && <ShapExplanation candidate={candidate} scoringResultId={scoringResultId}
-        modelRevisionId={modelRevisionId} canRun={canRun} canCancel={canCancel}
-        onOpenResource={onOpenResource} />}
-    </details>}
   </section>;
 }

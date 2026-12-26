@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
 import { Pencil } from "lucide-react";
 import { activityFeatureLabel, formatFeaturePair, formatFeatureValue } from "./feature-presentation";
-import { profileFeatureNames, trainingFeatureRanges } from "./FeatureProfile";
+import { changedFeatureNames, profileFeatureNames, trainingFeatureRanges } from "./feature-reference";
 import type { ShapContribution, ShapContributionData } from "./ShapExplanation";
 import type { ModelRevision } from "./types";
 import { scoreText } from "./ScoreDistribution";
+import "./observation-features.css";
 
-export type DraftFeatureValues = Record<string, number | null | undefined>;
+export type FeatureValues = Record<string, number | null | undefined>;
 type Range = NonNullable<ReturnType<typeof trainingFeatureRanges>>[string];
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const signed = (value: number) => (value > 0 ? "+" : value < 0 ? "−" : "") + scoreText(Math.abs(value));
@@ -91,10 +92,10 @@ function ContributionBar({ item, maximum }: {item:ShapContribution; maximum:numb
   </div>;
 }
 
-export function PlaygroundFeatureComparison({ model, values, comparisonValues, comparisonLabel = "기준", draftChanges, attribution, onEdit }: {
+export function ObservationFeatureComparison({ model, values, comparisonValues, comparisonLabel = "기준", draftChanges, attribution, onEdit }: {
   model:ModelRevision;
-  values:DraftFeatureValues;
-  comparisonValues?:DraftFeatureValues;
+  values:FeatureValues;
+  comparisonValues?:FeatureValues;
   comparisonLabel?:string;
   draftChanges?:readonly string[];
   attribution?:ShapContributionData|null;
@@ -106,7 +107,7 @@ export function PlaygroundFeatureComparison({ model, values, comparisonValues, c
   const ranges=trainingFeatureRanges(model);
   const sampled=ranges && (model.runtime.feature_training_profile as {method?:string})?.method==="sampled_linear_quantiles_v1";
   const byContribution=useMemo(()=>new Map(attribution?.values.map(item=>[item.feature,item])??[]),[attribution]);
-  const changed=comparisonValues ? model.features.filter(name=>values[name]!==comparisonValues[name])
+  const changed=comparisonValues ? changedFeatureNames(model,values,comparisonValues)
     : model.features.filter(name=>draftChanges?.includes(name));
   const hasChangeFilter=Boolean(comparisonValues||changed.length);
   // 미입력은 순서 산정에만 중립적으로 취급하고 표시할 때 결측값과 구분한다.
@@ -132,7 +133,7 @@ export function PlaygroundFeatureComparison({ model, values, comparisonValues, c
     <div className="pgf-header">
       <div className="pgf-filter" role="group" aria-label="비교할 특성">
         <button type="button" className="ghost" aria-pressed={activeFilter==="top"} onClick={()=>{setFilter("top");setSearch("");}}>
-          {significant?"주요 기여":changed.length?"입력 변화":ranges||Array.isArray(model.runtime.feature_reference_medians)?"기준과 차이":"관측 특성"}</button>
+          {significant?"주요 기여":changed.length?"입력 변화":ranges||Array.isArray(model.runtime.feature_reference_medians)?"학습 기준 대비":"관측 특성"}</button>
         {hasChangeFilter && <button type="button" className="ghost" aria-pressed={activeFilter==="changed"}
           onClick={()=>{setFilter("changed");setSearch("");}}>변경 {changed.length}</button>}
         <button type="button" className="ghost" aria-pressed={activeFilter==="all"} onClick={()=>{setFilter("all");setSearch("");}}>전체 {model.features.length}</button>
@@ -159,7 +160,7 @@ export function PlaygroundFeatureComparison({ model, values, comparisonValues, c
           <div className="pgf-row-heading">
             {onEdit ? <button type="button" className="ghost pgf-feature-name" onClick={()=>onEdit(name)} title={name}>
               <strong>{activityFeatureLabel(name)}</strong><Pencil size={13} aria-hidden="true"/><span className="sr-only"> 편집</span></button>
-              : <span className="pgf-feature-name"><strong>{activityFeatureLabel(name)}</strong></span>}
+              : <span className="pgf-feature-name" title={name}><strong>{activityFeatureLabel(name)}</strong></span>}
             <div className="pgf-values" title={value===undefined?"미입력 또는 유효하지 않은 값":String(value)}>
               {comparisonValues && changedRow && <span className="pgf-prior-value">{pair?pair[0]:label(name,prior)} →</span>}
               <strong className={value===undefined?"pgf-unentered":undefined}>{pair?pair[1]:label(name,value)}</strong>
