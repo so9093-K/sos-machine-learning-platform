@@ -25,7 +25,7 @@ type Props = {
   onInputReadyChange?: (datasetId: string, ready: boolean) => void;
   onTryObservation?: (
     features: Record<string, number | null>, rowIndex: number, score: number,
-    scoringResultId: string, modelRevisionId: string,
+    scoringResultId: string, modelRevisionId: string, datasetId: string,
   ) => string | null;
   /** 선택한 Dataset을 이 모델의 입력 조건에 맞추도록 데이터 준비로 이동한다. */
   onPrepareInput?: (datasetId: string) => void;

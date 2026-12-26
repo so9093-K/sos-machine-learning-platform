@@ -2,6 +2,14 @@
  * 표시명은 Feature 이름의 직역이며, 집계 정의의 정본은 원본 Feature 생성 로직이다.
  */
 const labels: Record<string, string> = {
+  "Flow Duration": "흐름 지속 시간", "Total TCP Flow Time": "전체 TCP 흐름 시간",
+  "Total Fwd Packet": "순방향 패킷 수", "Total Bwd packets": "역방향 패킷 수",
+  "Total Length of Fwd Packet": "순방향 전송량", "Total Length of Bwd Packet": "역방향 전송량",
+  "Flow Bytes/s": "초당 전송 바이트", "Flow Packets/s": "초당 패킷 수",
+  "Fwd Packets/s": "초당 순방향 패킷 수", "Bwd Packets/s": "초당 역방향 패킷 수",
+  "Flow IAT Mean": "평균 패킷 도착 간격", "Flow IAT Std": "패킷 도착 간격 표준편차",
+  "Packet Length Mean": "평균 패킷 길이", "Packet Length Max": "최대 패킷 길이",
+  "Down/Up Ratio": "다운로드/업로드 비율",
   io_bytes_per_sec:"초당 입출력 바이트",net_bytes_per_sec:"초당 네트워크 바이트",
   cnt_file_create:"파일 생성 횟수",cnt_file_del:"파일 삭제 횟수",
   cnt_file_write:"파일 쓰기 횟수",cnt_file_rename:"파일 이름 변경 횟수",

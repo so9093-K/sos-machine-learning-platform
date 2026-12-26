@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 
 from .api_access import ResourceAccess
 from .discovery import columns as discovery_columns
+from .ml_capabilities import explanation_methods
 from .ml_input import model_input_issues, ordered_playground_input
 from .ml_policy_contract import validate_policy_for_scoring
 from .pagination import decode_cursor, page_from_rows
@@ -283,6 +284,7 @@ def ml_results_router(store: Store, access: ResourceAccess) -> APIRouter:
             if body.row_index >= score["row_count"]:
                 raise HTTPException(status_code=422, detail="설명할 행 번호가 점수 결과의 범위를 벗어났습니다.")
             dataset_id = score["dataset_id"]
+            model = store.get_model_revision(score["model_revision_id"])
             # 자신이 접근할 수 있는 점수 결과의 설명은 모델 제공 여부와 무관하다.
             require_offering = False
             source_spec = {
@@ -291,6 +293,8 @@ def ml_results_router(store: Store, access: ResourceAccess) -> APIRouter:
                 "row_index": body.row_index,
                 "method": body.method,
             }
+        if model is None or body.method not in explanation_methods(model):
+            raise HTTPException(status_code=422, detail="이 모델 판본에서 지원하지 않는 설명 방법입니다.")
         access.require_submission_key(idempotency_key)
         return store.create_job(
             kind="ml_explain",

@@ -34,12 +34,12 @@ export function useModelOffering(modelId: string | null, refreshKey = 0) {
 
 /** 서버의 신규 사용 판정(model_use.use_blocked)과 같다. 활성이고 판본·그룹이 보관되지 않아야 한다. */
 export function modelAvailableForNewWork(model: ModelRevision): boolean {
-  return model.lifecycle_state === "Active" && !model.archived_at && !model.group_archived_at;
+  return model.new_work_block_reason === null;
 }
 
 /** 서버의 신규 적용 규칙과 같다. 새 사용이 가능해야 하고, 소유자·관리자가 아니면 제공 중이어야 한다. */
-export function canApplyModel(model: ModelRevision, offering: ModelOfferingState, isAdministrator: boolean) {
-  return modelAvailableForNewWork(model) && (offering.offered || offering.owned || isAdministrator);
+export function canApplyModel(offering: ModelOfferingState) {
+  return offering.can_apply;
 }
 
 function OfferingEditor({ model, offering, disabled, statusError, onSaved, onRetry }: {

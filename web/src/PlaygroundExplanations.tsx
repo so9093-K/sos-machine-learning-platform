@@ -1,132 +1,66 @@
-/** 사용자가 요청한 완료 입력의 SHAP 점수 설명. 값 변경 실험은 입력 화면에서 수행한다. */
+/** 명시적으로 선택한 실험의 영향 특성을 실제 모델 설명 작업으로 보여준다. */
 import { useEffect, useState } from "react";
 import { formatError, request, submitJob } from "./api";
 import { ShapContributionChart } from "./ShapExplanation";
-import { jobStatusLabel } from "./display-format";
-import type { ExplanationResult, Job, JobPage } from "./types";
+import type { ExplanationResult, Job } from "./types";
 
 const method = "permutation_shap_median_v1";
-type PlaygroundResult = ExplanationResult & { playground_job_id?: string | null };
 const terminal = new Set(["Succeeded", "Failed", "Cancelled"]);
-function ShapExplanation({ source, canRun, canCancel }: {
+
+export function PlaygroundExplanations({ source, canRun, canCancel }: {
   source: Job; canRun: boolean; canCancel: boolean;
 }) {
   const [job, setJob] = useState<Job | null>(null);
-  const [result, setResult] = useState<PlaygroundResult | null>(null);
-  const [lookup, setLookup] = useState<"loading" | "ready" | "error">("loading");
-  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<ExplanationResult | null>(null);
   const [error, setError] = useState("");
-  const [retry, setRetry] = useState(0);
-  const title = "SHAP 기여도";
-  const score = source.result?.anomaly_score;
-  const modelId = source.spec.model_revision_id;
+  const [attempt, setAttempt] = useState(0);
+  const [cancelling, setCancelling] = useState(false);
 
   useEffect(() => {
+    if (!canRun) return;
     let live = true;
-    setLookup("loading");
-    void request<JobPage>("/api/jobs?kind=ml_explain&limit=100")
-      .then(async page => {
-        const found = page.items.find(item =>
-          item.spec.playground_job_id === source.id && item.spec.method === method);
-        if (!live) return;
-        if (!found) { setLookup("ready"); return; }
-        const existing = await request<Job>(
-          "/api/jobs/" + encodeURIComponent(found.id));
-        if (live) { setJob(existing); setLookup("ready"); }
-      }).catch(() => { if (live) setLookup("error"); });
-    return () => { live = false; };
-  }, [source.id, method, retry]);
-
-  useEffect(() => {
-    if (!job || terminal.has(job.status)) return;
-    let live = true;
-    const timer = setInterval(() => {
-      void request<Job>("/api/jobs/" + encodeURIComponent(job.id))
-        .then(next => { if (live) setJob(next); })
-        .catch(cause => { if (live) setError(formatError(cause)); });
-    }, 2000);
-    return () => { live = false; clearInterval(timer); };
-  }, [job?.id, job?.status]);
-
-  useEffect(() => {
-    if (job?.status !== "Succeeded") return;
-    const id = job.result?.explanation_result_id;
-    if (typeof id !== "string") {
-      setError("완료된 설명 결과를 확인할 수 없습니다.");
-      return;
+    let timer: ReturnType<typeof setTimeout>;
+    setError(""); setJob(null); setResult(null);
+    async function poll(next: Job) {
+      if (!live) return;
+      setJob(next);
+      if (next.status === "Succeeded") {
+        const id = next.result?.explanation_result_id;
+        if (typeof id !== "string") throw new Error("설명 결과를 확인할 수 없습니다.");
+        const value = await request<ExplanationResult>("/api/ml/explanations/" + encodeURIComponent(id));
+        if (live) setResult(value);
+      } else if (!terminal.has(next.status)) {
+        timer = setTimeout(async () => {
+          try { await poll(await request<Job>("/api/jobs/" + encodeURIComponent(next.id))); }
+          catch (cause) { if (live) setError(formatError(cause)); }
+        }, 1000);
+      }
     }
-    let live = true;
-    void request<PlaygroundResult>("/api/ml/explanations/" + encodeURIComponent(id))
-      .then(value => {
-        if (!live) return;
-        const outputScore = value.output.score;
-        if (value.playground_job_id !== source.id ||
-            value.model_revision_id !== modelId || value.method !== method ||
-            typeof score !== "number" || typeof outputScore !== "number" ||
-            !Number.isFinite(outputScore) ||
-            Math.abs(outputScore - score) > 1e-10 + 1e-9 * Math.abs(score)) {
-          setError("설명 결과가 선택한 입력 Job·모델 판본·점수와 일치하지 않습니다.");
-          return;
-        }
-        setResult(value);
-        setError("");
-      }).catch(cause => { if (live) setError(formatError(cause)); });
-    return () => { live = false; };
-  }, [job?.id, job?.status, job?.result?.explanation_result_id, source.id, score, modelId, method]);
+    void submitJob<Job>("/api/ml/explanations/jobs", { playground_job_id: source.id, method })
+      .then(poll).catch(cause => { if (live) setError(formatError(cause)); });
+    return () => { live = false; clearTimeout(timer); };
+  }, [source.id, canRun, attempt]);
 
-  async function run() {
-    if (!canRun || busy || lookup !== "ready" || (job && !terminal.has(job.status))) return;
-    setBusy(true); setError(""); setJob(null); setResult(null);
-    try {
-      setJob(await submitJob<Job>("/api/ml/explanations/jobs", {
-        playground_job_id: source.id, method,
-      }));
-    } catch (cause) { setError(formatError(cause)); }
-    finally { setBusy(false); }
-  }
   async function cancel() {
-    if (!job || terminal.has(job.status) || !canCancel || busy) return;
-    setBusy(true); setError("");
-    try {
-      setJob(await request<Job>(
-        "/api/jobs/" + encodeURIComponent(job.id) + "/cancel",
-        { method: "POST" }));
-    } catch (cause) { setError(formatError(cause)); }
-    finally { setBusy(false); }
+    if (!job || cancelling) return;
+    setCancelling(true);
+    try { setJob(await request<Job>("/api/jobs/" + encodeURIComponent(job.id) + "/cancel", { method: "POST" })); }
+    catch (cause) { setError(formatError(cause)); }
+    finally { setCancelling(false); }
   }
-  return <section className="playground-explanation-method">
-    <div className="model-lab-feature-group-heading"><strong>{title}</strong>
-      <span>{job ? jobStatusLabel(job.status) : "선택적으로 계산"}</span></div>
-    <p className="hint">실제 점수에 대한 기여도를 한 개의 합성 Train 중앙값 입력을 기준으로 설명합니다. 사건 원인이나 확률이 아닙니다.</p>
-    {lookup === "loading" && <p role="status">이 입력의 기존 설명을 확인 중입니다.</p>}
-    {lookup === "error" && <button type="button" className="secondary"
-      onClick={() => setRetry(current => current + 1)}>기존 설명 다시 조회</button>}
-    {canRun && (!result || job?.status === "Failed" || job?.status === "Cancelled") &&
-      <button type="button" disabled={busy || lookup !== "ready" ||
-        Boolean(job && !terminal.has(job.status))}
-        onClick={() => void run()}>{busy ? "설명 요청 중…" : `${title} 계산`}</button>}
-    {!canRun && !job && <p className="hint">설명 계산 권한이 없습니다.</p>}
-    {job && !terminal.has(job.status) && <p role="status">{title} · {jobStatusLabel(job.status)}
-      {job.cancel_requested ? " · 취소 요청됨" : ""}</p>}
-    {job && !terminal.has(job.status) && canCancel && <button type="button" className="secondary"
-      disabled={busy || job.cancel_requested} onClick={() => void cancel()}>
-      설명 계산 취소 요청</button>}
-    {job?.status === "Failed" && <p role="alert">{title} 실행 실패 · {job.error_code ?? "실행 오류"}</p>}
-    {job?.status === "Cancelled" && <p role="status">{title} 계산이 취소됐습니다.</p>}
-    {error && <p role="alert">{error}</p>}
-    {result && <div>
-      <ShapContributionChart result={result} valueLabel="제출한 입력값" inputLabel="이 제출 입력" />
-      {canRun && <button type="button" className="secondary"
-        disabled={busy} onClick={() => void run()}>{title} 다시 계산</button>}
-    </div>}
-  </section>;
-}
 
-export function PlaygroundExplanations({ source, canRun, canCancel, shapSupported = true }: {
-  source: Job; canRun: boolean; canCancel: boolean;
-  shapSupported?: boolean;
-}) {
-  if (source.status !== "Succeeded" || typeof source.result?.anomaly_score !== "number") return null;
-  return shapSupported ? <ShapExplanation key={source.id} source={source}
-    canRun={canRun} canCancel={canCancel} /> : <p className="hint">이 모델의 입력 수는 SHAP 계산 범위를 넘습니다.</p>;
+  return <section className="pg-explanation" aria-label="입력 특성의 점수 영향">
+    <h3>어떤 입력이 점수에 영향을 주었나요?</h3>
+    <p className="hint">학습 중앙값으로 구성한 입력과 비교한 SHAP 기여도입니다. 사건의 원인을 밝히는 것은 아닙니다.</p>
+    {!result && !error && job?.status !== "Failed" && job?.status !== "Cancelled" &&
+      <p role="status">영향 특성을 계산하고 있습니다…</p>}
+    {job && !terminal.has(job.status) && canCancel &&
+      <button type="button" className="ghost" disabled={cancelling || job.cancel_requested} onClick={() => void cancel()}>설명 계산 취소</button>}
+    {job?.status === "Failed" && <p role="alert">{job.error ?? "설명 계산에 실패했습니다."}</p>}
+    {job?.status === "Cancelled" && <p role="status">설명 계산이 취소되었습니다.</p>}
+    {error && <p role="alert">{error}</p>}
+    {(error || job?.status === "Failed" || job?.status === "Cancelled") &&
+      <button type="button" className="secondary" onClick={() => setAttempt(value => value + 1)}>다시 계산</button>}
+    {result && <ShapContributionChart result={result} valueLabel="실험 입력값" inputLabel="이 실험 입력" />}
+  </section>;
 }

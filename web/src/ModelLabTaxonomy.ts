@@ -12,21 +12,9 @@ export function isTopicCompatible(model: Pick<ModelRevision, "features" | "outpu
 
 const learningTypes: Record<string, string> = { unsupervised: "비지도 학습" };
 const taskTypes: Record<string, string> = { anomaly_detection: "이상 탐지" };
-const topics: Record<string, string> = {
-  activity_anomaly: "활동 이상 탐지", network_flow_anomaly: "네트워크 흐름 이상 탐지",
-};
-
 export type ModelLabClassification = {
   learning_type: string; task_type: string; topic: string;
 };
-
-export function modelLabLabels(info: ModelLabClassification): [string, string, string] {
-  return [
-    learningTypes[info.learning_type] ?? info.learning_type,
-    taskTypes[info.task_type] ?? info.task_type,
-    topics[info.topic] ?? info.topic,
-  ];
-}
 
 /** 표시용 트리는 등록된 독립 분류 속성의 뷰일 뿐 영속적인 부모·자식 계약이 아니다. */
 export type ModelLabTopic = ModelLabClassification & { id: string; name: string };
@@ -53,7 +41,7 @@ export function modelLabTree(definitions: readonly ModelLabTopic[]): ModelLabTre
       id: taskId,
       label: taskTypes[taskId] ?? taskId,
       topics: [...topicsForTask].sort((a, b) =>
-        modelLabLabels(a)[2].localeCompare(modelLabLabels(b)[2], "ko")),
+        a.name.localeCompare(b.name, "ko")),
     })).sort(byLabel),
   })).sort(byLabel);
 }

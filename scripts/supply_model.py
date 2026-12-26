@@ -18,20 +18,16 @@ import tempfile
 import time
 import uuid
 from collections.abc import Callable
+from dataclasses import asdict
 from pathlib import Path
 from urllib.parse import urlencode
 
 import httpx
 
-DEFAULT_TOPIC = "activity_anomaly"
+from sos_platform.ml_if_config import IsolationForestConfig
+
 TERMINAL = {"Succeeded", "Failed", "Cancelled"}
-PARAMS = {
-    "n_estimators": 100,
-    "max_samples": "auto",
-    "max_features": 1.0,
-    "bootstrap": False,
-    "random_state": 42,
-}
+PARAMS = asdict(IsolationForestConfig())
 
 
 def fail(message: str) -> None:
@@ -112,6 +108,15 @@ def supply(client: httpx.Client, args: argparse.Namespace, description: str) -> 
         elif source is not None and source != state["source"]:
             fail("상태 파일의 입력과 다릅니다. 새 입력에는 새 상태 파일을 사용하세요.")
         require_capabilities(identity, state["source"])
+        if "mlflow_model" not in state["source"]:
+            saved_topic = state.get("topic")
+            if saved_topic and args.topic and saved_topic != args.topic:
+                fail("상태 파일의 분석 주제와 다릅니다. 새 학습에는 새 상태 파일을 사용하세요.")
+            if not saved_topic and not state.get("training_request"):
+                if not args.topic:
+                    fail("학습 요청 전 상태 파일이라 --topic으로 분석 주제를 지정해야 합니다.")
+                state["topic"] = args.topic
+                save_state(path, state)
         training_input = state.get("training_input") or {}
         if args.sample_rows is not None and args.sample_rows != training_input.get("rows"):
             fail("상태 파일의 표본 행 수와 다릅니다.")
@@ -126,6 +131,9 @@ def supply(client: httpx.Client, args: argparse.Namespace, description: str) -> 
             "submission_key": str(uuid.uuid4()),
         }
         if "mlflow_model" not in source:
+            if not args.topic:
+                fail("Dataset 학습에는 --topic으로 분석 주제를 명시하세요.")
+            state["topic"] = args.topic
             state["training_input"] = ({"mode": "sample", "rows": args.sample_rows,
                                         "seed": args.seed if args.seed is not None else 42}
                                        if args.sample_rows is not None else {"mode": "all"})
@@ -151,9 +159,8 @@ def supply(client: httpx.Client, args: argparse.Namespace, description: str) -> 
     if args.endpoint:
         serve(client, args, state, path, model_id)
     web = os.getenv("SOS_WEB_URL", "http://localhost:9601").rstrip("/")
-    topic_id = getattr(args, "topic", DEFAULT_TOPIC)
-    print(f"분석 주제 · {web}/topics/{topic_id.replace('_', '-')}?{urlencode({'model': model_id})}")
-    print("Dataset을 선택·등록해 모델을 적용하거나, '값 직접 입력'으로 개별 관측값을 계산하세요.")
+    print(f"Playground · {web}/playground?{urlencode({'model': model_id})}")
+    print(f"데이터 분석 · {web}/scoring?{urlencode({'model': model_id})}")
 
 
 def train_from_dataset(client: httpx.Client, args: argparse.Namespace, state: dict,
@@ -178,9 +185,9 @@ def train_from_dataset(client: httpx.Client, args: argparse.Namespace, state: di
 
     if not state.get("training_request"):
         topic = next((item for item in checked(client.get("/api/topics"))
-                      if item["id"] == args.topic), None)
+                      if item["id"] == state.get("topic")), None)
         if topic is None:
-            fail(f"분석 주제를 찾을 수 없습니다: {args.topic}")
+            fail(f"분석 주제를 찾을 수 없습니다: {state.get('topic')}")
         state["training_request"] = {
             "dataset_id": state["dataset_id"], "features": topic["required_features"],
             "params": PARAMS, "training_input": state["training_input"],
@@ -264,8 +271,7 @@ def serve(client: httpx.Client, args: argparse.Namespace, state: dict, path: Pat
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="이상 탐지 주제 모델 공급(SOS 학습 또는 MLflow 버전 연결)·재개")
-    parser.add_argument("--topic", default=DEFAULT_TOPIC,
-                        help="SOS 학습 시 입력 Feature를 정하는 분석 주제 ID (기본: activity_anomaly)")
+    parser.add_argument("--topic", help="Dataset 학습 시 명시할 분석 주제 ID")
     parser.add_argument("--state-file", type=Path, required=True,
                         help="Dataset·학습 키·Job·Model ID를 보관할 공급 상태 JSON")
     source = parser.add_mutually_exclusive_group()

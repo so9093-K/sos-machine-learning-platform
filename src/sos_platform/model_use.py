@@ -9,7 +9,7 @@ from collections.abc import Mapping
 
 from sqlalchemy import Connection, text
 
-DEFAULT_GROUP_TITLE = "기본 활동 이상 탐지"
+DEFAULT_GROUP_TITLE = "기본 모델 그룹"
 
 # 판본 행에 그룹 보관 상태를 붙이는 조회 조각. 소유 Actor가 없는 이전 판본도 잃지 않도록 LEFT JOIN한다.
 GROUP_JOIN = (

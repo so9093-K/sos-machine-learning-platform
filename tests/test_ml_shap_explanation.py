@@ -44,13 +44,14 @@ def test_permutation_shap_reconstructs_actual_sos_score():
     assert first["additive_attribution"] is True
 
 
-def test_permutation_shap_reconstructs_real_isolation_forest_score():
+@pytest.mark.parametrize("feature_count", [44, 76])
+def test_permutation_shap_reconstructs_real_isolation_forest_score(feature_count):
     """설명 모델이 선형 함수가 아니라 실제 SOS IF 점수인 경우도 검증한다."""
     from sos_platform.ml_if_config import IsolationForestConfig
     from sos_platform.ml_isolation_forest import train_isolation_forest
 
     rng = np.random.default_rng(24)
-    training = rng.normal(size=(70, 44))
+    training = rng.normal(size=(70, feature_count))
     model = train_isolation_forest(
         training, IsolationForestConfig(n_estimators=24, random_state=42)
     )
@@ -59,13 +60,13 @@ def test_permutation_shap_reconstructs_real_isolation_forest_score():
     reference = np.median(training, axis=0).tolist()
     score = model.score_anomalies(values.reshape(1, -1))[0]
     result = _permutation_shap_result(
-        "scoring", {"id": "model", "algorithm": "isolation_forest", "features": [f"f{i}" for i in range(44)],
+        "scoring", {"id": "model", "algorithm": "isolation_forest", "features": [f"f{i}" for i in range(feature_count)],
          "runtime": {"output": ISOLATION_FOREST_OUTPUT.record()}},
         4, values, reference, score, model,
     )
-    assert len(result["feature_contributions"]) == 44
+    assert len(result["feature_contributions"]) == feature_count
     assert result["baseline_score"] == pytest.approx(
-        model.score_anomalies(np.asarray(reference).reshape(1, 44))[0], abs=1e-7
+        model.score_anomalies(np.asarray(reference).reshape(1, feature_count))[0], abs=1e-7
     )
     assert result["reconstructed_score"] == pytest.approx(score, abs=1e-7)
     assert abs(result["additivity_residual"]) < 1e-7
@@ -215,7 +216,9 @@ def test_playground_explanation_reuses_real_score_and_methods(monkeypatch, tmp_p
 def test_playground_explanation_api_checks_source_authority_and_status(tmp_path, monkeypatch):
     """Playground 설명은 요청자가 접근 가능한 성공한 원본 Job만 받는다."""
     import hashlib
+
     from fastapi.testclient import TestClient
+
     from sos_platform.api import create_app
     from sos_platform.security import Actor, IdentitySettings
     from sos_platform.store import Store
@@ -234,7 +237,9 @@ def test_playground_explanation_api_checks_source_authority_and_status(tmp_path,
                  "features": {"first": 2}},
         "result": {"anomaly_score": 0.5},
     }
-    model = {"id": "model", "owner_actor": "owner", "lifecycle_state": "Active", "algorithm": "isolation_forest"}
+    model = {"id": "model", "owner_actor": "owner", "lifecycle_state": "Active", "algorithm": "isolation_forest",
+             "features": ["first"], "runtime": {"output": ISOLATION_FOREST_OUTPUT.record(),
+             "feature_reference_medians": [0.0], "feature_dtypes": ["Float64"]}}
     calls = []
     monkeypatch.setattr(Store, "get_job", lambda self, _: source)
     monkeypatch.setattr(Store, "get_model_revision", lambda self, _: model)

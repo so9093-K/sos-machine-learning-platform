@@ -9,6 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .ml_capabilities import MAX_SHAP_FEATURES
 from .ml_decision import _verified_scoring_row
 from .ml_input import ordered_playground_input
 from .ml_outputs import ANOMALY_SCORE_V1, require_output_contract
@@ -185,8 +186,8 @@ def _permutation_shap_result(
     import shap
 
     n_features = len(model["features"])
-    if not 1 <= n_features <= 64:
-        raise ValueError("Permutation SHAP supports between 1 and 64 features")
+    if not 1 <= n_features <= MAX_SHAP_FEATURES:
+        raise ValueError(f"Permutation SHAP supports between 1 and {MAX_SHAP_FEATURES} features")
     # 신뢰된 모델 어댑터의 결측치 전처리와 점수 방향을 그대로 따른다.
     background = np.asarray(reference, dtype=np.float64).reshape(1, n_features)
     def score_fn(matrix: np.ndarray) -> np.ndarray:

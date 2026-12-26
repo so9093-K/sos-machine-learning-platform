@@ -55,7 +55,7 @@ TIMESTAMP = "ts"
 
 
 class ProductionConfig(Config):
-    topic: str = Field(default="activity_anomaly", description="입력 Feature를 정하는 SOS 분석 주제 ID")
+    topic: str = Field(description="입력 Feature를 정하는 SOS 분석 주제 ID")
     data_path: str = Field(description="CSV·Parquet 경로. ts(UTC 오프셋 포함)와 주제의 입력 Feature가 필요하다.")
     registered_model: str | None = Field(
         default=None, description="등록할 MLflow 모델 이름. 생략하면 <주제>-if(예: activity-anomaly-if)",
@@ -78,7 +78,7 @@ class ProductionConfig(Config):
 
 
 def _production_topic(topic_id: str) -> dict:
-    """생산할 주제와 기록 이름. 활동 이상 탐지는 기존 MLflow 이름·출처 표시를 그대로 쓴다."""
+    """생산할 주제의 입력 계약과 기록 이름을 정한다."""
     found = analysis_topic(topic_id)
     if found is None:
         raise Failure(f"알 수 없는 분석 주제입니다: {topic_id}")

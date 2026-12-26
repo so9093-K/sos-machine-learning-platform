@@ -5,8 +5,8 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { formatError, request } from "./api";
-import { isTopicCompatible, modelLabTree, type ModelLabTree } from "./ModelLabTaxonomy";
-import type { AnalysisTopic, ModelRevision } from "./types";
+import { modelLabTree, type ModelLabTree } from "./ModelLabTaxonomy";
+import type { AnalysisTopic } from "./types";
 
 type Point = readonly [number, number];
 type GuideItem = { title: string; text: string };
@@ -73,11 +73,11 @@ export const topicGuides: Record<string, Guide & { route: "topic"; input: TopicI
     route: "topic",
     title: "네트워크 흐름 이상 탐지",
     summary: "연결 단위 흐름 통계에서 평소 트래픽과 다른 흐름을 찾아 먼저 검토할 연결을 좁힙니다.",
-    publicData: "정답 레이블이 있는 공개 흐름 데이터를 가져와 모델이 어떤 공격을 얼마나 잡는지 먼저 확인합니다. 평가 Dataset은 정답 레이블(label)로 순위 지표와 판정 기준별 정밀도·재현율을 계산할 수 있습니다. 연구용 망의 결과이며 우리 망의 성능이 아닙니다.",
+    publicData: "공개 흐름 데이터는 데이터 탐색에서 가져올 수 있습니다. 정답 없이도 점수 분포와 검토 대상을 탐색하며, 레이블이 있으면 순위 지표와 판정 기준별 정밀도·재현율을 계산할 수 있습니다. 연구용 망의 평가 결과는 다른 망의 성능을 보장하지 않습니다.",
     uses: [
       { title: "검토 대상 선별", text: "하루 수십만 개의 흐름 중 평소 트래픽과 가장 다른 흐름부터 확인합니다." },
       { title: "평소와의 차이 확인", text: "패킷 길이·도착 간격·TCP 플래그 중 어떤 값이 학습 기준과 달랐는지 흐름별로 비교합니다." },
-      { title: "검토 기준 설정", text: "레이블이 있는 기준 데이터로 검토량과 알려진 공격의 포착 정도를 먼저 보고, 자기 데이터의 판정 기준을 정합니다." },
+      { title: "검토 기준 설정", text: "점수 분포에서 검토할 대상을 정하고, 정답 정보가 있는 경우 기준별 포착 정도도 평가합니다." },
     ],
     input: {
       summary: "흐름 추출 도구가 연결마다 출력하는 숫자형 통계 Feature를 헤더 이름 그대로 요구합니다. 흐름 ID·IP·포트·Protocol·Timestamp는 입력이 아니며 남겨 두어도 점수 계산에 쓰지 않습니다. pcap에서 흐름을 자동으로 만들지 않습니다.",
@@ -90,17 +90,6 @@ export const topicGuides: Record<string, Guide & { route: "topic"; input: TopicI
     },
   },
 };
-
-/** 화면에서 모델을 적용할 수 있는 주제. 카탈로그에만 있고 Playground가 없는 주제는 안내하지 않는다. */
-function hasPlayground(topic: Pick<AnalysisTopic, "id">): boolean {
-  return topicGuides[topic.id]?.route === "topic";
-}
-
-/** 모델이 입력·출력 계약이 맞는 Playground 주제를 가지면 그 주제를 돌려준다. 알고리즘은 묻지 않는다. */
-export function playgroundTopicFor(model: Pick<ModelRevision, "features" | "output_type">,
-  topics: readonly AnalysisTopic[] | null): string | null {
-  return topics?.find(topic => hasPlayground(topic) && isTopicCompatible(model, topic))?.id ?? null;
-}
 
 /** 분석 주제 카탈로그. 제공 분류와 주제의 입력·출력 계약을 함께 확인한다.
  *
@@ -119,7 +108,7 @@ export function useTopicCatalog(enabled = true) {
       .catch(cause => { if (active) setError(formatError(cause)); });
     return () => { active = false; };
   }, [retry, enabled]);
-  const playable = (items ?? []).filter(hasPlayground).map(topic => ({ ...topic, topic: topic.id }));
+  const playable = (items ?? []).map(topic => ({ ...topic, topic: topic.id }));
   return { items, tree: modelLabTree(playable), error, reload: () => setRetry(value => value + 1) };
 }
 
@@ -164,18 +153,17 @@ function CatalogState({ error, loading, onRetry }: { error: string; loading: boo
 }
 
 /** 학습 유형 소개. 개요·도식과 SOS가 지원하는 분석 과제를 보여준다. */
-export function LearningTypePage({ id, links }: { id: string; links: TaxonomyLinks }) {
-  const catalog = useTopicCatalog();
+export function LearningTypePage({ id, links, catalog }: { id: string; links: TaxonomyLinks; catalog: ReturnType<typeof useTopicCatalog> }) {
   const guide = learningTypeGuides[id];
   const tasks = catalog.tree.find(item => item.id === id)?.tasks ?? [];
-  if (!guide) return <section className="panel"><h2>알 수 없는 학습 유형</h2>
+  if (catalog.items && !tasks.length && !guide) return <section className="panel"><h2>알 수 없는 학습 유형</h2>
     <p className="muted">요청한 학습 유형을 찾을 수 없습니다. 왼쪽 메뉴에서 다시 선택하세요.</p></section>;
   return <div className="guide-page">
     <section className="panel guide-hero">
-      <p className="guide-lead">{guide.summary}</p>
+      {guide && <p className="guide-lead">{guide.summary}</p>}
       {id === "unsupervised" && <UnsupervisedDiagram />}
     </section>
-    <GuideCards heading="활용 상황" items={guide.uses} />
+    {guide && <GuideCards heading="활용 상황" items={guide.uses} />}
     <section className="guide-section" aria-labelledby="learning-tasks">
       <h2 id="learning-tasks">분석 과제</h2>
       <CatalogState error={catalog.error} loading={catalog.items === null} onRetry={catalog.reload} />
@@ -185,28 +173,27 @@ export function LearningTypePage({ id, links }: { id: string; links: TaxonomyLin
         <span className="eyebrow">분석 과제</span>
         <strong>{taskGuides[task.id]?.title ?? task.label}</strong>
         <span>{taskGuides[task.id]?.summary}</span>
-        <small>{task.topics.map(topic => topicGuides[topic.topic]?.title ?? topic.name).join(" · ")} →</small>
+        <small>{task.topics.map(topic => topic.name).join(" · ")} →</small>
       </button>)}</div>
     </section>
   </div>;
 }
 
 /** 분석 과제 소개. 원리 도식·활용·결과 해석과 모델을 적용할 주제로 연결한다. */
-export function AnalysisTaskPage({ id, links }: { id: string; links: TaxonomyLinks }) {
-  const catalog = useTopicCatalog();
+export function AnalysisTaskPage({ id, links, catalog }: { id: string; links: TaxonomyLinks; catalog: ReturnType<typeof useTopicCatalog> }) {
   const guide = taskGuides[id];
   const learning = catalog.tree.find(item => item.tasks.some(task => task.id === id));
   const topics = learning?.tasks.find(task => task.id === id)?.topics ?? [];
-  if (!guide) return <section className="panel"><h2>알 수 없는 분석 과제</h2>
+  if (catalog.items && !topics.length && !guide) return <section className="panel"><h2>알 수 없는 분석 과제</h2>
     <p className="muted">요청한 분석 과제를 찾을 수 없습니다. 왼쪽 메뉴에서 다시 선택하세요.</p></section>;
   return <div className="guide-page">
     {learning && <TaxonomyTrail learningType={learning.id} task={id} links={links} />}
     <section className="panel guide-hero">
-      <p className="guide-lead">{guide.summary}</p>
+      {guide && <p className="guide-lead">{guide.summary}</p>}
       {id === "anomaly_detection" && <AnomalyDiagram />}
     </section>
-    <GuideCards heading="활용 방법" items={guide.uses} />
-    {guide.reading && <GuideCards heading="결과 해석" items={guide.reading} />}
+    {guide && <GuideCards heading="활용 방법" items={guide.uses} />}
+    {guide?.reading && <GuideCards heading="결과 해석" items={guide.reading} />}
     <section className="guide-section" aria-labelledby="task-topics">
       <h2 id="task-topics">분석 주제</h2>
       <CatalogState error={catalog.error} loading={catalog.items === null} onRetry={catalog.reload} />
@@ -214,7 +201,7 @@ export function AnalysisTaskPage({ id, links }: { id: string; links: TaxonomyLin
       <div className="guide-choices">{topics.map(topic => <button key={topic.id} type="button"
         className="surface-button guide-choice" onClick={() => links.onOpenTopic(topic.topic)}>
         <span className="eyebrow">주제 · Playground</span>
-        <strong>{topicGuides[topic.topic]?.title ?? topic.name}</strong>
+        <strong>{topic.name}</strong>
         <span>{topicGuides[topic.topic]?.summary}</span>
         <small>Playground →</small>
       </button>)}</div>

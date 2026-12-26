@@ -1,25 +1,23 @@
-/** 제품 영역과 실제 모델 제공 상태를 함께 안내한다. */
+/** 사용 가능한 활동과 최근 자원에서 이어서 시작한다. */
 import { useEffect, useState } from "react";
-import { formatError, request } from "./api";
+import { request } from "./api";
 import { formatRecordedAt, jobStatusLabel } from "./display-format";
-import { modelLabLabels, type ModelLabTree } from "./ModelLabTaxonomy";
 import { jobModelId, useModelNames } from "./analysis-history";
-import type { AnalysisTopic, JobPage, ModelOfferingPage } from "./types";
+import type { AnalysisTopic, JobPage } from "./types";
 import type { WorkspaceTab } from "./PlatformNavigation";
 
 type DatasetLink = { id: string; name: string; kind: string };
 type Props = {
   datasets: DatasetLink[];
   canViewModels?: boolean;
+  canViewData?: boolean;
+  canManageServing?: boolean;
+  canInspectStorage?: boolean;
+  canViewAudit?: boolean;
   canWrite?: boolean;
   canPrepare?: boolean;
   onNavigate: (tab: WorkspaceTab) => void;
-  topics: ModelLabTree;
   topicItems: readonly AnalysisTopic[] | null;
-  topicsLoading: boolean;
-  topicsError: boolean;
-  onRetryTopics: () => void;
-  onOpenTopic: (id: string) => void;
   onOpenResult: (id: string) => void;
   datasetsLoading: boolean;
   datasetsError: boolean;
@@ -28,10 +26,10 @@ type Props = {
 
 const kindLabels: Record<string, string> = { file: "파일", iceberg: "Iceberg 테이블" };
 
-export function PlatformOverview({ datasets, onNavigate, topics, topicItems, topicsError, topicsLoading, onRetryTopics,
-  onOpenTopic, onOpenResult, datasetsLoading, datasetsError, onOpenDataset, canViewModels = true,
+export function PlatformOverview({ datasets, onNavigate, topicItems,
+  onOpenResult, datasetsLoading, datasetsError, onOpenDataset, canViewModels = true,
+  canViewData = true, canManageServing = false, canInspectStorage = false, canViewAudit = false,
   canWrite = true, canPrepare = true }: Props) {
-  const subjects = topics.flatMap(group => group.tasks.flatMap(task => task.topics));
   const [recent, setRecent] = useState<JobPage["items"] | "error" | null>(null);
   useEffect(() => {
     if (!canViewModels) return;
@@ -42,55 +40,16 @@ export function PlatformOverview({ datasets, onNavigate, topics, topicItems, top
     return () => { active = false; };
   }, [canViewModels]);
   const modelName = useModelNames(Array.isArray(recent) ? recent.map(jobModelId) : [], topicItems);
-  const [modelState, setModelState] = useState<"loading" | "ready" | "empty" | "error">("loading");
-  const [modelError, setModelError] = useState("");
-  const [reload, setReload] = useState(0);
-  useEffect(() => {
-    if (!canViewModels) return;
-    let active = true;
-    setModelState("loading"); setModelError("");
-    void request<ModelOfferingPage>("/api/ml/offered-models?limit=1")
-      .then(page => { if (active) setModelState(page.items.length ? "ready" : "empty"); })
-      .catch(cause => { if (active) { setModelState("error"); setModelError(formatError(cause)); } });
-    return () => { active = false; };
-  }, [reload, canViewModels]);
   return <div className="platform-home">
-    <section aria-labelledby="available-work-heading">
-      <h2 className="platform-section-title" id="available-work-heading">주요 기능</h2>
-      <div className="platform-destinations">
-        <article className="panel platform-destination">
-          <h3>데이터 탐색</h3>
-          <p>데이터를 등록하고 구조·품질·분포를 확인합니다.</p>
-          <button type="button" onClick={() => onNavigate("understanding")}>
-            데이터 탐색 →
-          </button>
-        </article>
-        <article className="panel platform-destination">
-          <h3>모델 활용</h3>
-          <p>모델을 선택해 내 데이터나 직접 입력한 값으로 시험합니다.</p>
-          {!canViewModels ? <p>모델 조회 권한 없음</p> : <>
-            {modelState !== "ready" && <p role="status">{modelState === "loading" ? "모델 제공 상태 확인 중…"
-              : modelState === "empty" ? "현재 사용 가능한 모델 없음"
-              : "모델 목록 조회 실패"}</p>}
-            {modelState === "error" && <p role="alert">{modelError}</p>}
-            {(modelState === "empty" || modelState === "error") &&
-              <button type="button" className="secondary" onClick={() => setReload(value => value + 1)}>모델 목록 재조회</button>}
-            <button type="button" onClick={() => onNavigate("ml")}>모델 목록 →</button>
-          </>}
-        </article>
-      </div>
-    </section>
-    <section className="platform-outlook" aria-labelledby="topics-heading">
-      <h2 id="topics-heading">분석 주제</h2>
-      {topicsError ? <div role="alert">분석 주제를 불러오지 못했습니다.
-        <button type="button" className="secondary" onClick={onRetryTopics}>주제 재조회</button>
-      </div> : topicsLoading ? <p role="status">분석 주제 조회 중…</p>
-        : !subjects.length ? <p>현재 이용 가능한 분석 주제가 없습니다.</p>
-        : <div className="platform-outlook-actions">{subjects.map(topic =>
-          <button key={topic.id} className="secondary" type="button" onClick={() => onOpenTopic(topic.id)}>
-            {modelLabLabels(topic)[2]} →
-          </button>)}</div>}
-    </section>
+    <div className="workspace-quick-actions" aria-label="작업 시작">
+      {canViewData && <button className="secondary" type="button" onClick={() => onNavigate("understanding")}>데이터 탐색 →</button>}
+      {canViewModels && <button className="secondary" type="button" onClick={() => onNavigate("ml")}>모델 탐색 →</button>}
+      {canViewModels && <button className="secondary" type="button" onClick={() => onNavigate("scoring")}>분석 및 결과 →</button>}
+      {canManageServing && <button className="secondary" type="button" onClick={() => onNavigate("serving")}>온라인 서빙 →</button>}
+      {canInspectStorage && <button className="secondary" type="button" onClick={() => onNavigate("storage")}>저장소 상태 →</button>}
+      {canViewAudit && <button className="secondary" type="button" onClick={() => onNavigate("audit")}>보안 감사 →</button>}
+    </div>
+    <div className="workspace-recent">
     {canViewModels && <section className="panel" aria-labelledby="recent-analysis">
       <div className="panel-head">
         <h2 id="recent-analysis">최근 모델 분석</h2>
@@ -117,7 +76,7 @@ export function PlatformOverview({ datasets, onNavigate, topics, topicItems, top
           </button>;
         })}</div>}
     </section>}
-    <section className="panel" aria-labelledby="continue-data-heading">
+    {canViewData && <section className="panel" aria-labelledby="continue-data-heading">
       <div className="panel-head"><div>
         <h2 id="continue-data-heading">최근 데이터</h2>
         {datasets.length > 0 && datasetsError && <p>마지막으로 확인한 목록입니다.</p>}
@@ -135,6 +94,7 @@ export function PlatformOverview({ datasets, onNavigate, topics, topicItems, top
             <small>{kindLabels[dataset.kind] ?? dataset.kind} · 탐색 →</small>
           </button>)}
         </div>}
-    </section>
+    </section>}
+    </div>
   </div>;
 }

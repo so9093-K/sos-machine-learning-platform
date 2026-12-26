@@ -1,8 +1,9 @@
+import { useOfferedModels } from "./useOfferedModels";
 import { useEffect, useState } from "react";
 import { describeError, formatError, request, type ErrorNotice as Notice } from "./api";
 import { ErrorNotice } from "./ErrorNotice";
 import { usePagedJobs } from "./usePagedJobs";
-import { ModelApplicationWorkspace } from "./ModelApplicationWorkspace";
+import { MLScoringPanel } from "./MLScoringPanel";
 import { FeatureResultDetails } from "./FeatureResultDetails";
 import { ScoringObservationExplorer } from "./ScoringObservationExplorer";
 import { ShapContributionChart } from "./ShapExplanation";
@@ -11,7 +12,7 @@ import { MLDecisionPanel, type DecisionView } from "./MLDecisionPanel";
 import { ModelAreaNavigation, type MLNavigationContext, type MLResourceKind, type WorkspaceTab } from "./PlatformNavigation";
 import type {
   AnalysisTopic, Dataset, ModelRevision, ScoringResult, DecisionPolicyRevision, EvaluationRevision,
-  ExplanationResult, ModelOffering, ModelOfferingPage,
+  ExplanationResult,
 } from "./types";
 import {
   algorithmLabel, explanationMethodLabel, formatRecordedAt, jobStatusLabel, modelVersionLabel,
@@ -112,12 +113,13 @@ export function ExplanationEvidence({ result }: { result: ExplanationResult }) {
 }
 
 /** 불변 ID로 직접 조회하므로 목록 첫 페이지나 이전 학습 화면을 요구하지 않는다. */
-export function MLResourceDetail({ kind, id, onNavigateResult, onOpenResource, onScoring, onApplyModel, canRun, canCancel,
+export function MLResourceDetail({ kind, id, onNavigateResult, onOpenResource, onScoring, onTryModel, onTryObservation, canRun, canCancel,
   canManageModel = false, isAdministrator = false, onOpenModelCatalog, onOpenServing }: {
   onNavigateResult: (tab: WorkspaceTab, context: MLNavigationContext) => void;
   kind: MLResourceKind; id: string; onOpenResource: OpenResource;
   onScoring: (modelId: string) => void;
-  onApplyModel: (model: ModelRevision) => void;
+  onTryModel: (model: ModelRevision) => void;
+  onTryObservation: (modelId: string, datasetId: string, scoringId: string, rowIndex: number) => void;
   canRun: boolean; canCancel: boolean;
   canManageModel?: boolean; isAdministrator?: boolean;
   onOpenModelCatalog: () => void;
@@ -185,9 +187,12 @@ export function MLResourceDetail({ kind, id, onNavigateResult, onOpenResource, o
             ? "모델 파일을 삭제 중입니다. 현재 새 점수화에 사용할 수 없습니다."
             : "모델 파일이 삭제됐습니다. 과거 실행 근거만 남아 있습니다."}</p>}
           <div className="ml-resource-actions">
-            <button disabled={!canRun || modelOffering.offering === null || modelOffering.loading ||
-              Boolean(modelOffering.error) || !canApplyModel(m, modelOffering.offering, isAdministrator)}
-              onClick={() => onApplyModel(m)}>데이터에 적용 →</button>
+            <button disabled={!m.playground_supported || modelOffering.offering === null || modelOffering.loading ||
+              Boolean(modelOffering.error) || !canApplyModel(modelOffering.offering)}
+              onClick={() => onTryModel(m)}>Playground →</button>
+            <button className="secondary" disabled={!canRun || modelOffering.offering === null || modelOffering.loading ||
+              Boolean(modelOffering.error) || !canApplyModel(modelOffering.offering)}
+              onClick={() => onScoring(m.id)}>데이터 분석 →</button>
           </div>
         </div>
         {!canRun && <p className="hint">조회 전용 · 점수 계산에는 작업 실행 권한이 필요합니다.</p>}
@@ -238,7 +243,10 @@ export function MLResourceDetail({ kind, id, onNavigateResult, onOpenResource, o
       return <>
         <dl className="ml-resource-fields"><Field label="분석 데이터">{datasetName}</Field></dl>
         <ScoringObservationExplorer key={r.id} result={r} canRun={canRun} showHeading={false}
-          canCancel={canCancel} onOpenResource={onOpenResource} />
+          canCancel={canCancel} onOpenResource={onOpenResource}
+          onTryObservation={(_values, rowIndex, _score, scoringId, modelId) => {
+            onTryObservation(modelId, r.dataset_id, scoringId, rowIndex); return null;
+          }} />
         <div className="ml-resource-actions">
           <button type="button" className="secondary" onClick={() => onScoring(r.model_revision_id)}>
             이 모델로 다른 입력 분석 →</button>
@@ -324,19 +332,22 @@ function JobRowSummary({ job, subject, detail }: { job: JobRow; subject: string;
 
 /** 특정 학습 화면을 거치지 않고 Model Revision과 Dataset으로 Scoring한다. */
 export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets, preferredModelId, canRun, canCancel,
-  onOpenResource, onModelSelected, onNavigate, isAdministrator = false,
+  onOpenResource, onModelSelected, onNavigate, onTryModel, onTryScoredRow, isAdministrator = false,
   hasMoreDatasets = false, onLoadMoreDatasets, canUpload = false, onDatasetRegistered, onPrepareInput, topics }: {
   topics: readonly AnalysisTopic[] | null;
   selectedDatasetId?: string; onSelectDataset?: (id: string) => void;
   datasets: Dataset[]; preferredModelId: string; canRun: boolean; canCancel: boolean; isAdministrator?: boolean;
   onOpenResource: OpenResource; onModelSelected: (id: string) => void;
   onNavigate: (tab: "ml" | "scoring") => void;
+  onTryModel: (model: ModelRevision) => void;
+  onTryScoredRow: (modelId: string, scoringId: string, rowIndex: number, datasetId: string) => void;
   hasMoreDatasets?: boolean; onLoadMoreDatasets?: () => Promise<void>;
   canUpload?: boolean; onDatasetRegistered?: (dataset: Dataset) => void;
   onPrepareInput?: (datasetId: string, modelId: string) => void;
 }) {
-  const [offered, setOffered] = useState<ModelOffering[]>([]);
-  const [offeredCursor, setOfferedCursor] = useState<string | null>(null);
+  const offeredModels = useOfferedModels();
+  const offered = offeredModels.items ?? [];
+  const offeredCursor = offeredModels.nextCursor;
   const scores = usePagedJobs("ml_score");
   const modelName = useModelNames(scores.items.map(jobModelId), topics);
   const [model, setModel] = useState<ModelRevision | null>(null);
@@ -346,9 +357,6 @@ export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets,
   const offering = useModelOffering(preferredModelId || null);
   useEffect(() => {
     let active = true;
-    void request<ModelOfferingPage>("/api/ml/offered-models?limit=50")
-      .then(page => { if (active) { setOffered(page.items); setOfferedCursor(page.next_cursor ?? null); } })
-      .catch(e => { if (active) setError(formatError(e)); });
     void scores.refresh().catch(e => { if (active) setError(formatError(e)); });
     return () => { active = false; };
   }, []);
@@ -363,19 +371,9 @@ export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets,
     }
     return () => { active = false; };
   }, [preferredModelId]);
-  async function loadMoreOffered() {
-    if (!offeredCursor) return;
-    try {
-      const page = await request<ModelOfferingPage>(
-        "/api/ml/offered-models?limit=50&cursor=" + encodeURIComponent(offeredCursor));
-      setOffered(previous => [...previous, ...page.items.filter(item =>
-        !previous.some(entry => entry.model.id === item.model.id))]);
-      setOfferedCursor(page.next_cursor ?? null);
-    } catch (e) { setError(formatError(e)); }
-  }
   const current = model && model.id === preferredModelId ? model : null;
   const state = offering.offering;
-  const usable = current !== null && state !== null && canApplyModel(current, state, isAdministrator);
+  const usable = current !== null && state !== null && canApplyModel(state);
   const description = state?.description ?? offered.find(item => item.model.id === preferredModelId)?.description;
   const listed = offered.some(item => item.model.id === preferredModelId);
   const collapsed = resultFocused && !showSetup;
@@ -388,8 +386,8 @@ export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets,
     </div>}
     {!collapsed && <section className="panel">
       <h2>적용할 모델</h2>
-      <p className="hint">준비된 모델을 선택해 자신의 Dataset이나 직접 입력한 값에 적용합니다. 새 학습은 필요하지 않습니다.</p>
-      {error && <p role="alert">{error}</p>}
+      <p className="hint">데이터에 적용할 모델을 선택합니다. 기존 분석은 아래 이력에서 다시 열 수 있습니다.</p>
+      {(error || offeredModels.error) && <p role="alert">{error || offeredModels.error}</p>}
       <label className="model-choice">제공 모델
         <select value={preferredModelId} aria-label="적용할 제공 모델 선택"
           onChange={event => onModelSelected(event.target.value)}>
@@ -402,13 +400,14 @@ export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets,
           </option>)}
         </select>
       </label>
-      {offeredCursor && <button type="button" className="secondary" onClick={() => void loadMoreOffered()}>
+      {offeredCursor && <button type="button" className="secondary" disabled={offeredModels.loadingMore} onClick={() => void offeredModels.loadMore()}>
         모델 추가 조회</button>}
       {current && <div className="model-choice-summary">
         <p>{algorithmLabel(current.algorithm)} · {modelVersionLabel(current)} · {modelCreatedLabel(current)} {formatRecordedAt(current.created_at)}
           · 입력 Feature {current.features.length}개
           {" "}<button type="button" className="ghost" onClick={() => onOpenResource("model", current.id)}>모델 상세 →</button></p>
-        {description && <p className="model-offering-description">{description}</p>}
+        {description && <details><summary>모델 제공 설명</summary><p className="model-offering-description">{description}</p></details>}
+        {usable && current.playground_supported && <button className="secondary" onClick={() => onTryModel(current)}>Playground →</button>}
         {usable && state && !state.offered && <p className="hint">{state.owned
           ? "사용자에게 제공되지 않은 판본입니다. 소유자 권한으로 적용합니다."
           : "사용자에게 제공되지 않은 판본입니다. 관리자 권한으로 적용합니다."}</p>}
@@ -430,11 +429,16 @@ export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets,
       </div>}
     </section>}
     {current && usable &&
-      <ModelApplicationWorkspace selectedDatasetId={selectedDatasetId} onSelectDataset={onSelectDataset} key={current.id} model={current} datasets={datasets}
+      <MLScoringPanel selectedDatasetId={selectedDatasetId} onSelectDataset={onSelectDataset} key={current.id} model={current} datasets={datasets}
       hasMoreDatasets={hasMoreDatasets} onLoadMoreDatasets={onLoadMoreDatasets}
       canUpload={canUpload} onDatasetRegistered={onDatasetRegistered}
       canRun={canRun} canCancel={canCancel} onOpenResource={onOpenResource}
-      onResultViewChange={setResultFocused} onPrepareInput={onPrepareInput} />}
+      onOpenResult={id => onOpenResource("scoring", id)}
+      onResultViewChange={setResultFocused}
+      onTryObservation={(_features, rowIndex, _score, scoringId, modelId, datasetId) => {
+        onTryScoredRow(modelId, scoringId, rowIndex, datasetId); return null;
+      }}
+      onPrepareInput={onPrepareInput ? datasetId => onPrepareInput(datasetId, current.id) : undefined} />}
     {!collapsed && <section className="panel">
       <div className="panel-head"><div><h2>전체 점수 계산 이력</h2>
         <p>이 화면에서 실행하지 않은 기존 점수 계산도 찾을 수 있습니다. 현재 조회된 목록 기준입니다.</p></div>
@@ -460,42 +464,48 @@ export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets,
 
 /** Scoring Result를 직접 선택해 정책·평가·설명을 독립 실행한다. */
 export function DecisionWorkspace({ view, preferredScoringId, canRun, canCancel,
-  onOpenResource, onScoringSelected, onNavigate, datasets = [], topics }: {
+  onOpenResource, onScoringSelected, onNavigate, onTryScoredRow, datasets = [], topics }: {
   topics: readonly AnalysisTopic[] | null;
   view: DecisionView; preferredScoringId: string; datasets?: Dataset[];
   canRun: boolean; canCancel: boolean; onOpenResource: OpenResource;
   onScoringSelected: (id: string) => void;
   onNavigate: (tab: "scoring") => void;
+  onTryScoredRow: (modelId: string, scoringId: string, rowIndex: number, datasetId: string) => void;
 }) {
   const scores = usePagedJobs("ml_score");
-  const modelName = useModelNames(scores.items.map(jobModelId), topics);
   const policies = usePagedJobs("ml_policy");
   const evaluations = usePagedJobs("ml_evaluate");
   const explanations = usePagedJobs("ml_explain");
   const evaluationPolicies = useEvaluationPolicies(evaluations.items);
   const histories = { policy: policies, evaluation: evaluations, explanation: explanations };
   const history = histories[view];
-  const [scoringId, setScoringId] = useState(preferredScoringId);
-  const [loadedScoringId, setLoadedScoringId] = useState(preferredScoringId);
+  // 주소에 확정된 결과 참조가 실제 선택이다. ID 입력칸에는 아직 제출하지 않은 초안만 둔다.
+  const [draftScoringId, setDraftScoringId] = useState(preferredScoringId);
+  const [showSelection, setShowSelection] = useState(!preferredScoringId);
   const [scoringLookupRevision, retryScoringLookup] = useState(0);
   const [scoring, setScoring] = useState<ScoringResult | null>(null);
+  const modelName = useModelNames([...scores.items.map(jobModelId), scoring?.model_revision_id ?? null], topics);
   const [error, setError] = useState("");
+  const [lookupError, setLookupError] = useState("");
   useEffect(() => {
-    setScoringId(preferredScoringId);
-    setLoadedScoringId(preferredScoringId);
+    setDraftScoringId(preferredScoringId);
+    setShowSelection(!preferredScoringId);
   }, [preferredScoringId]);
   useEffect(() => {
     void scores.refresh().catch(e => setError(formatError(e)));
     void history.refresh().catch(e => setError(formatError(e)));
   }, [view]);
   useEffect(() => {
-    let active = true; setScoring(null); setError("");
-    if (loadedScoringId) void request<ScoringResult>(
-      `/api/ml/scoring/results/${encodeURIComponent(loadedScoringId)}`)
-      .then(value => { if (active) { setScoring(value); setError(""); } })
-      .catch(e => { if (active) setError(formatError(e)); });
+    let active = true; setScoring(null); setLookupError("");
+    if (preferredScoringId) void request<ScoringResult>(
+      `/api/ml/scoring/results/${encodeURIComponent(preferredScoringId)}`)
+      .then(value => { if (active) {
+        if (value.id !== preferredScoringId) throw new Error("선택한 점수 결과와 조회한 결과가 일치하지 않습니다.");
+        setScoring(value);
+      } })
+      .catch(e => { if (active) { setLookupError(formatError(e)); setShowSelection(true); } });
     return () => { active = false; };
-  }, [loadedScoringId, scoringLookupRevision]);
+  }, [preferredScoringId, scoringLookupRevision]);
   // 점수 결과 ID 대신 분석한 Dataset·모델과 계산 시각으로 고른다.
   const available = (() => {
     const options = new Map<string, string>();
@@ -510,17 +520,23 @@ export function DecisionWorkspace({ view, preferredScoringId, canRun, canCancel,
     return options;
   })();
   const config = resultConfig[view];
+  const currentScoring = scoring?.id === preferredScoringId ? scoring : null;
   return <div className="ml-resource-workspace">
-    <section className="panel">
-      <h2>점수 결과 선택</h2>
-      <p className="hint">이미 계산한 점수 결과에 바로 적용합니다. 모델을 다시 실행하지 않습니다.</p>
-      {error && <p role="alert">{error}</p>}
+    <section className="panel result-context">
+      {currentScoring ? <div className="result-context-head">
+        <div><h2>{datasets.find(d => d.id === currentScoring.dataset_id)?.name ?? "선택한 분석 결과"}</h2>
+          <p className="muted">{modelName(currentScoring.model_revision_id)} · {currentScoring.row_count.toLocaleString("ko-KR")}건 · {formatRecordedAt(currentScoring.created_at)}</p></div>
+        <div className="actions"><button className="ghost" onClick={() => onOpenResource("scoring", currentScoring.id)}>원래 분석 →</button>
+          <button className="secondary" aria-expanded={showSelection} onClick={() => setShowSelection(value => !value)}>{showSelection ? "선택 닫기" : "다른 결과 선택"}</button></div>
+      </div> : <h2>점수 결과 선택</h2>}
+      {(error || lookupError) && <p role="alert">{lookupError || error}</p>}
+      {!currentScoring && preferredScoringId && !lookupError && <p role="status">분석 결과 확인 중…</p>}
+      {(showSelection || !currentScoring) && <>
       <div className="form-row">
         <label>조회된 점수 결과
-          <select aria-label="조회된 점수 결과 선택" value={available.has(scoringId) ? scoringId : ""}
+          <select aria-label="조회된 점수 결과 선택" value={available.has(preferredScoringId) ? preferredScoringId : ""}
             onChange={event => {
-              setScoringId(event.target.value);
-              setLoadedScoringId(event.target.value);
+              setDraftScoringId(event.target.value);
               onScoringSelected(event.target.value);
             }}>
             <option value="">결과 선택</option>
@@ -529,38 +545,37 @@ export function DecisionWorkspace({ view, preferredScoringId, canRun, canCancel,
         </label>
         <details className="resource-id-lookup"><summary>점수 결과 ID로 직접 선택</summary>
           <label>점수 결과 ID
-            <input value={scoringId} aria-label="선택할 점수 결과 ID"
-              onChange={event => setScoringId(event.target.value)} placeholder="기존 결과 ID"/>
+            <input value={draftScoringId} aria-label="선택할 점수 결과 ID"
+              onChange={event => setDraftScoringId(event.target.value)} placeholder="기존 결과 ID"/>
           </label>
-          <button type="button" className="secondary" disabled={!scoringId.trim()}
+          <button type="button" className="secondary" disabled={!draftScoringId.trim()}
             onClick={() => {
-              const identifier = scoringId.trim();
-              if (identifier === loadedScoringId) retryScoringLookup(n => n + 1);
-              else setLoadedScoringId(identifier);
+              const identifier = draftScoringId.trim();
+              if (identifier === preferredScoringId) retryScoringLookup(n => n + 1);
               onScoringSelected(identifier);
             }}>점수 결과 조회</button>
-          {scoringId.trim() !== loadedScoringId && <p className="hint">
+          {draftScoringId.trim() !== preferredScoringId && <p className="hint">
             점수 결과 ID가 변경됐습니다. 조회 버튼을 눌러 선택을 확정하세요.</p>}
         </details>
       </div>
       {scores.nextCursor && <button className="secondary"
         onClick={() => void scores.loadMore().catch(e => setError(formatError(e)))}>이전 점수 결과 조회</button>}
-      {scoring && scoring.id === loadedScoringId && preferredScoringId === loadedScoringId &&
-        scoringId.trim() === loadedScoringId &&
-        <p>점수화된 행 {scoring.row_count.toLocaleString("ko-KR")}건 · 생성 {formatRecordedAt(scoring.created_at)}</p>}
-      {!loadedScoringId && <div className="steps">
+      {!preferredScoringId && <div className="steps">
         <p className="hint">평가·판정·설명은 이미 계산된 점수 결과를 독립적으로 재사용합니다.
           기존 결과 ID를 선택하거나 먼저 모델 점수를 계산하세요.</p>
         <button type="button" className="secondary" onClick={() => onNavigate("scoring")}>
           모델 점수화 화면으로 →
         </button>
       </div>}
+      </>}
     </section>
-    {scoring && scoring.id === loadedScoringId && preferredScoringId === loadedScoringId &&
-      scoringId.trim() === loadedScoringId && <section className="panel">
-      {view === "explanation" ? <ScoringObservationExplorer key={scoring.id} result={scoring}
-        canRun={canRun} canCancel={canCancel} onOpenResource={onOpenResource} /> :
-      <MLDecisionPanel key={scoring.id + view} scoring={scoring} view={view}
+    {currentScoring && <section className="panel">
+      {view === "explanation" ? <ScoringObservationExplorer key={currentScoring.id} result={currentScoring}
+        canRun={canRun} canCancel={canCancel} onOpenResource={onOpenResource}
+        onTryObservation={(_features, rowIndex, _score, scoringId, modelId, datasetId) => {
+          onTryScoredRow(modelId, scoringId, rowIndex, datasetId); return null;
+        }} /> :
+      <MLDecisionPanel key={currentScoring.id + view} scoring={currentScoring} view={view}
         canRun={canRun} canCancel={canCancel}
         onOpenResult={(kind,id) => onOpenResource(kind,id)} />}
     </section>}

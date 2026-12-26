@@ -1,0 +1,48 @@
+"""모델 판본의 인터랙티브 실행·설명 지원 조건. 계산 라이브러리나 저장소에 의존하지 않는다."""
+
+import math
+from collections.abc import Mapping
+
+from .ml_input import MAX_PLAYGROUND_FEATURES, NUMERIC_DTYPE_NAMES
+from .ml_outputs import ANOMALY_SCORE_V1, revision_output_contract
+
+SENSITIVITY_METHOD = "median_reference_feature_replacement"
+SHAP_METHOD = "permutation_shap_median_v1"
+# 직접 입력의 지원 범위와 동일한 SHAP 입력 수를 지원한다. 실제 비용은 Worker 실행 예산으로 제어한다.
+MAX_SHAP_FEATURES = MAX_PLAYGROUND_FEATURES
+
+
+def playground_supported(model: Mapping) -> bool:
+    """현재 단일 입력 Worker가 수용하는 출력과 입력 서명인지 판정한다."""
+    features = model.get("features") or []
+    runtime = model.get("runtime") or {}
+    dtypes = runtime.get("feature_dtypes")
+    try:
+        output_type = revision_output_contract(model).output_type
+    except ValueError:
+        return False
+    return (
+        output_type == ANOMALY_SCORE_V1
+        and 1 <= len(features) <= MAX_PLAYGROUND_FEATURES
+        and isinstance(dtypes, list)
+        and len(dtypes) == len(features)
+        and all(dtype in NUMERIC_DTYPE_NAMES for dtype in dtypes)
+    )
+
+
+def explanation_methods(model: Mapping) -> list[str]:
+    """판본이 기록한 기준값과 출력 계약에서 계산 가능한 설명 방법."""
+    names = model.get("features") or []
+    reference = (model.get("runtime") or {}).get("feature_reference_medians")
+    try:
+        output_type = revision_output_contract(model).output_type
+    except ValueError:
+        return []
+    if (output_type != ANOMALY_SCORE_V1 or not names
+            or not isinstance(reference, list) or len(reference) != len(names)
+            or not all(type(x) in (int, float) and math.isfinite(x) for x in reference)):
+        return []
+    methods = [SENSITIVITY_METHOD]
+    if len(names) <= MAX_SHAP_FEATURES:
+        methods.append(SHAP_METHOD)
+    return methods

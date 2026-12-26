@@ -15,7 +15,10 @@ from pydantic import (
     model_validator,
 )
 
+from .ml_capabilities import explanation_methods, playground_supported
+from .ml_input import MAX_PLAYGROUND_FEATURES
 from .ml_outputs import revision_output_contract
+from .model_use import use_blocked
 
 
 class Step(BaseModel):
@@ -503,7 +506,7 @@ class MLPlaygroundRequest(BaseModel):
     """Dataset 없이 명시한 소량 관측치. Job 입력으로 감사·보존된다."""
 
     model_revision_id: str
-    features: dict[str, StrictFloat | StrictInt | None] = Field(min_length=1, max_length=256)
+    features: dict[str, StrictFloat | StrictInt | None] = Field(min_length=1, max_length=MAX_PLAYGROUND_FEATURES)
 
 
 class MLScoringRequest(BaseModel):
@@ -628,6 +631,25 @@ class ModelRevisionBaseOut(BaseModel):
         """학습 때 기록한 출력 계약. 응답의 공개 범위와 무관하게 같은 의미를 유지한다."""
         return revision_output_contract({"algorithm": self.algorithm, "runtime": self.runtime}).output_type
 
+    @computed_field
+    @property
+    def playground_supported(self) -> bool:
+        """이 판본의 실제 단일 입력 계산 지원 여부."""
+        return playground_supported({"features": self.features, "runtime": self.runtime})
+
+    @computed_field
+    @property
+    def explanation_methods(self) -> list[str]:
+        """현재 출력·학습 기준값으로 지원되는 설명 방법."""
+        return explanation_methods({"features": self.features, "runtime": self.runtime})
+
+    @computed_field
+    @property
+    def new_work_block_reason(self) -> str | None:
+        """판본·그룹 수명주기로 새 사용을 금지하는 사유. Actor 권한은 별도다."""
+        return use_blocked({"lifecycle_state": self.lifecycle_state, "archived_at": self.archived_at,
+                            "group_archived_at": self.group_archived_at})
+
 
 class ModelRevisionOut(ModelRevisionBaseOut):
     """소유자·관리자의 전체 불변 실행 근거."""
@@ -716,6 +738,7 @@ class ModelOfferingStateOut(BaseModel):
     offered_at: str | None = None
     withdrawn_at: str | None = None
     owned: bool
+    can_apply: bool = Field(description="이 Actor의 판본 사용 허용 상태. 별도 작업 실행 권한은 서버가 검사한다.")
     published_evaluations: list[PublishedEvaluationOut] = Field(
         default_factory=list, description="공급자가 공개한 기준 데이터 평가 요약. 사용자 데이터의 성능이 아니다",
     )

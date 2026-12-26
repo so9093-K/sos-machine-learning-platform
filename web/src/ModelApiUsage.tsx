@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from "react";
-import { formatError, jsonPost } from "./api";
+import { useState } from "react";
 import { exampleValues, type PlaygroundRun } from "./ModelLabPlayground";
 import { formatPlaygroundScore } from "./PlaygroundResult";
-import type { ModelRevision, Prediction, ServingEndpoint } from "./types";
+import type { ModelRevision, ServingEndpoint } from "./types";
 
 type Step = { title: string; result: string; command: string; note?: string };
 type Flow = "online" | "dataset";
@@ -26,7 +25,7 @@ function exampleInput(model: ModelRevision, lastRun?: PlaygroundRun) {
   if (lastRun) return {
     features: Object.fromEntries(model.features.map(name => [name, lastRun.features[name] ?? null])),
     source: `값 직접 입력에서 마지막으로 계산한 입력입니다(이상 점수 ${formatPlaygroundScore(lastRun.score)}). ` +
-      "같은 판본에 같은 입력을 보내면 같은 점수를 받습니다.",
+      "선택한 판본으로 같은 입력을 외부 서비스에서 사용할 수 있습니다.",
   };
   const reference = exampleValues(model);
   if (reference) return {
@@ -50,33 +49,21 @@ export function servesModel(endpoint: ServingEndpoint | null, modelId: string): 
  *  한 건씩 바로 받는 온라인 추론(서빙 Endpoint)과 Dataset 전체 점수(비동기 Job)를 안내한다.
  *  선택한 모델의 Endpoint, 입력 구조가 확인된 Dataset ID, 값 직접 입력에서 계산한 입력을 채운다.
  */
-export function ModelApiUsage({ model, datasetId, lastRun, endpoint, endpointError, onRecheckEndpoint, canInfer }: {
+export function ModelApiUsage({ model, datasetId, lastRun, endpoint, endpointError, onRecheckEndpoint }: {
   model: ModelRevision; datasetId?: string; lastRun?: PlaygroundRun;
   /** 이 판본을 서빙하거나 이 판본으로 전환 중인 Endpoint. 없으면 온라인 API가 아직 없다. */
   endpoint: ServingEndpoint | null;
   /** Endpoint 상태를 확인하지 못한 이유. */
   endpointError: string;
   onRecheckEndpoint: () => void;
-  canInfer: boolean;
 }) {
   const [flow, setFlow] = useState<Flow>("online");
-  const [trial, setTrial] = useState<{ busy: boolean; error: string; result: Prediction | null }>(
-    { busy: false, error: "", result: null });
-  // 값 직접 입력에서 계산하면 그 입력을 재현하는 온라인 예시를 바로 보여준다.
-  useEffect(() => { if (lastRun) setFlow("online"); }, [lastRun]);
   const origin = typeof window === "undefined" ? "http://127.0.0.1:9601" : window.location.origin;
   const auth = `-H "Authorization: Bearer $SOS_TOKEN"`;
   const input = exampleInput(model, lastRun);
   const ready = servesModel(endpoint, model.id);
-  // 모델·Endpoint·입력이 바뀌면 이전 응답을 지우고, 이전 요청의 늦은 응답이 현재 결과를 덮지 않게 한다.
-  const trialKey = `${model.id}|${endpoint?.id ?? ""}|${JSON.stringify(input.features)}`;
-  const trialSeq = useRef(0);
-  useEffect(() => {
-    trialSeq.current += 1;
-    setTrial({ busy: false, error: "", result: null });
-  }, [trialKey]);
-  const onlineBody = input.features ? JSON.stringify({ inputs: [input.features] })
-    : `{"inputs": [{${model.features.map(name => `"${name}": <값>`).join(", ")}}]}`;
+  const onlineBody = input.features ? JSON.stringify({ expected_model_revision_id: model.id, inputs: [input.features] })
+    : `{"expected_model_revision_id": "${model.id}", "inputs": [{${model.features.map(name => `"${name}": <값>`).join(", ")}}]}`;
   const onlineSteps: Step[] = endpoint ? [
     { title: "온라인 추론 요청", result: `관측값마다 모델 입력 Feature ${model.features.length}개를 보냅니다(한 번에 최대 100건). ${input.source}`,
       command: `curl -X POST "$SOS_API/api/serving/endpoints/${endpoint.id}/predict" ${auth} \\\n` +
@@ -85,7 +72,7 @@ export function ModelApiUsage({ model, datasetId, lastRun, endpoint, endpointErr
   ] : [];
   const datasetSteps: Step[] = [
     { title: "데이터 등록", result: "응답의 id가 Dataset ID입니다. 이미 등록한 Dataset이면 건너뜁니다.",
-      command: `curl -X POST "$SOS_API/api/datasets/files" ${auth} \\\n  -F "file=@activity.parquet"` },
+      command: `curl -X POST "$SOS_API/api/datasets/files" ${auth} \\\n  -F "file=@data.parquet"` },
     { title: "점수 계산 요청", result: "첫 줄은 새 요청의 키를 생성합니다(Python 3 필요). 응답을 받지 못했다면 키를 유지한 채 curl 부분만 다시 실행합니다. Dataset이나 요청 조건을 바꾸면 새 키를 생성합니다. 응답의 id로 진행 상태를 확인합니다.",
       command: `SOS_SCORING_KEY=$(python3 -c 'import uuid; print(uuid.uuid4())')\ncurl -X POST "$SOS_API/api/ml/scoring/jobs" ${auth} \\\n  -H "Idempotency-Key: $SOS_SCORING_KEY" -H "Content-Type: application/json" \\\n` +
         `  -d "{\\"model_revision_id\\": \\"${model.id}\\", \\"dataset_id\\": \\"${datasetId || "$DATASET_ID"}\\"}"`,
@@ -96,24 +83,6 @@ export function ModelApiUsage({ model, datasetId, lastRun, endpoint, endpointErr
       command: `curl "$SOS_API/api/ml/scoring/results/$RESULT_ID/observations?limit=25" ${auth}` },
   ];
   const steps = flow === "online" ? onlineSteps : datasetSteps;
-  const trialScore = trial.result?.outputs[0]?.anomaly_score;
-
-  async function sendTrial() {
-    if (!endpoint || !input.features) return;
-    const seq = ++trialSeq.current;
-    setTrial({ busy: true, error: "", result: null });
-    try {
-      const result = await jsonPost<Prediction>(
-        `/api/serving/endpoints/${encodeURIComponent(endpoint.id)}/predict`, { inputs: [input.features] });
-      if (seq === trialSeq.current) setTrial({ busy: false, error: "", result });
-    } catch (cause) {
-      if (seq !== trialSeq.current) return;
-      setTrial({ busy: false, error: formatError(cause), result: null });
-      // 요청 사이에 준비 상태가 바뀌었을 수 있으므로 Endpoint 상태를 다시 확인한다.
-      onRecheckEndpoint();
-    }
-  }
-
   return <details className="panel playground-details api-usage">
     <summary>서비스 연동 · API 요청 예시</summary>
     <p className="hint">직접 입력한 값은 온라인 추론으로, 전체 데이터는 분석 작업으로 요청합니다.</p>
@@ -140,16 +109,6 @@ export function ModelApiUsage({ model, datasetId, lastRun, endpoint, endpointErr
         <p className="hint">{step.result}{step.note ? ` ${step.note}` : ""}</p>
       </li>)}</ol>
     </>}
-    {flow === "online" && endpoint && canInfer && input.features && <div className="api-trial">
-      <button type="button" className="secondary" disabled={!ready || trial.busy}
-        onClick={() => void sendTrial()}>{trial.busy ? "요청 중…" : "요청 전송"}</button>
-      {trial.result && typeof trialScore === "number" && <p role="status">
-        응답 · 이상 점수 <strong>{formatPlaygroundScore(trialScore)}</strong> · 모델 버전 {trial.result.model_revision_id.slice(0, 8)}
-        {lastRun && lastRun.modelRevisionId === trial.result.model_revision_id && (trialScore === lastRun.score
-          ? " · 값 직접 입력 결과와 같은 점수입니다."
-          : ` · 값 직접 입력 결과(${formatPlaygroundScore(lastRun.score)})와 다릅니다.`)}</p>}
-      {trial.error && <p role="alert">요청 실패 · {trial.error}</p>}
-    </div>}
     <a className="api-reference-link" href="/docs" target="_blank" rel="noreferrer">API Reference · 요청·응답 전체 형식 ↗</a>
   </details>;
 }

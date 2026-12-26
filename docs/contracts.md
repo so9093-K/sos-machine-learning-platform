@@ -273,7 +273,7 @@ Feast는 등록 Entity·Feature View·Feature Service와 Historical Retrieval의
 
 ### 5.6.1 단일 관측치 Playground
 
-- **실행 기록:** Dataset 없는 단일 관측치 Playground Job은 입력 Feature와 실제 모델 점수를 Job 명세·결과로 보존한다.
+- **실행 기록:** 즉시 온라인 추론은 저장하지 않으며, Dataset 없는 단일 관측치 Playground Job은 입력 Feature와 실제 모델 점수를 Job 명세·결과로 보존한다.
 - **설명 근거:** Explanation의 출처는 Scoring Result의 특정 행 또는 성공한 Playground Job 중 정확히 하나이며, 출처·모델 판본·방법을 결과에 보존하고 Dataset에 존재하지 않는 관측치 번호를 만들지 않는다.
 - **검증 범위:** Playground는 배치 Scoring Result나 독립 평가를 만들지 않으며 모델 판본·Actor 권한·Registry·입력 서명·Runtime을 Scoring과 같이 검증한다.
 
@@ -305,7 +305,7 @@ Feast는 등록 Entity·Feature View·Feature Service와 Historical Retrieval의
 
 #### 추론 계약
 
-- **요청:** `POST /api/serving/endpoints/{id}/predict`는 `inputs`에 관측값 1~100건을 Feature 이름별 객체로 받고, 모델 입력 서명(이름·자료형)을 Playground와 같은 규칙으로 검증한다. 결측은 `null`이다.
+- **요청:** `POST /api/serving/endpoints/{id}/predict`는 `inputs`에 관측값 1~100건을 Feature 이름별 객체로 받고, 모델 입력 서명(이름·자료형)을 Playground와 같은 규칙으로 검증한다. 결측은 `null`이다. `expected_model_revision_id`를 지정하면 활성 판본이 다를 때 계산하지 않는다.
 - **응답:** 응답은 `model_revision_id`, 판본에 기록된 `output_type`과 점수 방향·척도, 그 출력 종류의 구조를 따르는 입력 순서대로의 `outputs`를 준다(`anomaly_score_v1`은 `outputs[i].anomaly_score`).
 - **출력 불일치:** 서빙 Runtime이 만들지 않는 출력 종류의 판본은 복제본이 시작되지 않아 배포 실패로 보고되며, SOS API는 판본에 기록된 출력 계약(종류·점수 방향·척도)이나 결과 구조와 맞지 않는 응답을 서빙 장애(`SOS-SERVING-UNAVAILABLE`)로 처리하고 전달하지 않는다.
 - **점수와 보존:** 같은 판본에 같은 입력을 보내면 Playground·Scoring과 같은 점수다. 추론 요청은 Job·결과로 저장하지 않는다.

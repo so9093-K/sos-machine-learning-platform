@@ -3,7 +3,6 @@
 import hashlib
 from types import SimpleNamespace
 
-
 from fastapi.testclient import TestClient
 
 from sos_platform import api_control
@@ -348,6 +347,9 @@ def test_model_training_evidence_is_private_in_detail_and_offering_list(tmp_path
             assert result["features"] == ["a"]
             assert result["runtime"]["feature_dtypes"] == ["Float64"]
             assert result["runtime"]["feature_reference_medians"] == [5.0]
+            assert result["playground_supported"] is True
+            assert "permutation_shap_median_v1" in result["explanation_methods"]
+            assert result["new_work_block_reason"] is None
             if full:
                 for key in ("dataset_id", "dataset_version", "job_id", "attempt_id", "location", "sha256", "params"):
                     assert result[key] == original[key]
@@ -357,6 +359,7 @@ def test_model_training_evidence_is_private_in_detail_and_offering_list(tmp_path
                 assert set(result) == {"id", "algorithm", "source_kind", "features", "created_at", "registry_version",
                                        "lifecycle_state", "archived_at", "group_archived_at",
                                        "creation_evidence_visible", "output_type",
+                                       "playground_supported", "explanation_methods", "new_work_block_reason",
                                        "training_score_summary", "runtime"}
                 assert not {"dataset_id", "dataset_version", "job_id", "attempt_id", "location", "sha256", "params",
                             "source"}.intersection(result)

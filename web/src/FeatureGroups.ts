@@ -101,15 +101,15 @@ export const topicFeatureGroups: Record<string, readonly FeatureGroup[]> = {
   activity_anomaly: activityFeatureGroups,
   network_flow_anomaly: networkFlowFeatureGroups,
 };
-// 주제마다 Feature 이름이 겹치지 않으므로 결과 화면은 주제를 몰라도 이름으로 묶음을 찾는다.
+// 주제 없는 화면의 표시 보조. 이름이 겹쳐도 한 입력을 중복 표시하지 않는다.
 const allFeatureGroups = Object.values(topicFeatureGroups).flat();
 
 /** 결과에 실제 보존된 Feature만 표시한다. 알려지지 않은 이름도 누락하지 않는다. */
-export function groupFeatures(features: Record<string, number | null>) {
+export function groupFeatures(features: Record<string, number | null>, topicId?: string) {
   const seen = new Set<string>();
   const groups: Array<{ id: string; title: string; description: string;
-    entries: Array<readonly [string, number | null]> }> = allFeatureGroups.map(group => {
-    const ordered = group.features.filter(name => Object.prototype.hasOwnProperty.call(features, name));
+    entries: Array<readonly [string, number | null]> }> = (topicId ? topicFeatureGroups[topicId] ?? [] : allFeatureGroups).map(group => {
+    const ordered = group.features.filter(name => !seen.has(name) && Object.prototype.hasOwnProperty.call(features, name));
     const entries = ordered.map(name => { seen.add(name); return [name, features[name]] as const; });
     return { id: group.id, title: group.title, description: group.description, entries };
   }).filter(group => group.entries.length > 0);

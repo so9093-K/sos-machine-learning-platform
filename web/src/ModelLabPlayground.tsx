@@ -1,15 +1,13 @@
-/** Dataset 등록 없이 실제 Worker Playground Job으로 한 관측치를 점수화한다. */
-import { useEffect, useMemo, useRef, useState } from "react";
-import { FeatureProfile, profileFeatureNames } from "./FeatureProfile";
-import { formatError, request, submitJob } from "./api";
+/** 한 모델의 입력을 탐색하고 실제 응답을 비교하는 작업 공간. */
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { profileFeatureNames, trainingFeatureRanges } from "./FeatureProfile";
+import { ApiError, formatError, jsonPost, request, submitJob } from "./api";
 import { activityFeatureLabel } from "./ActivityFeatureLabels";
 import { groupFeatures } from "./FeatureGroups";
 import { formatFeatureValue } from "./feature-format";
-import { FeatureResultDetails } from "./FeatureResultDetails";
-import { PlaygroundResult, formatPlaygroundScore as formatScore, type PlaygroundComparison } from "./PlaygroundResult";
+import { PlaygroundResult, formatPlaygroundScore } from "./PlaygroundResult";
 import { PlaygroundExplanations } from "./PlaygroundExplanations";
-import { jobStatusLabel } from "./display-format";
-import type { Job, JobPage, JobSummary, ModelRevision } from "./types";
+import type { Job, ModelRevision, Prediction, ServingEndpoint } from "./types";
 
 const TERMINAL = new Set(["Succeeded", "Failed", "Cancelled"]);
 export function exampleValues(model: ModelRevision): Record<string, string> | null {
@@ -47,15 +45,32 @@ export function playgroundNumberValid(raw: string, dtype: string): boolean {
 export type ObservationExperiment = {
   id: string;
   modelRevisionId: string;
-  scoringResultId: string;
   rowIndex: number;
-  originalScore: number;
   fields: Record<string, string>;
-};
+} & (
+  | { scoringResultId: string; originalScore: number; sourceName?: string; datasetId?: string }
+  | { datasetId: string; datasetVersion: string; sourceName: string; originalScore: null }
+  | { jobId: string; sourceName: string; originalScore: number; job: Job }
+);
+
+const MISSING = "null";
+function fieldValue(raw: string | undefined): number | null {
+  return raw === MISSING || raw == null || !raw.trim() ? null : Number(raw);
+}
+function fieldValid(raw: string, dtype: string): boolean {
+  return raw === MISSING ? playgroundNumberValid("0", dtype) : playgroundNumberValid(raw, dtype);
+}
+function fieldText(value: unknown): string {
+  return value === null ? MISSING : typeof value === "number" && Number.isFinite(value) ? String(value) : "";
+}
+function sourceLabel(source: ObservationExperiment) {
+  return "scoringResultId" in source ? `${source.sourceName ?? "분석 결과"} · 행 #${source.rowIndex}`
+    : "datasetId" in source ? `${source.sourceName} · 미리보기 ${source.rowIndex + 1}행` : source.sourceName;
+}
 
 /** 관측값 전체가 선택 모델의 Playground 입력 계약에 맞을 때에만 전달한다. */
 export function observationInputForPlayground(
-  model: ModelRevision, values: Record<string, number | null>,
+  model: ModelRevision, values: Record<string, unknown>,
 ): { fields: Record<string, string> | null; invalid: string[] } {
   const dtypes = model.runtime?.feature_dtypes;
   const invalid: string[] = [];
@@ -63,18 +78,11 @@ export function observationInputForPlayground(
   model.features.forEach((name, index) => {
     const value = values[name];
     const dtype = Array.isArray(dtypes) ? String(dtypes[index] ?? "") : "";
-    const raw = typeof value === "number" && Number.isFinite(value) ? String(value) : "";
-    if (!playgroundNumberValid(raw, dtype)) invalid.push(name);
+    const raw = fieldText(value);
+    if (!fieldValid(raw, dtype)) invalid.push(name);
     else fields[name] = raw;
   });
   return { fields: invalid.length ? null : fields, invalid };
-}
-
-/** 관측값을 가져오기 전의 Job을 새 실험 결과처럼 노출하지 않는다. */
-export function playgroundJobVisibleAfterImport(
-  source: ObservationExperiment | null, jobAtImport: string | null, currentJobId: string | null,
-): boolean {
-  return source === null || (currentJobId !== null && currentJobId !== jobAtImport);
 }
 
 /** 현재 편집값이 실제로 성공한 Job에서 제출한 값과 일치하는지 확인한다. */
@@ -86,7 +94,7 @@ export function playgroundInputMatchesResult(
     names.every(name => {
       const raw = fields[name]?.trim() ?? "";
       const previous = submitted?.[name];
-      return raw !== "" && Number.isFinite(Number(raw)) &&
+      return raw === MISSING ? previous === null : raw !== "" && Number.isFinite(Number(raw)) &&
         typeof previous === "number" && Number.isFinite(previous) &&
         Number(raw) === previous;
     });
@@ -105,444 +113,326 @@ export function playgroundChangedFeatures(
   });
 }
 
-export type PlaygroundRun = { modelRevisionId: string; features: Record<string, number | null>; score: number };
+export type PlaygroundRun = {
+  modelRevisionId: string;
+  features: Record<string, number | null>;
+  score: number;
+};
+export type Experiment = PlaygroundRun & {
+  id: string;
+  label: string;
+  job?: Job;
+  origin?: ObservationExperiment | null;
+  inputLabel?: string;
+};
 
-export function ModelLabPlayground({ model, canRun, canCancel, observationInput, onBackToAnalysis, onLatestRun }: {
-  model: ModelRevision; canRun: boolean; canCancel: boolean;
-  observationInput?: ObservationExperiment | null;
-  onBackToAnalysis?: () => void;
-  /** 마지막으로 점수가 확인된 실제 제출 입력. 편집 중인 값이 아니다. */
-  onLatestRun?: (run: PlaygroundRun) => void;
+const asFields = (values: Record<string, number | null>) =>
+  Object.fromEntries(Object.entries(values).map(([name, value]) => [name, fieldText(value)]));
+const asValues = (fields: Record<string, string>) =>
+  Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, fieldValue(value)]));
+type Purpose = "run" | "save" | "explain";
+
+export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoint, onRecheckEndpoint,
+  selection, sourcePicker, onBackToAnalysis, onLatestRun, onAnalyze, onBusyChange, topicId, uses }: {
+  model: ModelRevision; canRun: boolean; canCancel: boolean; canInfer: boolean;
+  endpoint: ServingEndpoint | null; onRecheckEndpoint: () => void;
+  selection: { id: string; input?: ObservationExperiment | null; mode: "empty" | "reference" };
+  sourcePicker: (busy: boolean) => ReactNode;
+  onBackToAnalysis: (id: string) => void;
+  onLatestRun: (run: PlaygroundRun | null) => void;
+  onAnalyze: (datasetId?: string) => void;
+  onBusyChange: (busy: boolean) => void;
+  topicId?: string;
+  uses?: readonly { title: string; text: string }[];
 }) {
   const reference = exampleValues(model);
-  const [inputSearch, setInputSearch] = useState("");
-  const [inputFilter, setInputFilter] = useState("all");
-  const [inputPage, setInputPage] = useState(0);
-  const [activeFeature, setActiveFeature] = useState<string>();
-  const [importedSource, setImportedSource] = useState<ObservationExperiment | null>(null);
-  const [fromHistory, setFromHistory] = useState(false);
-  const [importedAfterJobId, setImportedAfterJobId] = useState<string | null>(null);
-  const appliedObservation = useRef<string | null>(null);
-  const [fields, setFields] = useState<Record<string, string>>(() =>
-    reference ?? Object.fromEntries(model.features.map(name => [name, ""])));
-  const [editBaseline, setEditBaseline] = useState<Record<string, string>>(() =>
-    reference ?? Object.fromEntries(model.features.map(name => [name, ""])));
-  const [job, setJob] = useState<Job | null>(null);
-  const [lastScore, setLastScore] = useState<number | null>(null);
-  const [latestSuccessfulJob, setLatestSuccessfulJob] = useState<Job | null>(null);
-  const [comparison, setComparison] = useState<PlaygroundComparison | null>(null);
-  const [shapVisited, setShapVisited] = useState(false);
+  const ranges = trainingFeatureRanges(model);
+  const dtypes = model.runtime.feature_dtypes as string[];
+  const defaultFields = () => selection.input?.fields ??
+    (selection.mode === "reference" ? reference : null) ??
+    Object.fromEntries(model.features.map(name => [name, ""]));
+  const [fields, setFields] = useState(defaultFields);
+  const [baseline, setBaseline] = useState(defaultFields);
+  const [inputName, setInputName] = useState("");
+  const [origin, setOrigin] = useState<ObservationExperiment | null>(selection.input ?? null);
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [experiments, setExperiments] = useState<Experiment[]>([]);
+  const [currentId, setCurrentId] = useState("");
+  const [compareId, setCompareId] = useState("");
+  const [busy, setBusy] = useState<Purpose | null>(null);
+  const [pendingJob, setPendingJob] = useState<Job | null>(null);
   const [error, setError] = useState("");
-  const [sending, setSending] = useState(false);
-  const submitting = useRef(false);
-  const historyFetching = useRef(false);
-  const [history, setHistory] = useState<JobSummary[]>([]);
-  const [historyCursor, setHistoryCursor] = useState<string | null>(null);
-  const [historyLoaded, setHistoryLoaded] = useState(false);
-  const [historyLoading, setHistoryLoading] = useState(false);
-  const [historyError, setHistoryError] = useState("");
-  const [selectedHistory, setSelectedHistory] = useState<Job | null>(null);
-  const [historyDetailError, setHistoryDetailError] = useState("");
-  const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(null);
-  const [historyDetailLoading, setHistoryDetailLoading] = useState(false);
-  const historyRequest = useRef(0);
+  const [notice, setNotice] = useState("");
+  const [explainId, setExplainId] = useState("");
+  const [cancelBusy, setCancelBusy] = useState(false);
+  const controller = useRef<AbortController | null>(null);
+  const nextRun = useRef(0);
+  const current = experiments.find(item => item.id === currentId);
+  const comparison = experiments.find(item => item.id === compareId && item.id !== currentId);
+  const fullEditor = useRef<HTMLDetailsElement>(null);
+  const source = selection.input;
+  const label = source ? sourceLabel(source) : selection.mode === "reference" && reference ? "학습 중앙값 예시 · 합성 입력" : "직접 입력";
 
-  async function loadHistory(append: boolean) {
-    if (historyFetching.current || (append && !historyCursor)) return;
-    historyFetching.current = true;
-    setHistoryLoading(true); setHistoryError("");
-    try {
-      const params = new URLSearchParams({ model_revision_id: model.id });
-      if (append && historyCursor) params.set("cursor", historyCursor);
-      const page = await request<JobPage>("/api/jobs?kind=ml_playground&" + params);
-      setHistory(old => append
-        ? [...old, ...page.items.filter(item => !old.some(existing => existing.id === item.id))]
-        : page.items);
-      setHistoryCursor(page.next_cursor ?? null);
-      setHistoryLoaded(true);
-    } catch (cause) { setHistoryError(formatError(cause)); }
-    finally { historyFetching.current = false; setHistoryLoading(false); }
-  }
-
-  async function reopenHistory(id: string) {
-    // 다른 기록을 선택하거나 접는 동안 도착한 이전 응답은 화면 상태를 바꾸지 않는다.
-    const requestNumber = ++historyRequest.current;
-    if (selectedHistoryId === id) {
-      setSelectedHistoryId(null);
-      setSelectedHistory(null);
-      setHistoryDetailLoading(false);
-      setHistoryDetailError("");
-      return;
-    }
-    setSelectedHistoryId(id);
-    setSelectedHistory(null);
-    setHistoryDetailLoading(true);
-    setHistoryDetailError("");
-    try {
-      const restored = await request<Job>(
-        "/api/jobs/" + encodeURIComponent(id));
-      if (requestNumber !== historyRequest.current) return;
-      if (restored.id !== id || restored.spec.model_revision_id !== model.id)
-        throw new Error("선택한 기록 또는 모델 판본이 조회 결과와 일치하지 않습니다.");
-      setSelectedHistory(restored);
-    } catch (cause) {
-      if (requestNumber === historyRequest.current) setHistoryDetailError(formatError(cause));
-    } finally {
-      if (requestNumber === historyRequest.current) setHistoryDetailLoading(false);
-    }
-  }
-
-  function useHistoryInput(restored: Job) {
-    setFromHistory(true);
-    if (running || !restored.spec.features) return;
-    const saved = restored.spec.features as Record<string, unknown>;
-    const restoredFields = Object.fromEntries(model.features.map(name => [
-      name, saved[name] == null ? "" : String(saved[name]),
-    ]));
-    setFields(restoredFields);
-    setEditBaseline(restoredFields);
-    setImportedSource(null);
-    setImportedAfterJobId(null);
-    if (restored.status === "Succeeded" && typeof restored.result?.anomaly_score === "number" &&
-        Number.isFinite(restored.result.anomaly_score)) setLatestSuccessfulJob(restored);
-    setInputSearch(""); setInputFilter("all"); setInputPage(0);
-  }
-
+  // 입력 원본과 편집값, 모델 응답 스냅샷은 독립적이다. 출처를 바꿔도 비교 기록은 남는다.
   useEffect(() => {
-    if (!job || TERMINAL.has(job.status)) return;
-    let alive = true;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const poll = async () => {
+    const initial = defaultFields();
+    controller.current?.abort(); controller.current = null;
+    setBusy(null); setPendingJob(null);
+    setFields(initial); setBaseline(initial); setInputName(label); setOrigin(source ?? null);
+    setSearch(""); setFilter("all"); setError(""); setNotice(""); setExplainId("");
+    if (source?.originalScore != null) {
+      const entry: Experiment = { id: "source:" + source.id, label,
+        modelRevisionId: model.id, features: asValues(source.fields), score: source.originalScore,
+        job: "job" in source ? source.job : undefined, origin: source, inputLabel: label };
+      const existing = experiments.find(item => item.id === entry.id || (entry.job && item.job?.id === entry.job.id));
+      if (existing) {
+        if (currentId !== existing.id) setCompareId(currentId || compareId);
+        setCurrentId(existing.id);
+      } else {
+        setExperiments(previous => [...previous.filter(item => item.id !== entry.id && (!entry.job || item.job?.id !== entry.job.id)), entry]);
+        setCompareId(currentId || compareId); setCurrentId(entry.id);
+      }
+    } else {
+      setCompareId(currentId); setCurrentId("");
+    }
+    if (fullEditor.current) fullEditor.current.open = !source && (selection.mode === "empty" || !reference);
+    // selection.id는 동일 모델에서 명시적으로 다른 입력을 선택했을 때만 바뀐다.
+  }, [selection.id]);
+  useEffect(() => { onLatestRun(current ?? null); }, [current]);
+  useEffect(() => { onBusyChange(busy !== null); return () => onBusyChange(false); }, [busy, onBusyChange]);
+  useEffect(() => () => controller.current?.abort(), []);
+
+  const invalid = model.features.filter((name, index) => !fieldValid(fields[name] ?? "", dtypes[index] ?? ""));
+  const changed = playgroundChangedFeatures(fields, baseline, model.features);
+  const groups = groupFeatures(asValues(fields), topicId);
+  const selectedNames = origin ? profileFeatureNames(model, asValues(baseline), 3) :
+    [...new Set([...groups.slice(0, 3).map(group => group.entries[0]?.[0]).filter((name): name is string => !!name),
+      ...profileFeatureNames(model, asValues(baseline), 3)])].slice(0, 3);
+  const shown = model.features.filter(name =>
+    [name, activityFeatureLabel(name)].some(value => value.toLowerCase().includes(search.trim().toLowerCase())) &&
+    (filter === "all" || (filter === "changed" && changed.includes(name)) ||
+      (filter === "invalid" && invalid.includes(name)) ||
+      groups.find(group => group.id === filter)?.entries.some(([entry]) => entry === name)));
+  const fast = canInfer && endpoint?.ready && endpoint.active_model_revision_id === model.id;
+  const explanationAvailable = model.explanation_methods.includes("permutation_shap_median_v1");
+  const editing = current && !playgroundInputMatchesResult(fields, current.features, model.features);
+
+  function record(entry: Experiment) {
+    setExperiments(previous => [...previous.filter(item => item.id !== entry.id), entry]);
+    setCompareId(currentId || compareId);
+    setCurrentId(entry.id);
+    setExplainId("");
+  }
+
+  async function worker(features: PlaygroundRun["features"], signal: AbortSignal) {
+    let job = await submitJob<Job>("/api/ml/playground/jobs", { model_revision_id: model.id, features });
+    if (signal.aborted) throw new Error("작업을 떠났습니다.");
+    setPendingJob(job);
+    let failures = 0;
+    while (!TERMINAL.has(job.status)) {
+      await new Promise(resolve => setTimeout(resolve, 700));
+      if (signal.aborted) throw new Error("작업을 떠났습니다.");
       try {
-        const next = await request<Job>("/api/jobs/" + encodeURIComponent(job.id));
-        if (alive) {
-          setError("");
-          setJob(next);
-          const value = next.result?.anomaly_score;
-          if (next.status === "Succeeded") {
-            if (typeof value === "number" && Number.isFinite(value)) {
-              setLastScore(value);
-              setLatestSuccessfulJob(next);
-            } else setError("점수화가 완료됐지만 결과 점수를 확인할 수 없습니다.");
-          }
-        }
+        job = await request<Job>("/api/jobs/" + encodeURIComponent(job.id), { signal });
       } catch (cause) {
-        if (alive) setError("실행 상태 조회 실패: " + formatError(cause));
-      } finally {
-        if (alive) timer = setTimeout(() => void poll(), 2000);
+        if (signal.aborted) throw cause;
+        if (++failures >= 3) throw new Error("연결이 끊겼습니다. 제출한 계산은 작업 이력에서 다시 확인할 수 있습니다.");
+        setNotice("작업 상태를 다시 확인하고 있습니다.");
+        continue;
       }
-    };
-    timer = setTimeout(() => void poll(), 1200);
-    return () => { alive = false; if (timer) clearTimeout(timer); };
-  }, [job?.id, job?.status]);
-
-  const latestRunHandler = useRef(onLatestRun);
-  latestRunHandler.current = onLatestRun;
-  useEffect(() => {
-    const score = latestSuccessfulJob?.result?.anomaly_score;
-    const submitted = latestSuccessfulJob?.spec.features;
-    if (!latestSuccessfulJob || typeof score !== "number" || !submitted || typeof submitted !== "object") return;
-    latestRunHandler.current?.({ modelRevisionId: model.id, score,
-      features: submitted as Record<string, number | null> });
-  }, [latestSuccessfulJob?.id, model.id]);
-
-  const featureDtypes = Array.isArray(model.runtime.feature_dtypes)
-    ? model.runtime.feature_dtypes as string[] : [];
-  const referenceMedians = Array.isArray(model.runtime.feature_reference_medians)
-    ? model.runtime.feature_reference_medians as number[] : [];
-  const input = model.features.map((name, index) => {
-    const raw = fields[name]?.trim() ?? "";
-    const dtype = String(featureDtypes[index] ?? "");
-    return { name, value: raw ? Number(raw) : null,
-      valid: playgroundNumberValid(raw, dtype) };
-  });
-  const invalid = input.filter(item => !item.valid);
-  const running = sending || Boolean(job && !TERMINAL.has(job.status));
-  useEffect(() => {
-    if (!observationInput || observationInput.modelRevisionId !== model.id ||
-        appliedObservation.current === observationInput.id || running) return;
-    // 실행 중 입력을 바꾸지 않으며, 새 관측값을 가져와도 Job은 자동 제출하지 않는다.
-    appliedObservation.current = observationInput.id;
-    setFields(observationInput.fields);
-    setEditBaseline(observationInput.fields);
-    setInputSearch(""); setInputFilter("all"); setInputPage(0);
-    setImportedSource(observationInput);
-    // 과거 Job 결과를 새 관측값 실험의 결과로 표시하지 않는다.
-    setImportedAfterJobId(job?.id ?? null);
-  }, [observationInput, model.id, running, job?.id]);
-  const submittedFeatures = job?.spec.features;
-  const submittedInput = submittedFeatures && typeof submittedFeatures === "object" &&
-    !Array.isArray(submittedFeatures)
-    ? submittedFeatures as Record<string, unknown> : null;
-  const matchesCompletedInput = job?.status === "Succeeded" && lastScore !== null &&
-    playgroundInputMatchesResult(fields, submittedInput, model.features);
-  const editedNames = playgroundChangedFeatures(fields, editBaseline, model.features);
-  const observationEdits = importedSource
-    ? playgroundChangedFeatures(fields, importedSource.fields, model.features) : [];
-  const showCurrentJob = playgroundJobVisibleAfterImport(importedSource, importedAfterJobId, job?.id ?? null);
-  const newJobAfterImport = Boolean(importedSource && showCurrentJob);
-  const inputGroups = groupFeatures(
-    Object.fromEntries(model.features.map(name => [name, null])));
-  const searchedNames = model.features.filter(name => {
-    const term = inputSearch.trim().toLocaleLowerCase();
-    const matchesSearch = [name, activityFeatureLabel(name)].some(value => value.toLocaleLowerCase().includes(term));
-    const matchesFilter = inputFilter === "all" ||
-      (inputFilter === "changed" && (importedSource ? observationEdits : editedNames).includes(name)) ||
-      (inputFilter === "invalid" && invalid.some(item => item.name === name)) ||
-      inputGroups.find(group => group.id === inputFilter)?.entries.some(([entry]) => entry === name);
-    return matchesSearch && matchesFilter;
-  });
-  const inputPageCount = Math.max(1, Math.ceil(searchedNames.length / 4));
-  const currentInputPage = Math.min(inputPage, inputPageCount - 1);
-  const shownInputs = searchedNames.slice(currentInputPage * 4, (currentInputPage + 1) * 4);
-  const explanationAvailable = referenceMedians.length === model.features.length &&
-    referenceMedians.every(value => typeof value === "number" && Number.isFinite(value));
-  async function execute() {
-    if (!canRun || running || invalid.length || submitting.current) return;
-    submitting.current = true;
-    setSending(true); setError("");
-    const anchor: PlaygroundComparison | null = importedSource ? {
-      modelId: model.id, label: "원래 관측값", score: importedSource.originalScore,
-      fields: Object.fromEntries(model.features.map(name => [name, Number(importedSource.fields[name])])),
-    } : latestSuccessfulJob ? {
-      modelId: model.id, label: "이전 성공 입력", score: Number(latestSuccessfulJob.result?.anomaly_score),
-      fields: latestSuccessfulJob.spec.features as Record<string, number>,
-    } : reference ? {
-      modelId: model.id, label: "학습 초기 입력", score: null,
-      fields: Object.fromEntries(model.features.map(name => [name, Number(reference[name])])),
-    } : null;
-    try {
-      const created = await submitJob<Job>("/api/ml/playground/jobs", {
-        model_revision_id: model.id,
-        features: Object.fromEntries(input.map(item => [item.name, item.value])),
-      });
-      // 제출이 실패한 경우에는 이전 결과와 비교 문맥을 잃지 않는다.
-      setComparison(anchor);
-      setLastScore(null);
-      setJob(created);
-      // 동일 멱등 키 재제출 시 이미 성공한 Job이 응답할 수 있다.
-      // 완료 응답을 Polling 전용 경로에만 기대하면 점수가 사라진다.
-      if (created.status === "Succeeded") {
-        const score = created.result?.anomaly_score;
-        if (typeof score === "number" && Number.isFinite(score)) {
-          setLastScore(score);
-          setLatestSuccessfulJob(created);
-        } else setError("점수화가 완료됐지만 결과 점수를 확인할 수 없습니다.");
-      }
-    } catch (cause) { setError(formatError(cause)); }
-    finally { submitting.current = false; setSending(false); }
+      failures = 0; setPendingJob(job); setNotice("");
+    }
+    if (job.status === "Cancelled") throw new Error("계산이 취소되었습니다.");
+    const score = job.result?.anomaly_score;
+    if (job.status !== "Succeeded") throw new Error(job.error ?? "모델 계산에 실패했습니다.");
+    if (typeof score !== "number" || !Number.isFinite(score) || job.spec.model_revision_id !== model.id)
+      throw new Error("이 모델의 출력값을 받지 못했습니다.");
+    return { job, score };
   }
+
+  async function execute(purpose: Purpose = "run") {
+    if (controller.current || !canRun || (purpose === "run" && invalid.length) ||
+        (purpose !== "run" && !current)) return;
+    const target = purpose === "run" ? undefined : current;
+    const features = target?.features ?? asValues(fields);
+    const abort = new AbortController();
+    controller.current = abort;
+    setBusy(purpose); setError(""); setNotice("");
+    try {
+      let score: number | undefined, job: Job | undefined;
+      if (purpose === "run" && fast && endpoint) {
+        try {
+          const result = await jsonPost<Prediction>(
+            "/api/serving/endpoints/" + encodeURIComponent(endpoint.id) + "/predict",
+            { expected_model_revision_id: model.id, inputs: [features] });
+          if (result.model_revision_id !== model.id || !Number.isFinite(result.outputs[0]?.anomaly_score))
+            throw new Error("선택한 모델의 출력값을 받지 못했습니다.");
+          score = result.outputs[0].anomaly_score;
+        } catch (cause) {
+          if (!(cause instanceof ApiError) || !["SOS-SERVING-NOT-READY", "SOS-SERVING-UNAVAILABLE"].includes(cause.code ?? "")) throw cause;
+          if (!abort.signal.aborted) { onRecheckEndpoint(); setNotice("모델 작업으로 이어서 계산합니다."); }
+        }
+      }
+      if (abort.signal.aborted) return;
+      if (target?.job) {
+        job = target.job; score = target.score;
+      } else if (score === undefined) {
+        ({ job, score } = await worker(features, abort.signal));
+      }
+      if (abort.signal.aborted) return;
+      if (target) {
+        // 저장한 실제 Job의 결과를 별도 스냅샷으로 쓰되, 원래 추론 결과는 덮어쓰지 않는다.
+        const entry: Experiment = { ...target, score: score!, job };
+        if (score !== target.score) {
+          entry.id = "run:" + ++nextRun.current;
+          entry.label = "저장한 실험 " + nextRun.current;
+          record(entry);
+        } else setExperiments(previous => previous.map(item => item.id === target.id ? entry : item));
+        if (purpose === "explain") setExplainId(entry.id);
+        else setNotice("실험이 저장되었습니다.");
+      } else {
+        const sequence = ++nextRun.current;
+        record({ id: "run:" + sequence, label: "실험 " + sequence, modelRevisionId: model.id,
+          features, score: score!, job, origin, inputLabel: inputName + (changed.length ? " · " + changed.length + "개 수정" : "") });
+      }
+    } catch (cause) {
+      if (!abort.signal.aborted) setError(formatError(cause));
+    } finally {
+      if (!abort.signal.aborted) { setBusy(null); setPendingJob(null); }
+      if (controller.current === abort) controller.current = null;
+    }
+  }
+
   async function cancel() {
-    if (!job || TERMINAL.has(job.status) || !canCancel) return;
+    if (!pendingJob || cancelBusy) return;
+    setCancelBusy(true);
     try {
-      setJob(await request<Job>("/api/jobs/" + encodeURIComponent(job.id) + "/cancel",
-        { method: "POST" }));
+      setPendingJob(await request<Job>("/api/jobs/" + encodeURIComponent(pendingJob.id) + "/cancel", { method: "POST" }));
+      setNotice("계산 취소를 요청했습니다.");
     } catch (cause) { setError(formatError(cause)); }
+    finally { setCancelBusy(false); }
   }
-  const allInputs = useRef<HTMLDetailsElement>(null);
-  const profileAnchor = importedSource?.fields;
-  const profileNames = useMemo(() => profileFeatureNames(model, Object.fromEntries(
-    model.features.map(name => {
-      const raw = profileAnchor?.[name];
-      return [name, raw !== undefined && raw !== null && String(raw).trim() && Number.isFinite(Number(raw)) ? Number(raw) : null];
-    }))), [model.id, importedSource?.id]);
+
   function editFeature(name?: string) {
-    setInputSearch(name ?? ""); setInputFilter("all"); setInputPage(0);
-    if (allInputs.current) allInputs.current.open = true;
+    setSearch(name ?? ""); setFilter("all");
+    if (fullEditor.current) fullEditor.current.open = true;
     requestAnimationFrame(() => {
-      const target = allInputs.current?.querySelector<HTMLInputElement>(name ? 'input[type="number"]' : 'input[type="search"]');
-      target?.focus({ preventScroll: true });
-      target?.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      fullEditor.current?.querySelector<HTMLInputElement>(name ? 'input[type="number"]' : 'input[type="search"]')?.focus();
     });
   }
-  const featureInput = (name: string) => <input type="number" inputMode="decimal"
-    step={/^U?Int/.test(featureDtypes[model.features.indexOf(name)] ?? "") ? 1 : "any"}
-    value={fields[name] ?? ""} disabled={running}
-    onFocus={() => setActiveFeature(name)}
-    aria-invalid={!playgroundNumberValid(fields[name] ?? "", featureDtypes[model.features.indexOf(name)] ?? "")}
-    onChange={event => setFields(current => ({ ...current, [name]: event.target.value }))}
-    aria-label={activityFeatureLabel(name) + " 입력값"} />;
-  const featureField = (name: string) => <label className="model-lab-feature" key={name}>
-    <span title={name + " · " + (featureDtypes[model.features.indexOf(name)] ?? "자료형 미확인")}>
-      {activityFeatureLabel(name)}</span>
-    {featureInput(name)}
-    {reference && <small title={reference[name]}>학습 기준값 {formatFeatureValue(name, Number(reference[name]))}
-      {(name === "io_bytes_per_sec" || name === "net_bytes_per_sec") && " · 입력 단위 B/s"}</small>}
-  </label>;
-  return <section className="panel model-lab-playground" tabIndex={-1} aria-label="직접 모델 점수 계산">
-    <div className="model-lab-playground-head">
-      <div><h3>값 직접 입력</h3>
-        <p>입력 특성을 수정한 뒤 점수를 계산해 모델의 반응을 비교합니다.</p></div>
-    </div>
-    {observationInput && appliedObservation.current !== observationInput.id && running &&
-      <p className="hint" role="status">진행 중인 점수 계산이 끝나면 선택한 관측값을 입력에 가져옵니다.</p>}
-    {importedSource && <div className="model-lab-observation-source" role="status">
-      <strong>Dataset 관측값에서 가져온 입력</strong>
-      <p>원래 결과 행 #{importedSource.rowIndex.toLocaleString("ko-KR")} · 저장된 이상 점수 {formatScore(importedSource.originalScore)}.
-        값을 바꿔 다시 계산해도 원래 Dataset 결과는 바뀌지 않습니다.</p>
-      {onBackToAnalysis && <button type="button" className="secondary"
-        onClick={onBackToAnalysis}>Dataset 분석 복귀 →</button>}
-    </div>}
-    <div className="model-lab-workspace">
-      <div className="model-lab-input-pane">
-    <div className="playground-input-heading">
-      <h4>실험 입력</h4>
-      {reference && <button type="button" className="ghost" disabled={running}
-        onClick={() => {
-          setFields(reference); setImportedSource(null); setImportedAfterJobId(null);
-          setEditBaseline(reference);
-          setFromHistory(false);
-          setInputSearch(""); setInputFilter("all"); setInputPage(0);
-        }}>
-        학습 초기값 복원</button>}
-    </div>
-    <p className="hint">{importedSource ? "가져온 관측값에서 바꿀 항목을 고르세요."
-      : fromHistory ? "이전 계산 기록에서 가져온 입력입니다. 값을 수정해 새 계산과 비교할 수 있습니다."
-      : reference ? "초깃값은 학습 중앙값을 조합한 합성 입력입니다(정수 항목 반올림). 실제 관측값이나 정상 활동 예제가 아닙니다."
-      : "초기 기준값이 없는 모델입니다. 모든 필수 항목을 입력해 주세요."}</p>
-    <FeatureProfile model={model} names={profileNames} editing changedNames={editedNames}
-      activeName={activeFeature} onEdit={editFeature}
-      values={Object.fromEntries(input.map(item => [item.name, item.valid ? item.value : null]))}
-      control={name => <div className="feature-profile-editor">{featureInput(name)}
-        {(name === "io_bytes_per_sec" || name === "net_bytes_per_sec") && <small>B/s</small>}
-        {reference && <button type="button" className="ghost" disabled={running || fields[name] === reference[name]}
-          title={`학습 중앙값 기반 ${reference[name]} · 정수 항목 반올림`}
-          aria-label={activityFeatureLabel(name) + " 학습 기준값 적용"}
-          onClick={() => setFields(current => ({ ...current, [name]: reference[name] }))}>학습 기준값 적용</button>}
-      </div>} />
-    <details className="playground-all-inputs" ref={allInputs}>
-      <summary>전체 입력 편집 · {model.features.length}개 항목</summary>
-    <div className="playground-input-tools">
-      <label>항목 찾기<input type="search" value={inputSearch} placeholder="예: 파일 쓰기"
-        onChange={event => { setInputSearch(event.target.value); setInputPage(0); }} /></label>
-      <label>표시 항목<select value={inputFilter}
-        onChange={event => { setInputFilter(event.target.value); setInputPage(0); }}>
-        <option value="all">전체 {model.features.length}개</option>
-        <option value="changed">수정한 항목 {editedNames.length}개</option>
-        {invalid.length > 0 && <option value="invalid">입력 확인 {invalid.length}개</option>}
-        {inputGroups.map(group => <option key={group.id} value={group.id}>{group.title}</option>)}
-      </select></label>
-    </div>
-    <div className="model-lab-input-grid">{shownInputs.map(featureField)}</div>
-    {shownInputs.length === 0 && <p className="hint">조건에 맞는 입력 항목이 없습니다.</p>}
-    <div className="feature-result-pages">
-      <span role="status">{searchedNames.length}개 중 {shownInputs.length ? currentInputPage * 4 + 1 : 0}–{currentInputPage * 4 + shownInputs.length}개</span>
-      {inputPageCount > 1 && <>
-        <button type="button" className="secondary" disabled={currentInputPage === 0}
-          onClick={() => setInputPage(currentInputPage - 1)}>이전 입력</button>
-        <button type="button" className="secondary" disabled={currentInputPage === inputPageCount - 1}
-          onClick={() => setInputPage(currentInputPage + 1)}>다음 입력</button>
-      </>}
-    </div>
-    </details>
-    {invalid.length > 0 && <p role="alert" className="model-lab-input-error">
-      필수 입력값이나 자료형·정수 범위가 맞지 않는 Feature {invalid.length}개가 있습니다.
-      {invalid.length <= 3 && " 확인: " + invalid.map(item => activityFeatureLabel(item.name)).join(", ")}
-      <button type="button" className="ghost" onClick={() => editFeature(invalid[0].name)}>입력 오류 확인</button>
-    </p>}
+  function restore(run: Experiment) {
+    setFields(asFields(run.features)); setBaseline(asFields(run.features)); setInputName(run.label); setOrigin(run.origin ?? null);
+    setCompareId(currentId); setCurrentId(run.id); setExplainId(""); setNotice(""); setError("");
+  }
+  function setValue(name: string, value: string) {
+    setFields(previous => ({ ...previous, [name]: value }));
+  }
+  function featureField(name: string, quick = false) {
+    const dtype = dtypes[model.features.indexOf(name)] ?? "";
+    const range = ranges?.[name];
+    const quantile = (value: number) => /^U?Int/.test(dtype) ? String(Math.round(value)) : String(value);
+    const presetValues = range ? [
+      { label: "낮은 값", value: quantile(range.p10) },
+      { label: "높은 값", value: quantile(range.p90) },
+    ].filter(item => playgroundNumberValid(item.value, dtype)) : [];
+    const fieldId = "pg-" + (quick ? "quick-" : "all-") + encodeURIComponent(name);
+    return <div className={"pg-field" + (changed.includes(name) ? " pg-field-changed" : "")} key={name}>
+      <div className="pg-field-label">
+        <label htmlFor={fieldId} title={name + " · " + dtype}>{activityFeatureLabel(name)}</label>
+        <span className="playground-value-control">
+          <input id={fieldId} type="number" step={/^U?Int/.test(dtype) ? 1 : "any"} inputMode="decimal"
+            value={fields[name] === MISSING ? "" : fields[name] ?? ""} disabled={fields[name] === MISSING}
+            aria-invalid={!fieldValid(fields[name] ?? "", dtype)} onChange={event => setValue(name, event.target.value)}
+            aria-label={(quick ? "빠른 입력 · " : "") + activityFeatureLabel(name)} />
+          <button type="button" className="ghost missing-toggle" aria-pressed={fields[name] === MISSING}
+            aria-label={activityFeatureLabel(name) + " 결측값"}
+            onClick={() => setValue(name, fields[name] === MISSING ? reference?.[name] ?? "" : MISSING)}>결측</button>
+        </span>
       </div>
-      <aside className="model-lab-results-pane" aria-label="단일 입력 계산과 결과">
-    <h4>실험 결과</h4>
-    {(!showCurrentJob || job?.status !== "Succeeded" || lastScore === null) && <p className="model-lab-input-state" role="status">{running
-      ? job?.cancel_requested ? "취소 요청 처리 중입니다." : "제출한 입력을 모델에서 계산하는 중입니다."
-      : importedSource && !newJobAfterImport
-        ? "가져온 입력을 계산할 준비가 됐습니다."
-        : job?.status === "Succeeded"
-          ? "계산이 완료됐지만 점수 확인이 필요합니다."
-          : job?.status === "Failed" || job?.status === "Cancelled"
-            ? "마지막 실행에서는 점수를 얻지 못했습니다. 현재 입력값을 계산하려면 다시 실행해 주세요."
-            : "입력값을 준비한 뒤 점수를 계산하세요."}</p>}
+      {quick && (range || reference) && <div className="pg-range">
+        {reference && <button className="ghost" type="button" onClick={() => setValue(name, reference[name])}>
+          중앙값 {formatFeatureValue(name, Number(reference[name]))}</button>}
+        {presetValues.map(item => <button key={item.label} className="ghost" type="button"
+          title={item.value + " · 학습 분위수"} aria-label={activityFeatureLabel(name) + " " + item.label + " 적용"} onClick={() => setValue(name, item.value)}>{item.label}</button>)}
+      </div>}
+    </div>;
+  }
 
-    {error && <p role="alert">{error}</p>}
-    <div className="model-lab-playground-actions">
-      <button type="button" onClick={() => void execute()}
-        disabled={!canRun || running || invalid.length > 0}>
-        {running ? "모델 실행 중…" : "이상 점수 계산 →"}
-      </button>
-      {importedSource && observationEdits.length > 0 && <button type="button" className="secondary"
-        onClick={() => setFields({ ...importedSource.fields })} disabled={running}>
-        가져온 관측값 복원</button>}
-      {job && !TERMINAL.has(job.status) && canCancel &&
-        <button type="button" className="secondary" disabled={job.cancel_requested} onClick={() => void cancel()}>취소 요청</button>}
-    </div>
-    {job && showCurrentJob && job.status === "Failed" && <p role="alert">점수 계산에 실패했습니다 · {job.error ?? job.error_code ?? "실행 오류"}</p>}
-    {job && showCurrentJob && job.status === "Cancelled" && <p role="status">점수 계산이 취소됐습니다.</p>}
-    {job && showCurrentJob && job.status === "Succeeded" && lastScore !== null &&
-      <PlaygroundResult model={model} job={job} comparison={comparison} matchesInput={Boolean(matchesCompletedInput)}
-        onEdit={editFeature} onRestore={values => {
-          setFields(Object.fromEntries(model.features.map(name => [name, String(values[name])])));
-          setInputSearch(""); setInputFilter("all"); setInputPage(0);
-        }} />}
-    {showCurrentJob && job?.status === "Succeeded" && (explanationAvailable
-      ? <details className="model-lab-explanation-toggle" onToggle={event => {
-          if (event.currentTarget.open) setShapVisited(true);
-        }}>
-          <summary>모델 점수 설명 · SHAP</summary>
-          {shapVisited && <PlaygroundExplanations key={job.id} source={job} canRun={canRun}
-            canCancel={canCancel} shapSupported={model.features.length <= 64} />}
-        </details>
-      : <p className="hint">이 모델에는 학습 Feature 중앙값이 없어 현재 설명 방법을 계산할 수 없습니다.
-          점수 계산 결과는 정상적으로 이용할 수 있습니다.</p>)}
-      </aside>
-    </div>
-    <details className="model-lab-playground-history" onToggle={event => {
-      if (event.currentTarget.open && !historyLoaded) void loadHistory(false);
-    }}>
-      <summary>이 모델의 이전 계산 결과</summary>
-      <div className="model-lab-history-body">
-        <p className="hint">과거 결과를 펼쳐 확인합니다. 조회만으로 현재 편집 중인 입력값은 변경되지 않습니다.</p>
-        <button type="button" className="secondary" disabled={historyLoading}
-          onClick={() => void loadHistory(false)}>실행 기록 새로고침</button>
-        {historyError && <p role="alert">{historyError}</p>}
-        {historyLoading && <p role="status">실행 기록 조회 중…</p>}
-        {historyLoaded && history.length === 0 && <p className="hint">
-          현재 조회한 실행 기록에는 이 모델의 결과가 없습니다.</p>}
-        <div className="model-lab-history-list">
-          {history.map(item => <div className="model-lab-history-entry" key={item.id}>
-            <button type="button" className="surface-button"
-              aria-expanded={selectedHistoryId === item.id}
-              onClick={() => void reopenHistory(item.id)}>
-              <span>{new Date(item.created_at).toLocaleString("ko-KR")} · {jobStatusLabel(item.status)}</span>
-              <span>{selectedHistoryId === item.id ? "상세 접기 ↑" : item.status === "Failed"
-                ? "실패 이유 확인 ↓" : "결과 확인 ↓"}</span>
-            </button>
-            {selectedHistoryId === item.id && <div className="model-lab-history-detail">
-              {historyDetailLoading && <p role="status">선택한 결과를 조회하는 중입니다.</p>}
-              {historyDetailError && <p role="alert">기록 조회 실패: {historyDetailError}</p>}
-              {selectedHistory && <>
-              <strong>선택한 실행 · {jobStatusLabel(selectedHistory.status)}</strong>
-              {selectedHistory.status === "Succeeded" &&
-                typeof selectedHistory.result?.anomaly_score === "number" &&
-                <p>이상 점수 <strong>{formatScore(selectedHistory.result.anomaly_score)}</strong></p>}
-              {selectedHistory.status === "Failed" &&
-                <p role="status">실패 사유 · {selectedHistory.error ?? "실행 오류"}
-                  {selectedHistory.error_code && <small> ({selectedHistory.error_code})</small>}</p>}
-              {selectedHistory.status === "Cancelled" && <p>취소된 점수 계산입니다.</p>}
-              {!TERMINAL.has(selectedHistory.status) && <p>이 실행은 아직 완료되지 않았습니다.</p>}
-              <FeatureResultDetails key={selectedHistory.id}
-                summary={`제출한 입력 확인 · ${model.features.length}개 항목`}
-                columns={["제출한 값"]} rows={model.features.map(name => ({ feature: name,
-                  values: [String((selectedHistory.spec.features as Record<string, unknown>)[name] ?? "값 없음")],
-                }))} />
-              <button type="button" className="secondary"
-                disabled={running}
-                onClick={() => useHistoryInput(selectedHistory)}>이 입력으로 다시 계산 준비</button>
-              {selectedHistory.status === "Succeeded" && explanationAvailable &&
-                <details className="model-lab-explanation-toggle">
-                  <summary>이 점수 설명</summary>
-                  <PlaygroundExplanations key={selectedHistory.id} source={selectedHistory}
-                    canRun={canRun} canCancel={canCancel}
-                    shapSupported={model.features.length <= 64} />
-                </details>}
-              </>}
-            </div>}
-          </div>)}
+  return <section className="pg-workbench" aria-label="모델 Playground">
+    <div className="model-lab-workspace">
+      <form className="pg-input model-lab-input-pane" onSubmit={event => { event.preventDefault(); void execute(); }}>
+        <div className="pg-pane-heading"><h2>입력</h2><span className="muted">{model.features.length}개 특성</span></div>
+        {sourcePicker(busy !== null)}
+        <div className="pg-source-label">
+          <span>{inputName || label}</span>
+          {origin && "scoringResultId" in origin && <button type="button" className="ghost"
+            onClick={() => onBackToAnalysis(origin.scoringResultId)}>원래 분석 →</button>}
         </div>
-        {historyCursor && <button type="button" className="secondary"
-          disabled={historyLoading} onClick={() => void loadHistory(true)}>
-          이전 실행 더 조회하기
-        </button>}
-      </div>
-    </details>
+        <div className="pg-quick-fields">{selectedNames.map(name => featureField(name, true))}</div>
+        <details className="playground-all-inputs" ref={fullEditor}>
+          <summary>전체 입력 편집 · {model.features.length}개</summary>
+          <div className="playground-input-tools">
+            <label>특성 찾기<input type="search" value={search} placeholder="이름으로 검색" onChange={event => setSearch(event.target.value)} /></label>
+            <label>표시<select value={filter} onChange={event => setFilter(event.target.value)}>
+              <option value="all">전체</option><option value="changed">수정한 항목</option>
+              <option value="invalid">입력 필요한 항목</option>
+              {groups.map(group => <option key={group.id} value={group.id}>{group.title}</option>)}
+            </select></label>
+          </div>
+          <div className="compact-feature-editor">{shown.map(name => featureField(name))}</div>
+          {!shown.length && <p className="hint">해당하는 항목이 없습니다.</p>}
+        </details>
+        <div className="pg-actions">
+          <button type="submit" disabled={!!busy || invalid.length > 0 || !canRun}>{busy === "run" ? "계산 중…" : "실행"}</button>
+          <button type="button" className="secondary" onClick={() => setFields({ ...baseline })} disabled={!changed.length}>입력 복원</button>
+          {invalid.length > 0 && <button type="button" className="ghost" onClick={() => editFeature(invalid[0])}>입력 필요 {invalid.length}개</button>}
+        </div>
+        <small className="muted">{fast ? "온라인 추론 · 저장하지 않고 체험" : "모델 작업으로 계산 · 결과는 이력에 저장"}
+          {changed.length > 0 && " · 수정 " + changed.length + "개"}</small>
+      </form>
+      <section className="pg-output model-lab-results-pane" aria-label="모델 출력">
+        <div className="pg-pane-heading"><h2>출력</h2>{busy && <span role="status" className="chip">{busy === "run" ? "계산 중" : "기록 중"}</span>}</div>
+        {current ? <PlaygroundResult model={model} run={current} comparison={comparison} editing={Boolean(editing)}
+          onEdit={editFeature} experiments={experiments} /> :
+          <div className="pg-empty-output"><span>이상 점수</span><strong>—</strong>
+            <p>입력을 실행하고 모델이 어떤 점수를 만드는지 살펴보세요.</p></div>}
+        {experiments.length > 1 && <div className="pg-compare">
+          <label>비교 대상<select value={comparison?.id ?? ""} onChange={event => setCompareId(event.target.value)}>
+            <option value="">선택 안 함</option>
+            {experiments.filter(item => item.id !== currentId).slice().reverse().map(item =>
+              <option key={item.id} value={item.id}>{item.label} · {formatPlaygroundScore(item.score)}</option>)}
+          </select></label>
+          {comparison && <button type="button" className="ghost" disabled={!!busy}
+            onClick={() => restore(comparison)}>이 입력 사용</button>}
+        </div>}
+        {current && <div className="pg-actions">
+          {!current.job && <button type="button" className="secondary" disabled={!!busy} title="이 입력을 기록형 계산으로 보존" onClick={() => void execute("save")}>실험 저장</button>}
+          {current.job && <span className="muted">저장된 실험</span>}
+          {explanationAvailable && explainId !== current.id && <button type="button" className="secondary" disabled={!!busy}
+            onClick={() => current.job ? setExplainId(current.id) : void execute("explain")}>
+            {current.job ? "영향 특성 살펴보기" : "저장 후 영향 특성 보기"}</button>}
+        </div>}
+        {current?.job && explainId === current.id && <PlaygroundExplanations key={current.job.id} source={current.job} canRun={canRun} canCancel={canCancel} />}
+        {pendingJob && canCancel && !TERMINAL.has(pendingJob.status) && <button type="button" className="ghost" disabled={cancelBusy || pendingJob.cancel_requested}
+          onClick={() => void cancel()}>계산 취소</button>}
+        {notice && <p role="status" className="hint">{notice}</p>}
+        {error && <p role="alert" className="pg-error">{error}</p>}
+        <div className="pg-use">
+          <h3>활용하기</h3>
+          <p>{uses?.[0]?.text ?? "같은 모델로 여러 관측을 분석하고 점수가 높은 관측부터 살펴볼 수 있습니다."}</p>
+          <button type="button" className="secondary" onClick={() => onAnalyze(origin && "datasetId" in origin ? origin.datasetId : undefined)}>내 데이터 분석 →</button>
+        </div>
+      </section>
+    </div>
+    {experiments.length > 0 && <details className="pg-session">
+      <summary>이번 체험 · {experiments.length}개 결과</summary>
+      <div className="pg-session-list">{[...experiments].reverse().map(item =>
+        <button key={item.id} type="button" className="source-row" disabled={!!busy}
+          aria-pressed={currentId === item.id} onClick={() => restore(item)}>
+          <span>{item.label}<small>{item.inputLabel ? item.inputLabel + " · " : ""}{item.job ? "저장됨" : item.id.startsWith("source:") ? "가져온 결과" : "이번 체험"}</small></span>
+          <strong>{formatPlaygroundScore(item.score)}</strong><span aria-hidden="true">→</span>
+        </button>)}</div>
+    </details>}
   </section>;
 }
