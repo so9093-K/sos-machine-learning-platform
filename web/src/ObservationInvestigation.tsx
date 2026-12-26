@@ -6,6 +6,7 @@ import type { MLResourceKind } from "./PlatformNavigation";
 import type { ModelRevision, ScoringObservations } from "./types";
 import { ShapExplanation } from "./ShapExplanation";
 import { FeatureProfile } from "./FeatureProfile";
+import { featureUnit } from "./feature-format";
 import { formatObservedAt } from "./display-format";
 
 type Observation = ScoringObservations["items"][number];
@@ -69,61 +70,59 @@ export function ObservationInvestigation({
         typeof reference !== "number" || !Number.isFinite(reference)) return null;
     const difference = value - reference;
     if (!Number.isFinite(difference)) return null;
-    if (difference === 0) return "학습 중앙값과 같음";
+    if (difference === 0) return "0";
     const magnitude = Math.abs(difference);
     const amount = magnitude < 0.000001 ? magnitude.toExponential(2) : format(magnitude);
-    return `학습 중앙값 대비 ${difference > 0 ? "+" : "−"}${amount}`;
+    return `${difference > 0 ? "+" : "−"}${amount}`;
   }
   return <section className="observation-inspection"
     aria-label={isDefaultObservation ? "기본 표시 관측값 분석" : "선택한 관측값 분석"}>
     <div className="observation-title">
-      <h5 id="observation-detail-heading" tabIndex={-1}>{isDefaultObservation ? "첫 번째 관측값" : "선택한 관측값"}</h5>
-      {typeof scoreOrder === "number" && <span>점수순 {scoreOrder.toLocaleString("ko-KR")}번째</span>}
+      <h5 id="observation-detail-heading" tabIndex={-1}>{isDefaultObservation ? "기본 선택" : "관측값 상세"}</h5>
+      {typeof scoreOrder === "number" && <span>점수 순위 {scoreOrder.toLocaleString("ko-KR")}</span>}
     </div>
-    <div className="observation-score"><span>모델 이상 점수</span><strong>{format(candidate.anomaly_score)}</strong></div>
+    <div className="observation-score"><span>이상 점수</span><strong>{format(candidate.anomaly_score)}</strong></div>
     {!candidate.observed_at && !candidate.observation_id
-      ? <p className="observation-source-missing">관측 시각·원본 관측치 ID 없음
-          <strong>결과 내부 행 #{candidate.row_index.toLocaleString("ko-KR")}</strong>
-          <small>이 번호는 해당 Scoring Result에서만 유효하며 원본 이벤트의 ID가 아닙니다.</small>
-        </p>
+      ? <p className="observation-meta"><span>결과 행 <strong>#{candidate.row_index.toLocaleString("ko-KR")}</strong></span>
+          <span title="관측 시각·원본 관측치 ID 미기록">원본 식별정보 미기록</span></p>
       : <p className="observation-meta">
             {candidate.observed_at && <span title={candidate.observed_at}>
               관측 시각 <strong>{formatObservedAt(candidate.observed_at)}</strong></span>}
             {candidate.observation_id && <span>원본 관측치 ID <strong>{candidate.observation_id}</strong></span>}
             <span>결과 행 #{candidate.row_index.toLocaleString("ko-KR")}</span>
-            {!candidate.observation_id && <span>원본 관측치 ID 없음</span>}
+            {!candidate.observation_id && <span>원본 ID 미기록</span>}
           </p>}
     {onTryObservation && canRun && <div className="observation-try-experiment">
       <button type="button" className="secondary" onClick={() => {
         setExperimentError(onTryObservation(candidate.features, candidate.row_index,
           candidate.anomaly_score) ?? "");
-      }}>이 관측값으로 실험 →</button>
+      }}>Playground 입력 →</button>
       {experimentError && <p role="alert">{experimentError}</p>}
     </div>}
     <section className="observation-features" aria-label="관측된 입력 특성">
       {model && <FeatureProfile model={model} values={candidate.features} />}
-      {missing.length > 0 && <p className="hint">비어 있거나 유효한 숫자가 아닌 입력 {missing.length}개가 있습니다. 실제 값과 학습 시 대체 기준을 확인하세요.</p>}
-      {!modelRevisionId && <p className="hint">학습 모델 판본 참조가 없어 중앙값을 비교할 수 없습니다.</p>}
+      {missing.length > 0 && <p className="hint">결측·비유효 입력 · {missing.length}개</p>}
+      {!modelRevisionId && <p className="hint">모델 판본 미기록</p>}
       {modelRevisionId && !model && !modelError &&
-        <p role="status">학습 참조 중앙값을 조회하는 중입니다.</p>}
+        <p role="status">학습 기준값 조회 중</p>}
       {modelError && <div className="notice-blocked" role="alert">
         <p>학습 중앙값 조회 실패: {modelError}</p>
         <button type="button" className="secondary" onClick={() => setModelReload(n => n + 1)}>
           학습 참조값 다시 조회
         </button>
       </div>}
-      {model && !referenceMap && <p className="hint">이 모델에는 비교 가능한 학습 중앙값이 없습니다.</p>}
+      {model && !referenceMap && <p className="hint">학습 기준값 미기록</p>}
       <FeatureResultDetails key={scoringResultId + ":" + candidate.row_index}
-        summary={`입력값 확인 · ${Object.keys(candidate.features).length}개 항목`}
-        columns={["관측값", "학습 중앙값", "기준값 대비"]}
+        summary={`전체 특성 · ${Object.keys(candidate.features).length}개`}
+        columns={["관측값 (원본 단위)", "학습 중앙값", "기준 대비 차이"]}
         rows={Object.entries(candidate.features).map(([name, value]) => ({ feature: name,
-          values: [format(value), referenceLabel(name), referenceDifference(name, value) ?? "비교 불가"],
+          values: [value === null ? "결측값" : format(value) + (featureUnit(name) ? "\u00a0" + featureUnit(name) : ""), referenceLabel(name), referenceDifference(name, value) ?? "미산정"],
         }))} />
     </section>
     {model?.explanation_methods.includes("permutation_shap_median_v1") && <details className="observation-secondary-analysis" onToggle={event => {
       if (event.currentTarget.open) setShapVisited(true);
     }}>
-      <summary>모델 점수 설명 · SHAP</summary>
+      <summary>점수 기여도 · SHAP</summary>
       {shapVisited && <ShapExplanation candidate={candidate} scoringResultId={scoringResultId}
         modelRevisionId={modelRevisionId} canRun={canRun} canCancel={canCancel}
         onOpenResource={onOpenResource} />}

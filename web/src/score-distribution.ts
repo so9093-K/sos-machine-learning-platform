@@ -38,3 +38,9 @@ export function modelTrainingHistogram(model: ModelRevision) {
   return model.creation_evidence_visible !== false && typeof count === "number"
     ? verifiedScoreHistogram(model.training_score_summary, count) : null;
 }
+
+/** 보존된 구간과 동일한 경계 규칙으로 현재 점수의 구간만 찾는다(마지막 구간의 상한 포함). */
+export function histogramBinOfScore(edges: readonly number[], score: number): number {
+  return edges.findIndex((low, i) => i < edges.length - 1 && score >= low &&
+    (score < edges[i + 1] || (i === edges.length - 2 && score === edges[i + 1])));
+}

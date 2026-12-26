@@ -21,9 +21,9 @@ const terminal = new Set(["Succeeded", "Failed", "Cancelled"]);
 type Contribution = { feature: string; shap_value: number; actual_value: number | null;
   reference_median: number; missing_imputed: boolean };
 
-export function ShapContributionChart({ result, valueLabel = "실제 관측값", inputLabel = "이 관측값",
+export function ShapContributionChart({ result, valueLabel = "관측값",
   headingLevel = 6 }: {
-  result: ExplanationResult; valueLabel?: string; inputLabel?: string;
+  result: ExplanationResult; valueLabel?: string;
   /** 놓이는 화면의 제목 단계에 맞춘다. 결과 상세처럼 상위 제목이 h2이면 3을 쓴다. */
   headingLevel?: 3 | 4 | 5 | 6;
 }) {
@@ -109,28 +109,25 @@ export function ShapContributionChart({ result, valueLabel = "실제 관측값",
     !item.missing_imputed && numeric(item.actual_value) &&
     item.actual_value === item.reference_median);
   if (!isValid) {
-    return <p role="alert">SHAP 설명 근거의 점수·기여도 검증에 실패했습니다.
-      이 결과의 차트는 표시하지 않습니다. 설명 결과 판본을 확인하세요.</p>;
+    return <p role="alert">SHAP 결과 불일치 · 결과 판본 확인 필요</p>;
   }
   return <section aria-label="SHAP 모델 점수 기여도" className="shap-result">
-    <p className="explanation-baseline">비교 기준: 학습 Feature별 중앙값을 모은 합성 입력 1개.
-      학습 데이터의 실제 분포나 정상 범위를 나타내지 않습니다.</p>
-    <Heading>{zeroContributions ? "SHAP 기준 점수와 일치하는 결과" :
-      `모델 점수에 기여한 주요 Feature ${shown.length}개 (SHAP)`}</Heading>
+    <p className="explanation-baseline">학습 중앙값 기준</p>
+    <Heading>{zeroContributions ? "기준 점수와 동일" :
+      `주요 특성 기여도 · ${shown.length}개`}</Heading>
     {zeroContributions
       ? <div className="shap-zero" role="status">
-          <strong>이 입력의 SHAP 기여도는 모두 0입니다.</strong>
+          <strong>전체 특성 기여도 0</strong>
           <p>기준 점수 <strong>{key(baseline)}</strong> · 실제 점수 <strong>{key(score)}</strong>:
-            계산 허용 오차 내에서 같습니다.</p>
+            허용 오차 내 일치</p>
           {sameAsMedianReference
-            ? <p>모든 실제 입력 Feature가 학습 참조 중앙값과 일치합니다.</p>
-            : <p>기여도가 모두 0이어도 입력 Feature가 학습 중앙값과 같다는 뜻은 아닙니다.</p>}
-          <p>다른 입력이나 관측값을 점수화하면 그 결과의 기여도를 살펴볼 수 있습니다.
-            입력을 바꾼다고 반드시 점수가 달라지는 것은 아닙니다.</p>
+            ? <p>전체 입력값과 학습 중앙값 일치</p>
+            : <p>학습 중앙값과 다른 입력값 포함</p>}
+
         </div>
       : <>
           <p className="shap-summary">기준 점수 <strong>{key(baseline)}</strong> +
-            Feature 기여도 합 <strong>{key(shapSum)}</strong> =
+            특성 기여도 합 <strong>{key(shapSum)}</strong> =
             실제 이상 점수 <strong>{key(score)}</strong></p>
           <p className="shap-legend"><span className="shap-positive">양수: 점수를 높이는 방향</span>
             <span className="shap-negative">음수: 점수를 낮추는 방향</span></p>
@@ -142,7 +139,7 @@ export function ShapContributionChart({ result, valueLabel = "실제 관측값",
             }} />
           <div className="shap-feature-focus" aria-label="선택한 SHAP Feature 근거">
             <label className="shap-feature-picker">
-              <span>Feature 선택</span>
+              <span>특성 선택</span>
               <select value={selected.feature} onChange={event =>
                 setFeatureSelection({ resultId: result.id, feature: event.target.value })}>
                 {shown.map(item => <option key={item.feature} value={item.feature}>
@@ -153,20 +150,20 @@ export function ShapContributionChart({ result, valueLabel = "실제 관측값",
             <div className="shap-feature-values" aria-live="polite">
               <div><span>{valueLabel}</span>
                 <strong>{selected.missing_imputed ? "결측 대체" : key(selected.actual_value)}</strong></div>
-              <div><span>학습 참조 중앙값</span><strong>{key(selected.reference_median)}</strong></div>
-              <div><span>SHAP 점수 기여</span><strong>{key(selected.shap_value)}</strong></div>
+              <div><span>학습 중앙값</span><strong>{key(selected.reference_median)}</strong></div>
+              <div><span>점수 기여도</span><strong>{key(selected.shap_value)}</strong></div>
             </div>
-            <p className="hint">차트 막대 또는 목록에서 Feature를 선택하면 {inputLabel}의 값과 점수 기여를 비교할 수 있습니다.</p>
+
           </div>
           {rest.length > 0 && <div className="shap-remainder">
-            <span>나머지 {rest.length}개 Feature 기여도 합계</span>
+            <span>기타 특성 {rest.length}개 · 기여도 합계</span>
             <strong>{key(restSum)}</strong>
-            <small>전체 기여도 합에 포함되며 단일 Feature의 기여도가 아닙니다.</small>
+
           </div>}
         </>}
-    <p className="hint">기여도는 이 입력의 모델 점수에 대한 근사 설명입니다. 사고 원인이나 발생 확률을 뜻하지 않습니다.</p>
+    <details className="score-meaning"><summary>기여도 정보</summary><p>현재 입력의 모델 점수와 기준 점수 차이에 대한 Permutation SHAP 근사 기여도.</p></details>
     <details className="shap-technical">
-      <summary>SHAP 상세 계산 근거</summary>
+      <summary>SHAP 계산 상세</summary>
       <div className="shap-technical-content">
         <section aria-label="SHAP 설명 방법과 기준">
           <Heading>설명 방법과 기준</Heading>
@@ -175,7 +172,7 @@ export function ShapContributionChart({ result, valueLabel = "실제 관측값",
             { label: "모델 점수 출력", value: "-score_samples" },
             { label: "기준 배경", value: `합성 관측값 ${key(output.baseline_row_count)}개` },
           ]} />
-          <p className="hint">점수 재구성 오차: {key(residual)}. 합산 관계를 확인하는 값이며, 개별 기여도 추정의 정확도를 측정한 값이 아닙니다.</p>
+          <p className="hint">점수 합산 잔차: {key(residual)} · 기준 점수와 기여도 합의 재구성 오차</p>
         </section>
         <section aria-label="SHAP 재현 설정">
           <Heading>재현 설정</Heading>
@@ -307,10 +304,9 @@ export function ShapExplanation({
 
   return <div className="shap-explanation">
     <h6>점수 기여도 <small>SHAP</small></h6>
-    <p className="hint">기준 입력에서 이 관측값으로 바뀌면서 모델 점수가 얼마나 달라졌는지 Feature별로 설명합니다.</p>
-    {!result && <p className="explanation-baseline">비교 기준: 학습 Feature별 중앙값을 모은 합성 입력 1개.
-      학습 데이터의 실제 분포나 정상 범위를 나타내지 않습니다.</p>}
-    {lookup === "loading" && <p role="status">이 후보의 기존 SHAP 결과를 찾고 있습니다.</p>}
+
+    {!result && <p className="explanation-baseline">학습 중앙값 기준</p>}
+    {lookup === "loading" && <p role="status">기여도 결과 조회 중</p>}
     {lookup === "error" && <div role="alert">
       <p>이전 SHAP 작업을 확인하지 못했습니다.</p>
       <button type="button" className="secondary" onClick={() => setLookupRetry(n => n + 1)}>
@@ -318,13 +314,13 @@ export function ShapExplanation({
     </div>}
     {canRun && !result && (!job || terminal.has(job.status)) &&
       <button type="button" disabled={busy || lookup !== "ready"} onClick={() => void submit()}>
-        {busy ? "SHAP 분석 요청 중…" :
-          job ? "SHAP 다시 계산 →" : "SHAP 기여도 계산 →"}
+        {busy ? "기여도 계산 요청 중" :
+          job ? "기여도 재계산" : "기여도 계산"}
       </button>}
     {!job && lookup === "ready" && olderJobsExist && <p className="hint">
       최근 100건에 기존 SHAP 작업이 없습니다. 오래된 결과는 독립 설명 작업 이력에서 확인하세요.
     </p>}
-    {!canRun && <p className="hint">현재 계정은 설명 Job을 제출할 권한이 없습니다.</p>}
+    {!canRun && <p className="hint">조회 전용 · 기여도 계산 권한 필요</p>}
     {job && <p role="status" className="shap-job-status">
       {job.status === "Succeeded" ? "SHAP 분석 완료" :
         job.status === "Running" ? "SHAP 분석 중" :
@@ -352,7 +348,7 @@ export function ShapExplanation({
         onClick={() => onOpenResource("explanation", result.id)}>SHAP 결과 상세 →</button>
       {canRun && <button type="button" className="secondary shap-recalculate"
         disabled={busy || lookup !== "ready"} onClick={() => void submit()}>
-        {busy ? "SHAP 분석 요청 중…" : "SHAP 다시 계산"}
+        {busy ? "기여도 계산 요청 중" : "SHAP 다시 계산"}
       </button>}
     </>}
   </div>;

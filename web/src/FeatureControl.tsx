@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import { activityFeatureLabel } from "./ActivityFeatureLabels";
 import { featureUnit, formatFeatureValue } from "./feature-format";
 import { featureSliderStops, nearestStop, type FeatureRange } from "./feature-scale";
@@ -21,21 +21,22 @@ export function FeatureControl({ name, value, dtype, range, reference, changed, 
   const outside = range && actual !== null && (actual < range.p10 || actual > range.p90);
   const format = (v: number) => formatFeatureValue(name, v);
   const [editing, setEditing] = useState(false);
+  const editButton = useRef<HTMLButtonElement>(null);
   return <div className={"feature-control" + (changed ? " is-changed" : "")}>
     <div className="feature-control-head">
-      <span title={name}>{label}{changed && <small>수정됨</small>}</span>
+      <span className="feature-control-label" title={name}>{label}{changed && <small>변경</small>}</span>
       <div className="feature-control-edit">
       {changed && reference !== undefined && (value === "" || value === "null" || Number(value) !== Number(reference)) && <button type="button" className="ghost feature-reset"
-        onClick={() => onChange(reference)} aria-label={label + " 학습 기준값 적용"} title="학습 기준값 적용">↶</button>}
+        onClick={() => onChange(reference)} aria-label={label + " 학습 기준값 적용"} title="학습 기준값 적용">기준값</button>}
       {editing ? <label className="feature-exact"><input type="number" step={integer ? 1 : "any"} autoFocus aria-label={label + " 정확한 값" + (unit ? " (" + unit + ")" : "")}
         value={value === "null" ? "" : value} aria-invalid={!valid}
         onChange={e => onChange(e.target.value)} onBlur={() => setEditing(false)}
-        onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }} />{unit && <span>{unit}</span>}</label>
-        : <button type="button" className="ghost feature-value" onClick={() => setEditing(true)}
+        onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); setEditing(false); requestAnimationFrame(() => editButton.current?.focus()); } }} />{unit && <span>{unit}</span>}</label>
+        : <button type="button" className="ghost feature-value" ref={editButton} onClick={() => setEditing(true)}
           aria-label={label + " 정확한 값 편집"} title={actual === null ? undefined : String(actual) + (unit ? " " + unit : "")}>
-          {actual !== null ? format(actual) : value === "null" ? "결측값" : "값 입력"} <span aria-hidden="true">✎</span>
+          {actual !== null ? format(actual) : value === "null" ? "결측값" : "값 입력"} <span aria-hidden="true" className="feature-edit-icon">✎</span>
         </button>}
-        <button type="button" className="ghost feature-detail" onClick={onExact} aria-label={label + " 상세 편집"} title="상세 편집">⋯</button>
+        <button type="button" className="ghost feature-detail" onClick={onExact} aria-label={label + " 상세 편집"} title="상세 편집">상세</button>
       </div>
     </div>
     {movable && actual !== null && <div className="feature-range">
@@ -45,13 +46,15 @@ export function FeatureControl({ name, value, dtype, range, reference, changed, 
           aria-label={label + " 학습 분위수 범위에서 조절"} aria-valuetext={format(actual) + (outside ? " · 학습 구간 밖" : "")}
           onChange={e => onChange(String(stops[Number(e.target.value)]))} style={{ "--range-position": position(actual) + "%" } as CSSProperties} />
       </div>
-      <div className="range-labels"><span title={String(range!.p10)}>P10 · {format(range!.p10)}</span>
-        <i style={{ flexGrow: position(range!.p50) }} /><span title={String(range!.p50)}>P50 · {format(range!.p50)}</span>
-        <i style={{ flexGrow: 100 - position(range!.p50) }} /><span title={String(range!.p90)}>P90 · {format(range!.p90)}</span></div>
+      <div className="feature-range-labels">
+        <span title={String(range!.p10)}><small>P10</small><strong>{format(range!.p10)}</strong></span>
+        <span title={String(range!.p50)}><small>중앙값</small><strong>{format(range!.p50)}</strong></span>
+        <span title={String(range!.p90)}><small>P90</small><strong>{format(range!.p90)}</strong></span>
+      </div>
     </div>}
     {(!valid || outside || !movable) && <div className="feature-control-foot">
-      {!valid ? <span className="range-outside">유효한 입력값 필요</span> : outside ? <span className="range-outside">{actual! < range!.p10 ? "P10 미만" : "P90 초과"}</span>
-        : range ? <span>학습 중간 구간 고정 · 직접 편집</span> : <span>{reference !== undefined ? "학습 기준 " + format(Number(reference)) : "직접 입력"}</span>}
+      {!valid ? <span className="range-outside">입력값 오류</span> : outside ? <span className="range-outside">{actual! < range!.p10 ? "P10 미만" : "P90 초과"}</span>
+        : range ? <span>고정 구간 · 직접 입력</span> : <span>{reference !== undefined ? "학습 기준 " + format(Number(reference)) : "직접 입력"}</span>}
     </div>}
   </div>;
 }

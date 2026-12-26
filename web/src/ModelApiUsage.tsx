@@ -30,7 +30,7 @@ function exampleInput(model: ModelRevision, lastRun?: PlaygroundRun) {
   const reference = exampleValues(model);
   if (reference) return {
     features: Object.fromEntries(model.features.map(name => [name, Number(reference[name])])),
-    source: "아래 값은 학습 중앙값으로 만든 합성 입력입니다(정수 항목 반올림). 값 직접 입력에서 계산하면 그 입력으로 바뀝니다.",
+    source: "예시 입력 · 학습 중앙값 기반(정수 항목 반올림)",
   };
   return {
     features: null,
@@ -68,7 +68,7 @@ export function ModelApiUsage({ model, datasetId, lastRun, endpoint, endpointErr
     { title: "온라인 추론 요청", result: `관측값마다 모델 입력 Feature ${model.features.length}개를 보냅니다(한 번에 최대 100건). ${input.source}`,
       command: `curl -X POST "$SOS_API/api/serving/endpoints/${endpoint.id}/predict" ${auth} \\\n` +
         `  -H "Content-Type: application/json" \\\n  -d '${onlineBody}'`,
-      note: "응답의 outputs[i].anomaly_score가 i번째 관측의 이상 점수이고 model_revision_id는 계산한 판본입니다. 요청은 Job으로 남지 않습니다." },
+      note: "outputs[i].anomaly_score: 관측별 이상 점수. model_revision_id: 모델 판본. 실시간 추론 응답." },
   ] : [];
   const datasetSteps: Step[] = [
     { title: "데이터 등록", result: "응답의 id가 Dataset ID입니다. 이미 등록한 Dataset이면 건너뜁니다.",
@@ -100,7 +100,7 @@ export function ModelApiUsage({ model, datasetId, lastRun, endpoint, endpointErr
       <button type="button" className="secondary" onClick={onRecheckEndpoint}>다시 확인</button>
     </div>}
     {flow === "online" && endpoint && !ready && <p className="muted" role="status">
-      온라인 API를 준비하고 있습니다. 준비되면 이 화면이 자동으로 바뀌고 아래 요청으로 바로 계산할 수 있습니다.</p>}
+      온라인 API 준비 중</p>}
     {steps.length > 0 && <>
       <CodeBlock label="API 접속 정보" code={`export SOS_API="${origin}"\nexport SOS_TOKEN="<발급받은 토큰>"`} />
       <ol className="api-steps">{steps.map(step => <li key={step.title}>

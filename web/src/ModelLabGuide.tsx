@@ -29,8 +29,8 @@ export const learningTypeGuides: Record<string, Guide> = {
     title: "비지도 학습",
     summary: "정답이 표시되지 않은 데이터에서 반복되는 구조와 그 구조를 벗어난 관측을 찾아냅니다.",
     uses: [
-      { title: "정답을 모으기 어려운 데이터", text: "사고·고장처럼 드물거나 판단에 시간이 드는 사건은 정답을 충분히 모으기 어렵습니다. 데이터의 평소 모습만으로 시작할 수 있습니다." },
-      { title: "규칙에 없던 변화", text: "미리 정한 조건이 없어도 평소 패턴과 비교해 새로운 형태의 변화를 드러냅니다." },
+      { title: "비레이블 데이터", text: "레이블 수집이 제한적인 데이터의 구조 및 변화 탐색." },
+      { title: "규칙에 없던 변화", text: "학습 패턴 대비 신규 변화 탐색." },
       { title: "검토 대상 선별", text: "사람이 모든 데이터를 볼 수 없을 때 먼저 확인할 관측을 고릅니다." },
     ],
   },
@@ -46,7 +46,7 @@ export const taskGuides: Record<string, Guide> = {
       { title: "판정 기준 운영", text: "점수 분포를 보고 검토 대상으로 삼을 기준을 정해 같은 기준으로 반복 적용합니다." },
     ],
     reading: [
-      { title: "상대적 순위", text: "같은 모델의 점수끼리 비교합니다. 사고가 일어날 확률이나 문제의 확정이 아닙니다." },
+      { title: "상대적 순위", text: "동일 모델의 이상 점수에 따른 상대적 이례성 순위. 판정 기준 적용 시 검토 대상 선별." },
       { title: "높은 점수의 입력 특성", text: "높은 점수의 관측에서 어떤 값이 학습 기준과 달랐는지 비교하고 기여도를 계산합니다." },
       { title: "새로운 정상 변화", text: "학습 데이터에 없던 정상적인 변화도 평소와 다르면 높은 점수를 받습니다." },
     ],
@@ -66,21 +66,21 @@ export const topicGuides: Record<string, Guide & { route: "topic"; input: TopicI
       { title: "운영 연동", text: "같은 입력을 API로 보내 정기 점검이나 알림 우선순위에 점수를 활용합니다." },
     ],
     input: {
-      summary: "사용자·호스트 단위로 집계한 숫자형 활동 Feature를 이름과 자료형 그대로 요구합니다. 컬럼 순서는 달라도 되며, 원시 로그에서 Feature를 자동으로 만들지 않습니다. 관측 시각 컬럼은 선택입니다.",
+      summary: "입력: 사용자·호스트 단위 숫자형 활동 집계. 각 모델의 특성 이름과 자료형을 사용합니다. 컬럼 순서 자유, 관측 시각 선택. 원시 로그의 활동 집계는 입력 준비 단계에 해당합니다.",
     },
   },
   network_flow_anomaly: {
     route: "topic",
     title: "네트워크 흐름 이상 탐지",
     summary: "연결 단위 흐름 통계에서 평소 트래픽과 다른 흐름을 찾아 먼저 검토할 연결을 좁힙니다.",
-    publicData: "공개 흐름 데이터는 데이터 탐색에서 가져올 수 있습니다. 정답 없이도 점수 분포와 검토 대상을 탐색하며, 레이블이 있으면 순위 지표와 판정 기준별 정밀도·재현율을 계산할 수 있습니다. 연구용 망의 평가 결과는 다른 망의 성능을 보장하지 않습니다.",
+    publicData: "공개 흐름 데이터는 데이터 탐색에서 가져올 수 있습니다. 점수 분포 및 검토 대상 탐색, 평가 레이블 기반 순위 지표·정밀도·재현율 산정. 평가 결과의 적용 범위는 해당 데이터셋입니다.",
     uses: [
       { title: "검토 대상 선별", text: "하루 수십만 개의 흐름 중 평소 트래픽과 가장 다른 흐름부터 확인합니다." },
       { title: "평소와의 차이 확인", text: "패킷 길이·도착 간격·TCP 플래그 중 어떤 값이 학습 기준과 달랐는지 흐름별로 비교합니다." },
-      { title: "검토 기준 설정", text: "점수 분포에서 검토할 대상을 정하고, 정답 정보가 있는 경우 기준별 포착 정도도 평가합니다." },
+      { title: "검토 기준 설정", text: "점수 분포에서 검토할 대상을 정하고, 평가 레이블을 기준으로 포착 정도를 산정합니다." },
     ],
     input: {
-      summary: "흐름 추출 도구가 연결마다 출력하는 숫자형 통계 Feature를 헤더 이름 그대로 요구합니다. 흐름 ID·IP·포트·Protocol·Timestamp는 입력이 아니며 남겨 두어도 점수 계산에 쓰지 않습니다. pcap에서 흐름을 자동으로 만들지 않습니다.",
+      summary: "입력: 흐름 추출 도구의 연결별 숫자형 통계 특성. 원본 헤더 이름 사용. 흐름 ID·IP·포트·프로토콜·관측 시각은 부가 정보입니다. PCAP의 흐름 추출은 입력 준비 단계에 해당합니다.",
       steps: [
         { title: "1. 흐름 통계 생성", text: "pcap을 CIC-IDS2017 정정판(CNS2022)을 만든 수정 CICFlowMeter로 변환합니다(Flow Timeout 120초·Activity Timeout 5초). 같은 도구·설정이어야 Feature의 의미가 학습 데이터와 같습니다." },
         { title: "2. 데이터 등록 및 확인", text: "CSV를 등록하면 입력 조건과 이름·자료형을 대조합니다. 이름·자료형만 다르면 데이터 준비에서 맞출 수 있습니다." },
@@ -119,8 +119,8 @@ export type TaxonomyLinks = {
 };
 
 /** 분류 경로. 상위 단계로 바로 돌아갈 수 있게 한다. */
-export function TaxonomyTrail({ learningType, task, topic, links }: {
-  learningType?: string; task?: string; topic?: string; links: TaxonomyLinks;
+export function TaxonomyTrail({ learningType, task, topic, links, currentPage = true }: {
+  learningType?: string; task?: string; topic?: string; links: TaxonomyLinks; currentPage?: boolean;
 }) {
   const steps: Array<{ key: string; label: string; open?: () => void }> = [];
   if (learningType) steps.push({ key: "learning", label: learningTypeGuides[learningType]?.title ?? learningType,
@@ -129,7 +129,7 @@ export function TaxonomyTrail({ learningType, task, topic, links }: {
   if (topic) steps.push({ key: "topic", label: topicGuides[topic]?.title ?? topic });
   return <nav className="taxonomy-trail" aria-label="분류 경로">
     <ol>{steps.map((step, index) => <li key={step.key}>
-      {index < steps.length - 1 && step.open
+      {(index < steps.length - 1 || !currentPage) && step.open
         ? <button type="button" className="ghost" onClick={step.open}>{step.label}</button>
         : <span aria-current="page">{step.label}</span>}
     </li>)}</ol>

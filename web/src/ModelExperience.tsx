@@ -166,21 +166,21 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
     <h2>알 수 없는 분석 주제</h2>
     <p className="muted">요청한 분석 주제를 찾을 수 없습니다. 모델 탐색에서 다시 선택하세요.</p>
   </section>;
+  const contextBar = <div className="experience-context">
+    <button type="button" className="ghost" onClick={onOpenCatalog}>← 모델 탐색</button>
+    {trail && <TaxonomyTrail learningType={trail.learningType} task={trail.task} links={links} currentPage={false} />}
+  </div>;
   return <div className="playground-page model-experience">
-    <div className="experience-context">
-      <button type="button" className="ghost" onClick={onOpenCatalog}>← 모델 탐색</button>
-      {trail && <TaxonomyTrail learningType={trail.learningType} task={trail.task} topic={topicId} links={links} />}
-    </div>
-
+    {!chosen && contextBar}
     <section className="guide-section playground-try" aria-label="Playground">
       {(topicError || offeredError) && <div role="alert" className="guide-state">
         <p>모델을 불러오지 못했습니다. {topicError || offeredError}</p>
         <button type="button" className="secondary" onClick={() => { if (topicError) catalog.reload(); void catalogModels.refresh(); }}>
           다시 조회</button></div>}
       {!topicError && !offeredError && (offered === null || !topicReady) &&
-        <p role="status" className="muted">사용할 수 있는 모델을 확인하는 중입니다.</p>}
+        <p role="status" className="muted">모델 목록 조회 중</p>}
       {selection.state === "loading" && selectionId && topicReady &&
-        <p role="status" className="muted">선택한 모델을 확인하는 중입니다.</p>}
+        <p role="status" className="muted">모델 조회 중</p>}
       {selection.state === "blocked" && <div className="playground-notice" role="alert">
         <strong>선택한 모델을 사용할 수 없습니다</strong>
         <p>{selection.reason}</p>
@@ -205,8 +205,8 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
         disabled={loadingModels || catalogModels.loadingMore} onClick={() => void catalogModels.loadMore()}>
         모델 추가 조회</button>}
       {chosen && <>
-        <div className="playground-model experience-model">
-          <span className="eyebrow">사용 모델</span>
+        <div className="experience-toolbar">{contextBar}<div className="playground-model experience-model">
+          <span className="eyebrow">모델</span>
           {matchedTopic && !topicId && <strong>{matchedTopic.name}</strong>}
           {models.length > 1 || (models.length > 0 && !listed && preferredModelId)
             ? <select aria-label="사용할 모델" value={chosen.model.id} disabled={experimentBusy} onChange={event => onSelectModel(event.target.value)}>
@@ -221,11 +221,11 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
           <button type="button" className="ghost" onClick={() => onOpenResource("model", chosen.model.id)}>모델 상세 →</button>
           {canRun && !chosen.model.playground_supported && <button type="button" className="secondary" onClick={() => onAnalyze(chosen.model.id)}>데이터 분석 →</button>}
           {!chosen.offered && <span className="chip">{isAdministrator ? "관리자" : "소유자"} 권한</span>}
-        </div>
+        </div></div>
         {!canRun && <div className="playground-notice" role="status">
-          <p>조회 전용 계정입니다. 제공 설명·공개 평가 및 API 사용 방법을 확인할 수 있습니다.</p>
+          <p>조회 전용 · 모델 정보, 공개 평가, API 사용</p>
         </div>}
-        {canRun && !chosen.model.playground_supported && <p role="status">이 출력 유형의 체험 화면은 아직 제공되지 않습니다.</p>}
+        {canRun && !chosen.model.playground_supported && <p role="status">Playground 미지원 출력 유형</p>}
         {canRun && chosen.model.playground_supported && observationSource && !sourceState && <p role="status">선택한 관측값을 불러오는 중입니다.</p>}
         {canRun && chosen.model.playground_supported && sourceState?.error && <div role="alert" className="playground-notice">
           <p>{sourceState.error}</p>
@@ -233,14 +233,15 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
           <button type="button" className="secondary" onClick={() => { onClearObservation(); setPickerOpen(true); }}>다른 입력 선택</button>
         </div>}
         {canRun && chosen.model.playground_supported && (!sourceKey || sourceState?.value || sourceState?.error) && <ModelLabPlayground
-          key={chosen.model.id} model={chosen.model} topicId={matchedTopic?.id} uses={guide?.uses}
+          key={chosen.model.id} model={chosen.model} topicId={matchedTopic?.id}
           canRun={canRun} canCancel={canCancel} canInfer={canInfer} endpoint={endpoint}
           onRecheckEndpoint={() => setServingCheck(value => value + 1)}
           selection={sourceState?.value ? { id: sourceKey!, input: sourceState.value, mode: "reference" } :
             { id: chosen.model.id + ":" + (ownChoice?.revision ?? 0), input: ownChoice?.input, mode: ownChoice?.mode ?? "reference" }}
-          sourcePicker={busy => <div className="pg-source-control">
-            <button type="button" className="secondary" disabled={busy} onClick={() => setPickerOpen(value => !value)}
-              aria-expanded={pickerOpen} aria-controls="pg-sources">{pickerOpen ? "닫기" : "입력 바꾸기"}</button>
+          sourcePicker={(busy, inputLabel) => <div className="pg-source-control">
+            <button type="button" className="secondary pg-source-trigger" disabled={busy} onClick={() => setPickerOpen(value => !value)}
+              aria-label={"입력 선택 · " + inputLabel} aria-expanded={pickerOpen} aria-controls={pickerOpen ? "pg-sources" : undefined}>
+              <span>{inputLabel}</span><span aria-hidden="true">{pickerOpen ? "▴" : "▾"}</span></button>
             {pickerOpen && <div id="pg-sources"><PlaygroundSourcePicker model={chosen.model}
               datasets={datasets} selectedDatasetId={selectedDatasetId}
               hasMoreDatasets={hasMoreDatasets} onLoadMoreDatasets={onLoadMoreDatasets}
@@ -251,7 +252,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
           onLatestRun={setLastRun} onBusyChange={setExperimentBusy} onBackToAnalysis={onBackToResult}
           onAnalyze={datasetId => onAnalyze(chosen.model.id, datasetId ?? selectedDatasetId)} />}
         <details className="experience-meta" open={!canRun ? true : undefined}>
-          <summary>모델 정보 및 활용 방법</summary>
+          <summary>모델 정보 및 활용</summary>
           <div className="experience-meta-body">
             <p className="model-offering-description">{chosen.description || "공급자가 작성한 모델 설명이 없습니다."}</p>
             {guide && <>
@@ -278,7 +279,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
       </>}
     </section>
     {!chosen && guide && <details className="experience-meta" open>
-      <summary>활용 및 입력 데이터 안내</summary>
+      <summary>모델 활용 및 입력 조건</summary>
       <ul className="experience-guide-list">{guide.uses.map(item =>
         <li key={item.title}><strong>{item.title}</strong><p>{item.text}</p></li>)}</ul>
       <p>{guide.input.summary}</p>

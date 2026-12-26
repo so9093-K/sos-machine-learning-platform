@@ -1,7 +1,7 @@
 /** 독립 Scoring 결과는 점수 분포와 실제 관측값을 한 문맥에서 탐구한다. */
 import { useEffect, useRef, useState } from "react";
 import { formatError, request } from "./api";
-import { ScoreDistribution, scoreText } from "./ScoreDistribution";
+import { ScoreDistribution, ScoreMeaning, scoreText } from "./ScoreDistribution";
 import { verifiedScoreHistogram, histogramBinStart } from "./score-distribution";
 import { EvidenceFacts } from "./EvidenceFacts";
 import { formatObservedAt } from "./display-format";
@@ -27,16 +27,16 @@ function finiteNumber(value: unknown): number | null {
 /** 요약 카드는 비교에 충분한 3자리로 보이고, 전체 값은 title과 관측값 상세에서 확인한다. */
 function summaryScore(value: unknown): string {
   const number = finiteNumber(value);
-  return number === null ? "근거 없음" : number.toFixed(3);
+  return number === null ? "미산정" : number.toFixed(3);
 }
 function readable(value: unknown): string {
   const number = finiteNumber(value);
-  return number === null ? "근거 없음" : number.toLocaleString("ko-KR", { maximumFractionDigits: 6 });
+  return number === null ? "미산정" : number.toLocaleString("ko-KR", { maximumFractionDigits: 6 });
 }
 
 /** 최초 상위 관측값의 기본 표시와 명시적 사용자 선택을 구별한다. */
 export function observationSelectionLabel(userSelected: boolean): string {
-  return userSelected ? "현재 선택" : "기본 표시";
+  return userSelected ? "선택 관측값" : "기본 선택";
 }
 
 export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenResource, onTryObservation,
@@ -81,8 +81,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
   const availableCount = histogram && activeBin !== undefined ? histogram.counts[activeBin] : result.row_count;
   const scoreOrder = selected && loaded
     ? firstRank + loaded.items.findIndex(item => item.row_index === selected.row_index) + 1 : undefined;
-  const binLabel = histogram && activeBin !== undefined
-    ? scoreText(histogram.edges[activeBin]) + "–" + scoreText(histogram.edges[activeBin + 1]) : "";
+
   // 상세 분석에 넓은 공간이 필요할 때 사용자가 목록을 접는다. 자동으로 숨기지 않는다.
   const [listCollapsed, setListCollapsed] = useState(false);
   const loadedItems = loaded?.items ?? [];
@@ -159,30 +158,30 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
       <h3>점수 결과</h3>
     </header>}
     {partitionLabel && <p className="scoring-scope">계산 범위 · {partitionLabel} · {result.row_count.toLocaleString("ko-KR")}건</p>}
-    {summary.training_data_reused === true && <p className="hint">학습에 사용한 데이터와 같은 버전입니다. 독립 검증 데이터의 성능을 나타내지 않습니다.</p>}
+    {summary.training_data_reused === true && <p className="hint">학습 데이터와 동일 판본</p>}
     <div className="scoring-result-summary" aria-label="분석 결과 요약">
       <div><span>분석 대상</span><strong>{result.row_count.toLocaleString("ko-KR")}건</strong></div>
       <div><span>최고 이상 점수</span><strong title={readable(summary.score_max)}>{summaryScore(summary.score_max)}</strong></div>
       <div><span>평균 이상 점수</span><strong title={readable(summary.score_mean)}>{summaryScore(summary.score_mean)}</strong></div>
     </div>
-    <p className="scoring-result-interpretation"><small>이상 점수 순위 · 판정 기준 미적용. 점수는 사건 발생 확률을 뜻하지 않습니다.</small></p>
+    <div className="scoring-result-interpretation"><span className="chip">점수 순위 · 판정 기준 미적용</span><ScoreMeaning /></div>
     <section className="scoring-distribution" aria-label="전체 이상 점수 분포">
       {histogram ? <>
-        <ScoreDistribution histogram={histogram} label="전체 관측값의 점수 분포"
-          markers={selectedScore !== null ? [{ label: userSelected ? "선택한 관측값" : "미리보기", score: selectedScore }] : []}
+        <ScoreDistribution histogram={histogram} label="이상 점수 분포"
+          markers={selectedScore !== null ? [{ label: userSelected ? "선택 관측값" : "기본 선택", score: selectedScore }] : []}
           selectedBin={activeBin} onSelect={bin => { setSelectedBin(bin); setListCollapsed(false); }} />
         <div className="distribution-filter">
-          <label>관측값 탐색 <select aria-label="점수 구간 선택" value={activeBin ?? "all"} onChange={e => { setSelectedBin(e.target.value === "all" ? undefined : Number(e.target.value)); setListCollapsed(false); }}>
-            <option value="all">전체 · 높은 점수부터</option>
+          <label>점수 구간 <select aria-label="점수 구간 선택" value={activeBin ?? "all"} onChange={e => { setSelectedBin(e.target.value === "all" ? undefined : Number(e.target.value)); setListCollapsed(false); }}>
+            <option value="all">전체 · 점수순</option>
             {histogram.counts.map((count, i) => count > 0 && <option key={i} value={i}>{scoreText(histogram.edges[i])}–{scoreText(histogram.edges[i + 1])} · {count.toLocaleString("ko-KR")}건</option>)}
           </select></label>
-          <p>{activeBin === undefined ? "분포의 구간을 선택해 해당 관측값을 탐색할 수 있습니다." : binLabel + " · " + availableCount.toLocaleString("ko-KR") + "건"}</p>
-        </div></> : <p className="hint">점수 분포 기록이 없습니다. 관측값 목록은 탐색할 수 있습니다.</p>}
+          {activeBin === undefined && <p>{availableCount.toLocaleString("ko-KR")}건</p>}
+        </div></> : <p className="hint">점수 분포 미집계</p>}
     </section>
     <div className={"scoring-observation-workspace" + (listCollapsed ? " list-collapsed" : "")}>
       {listCollapsed && selected && <div className="scoring-observation-compact-nav" role="group"
         aria-label="관측값 이동">
-        <span>{observationSelectionLabel(userSelected)} · 점수순 {scoreOrder?.toLocaleString("ko-KR")}번째
+        <span>{observationSelectionLabel(userSelected)} · 점수 순위 {scoreOrder?.toLocaleString("ko-KR")}
           {" "}/ 전체 {result.row_count.toLocaleString("ko-KR")}건 · 점수 {readable(selected.anomaly_score)}</span>
         <button type="button" className="secondary" disabled={!previousItem}
           onClick={() => previousItem && chooseObservation(previousItem.row_index)}>← 이전 관측값</button>
@@ -206,18 +205,18 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
           <p>{activeBin === undefined ? "전체" : "선택 구간"} {availableCount.toLocaleString("ko-KR")}건 ·
             {loaded ? ` 순위 ${(firstRank + 1).toLocaleString("ko-KR")}–${(firstRank + loaded.items.length).toLocaleString("ko-KR")}` : " 조회 중"}</p>
           {selected && <p className="scoring-observation-current" role="status">
-            {observationSelectionLabel(userSelected)} · 점수순 {scoreOrder?.toLocaleString("ko-KR")}번째 ·
+            {observationSelectionLabel(userSelected)} · 점수 순위 {scoreOrder?.toLocaleString("ko-KR")} ·
             결과 행 #{selected.row_index.toLocaleString("ko-KR")} · 점수 {readable(selected.anomaly_score)}
           </p>}
         </div>
-        {loading && <p role="status">점수가 높은 관측값을 불러오는 중입니다.</p>}
+        {loading && <p role="status">관측값 조회 중</p>}
         {error && <div role="alert" className="notice-blocked">
-          <strong>관측값 조회를 완료하지 못했습니다.</strong>
+          <strong>관측값 조회 실패</strong>
           <details><summary>오류 진단 정보</summary><p>{error}</p></details>
           {!loaded && <button type="button" className="secondary"
             onClick={() => setRetry(n => n + 1)}>관측값 다시 조회</button>}
         </div>}
-        {loaded && loaded.items.length === 0 && <p>조회할 관측값이 없습니다.</p>}
+        {loaded && loaded.items.length === 0 && <p>관측값 없음</p>}
         <div className="scoring-observation-list">
           {loaded?.items.map((item, index) =>
             <button key={item.row_index} type="button"
@@ -258,16 +257,16 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
               canRun={canRun} canCancel={canCancel} onOpenResource={onOpenResource}
               onTryObservation={onTryObservation ? (features, rowIndex, score) =>
                 onTryObservation(features, rowIndex, score, result.id, result.model_revision_id, result.dataset_id) : undefined} />
-          : <p className="hint">{loading ? "관측값 상세를 준비하고 있습니다."
-            : "선택한 관측값이 없습니다. 조회 가능한 관측값을 확인해 주세요."}</p>}
+          : <p className="hint">{loading ? "관측값 상세 조회 중"
+            : "관측값 미선택"}</p>}
       </section>
     </div>
     <details className="scoring-result-provenance">
-      <summary>결과 식별자</summary>
+      <summary>결과 정보</summary>
       <EvidenceFacts compact facts={[
-        { label: "Dataset", value: shortIdentifier(result.dataset_id, 8),
+        { label: "데이터셋", value: shortIdentifier(result.dataset_id, 8),
           title: result.dataset_id },
-        { label: "Dataset 판본", value: shortIdentifier(result.dataset_version),
+        { label: "데이터셋 판본", value: shortIdentifier(result.dataset_version),
           title: result.dataset_version },
         { label: "모델 판본", value: shortIdentifier(result.model_revision_id, 8),
           title: result.model_revision_id },

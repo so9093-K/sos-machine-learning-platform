@@ -257,8 +257,8 @@ export function MLScoringPanel({
 
   return <section className={`panel ml-scoring-panel${visibleResult ? " scoring-has-result" : ""}`} aria-label="독립 이상 점수 계산">
     {previousJobNotice && <div role="status" className="notice-blocked">
-      이전 데이터의 분석 작업은 자동 취소되지 않습니다.
-      완료 여부는 작업 이력에서 확인할 수 있습니다.
+      이전 분석 작업 진행 중
+      작업 이력에서 상태 확인.
       <button type="button" className="secondary" onClick={() => setPreviousJobNotice(false)}>
         안내 닫기
       </button>
@@ -302,19 +302,18 @@ export function MLScoringPanel({
         <p role="status">완료된 분석의 결과 판본을 조회하는 중입니다.</p>}
       {visibleResult && <div className="scoring-result-complete">
         {model.creation_evidence_visible && visibleResult.dataset_id === model.dataset_id && visibleResult.dataset_version === model.dataset_version &&
-          <p className="hint">학습에 사용한 데이터와 같은 버전입니다.
-            별도의 시험 데이터에서 얻은 성능으로 해석하지 마세요.</p>}
+          <p className="hint">학습 데이터와 동일 판본</p>}
         <ScoringObservationExplorer key={visibleResult.id} result={visibleResult} canRun={canRun}
           canCancel={canCancel} onOpenResource={onOpenResource} onTryObservation={onTryObservation} />
         {(typeof visibleResult.ranking_metrics?.average_precision === "number" ||
           typeof visibleResult.ranking_metrics?.roc_auc === "number") && <details>
-          <summary>정답 레이블 기반 순위 지표</summary>
+          <summary>순위 평가 지표</summary>
           {typeof visibleResult.ranking_metrics?.average_precision === "number" &&
             <p>Average Precision · {value(visibleResult.ranking_metrics.average_precision)}</p>}
           {typeof visibleResult.ranking_metrics?.roc_auc === "number" &&
             <p>ROC-AUC · {value(visibleResult.ranking_metrics.roc_auc)}</p>}
-          <p className="hint">정답 레이블과 계산 조건이 충족된 경우에만 표시합니다.
-            판정 기준과 판정 정확도는 별도 평가 대상입니다.</p>
+          <p className="hint">평가 레이블 기준.
+            판정 지표는 평가 결과에서 확인합니다.</p>
         </details>}
         <button type="button" className="secondary" onClick={() => onOpenResult(visibleResult.id)}>
           결과 상세 · 판정 기준 · 평가 →
@@ -334,7 +333,7 @@ export function MLScoringPanel({
           }} />
       </label>
       <p className="hint">CSV·Parquet 파일을 데이터로 등록한 뒤 입력 조건을 확인합니다.
-        등록이 끝나도 점수 계산은 자동 제출하지 않습니다. 선택 모델에 기록된 Feature 이름·자료형의 데이터가 필요합니다.</p>
+        파일 등록 후 별도 분석 실행. 입력 조건: 모델 특성 이름 및 자료형 일치.</p>
       {uploading && <div role="status" className="scoring-upload-status">
         <p>{uploadProgress?.phase === "registering"
           ? "파일 전송 완료 · 서버에서 검증하고 데이터를 등록하고 있습니다."
@@ -363,8 +362,8 @@ export function MLScoringPanel({
     <details className="scoring-optional-settings">
       <summary>선택 설정 · 관측 시각 및 평가용 레이블{labelColumn || timeColumn ? " · 사용 중" : ""}</summary>
       <div className="form-row">
-      <label>정답 레이블 (선택 · 0/1 숫자형)
-        <select aria-label="정답 레이블" value={labelColumn}
+      <label>평가 레이블 (선택 · 0/1 숫자형)
+        <select aria-label="평가 레이블" value={labelColumn}
           disabled={submitted || uploading}
           onChange={e => setLabelColumn(e.target.value)}>
           <option value="">레이블 없음</option>
@@ -401,11 +400,11 @@ export function MLScoringPanel({
     {checkedColumns && <ModelDatasetCompatibility model={model} columns={columns}
       onPrepare={onPrepareInput && datasetId ? () => onPrepareInput(datasetId) : undefined} />}
     {model.creation_evidence_visible && datasetId === model.dataset_id && <p className="hint">
-      학습 데이터와 같은 ID입니다. 버전도 같으면 독립적인 평가에 사용할 수 없습니다.
+      학습 데이터 ID와 일치 · 판본 확인 필요
     </p>}
-    {!datasetId && <p className="scoring-action-hint">분석할 데이터를 먼저 선택하세요.</p>}
-    {datasetId && !inputReady && columnStatus === "loading" && <p className="scoring-action-hint">데이터의 입력 조건을 확인하는 중입니다.</p>}
-    {!canRun && <p className="scoring-action-hint">현재 계정에는 점수 계산 실행 권한이 없습니다.</p>}
+    {!datasetId && <p className="scoring-action-hint">분석 데이터 선택</p>}
+    {datasetId && !inputReady && columnStatus === "loading" && <p className="scoring-action-hint">입력 구조 확인 중</p>}
+    {!canRun && <p className="scoring-action-hint">조회 전용</p>}
     <button className="primary-action" disabled={!canRun || submitted || uploading || !inputReady} onClick={() => void create()}>
       {submitted ? "점수 계산 요청 중…" : "분석 실행 →"}
     </button>
@@ -413,10 +412,7 @@ export function MLScoringPanel({
     <details className="scoring-input-guidance">
       <summary>입력 조건과 결과 해석 안내</summary>
       <p className="hint">모델 학습 때의 Feature 이름·자료형이 일치해야 합니다. 실제 값은 실행 시 검증합니다.
-        결과 레이블을 지정한 경우에만 지원되는 순위 지표를 계산합니다.
-        원본의 명시적 시간대가 있는 관측 시각만 결과에 보존하며,
-        관측 시각을 보존해도 시간 분할이나 독립 평가가 보장되지는 않습니다.
-        이상 점수는 사건 확률이 아닙니다.</p>
+        평가 레이블: 순위 지표 산정. 관측 시각: 명시적 시간대의 원본 시각 보존. 시간 분할과 독립 평가는 별도 설정.</p>
     </details>
     <details className="scoring-history" onToggle={event => {
       setHistoryOpen(event.currentTarget.open);
