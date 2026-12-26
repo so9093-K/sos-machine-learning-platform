@@ -5,7 +5,7 @@ import "./model-workbench.css";
 import { formatError, request } from "./api";
 import type { AnalysisTopic, DatasetColumns, ModelRevision } from "./types";
 import { checkModelDatasetInput, ModelDatasetCompatibility } from "./ModelDatasetCompatibility";
-import { algorithmLabel, formatRecordedAt, modelVersionLabel } from "./display-format";
+import { algorithmLabel, modelVersionLabel } from "./display-format";
 import { isTopicCompatible } from "./ModelLabTaxonomy";
 import { topicGuides, taskGuides } from "./ModelLabGuide";
 import { useOfferedModels } from "./useOfferedModels";
@@ -15,7 +15,7 @@ import { useOfferedModels } from "./useOfferedModels";
  * 분석 주제 화면은 `accepts`로 해당 주제의 입력 계약에 맞는 판본만 보인다.
  */
 export function ModelCatalog({ onOpenModel, onScoreModel, onTryModel, canRun = false, datasetId = "", datasetName, onClearDataset,
-  title = "제공 모델", accepts, emptyMessage, topics = null, topicsError = "", onRetryTopics, onOpenTopic, onOpenTask }: {
+  title = "모델 목록", accepts, emptyMessage, topics = null, topicsError = "", onRetryTopics, onOpenTopic, onOpenTask }: {
   title?: string;
   accepts?: (model: ModelRevision) => boolean;
   emptyMessage?: string;
@@ -62,7 +62,7 @@ export function ModelCatalog({ onOpenModel, onScoreModel, onTryModel, canRun = f
     <section className="model-version-panel" aria-labelledby="offered-models-heading">
       <div className="model-catalog-heading">
         <div><h2 id="offered-models-heading">{title}</h2>
-          <p>모델을 찾아 직접 체험하거나 데이터에 적용합니다.</p></div>
+          <p>모델 정보, 입력 실험 및 데이터 분석</p></div>
         <button type="button" className="secondary" onClick={() => { setRevision(x => x + 1); void offered.refresh(); }}>
           <RefreshCw size={15} aria-hidden="true" /> 새로고침
         </button>
@@ -83,7 +83,7 @@ export function ModelCatalog({ onOpenModel, onScoreModel, onTryModel, canRun = f
           options={[{value:"",label:"모든 주제"}, ...loadedTopics.map(t => ({value:t.id,label:t.name}))]} />}
         <span className="muted" role="status">{loading ? "조회 중" : `불러온 ${available.length}개 중 ${shown.length}개`}</span>
       </div>
-      {loading && <p role="status">사용할 수 있는 모델을 조회하고 있습니다.</p>}
+      {loading && <p role="status">모델 목록 조회 중</p>}
       {error && <p role="alert">{error}</p>}
       {!loading && !error && shown.length === 0 && <div className="model-selection-empty">
         <p>{search || topicFilter ? "조건에 맞는 모델이 현재 목록에 없습니다."
@@ -94,6 +94,8 @@ export function ModelCatalog({ onOpenModel, onScoreModel, onTryModel, canRun = f
       <div className="model-version-list">
         {shown.map(item => {
           const topic = topicFor(item.model);
+          const guide = topic ? topicGuides[topic.id] : undefined;
+          const description = guide?.summary ?? (item.model.output_type === "anomaly_score_v1" ? "학습된 패턴과 다른 관측을 이상 점수로 탐색합니다." : "모델의 입력과 출력 조건을 활용할 수 있습니다.");
           const blocked = Boolean(datasetId && (!currentSchema?.columns || !checkModelDatasetInput(item.model, currentSchema.columns).ready));
           return <article className="model-version-row catalog-model-row" key={item.model.id}
             aria-labelledby={`${headingPrefix}-${item.model.id}`} aria-describedby={`${headingPrefix}-${item.model.id}-purpose`}>
@@ -103,15 +105,15 @@ export function ModelCatalog({ onOpenModel, onScoreModel, onTryModel, canRun = f
                 <h3 id={`${headingPrefix}-${item.model.id}`} className="model-discovery-name">{topic?.name ?? algorithmLabel(item.model.algorithm)}</h3>
                 <span className="chip">{modelVersionLabel(item.model)}</span>
               </div>
-              <p id={`${headingPrefix}-${item.model.id}-purpose`} className="model-offering-description model-offering-purpose">{item.description}</p>
+              <p id={`${headingPrefix}-${item.model.id}-purpose`} className="catalog-usage-purpose">{description}</p>
               <div className="catalog-model-metadata"><span>{algorithmLabel(item.model.algorithm)}</span>
-                <span>{item.model.features.length}개 입력 특성</span><span>{formatRecordedAt(item.offered_at)} 제공</span></div>
+                <span>{item.model.features.length}개 입력 특성</span><span>{item.model.output_type === "anomaly_score_v1" ? "관측별 이상 점수" : item.model.output_type}</span></div>
               {datasetId && currentSchema?.columns && <ModelDatasetCompatibility compact model={item.model} columns={currentSchema.columns} />}
             </div>
             <div className="model-index-actions">
-              {onTryModel && item.model.playground_supported && <button type="button" className="secondary" onClick={() => onTryModel(item.model)}>
+              {onTryModel && item.model.playground_supported && <button type="button" className={canRun ? "" : "secondary"} onClick={() => onTryModel(item.model)}>
                 {canRun ? "Playground" : "Playground 정보"} <ArrowRight size={14} aria-hidden="true" /></button>}
-              <button className={canRun && !blocked ? "" : "secondary"} type="button" disabled={!canRun || blocked}
+              <button className="secondary" type="button" disabled={!canRun || blocked}
                 onClick={() => onScoreModel(item.model)}>{datasetId ? "선택 데이터에 적용" : "데이터에 적용"} <ArrowRight size={14} aria-hidden="true" /></button>
               <button type="button" className="ghost" onClick={() => onOpenModel(item.model.id)}>상세</button>
             </div>
@@ -122,7 +124,7 @@ export function ModelCatalog({ onOpenModel, onScoreModel, onTryModel, canRun = f
         onClick={() => void loadMore()}>모델 추가 조회</button>}
     </section>
     {onOpenTopic && <section className="model-discovery-topics" aria-labelledby="discovery-topic-heading">
-      <div className="model-catalog-heading"><div><h2 id="discovery-topic-heading">분석 주제</h2><p>목적이나 분석 과제에서 모델을 찾습니다.</p></div></div>
+      <div className="model-catalog-heading"><div><h2 id="discovery-topic-heading">분석 주제</h2><p>문제와 분석 목적에 따른 모델 탐색</p></div></div>
       {topicsError ? <p role="alert">분석 주제 조회 실패. <button type="button" className="ghost" onClick={onRetryTopics}>다시 조회</button></p>
         : topics === null ? <p role="status">분석 주제 확인 중…</p>
         : !topics.length ? <p className="muted">등록된 분석 주제가 없습니다.</p>

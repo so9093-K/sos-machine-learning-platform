@@ -76,7 +76,7 @@ export function InstanceBrand({ canEdit, brandName, brandReady, brandLoadError,
     <div className="brand-content">
       <strong>{brandName}</strong>
       <span className="instance-name" aria-live="polite">{
-        instance?.display_name ?? (error ? "설정 조회 실패" : "인스턴스 정보 조회 중")
+        instance?.display_name ?? (error ? "설정 조회 실패" : "작업 환경 조회 중")
       }</span>
       {canEdit && <details className="brand-settings">
         <summary>표시 이름 설정</summary>
@@ -101,10 +101,10 @@ export function InstanceBrand({ canEdit, brandName, brandReady, brandLoadError,
         {!editing && <button type="button" disabled={!instance}
           className="brand-edit ghost"
           onClick={() => { setDraft(instance!.display_name); setEditing(true); }}>
-          인스턴스 표시명 설정
+          작업 환경 이름 설정
         </button>}
         {editing && <form className="brand-form" onSubmit={event => void save(event)}>
-          <label htmlFor="instance-display-name">인스턴스 표시명</label>
+          <label htmlFor="instance-display-name">작업 환경 이름</label>
           <input id="instance-display-name" value={draft} maxLength={48}
             onChange={event => setDraft(event.target.value)} autoFocus required />
           <div className="brand-form-actions">

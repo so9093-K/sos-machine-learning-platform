@@ -13,8 +13,8 @@ export function dataJobLabel(job: Pick<JobSummary, "kind" | "spec">): string {
     ? job.spec.scope === "full" ? "데이터 이해 · 전체 행" : "데이터 이해 · 표본" : "전체 데이터 프로파일";
   return ({ iceberg_import: "Iceberg 적재", exploration: "전체 집계", transform: "데이터 변환",
     public_import: "공개 데이터 등록",
-    feature_register: "Feature Service 등록", feature_retrieve: "Feature 시점 조회",
-    feature_retire: "Feature Service 폐기", ml_playground: "단일 입력 점수 계산" } as Record<string, string>)[job.kind] ?? job.kind;
+    feature_register: "특성 서비스 등록", feature_retrieve: "특성 시점 조회",
+    feature_retire: "특성 서비스 폐기", ml_playground: "단일 이상 점수" } as Record<string, string>)[job.kind] ?? job.kind;
 }
 
 /** Discovery 전체 분석 결과는 일반 사용자에게 표로 우선 제공한다. */
@@ -45,7 +45,7 @@ function DiscoveryJobResult({ result }: { result: Record<string, unknown> }) {
             ? "그룹 제한으로 생략된 결과 없음" : "표시 범위 미확인" },
         { label: "집계 계산", value: result.metric === "mean"
           ? "부동소수 평균 계산 (근사 가능)" : "개별 지표의 정확도는 별도 확인" },
-        { label: "Dataset 판본", value: typeof result.version === "string"
+        { label: "데이터셋 버전", value: typeof result.version === "string"
           ? result.version : "미확인" },
       ]}
     />
@@ -124,7 +124,7 @@ export function JobsPanel({ jobs, datasets, busy, canCancel, selectedJobId, sele
     } catch (cause) { setDetail(previous => previous?.key === key ? { ...previous, error: formatError(cause) } : previous); }
     finally { setCancelling(false); }
   }
-  const datasetName = (id: string | null) => datasets.find(item => item.id === id)?.name ?? "현재 목록 밖의 Dataset";
+  const datasetName = (id: string | null) => datasets.find(item => item.id === id)?.name ?? "목록 외 데이터셋";
   const filtered = jobs.filter(item => [dataJobLabel(item), datasetName(item.dataset_id), jobStatusLabel(item.status), item.id]
     .some(value => value.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())));
   const currentPage = Math.min(page, Math.max(0, Math.ceil(filtered.length / 8) - 1));
@@ -173,14 +173,14 @@ export function JobsPanel({ jobs, datasets, busy, canCancel, selectedJobId, sele
             {job.kind === "exploration" && <DiscoveryJobResult key={job.id} result={job.result} />}
             {typeof job.result.dataset_id === "string" && <button type="button" onClick={() => onOpen(job.result!.dataset_id as string)}>
               {job.kind === "profile" || job.kind === "exploration" ? "분석 원본 데이터 조회 →" : "결과 데이터 조회 →"}</button>}
-            {job.kind === "feature_register" && typeof job.result.feature_service === "string" && <p>등록 Feature Service · {job.result.feature_service}</p>}
-            {job.kind === "feature_retire" && <p>Feature Service 등록 폐기 완료</p>}
+            {job.kind === "feature_register" && typeof job.result.feature_service === "string" && <p>등록 특성 서비스 · {job.result.feature_service}</p>}
+            {job.kind === "feature_retire" && <p>특성 서비스 등록 폐기 완료</p>}
           </>}
           {canCancel && !TERMINAL.has(job.status) && job.kind !== "feature_retire" &&
             !(job.kind === "iceberg_import" && job.status === "Running") &&
             <button type="button" className="secondary" disabled={cancelling || job.cancel_requested} onClick={() => void cancel()}>취소 요청</button>}
           {job.kind === "feature_retire" && !TERMINAL.has(job.status) && <p className="hint">등록 폐기는 취소할 수 없습니다. 작업 상태를 확인하세요.</p>}
-          <details><summary>작업 설정·결과·실행 근거</summary>
+          <details><summary>작업 설정·결과·실행 기록</summary>
             <dl className="evidence-facts"><div><dt>작업 ID</dt><dd>{job.id}</dd></div></dl>
             <pre>{JSON.stringify({ spec: job.spec, result: job.result, attempts: job.attempts,
               error_code: job.error_code, failure_stage: job.failure_stage, request_id: job.request_id }, null, 2)}</pre>

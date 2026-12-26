@@ -1,0 +1,24 @@
+.service-overview { display:grid; gap:28px; min-width:0; }
+.service-intro { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:28px; align-items:center; padding:clamp(24px,4vw,48px); border:1px solid var(--sos-border); border-radius:14px; background:var(--sos-panel); }
+.service-intro-content { min-width:0; display:grid; gap:18px; }
+.service-eyebrow { display:flex; gap:7px; align-items:center; color:var(--sos-accent); font-size:13px; font-weight:600; }
+.service-intro h2 { font-size:clamp(25px,3vw,40px); font-weight:650; line-height:1.35; word-break:keep-all; letter-spacing:-.025em; }
+.service-intro p { color:var(--sos-muted); max-width:48ch; line-height:1.7; }
+.service-intro-actions { display:flex; flex-wrap:wrap; gap:10px; }
+.service-intro-actions button { display:inline-flex; gap:10px; align-items:center; }
+.service-diagram { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr); gap:8px; align-items:center; color:var(--sos-muted); }
+.service-diagram > div { background:var(--sos-base); border:1px solid var(--sos-border); padding:20px 8px; border-radius:10px; display:grid; gap:9px; text-align:center; justify-items:center; min-width:0; }
+.service-diagram > div svg { color:var(--sos-accent); }
+.service-diagram span { color:var(--sos-text); font-weight:600; font-size:14px; }
+.service-diagram small { font-size:12px; }
+.service-topics { display:grid; gap:14px; }
+.service-topics header h3 { font-size:20px; }
+.service-topics header p { margin:6px 0 0; color:var(--sos-muted); }
+.service-topic-grid { display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr)); }
+button.surface-button.service-topic { display:flex; align-items:center; justify-content:space-between; text-align:left; gap:18px; padding:22px; border:1px solid var(--sos-border); border-radius:10px; background:var(--sos-panel); }
+.service-topic > div { display:grid; gap:8px; min-width:0; }
+.service-topic h4 { font-size:18px; color:var(--sos-text); }
+.service-topic p { color:var(--sos-muted); font-size:14px; line-height:1.65; }
+.service-topic > svg { color:var(--sos-accent); flex-shrink:0; }
+@media(max-width:1100px) { .service-intro { grid-template-columns:minmax(0,1fr); } }
+@media(max-width:520px) { .service-intro { padding:18px; gap:20px; } .service-diagram { gap:4px; } .service-diagram > div { padding:12px 4px; } .service-diagram small { font-size:11px; } .service-diagram > svg { width:14px; } }

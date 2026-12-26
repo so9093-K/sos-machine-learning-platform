@@ -48,8 +48,8 @@ export function formatRecordedAt(value: string): string {
 
 const algorithmLabels: Record<string, string> = { isolation_forest: "Isolation Forest" };
 const explanationMethodLabels: Record<string, string> = {
-  permutation_shap_median_v1: "Feature별 점수 기여도 (SHAP)",
-  median_reference_feature_replacement: "Feature 치환 민감도",
+  permutation_shap_median_v1: "특성별 점수 기여도 (SHAP)",
+  median_reference_feature_replacement: "특성 변경 민감도",
 };
 const policyModeLabels: Record<string, string> = {
   fixed: "고정 임계값", quantile: "경보 비율 기준 분위수",
@@ -60,7 +60,7 @@ const scoreDirectionLabels: Record<string, string> = {
 
 /** 모델 판본 표시. MLflow 등록 기록이 있으면 그 버전을, 없으면 SOS 판본 ID 앞부분을 보인다. */
 export function modelVersionLabel(model: { id: string; registry_version?: string | null }): string {
-  return model.registry_version ? "v" + model.registry_version : "판본 " + model.id.slice(0, 8);
+  return model.registry_version ? "v" + model.registry_version : "버전 " + model.id.slice(0, 8);
 }
 
 export function algorithmLabel(algorithm: string): string {

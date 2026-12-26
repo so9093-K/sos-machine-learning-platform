@@ -12,11 +12,11 @@ export function modelServingStatus(endpoint: ServingEndpoint, modelId: string): 
   const active = endpoint.active_model_revision_id === modelId;
   const pending = endpoint.pending_model_revision_id === modelId;
   if (active && endpoint.ready) return endpoint.runtime.reachable
-    ? "서빙 Runtime 준비됨" : "서빙 Runtime 준비됨 · 운영 상태 조회 실패";
+    ? "모델 실행 준비 완료" : "모델 준비 완료 · 운영 상태 조회 실패";
   const application = active ? endpoint.runtime.active : pending ? endpoint.runtime.pending : null;
-  if (FAILED.has(application?.status ?? "")) return "이 판본 배포 실패";
-  if (!endpoint.runtime.reachable) return "서빙 Runtime 미준비 · 운영 상태 조회 실패";
-  return pending ? "이 판본 준비 중 · 활성 전환 전" : active ? "이 판본 복구 중" : "이 판본과 연결 미확인";
+  if (FAILED.has(application?.status ?? "")) return "이 버전 배포 실패";
+  if (!endpoint.runtime.reachable) return "모델 준비 전 · 운영 상태 조회 실패";
+  return pending ? "새 버전 배포 준비 중" : active ? "모델 복구 중" : "서비스 연결 확인 중";
 }
 
 /** 준비 중에는 짧게 확인하고, 명시적 실패는 복구 확인 간격을 늦춘다. */
@@ -76,7 +76,7 @@ export function ModelServingPanel({ model, canManage = false, onOpenServing, rev
     try {
       const endpoint = await jsonPost<ServingEndpoint>("/api/serving/endpoints", { name: name.trim(), model_revision_id: model.id });
       if (!mounted.current) return;
-      setNotice(`${endpoint.name} · 배포 요청 접수. 현재 Runtime 준비 상태는 위 목록에서 확인하세요.`);
+      setNotice(`${endpoint.name} · 배포 요청 접수. 현재 모델 준비 상태는 위 목록에서 확인하세요.`);
       setName("");
     } catch (cause) {
       if (mounted.current) setSubmitError(`${formatError(cause)} 배포 상태를 다시 확인한 뒤 재시도하세요.`);
@@ -89,12 +89,12 @@ export function ModelServingPanel({ model, canManage = false, onOpenServing, rev
     <div className="panel-head"><h3>온라인 배포</h3>
       <button type="button" className="secondary" disabled={state.loading || submitting}
         onClick={() => setRetry(value => value + 1)}>배포 상태 다시 조회</button></div>
-    <p className="hint">모델 제공과 별개로, 이 판본을 메모리에 적재해 온라인 추론을 준비합니다.</p>
-    <p className="hint">Runtime 준비는 복제본의 판본·시작 지문 확인입니다. 실제 API 요청은 판본 사용 가능 여부(보관·삭제)·호출 권한·입력 검증도 통과해야 합니다.</p>
+    <p className="hint">현재 모델의 온라인 추론 배포 및 서비스 상태</p>
+    <p className="hint">모델 실행 준비 상태입니다. 실제 추론에는 모델 사용 권한, API 호출 권한, 입력 조건이 적용됩니다.</p>
     {state.checkedAt && <p className="hint">마지막 확인 <time dateTime={state.checkedAt}>{formatRecordedAt(state.checkedAt)}</time> · 정상·중단 상태도 30초마다 갱신</p>}
     {state.loading && <p role="status">배포 상태 조회 중…</p>}
     {state.error && <p role="alert">배포 상태 조회 실패 · {state.error}{state.items ? " · 표시는 마지막 확인 기록입니다." : ""}</p>}
-    {!state.loading && !state.error && state.items?.length === 0 && <p>조회 가능한 이 판본의 온라인 배포 기록이 없습니다.</p>}
+    {!state.loading && !state.error && state.items?.length === 0 && <p>조회 가능한 이 버전의 온라인 배포 기록이 없습니다.</p>}
     {state.items && <ul className="model-serving-list">{state.items.slice(currentPage * 5, (currentPage + 1) * 5).map(endpoint => <li key={endpoint.id}>
       <strong>{endpoint.name}</strong><span>{modelServingStatus(endpoint, model.id)}</span>
       {endpoint.manageable && (endpoint.active_model_revision_id === model.id
@@ -104,22 +104,22 @@ export function ModelServingPanel({ model, canManage = false, onOpenServing, rev
     {pageCount > 1 && <div className="feature-result-pages">
       <span>{currentPage + 1} / {pageCount} · 한 번에 5개</span>
       <button type="button" className="secondary" disabled={currentPage === 0}
-        onClick={() => setPage(currentPage - 1)}>이전 Endpoint</button>
+        onClick={() => setPage(currentPage - 1)}>이전 추론 서비스</button>
       <button type="button" className="secondary" disabled={currentPage + 1 === pageCount}
-        onClick={() => setPage(currentPage + 1)}>다음 Endpoint</button>
+        onClick={() => setPage(currentPage + 1)}>다음 추론 서비스</button>
     </div>}
-    {canManage && onOpenServing && <button type="button" className="secondary" onClick={onOpenServing}>온라인 서빙 운영 →</button>}
-    {canManage && <details className="model-deployment-form"><summary>이 판본의 새 Endpoint 배포</summary>
+    {canManage && onOpenServing && <button type="button" className="secondary" onClick={onOpenServing}>추론 서비스 관리 →</button>}
+    {canManage && <details className="model-deployment-form"><summary>새 추론 서비스 배포</summary>
       <p>대상 · {model.id}</p>
-      <p className="hint">복제본이 Runtime 자원을 사용합니다. 다른 사용자 대상 제공 상태는 바뀌지 않습니다.</p>
-      {!eligible && <p>삭제됐거나 삭제 중인 판본, 보관된 판본 또는 보관된 모델 그룹의 판본은 배포할 수 없습니다.</p>}
+      <p className="hint">배포에는 실행 자원이 필요하며 모델 공유 설정은 유지됩니다.</p>
+      {!eligible && <p>삭제됐거나 삭제 중인 버전, 보관된 버전 또는 보관된 모델 그룹의 버전은 배포할 수 없습니다.</p>}
       <form onSubmit={event => void deploy(event)}>
-        <label>Endpoint 이름<input required minLength={2} maxLength={63} pattern="[a-z0-9][a-z0-9-]*[a-z0-9]"
+        <label>서비스 이름<input required minLength={2} maxLength={63} pattern="[a-z0-9][a-z0-9-]*[a-z0-9]"
           value={name} disabled={submitting} onChange={event => setName(event.target.value)}
           placeholder="예: activity-service" /></label>
         <p className="hint">영문 소문자·숫자·하이픈, 2–63자 · 처음과 끝은 영문 또는 숫자</p>
         <button type="submit" disabled={!eligible || submitting || state.loading || Boolean(state.error)}>
-          {submitting ? "배포 요청 중…" : "Endpoint 배포 요청"}</button>
+          {submitting ? "배포 요청 중…" : "서비스 배포"}</button>
       </form>
     </details>}
     {submitError && <p role="alert">{submitError}</p>}

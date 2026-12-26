@@ -70,7 +70,7 @@ export function UploadProgressStatus({ progress }: { progress: UploadProgress })
     <strong>{progress.name}</strong>
     <span>{progress.phase === "transferring"
       ? `전송 중 · ${mebibytes(progress.loaded)} / ${mebibytes(progress.total)} MiB`
-      : "전송 완료 · 서버에서 검증하고 Dataset을 등록하고 있습니다."}</span>
+      : "파일 전송 완료 · 데이터 등록 중"}</span>
     {progress.phase === "transferring" && progress.total > 0 &&
       <progress max={progress.total} value={progress.loaded} aria-label="파일 전송 진행률" />}
   </div>;

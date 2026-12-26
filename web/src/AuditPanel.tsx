@@ -5,22 +5,22 @@ import { formatRecordedAt } from "./display-format";
 
 const actionLabels: Record<string, string> = {
   "security.access_denied": "권한 거부", "security.resource_access_denied": "리소스 접근 거부",
-  "dataset.create": "Dataset 등록", "dataset.publish": "Dataset 게시",
-  "job.create": "Job 생성", "job.cancel": "Job 취소 요청", "job.finish": "Job 종료",
-  "job.recover": "Job 복구",
+  "dataset.create": "데이터셋 등록", "dataset.publish": "데이터셋 생성",
+  "job.create": "작업 생성", "job.cancel": "작업 취소 요청", "job.finish": "작업 종료",
+  "job.recover": "작업 복구",
   "model.publish": "모델 게시", "model.delete_requested": "모델 삭제 요청",
   "model.permanently_deleted": "모델 영구 삭제", "model.offer": "모델 제공",
-  "model.offer_withdrawn": "모델 제공 중단", "model.archive": "모델 판본 보관", "model.restore": "모델 판본 복원",
+  "model.offer_withdrawn": "모델 제공 중단", "model.archive": "모델 버전 보관", "model.restore": "모델 버전 복원",
   "model_group.create": "모델 그룹 생성", "model_group.update": "모델 그룹 변경",
   "model_group.archive": "모델 그룹 보관", "model_group.restore": "모델 그룹 복원", "model_group.delete": "모델 그룹 삭제",
   "scoring.publish": "점수 결과 게시",
-  "serving.endpoint_created": "서빙 Endpoint 생성", "serving.endpoint_stopped": "서빙 중단",
-  "serving.endpoint_resumed": "서빙 재개", "serving.endpoint_deleted": "서빙 Endpoint 삭제",
-  "serving.revision_requested": "서빙 판본 전환 요청", "serving.revision_activated": "서빙 판본 전환 완료",
-  "serving.revision_cancelled": "서빙 판본 전환 취소", "serving.rollback_requested": "서빙 되돌리기 요청",
+  "serving.endpoint_created": "추론 서비스 생성", "serving.endpoint_stopped": "추론 서비스 중단",
+  "serving.endpoint_resumed": "추론 서비스 재개", "serving.endpoint_deleted": "추론 서비스 삭제",
+  "serving.revision_requested": "배포 버전 전환 요청", "serving.revision_activated": "배포 버전 전환 완료",
+  "serving.revision_cancelled": "배포 버전 전환 취소", "serving.rollback_requested": "직전 버전 복원 요청",
   "policy.publish": "판정 기준 게시", "evaluation.publish": "평가 결과 게시",
   "explanation.publish": "설명 결과 게시", "mlflow.export": "MLflow 기록",
-  "snapshot.retain": "Snapshot 보존", "instance.configure": "인스턴스 설정",
+  "snapshot.retain": "스냅샷 보존", "instance.configure": "작업 환경 설정",
 };
 const outcomeLabels: Record<string, string> = {
   succeeded: "성공", failed: "실패", denied: "거부", cancelled: "취소됨",
@@ -67,9 +67,9 @@ export function AuditPanel() {
           placeholder="HTTP 응답의 요청 ID" />
       </label>
       <label>Job ID
-        <input aria-label="감사 Job ID" value={jobId}
+        <input aria-label="감사 작업 ID" value={jobId}
           onChange={event => setJobId(event.target.value)}
-          placeholder="Job의 ID" />
+          placeholder="작업의 ID" />
       </label>
       <button className="secondary" disabled={loading} onClick={() => void reload()}>
         감사 기록 검색

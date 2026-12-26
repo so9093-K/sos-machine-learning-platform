@@ -104,7 +104,7 @@ export function UnderstandingPanel({
   const inspectedSchema = overview?.columns.find(col => col.name === selectedColumn);
   return <section className="dw-understanding" aria-label="데이터 개요 및 품질">
     <div className="dw-section-head">
-      <div><h3>데이터 품질</h3><p className="muted">스키마 및 컬럼별 특성</p></div>
+      <div><h3>데이터 품질</h3><p className="muted">데이터 구조 및 컬럼별 특성</p></div>
       {canCreate && <div className="dw-resource-actions">
         <button className="secondary" disabled={busy || !state || !!error ||
           state.job_status === "Queued" || state.job_status === "Running"}
@@ -126,7 +126,7 @@ export function UnderstandingPanel({
     </div>
     <div className="dw-status-line">
       {profile && <span className="chip">{scopeLabel} · {profile.row_count.toLocaleString("ko-KR")}행</span>}
-      {!profile && <span className="chip">{state?.job_status ? jobStatusLabel(state.job_status) : "스키마"}</span>}
+      {!profile && <span className="chip">{state?.job_status ? jobStatusLabel(state.job_status) : "데이터 구조"}</span>}
       {profile && state?.job_status && state.job_status !== "Succeeded" && <span role="status">{jobStatusLabel(state.job_status)}</span>}
       {state?.job_id && <button className="ghost" onClick={() => onViewJobs(state.job_id!)}>프로파일 작업 →</button>}
       {!profile && canCreate && !state?.job_status && <span className="muted">표본 프로파일: 무작위 최대 1,000행 · 전체 프로파일: 모든 행</span>}
@@ -168,7 +168,7 @@ export function UnderstandingPanel({
             <div><dt>고유값</dt><dd>{inspected.distinct_exact ? "" : "≈ "}{inspected.distinct_count.toLocaleString("ko-KR")}</dd></div>
             <div><dt>역할 후보</dt><dd>{inspected.roles.map(role => roleCandidateLabel(role.role, role.basis)).join(", ") || "—"}</dd></div></>}
         </dl>
-        <small>{inspected ? scopeLabel + " 기준" : "등록 스키마"}</small>
+        <small>{inspected ? scopeLabel + " 기준" : "등록 데이터 구조"}</small>
       </aside>}
     </div>
     {profile && <>
@@ -186,11 +186,11 @@ export function UnderstandingPanel({
           ...(profile.sample_limit === null ? [] : [{ label:"표본 상한",value:profile.sample_limit.toLocaleString("ko-KR") }]),
           ...(profile.sample_seed == null ? [] : [{ label:"표본 시드",value:String(profile.sample_seed) }]),
           { label:"고유값 수",value:profile.columns.some(col=>!col.distinct_exact) ? "≈ 근사값 포함" : "분석 범위 내 정확" },
-          { label:"데이터 판본",value:profile.version },{ label:"알고리즘 판본",value:profile.algorithm_version }
+          { label:"데이터 버전",value:profile.version },{ label:"알고리즘 버전",value:profile.algorithm_version }
         ]}/>
     </>}
     {overview && <details className="dw-disclosure"><summary>원본 정보</summary>
-      <dl><div><dt>데이터 판본</dt><dd>{overview.version}</dd></div><div><dt>행 수 기준</dt><dd>{overview.row_count_basis === "parquet_metadata" ? "Parquet 메타데이터" : overview.row_count_basis === "upload_validation" ? "등록 시 전체 검사" : "미계산"}</dd></div>
+      <dl><div><dt>데이터 버전</dt><dd>{overview.version}</dd></div><div><dt>행 수 기준</dt><dd>{overview.row_count_basis === "parquet_metadata" ? "Parquet 메타데이터" : overview.row_count_basis === "upload_validation" ? "등록 시 전체 검사" : "미계산"}</dd></div>
         {overview.size_bytes !== null && <div><dt>파일 크기</dt><dd>{(overview.size_bytes/1024/1024).toLocaleString("ko-KR",{maximumFractionDigits:2})} MiB</dd></div>}</dl></details>}
   </section>;
 }

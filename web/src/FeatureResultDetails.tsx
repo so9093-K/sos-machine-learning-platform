@@ -20,12 +20,12 @@ export function FeatureResultDetails({ summary, columns, rows, open = false }: {
   return <details className="feature-result-details" open={open}>
     <summary>{summary}</summary>
     <div className="feature-result-toolbar">
-      <label htmlFor={searchId}>항목 찾기</label>
+      <label htmlFor={searchId}>항목 검색</label>
       <input id={searchId} type="search" value={search} placeholder="이름으로 검색"
         onChange={event => { setSearch(event.target.value); setPage(0); }} />
       <span role="status">{filtered.length}개 중 {shown.length ? currentPage * 6 + 1 : 0}–{currentPage * 6 + shown.length}개</span>
     </div>
-    {shown.length ? <div className="table-scroll" tabIndex={0} role="region" aria-label="Feature 값 표"><table>
+    {shown.length ? <div className="table-scroll" tabIndex={0} role="region" aria-label="특성 값 표"><table>
       <thead><tr><th>항목</th>{columns.map(column => <th key={column}>{column}</th>)}</tr></thead>
       <tbody>{shown.map(row => <tr key={row.feature}>
         <th title={row.feature}>{activityFeatureLabel(row.feature)}

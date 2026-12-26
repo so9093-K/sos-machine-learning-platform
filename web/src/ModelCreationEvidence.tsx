@@ -1,4 +1,4 @@
-import { algorithmLabel } from "./display-format";
+import { algorithmLabel, formatRecordedAt, modelVersionLabel } from "./display-format";
 import type { ModelRevision } from "./types";
 
 function recordedRows(value: unknown): string {
@@ -7,7 +7,7 @@ function recordedRows(value: unknown): string {
 
 type ProducedEvaluation = { alert_fraction?: number; calibration_threshold?: number;
   test?: { alert_rate?: number; predicted_anomalies?: number; score_count?: number } };
-/** MLflow에서 연결한 판본의 출처. 생산 Pipeline이 기록한 학습 근거를 SOS가 그대로 보관한다. */
+/** MLflow에서 연결한 판본의 출처. 학습 파이프라인이 기록한 학습 근거를 SOS가 그대로 보관한다. */
 export type ModelImportSource = {
   mlflow_model: string; mlflow_version: string; run_id?: string | null;
   training?: { producer?: string; data_reference?: string | null;
@@ -20,13 +20,13 @@ export function modelImportSource(model: ModelRevision): ModelImportSource | nul
     ? model.source as ModelImportSource : null;
 }
 
-/** 생산 Pipeline이 Calibration 구간의 점수로 정한 임계값. 기록이 없거나 볼 수 없는 판본이면 null이다. */
+/** 학습 파이프라인이 보정 구간의 점수로 정한 임계값. 기록이 없거나 볼 수 없는 판본이면 null이다. */
 export function producedThreshold(model: ModelRevision): { threshold: number; condition: string } | null {
   const evaluation = modelImportSource(model)?.training?.evaluation;
   if (typeof evaluation?.calibration_threshold !== "number") return null;
   return { threshold: evaluation.calibration_threshold,
     condition: typeof evaluation.alert_fraction === "number"
-      ? `Calibration 구간의 점수 상위 ${rate(evaluation.alert_fraction)}` : "Calibration 구간의 점수" };
+      ? `판정 기준 산정 구간의 점수 상위 ${rate(evaluation.alert_fraction)}` : "판정 기준 산정 구간의 점수" };
 }
 
 /** 판본이 만들어진 방식의 짧은 표기. 생산 방식은 소비자 응답에도 공개된다. */
@@ -39,22 +39,22 @@ function rate(value: unknown): string {
     ? `${(value * 100).toLocaleString("ko-KR", { maximumFractionDigits: 3 })}%` : "기록 없음";
 }
 
-/** 생산 Pipeline이 기록한 학습·평가 근거. SOS는 이 학습을 다시 실행하지 않았다. */
+/** 학습 파이프라인이 기록한 학습·평가 근거. SOS는 이 학습을 다시 실행하지 않았다. */
 function ProducedTrainingInput({ model, source }: { model: ModelRevision; source: ModelImportSource }) {
   const rows = source.training?.rows;
   const evaluation = source.training?.evaluation;
   const criterion = producedThreshold(model);
   return <div className="model-training-input">
     <dl className="execution-facts">
-      <div><dt>생산 Pipeline</dt><dd>{source.training?.producer ?? "기록 없음"}</dd></div>
-      <div><dt>학습 입력</dt><dd>{recordedRows(rows?.train)} × {model.features.length} Feature</dd></div>
-      {rows?.calibration != null && <div><dt>Calibration 구간</dt><dd>{recordedRows(rows.calibration)}</dd></div>}
-      {rows?.test != null && <div><dt>Test 구간</dt><dd>{recordedRows(rows.test)}</dd></div>}
-      {criterion && <div><dt>생산 시 정한 임계값</dt>
+      <div><dt>학습 파이프라인</dt><dd>{source.training?.producer ?? "기록 없음"}</dd></div>
+      <div><dt>학습 입력</dt><dd>{recordedRows(rows?.train)} × {model.features.length} 개 특성</dd></div>
+      {rows?.calibration != null && <div><dt>보정 구간</dt><dd>{recordedRows(rows.calibration)}</dd></div>}
+      {rows?.test != null && <div><dt>평가 구간</dt><dd>{recordedRows(rows.test)}</dd></div>}
+      {criterion && <div><dt>학습 시 설정한 임계값</dt>
         <dd>{criterion.threshold.toLocaleString("ko-KR", { maximumFractionDigits: 5 })} · {criterion.condition}</dd></div>}
-      {evaluation?.test && <div><dt>Test 판정 비율</dt><dd>{rate(evaluation.test.alert_rate)}
+      {evaluation?.test && <div><dt>평가 검토 비율</dt><dd>{rate(evaluation.test.alert_rate)}
         {typeof evaluation.alert_fraction === "number" && ` · 기준 ${rate(evaluation.alert_fraction)}`}</dd></div>}
-      <div><dt>결측 처리</dt><dd>Train 중앙값 대체</dd></div>
+      <div><dt>추론 결측 처리</dt><dd>{model.runtime.preprocessing_mode === "train_median_v1" ? "학습 중앙값 대체" : "미기록"}</dd></div>
     </dl>
     {source.training?.data_reference && <p className="hint">학습 데이터 · {source.training.data_reference}</p>}
   </div>;
@@ -62,7 +62,7 @@ function ProducedTrainingInput({ model, source }: { model: ModelRevision; source
 
 /** 불변 학습 기록에서 입력 규모를 설명한다. 참고 분포 표본 수를 학습 행 수로 쓰지 않는다. */
 export function ModelTrainingInput({ model }: { model: ModelRevision }) {
-  if (model.creation_evidence_visible === false) return <p className="hint">학습 규모·선택·결측 정책은 공급자·관리자 전용입니다.</p>;
+  if (model.creation_evidence_visible === false) return <p className="muted">학습 기록 · 공급자 및 관리자</p>;
   const imported = modelImportSource(model);
   if (imported) return <ProducedTrainingInput model={model} source={imported} />;
   const selection = model.runtime.training_selection as Record<string, unknown> | undefined;
@@ -72,34 +72,63 @@ export function ModelTrainingInput({ model }: { model: ModelRevision }) {
   return <div className="model-training-input">
     <dl className="execution-facts">
       {split && <div><dt>시간 분할 전 입력</dt><dd>{recordedRows(split.input_total_rows)}</dd></div>}
-      <div><dt>{split ? "Train 구간 선택 대상" : "학습 선택 대상"}</dt><dd>{recordedRows(selection?.source_rows)}</dd></div>
-      <div><dt>실제 학습 입력</dt><dd>{recordedRows(selection?.selected_rows)} × {model.features.length} Feature</dd></div>
+      <div><dt>{split ? "학습 구간 선택 대상" : "학습 선택 대상"}</dt><dd>{recordedRows(selection?.source_rows)}</dd></div>
+      <div><dt>실제 학습 입력</dt><dd>{recordedRows(selection?.selected_rows)} × {model.features.length} 개 특성</dd></div>
       <div><dt>학습 입력 선택</dt><dd>{method}</dd></div>
-      <div><dt>결측 처리</dt><dd>{model.runtime.training_missing_policy === "train_median" ? "Train 중앙값 대체" : model.runtime.training_missing_policy === "reject" ? "결측 입력 거부" : "기록 없음"}</dd></div>
+      <div><dt>결측 처리</dt><dd>{model.runtime.training_missing_policy === "train_median" ? "학습 중앙값 대체" : model.runtime.training_missing_policy === "reject" ? "결측 입력 거부" : "기록 없음"}</dd></div>
     </dl>
     {profile && <p className="hint">참고 분포 분석 {recordedRows(profile.sample_rows ?? profile.row_count)} · 모델 학습 행 수와 다른 집계입니다.</p>}
   </div>;
 }
 
-/** 모델 판본의 고정된 생성 근거. 새 학습·설명 계산을 제출하지 않는다.
- *  출처 상세를 볼 수 없는 계정에는 공개된 생산 방식만 보이고 학습 데이터의 존재를 추정해 표시하지 않는다. */
-export function ModelCreationEvidence({ model, datasetName }: {
+/** 모델의 공개 메타데이터와 권한이 있는 학습 기록을 분리한다. */
+export function ModelCreationEvidence({ model, datasetName, canReadCreation = model.creation_evidence_visible }: {
   model: ModelRevision;
-  /** 열람 가능한 SOS 학습 Dataset 이름. 출처를 볼 수 없거나 연결한 판본이면 null. */
   datasetName: string | null;
+  canReadCreation?: boolean;
 }) {
-  const imported = modelImportSource(model);
-  const origin = imported
-    ? `MLflow ${imported.mlflow_model} v${imported.mlflow_version}에서 연결 · 외부 Pipeline 생산`
-    : model.source_kind === "mlflow_registry"
-      ? "외부 생산 Pipeline에서 연결한 모델 · 생산 기록은 공급자·관리자 전용"
-      : datasetName ?? "SOS에서 학습한 모델 · 학습 Dataset은 공급자·관리자 전용";
-  return <section className="model-creation-evidence" aria-label="모델 생성 근거">
-    <h3>모델 생성 과정</h3>
-    <p>{origin} · {algorithmLabel(model.algorithm)}</p>
-    <ModelTrainingInput model={model} />
-    {model.creation_evidence_visible !== false && <p>학습 점수 계산 {recordedRows(model.training_score_summary.score_count)}</p>}
-    <p>{model.registry_version ? `MLflow 등록 v${model.registry_version}` : "MLflow 등록 기록 없음"}</p>
-    <p className="hint">학습 데이터의 점수는 독립 평가 성능이나 사건 발생 확률이 아니며, 이 기록만으로 다른 데이터에서의 정확도를 확정할 수 없습니다.</p>
+  const creation = canReadCreation && model.creation_evidence_visible ? model : null;
+  const imported = creation ? modelImportSource(creation) : null;
+  const runtime = model.runtime;
+  const libraries = Object.entries(runtime).filter(([key,value]) =>
+    ["python","scikit_learn","numpy","pandas","architecture","cpu_architecture","machine","platform"].includes(key)
+      && (typeof value==="string" || typeof value==="number"));
+  return <section className="md-record" aria-label="모델 정보">
+    <div className="md-section-title"><div><h3>모델 정보</h3><p>모델 버전 및 실행 환경</p></div></div>
+    <dl className="md-facts-grid">
+      <div><dt>알고리즘</dt><dd>{algorithmLabel(model.algorithm)}</dd></div>
+      <div><dt>버전</dt><dd>{modelVersionLabel(model)}</dd></div>
+      <div><dt>생성 시각</dt><dd>{formatRecordedAt(model.created_at)}</dd></div>
+      <div><dt>생산 방식</dt><dd>{model.source_kind==="mlflow_registry" ? "외부 모델 연결" : "SOS 학습"}</dd></div>
+      <div><dt>모델 등록 버전</dt><dd>{model.registry_version ? "v"+model.registry_version : "미등록"}</dd></div>
+      <div><dt>모델 상태</dt><dd>{model.lifecycle_state==="Deleted" ? "삭제됨" : model.lifecycle_state==="Deleting" ? "삭제 중" : model.archived_at || model.group_archived_at ? "보관됨" : "활성"}</dd></div>
+    </dl>
+    {creation && <>
+      <section className="md-record-section">
+        <h4>{imported ? "생산 및 연결 기록" : "학습 기록"}</h4>
+        <dl className="md-facts-grid">
+          {imported ? <div><dt>MLflow 모델</dt><dd>{imported.mlflow_model} v{imported.mlflow_version}</dd></div>
+            : <div><dt>학습 데이터</dt><dd>{datasetName ?? "미기록"}</dd></div>}
+          <div><dt>학습 점수 계산</dt><dd>{recordedRows(creation.training_score_summary.score_count)}</dd></div>
+        </dl>
+        <ModelTrainingInput model={creation} />
+      </section>
+      {Object.keys(creation.params).length>0 && <details className="md-disclosure">
+        <summary>학습 설정</summary>
+        <dl className="md-facts-grid">{Object.entries(creation.params).map(([name,value])=>
+          <div key={name}><dt>{name}</dt><dd><code>{JSON.stringify(value)}</code></dd></div>)}</dl>
+      </details>}
+    </>}
+    <details className="md-disclosure">
+      <summary>실행 환경 및 식별자</summary>
+      <dl className="md-facts-grid">
+        <div><dt>모델 버전 ID</dt><dd><code>{model.id}</code></dd></div>
+        {creation && <><div><dt>{imported ? "연결 작업" : "학습 작업"}</dt><dd><code>{creation.job_id}</code></dd></div>
+          {imported ? imported.run_id && <div><dt>MLflow Run</dt><dd><code>{imported.run_id}</code></dd></div>
+            : <><div><dt>데이터 ID</dt><dd><code>{creation.dataset_id}</code></dd></div>
+              <div><dt>데이터 버전</dt><dd><code>{creation.dataset_version}</code></dd></div></>}</>}
+        {libraries.map(([key,value])=><div key={key}><dt>{key==="scikit_learn" ? "scikit-learn" : key}</dt><dd>{String(value)}</dd></div>)}
+      </dl>
+    </details>
   </section>;
 }

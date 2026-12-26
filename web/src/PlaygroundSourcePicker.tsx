@@ -9,6 +9,21 @@ import { checkModelDatasetInput, ModelDatasetCompatibility } from "./ModelDatase
 import { schemaColumns } from "./ModelInputPreparation";
 import type { Dataset, Job, JobSummary, JobPage, ModelRevision, Preview, ScoringObservations, ScoringResult } from "./types";
 
+/** 저장 실험을 URL과 입력 선택기 양쪽에서 동일한 계약으로 복원한다. */
+export async function loadPlaygroundExperiment(model: ModelRevision, jobId: string): Promise<ObservationExperiment> {
+  const detail = await request<Job>("/api/jobs/" + encodeURIComponent(jobId));
+  const score = detail.result?.anomaly_score;
+  if (detail.id !== jobId || detail.kind !== "ml_playground" || detail.status !== "Succeeded" ||
+      detail.spec.model_revision_id !== model.id || typeof score !== "number" || !Number.isFinite(score))
+    throw new Error("이 모델의 완료된 입력을 확인하지 못했습니다.");
+  const values = detail.spec.features;
+  if (!values || typeof values !== "object" || Array.isArray(values)) throw new Error("저장된 입력 정보가 없습니다.");
+  const prepared = observationInputForPlayground(model, values as Record<string, unknown>);
+  if (!prepared.fields) throw new Error("저장된 입력의 자료형을 확인하세요.");
+  return { id: "job:" + jobId, jobId, rowIndex: 0, modelRevisionId: model.id,
+    sourceName: "이전 실험 · " + formatRecordedAt(detail.created_at), fields: prepared.fields, originalScore: score, job: detail };
+}
+
 type SourceMode = "observations" | "dataset" | "history" | "manual";
 type JobKind = "ml_score" | "ml_playground";
 const ROW_LIMIT = 8;
@@ -90,7 +105,7 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
     void request<ScoringResult>(path).then(async result => {
       if (result.id !== scoreId || result.model_revision_id !== model.id) throw new Error("선택한 모델과 분석 결과가 다릅니다.");
       const rows = await request<ScoringObservations>(path + "/observations?limit=" + ROW_LIMIT);
-      if (rows.result_id !== result.id) throw new Error("관측값의 결과 판본이 다릅니다.");
+      if (rows.result_id !== result.id) throw new Error("관측값과 분석 결과 불일치");
       if (active) setScoreRows({ id: scoreId, result, rows, error: "" });
     }).catch(cause => { if (active) setScoreRows({ id: scoreId, result: null, rows: null, error: formatError(cause) }); });
     return () => { active = false; };
@@ -119,7 +134,7 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
     try {
       const page = await request<ScoringObservations>("/api/ml/scoring/results/" + encodeURIComponent(scoreId) +
         "/observations?limit=" + ROW_LIMIT + "&cursor=" + encodeURIComponent(cursor));
-      if (page.result_id !== scoreId) throw new Error("관측값의 결과 판본이 다릅니다.");
+      if (page.result_id !== scoreId) throw new Error("관측값과 분석 결과 불일치");
       setScoreRows(previous => previous?.id === scoreId && previous.rows
         ? { ...previous, error: "", rows: { ...page, items: [...new Map([...previous.rows.items, ...page.items].map(row => [row.row_index, row])).values()] } }
         : previous);
@@ -129,17 +144,7 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
   async function historyInput(item: JobSummary) {
     setHistoryBusy(item.id); setHistoryError("");
     try {
-      const detail = await request<Job>("/api/jobs/" + encodeURIComponent(item.id));
-      const score = detail.result?.anomaly_score;
-      if (detail.id !== item.id || detail.kind !== "ml_playground" || detail.status !== "Succeeded" ||
-          detail.spec.model_revision_id !== model.id || typeof score !== "number" || !Number.isFinite(score))
-        throw new Error("이 모델의 완료된 입력을 확인하지 못했습니다.");
-      const values = detail.spec.features;
-      if (!values || typeof values !== "object" || Array.isArray(values)) throw new Error("저장된 입력 정보가 없습니다.");
-      const prepared = observationInputForPlayground(model, values as Record<string, unknown>);
-      if (!prepared.fields) throw new Error("저장된 입력의 자료형을 확인하세요.");
-      onSelectInput({ id: "job:" + item.id, jobId: item.id, rowIndex: 0, modelRevisionId: model.id,
-        sourceName: "이전 실험 · " + formatRecordedAt(item.created_at), fields: prepared.fields, originalScore: score, job: detail });
+      onSelectInput(await loadPlaygroundExperiment(model, item.id));
     } catch (cause) { setHistoryError(formatError(cause)); }
     finally { setHistoryBusy(""); }
   }
@@ -194,7 +199,7 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
         <button type="button" className="secondary" onClick={() => setMode("dataset")}>등록 데이터에서 선택 →</button>
         <button type="button" className="ghost" onClick={() => setMode("manual")}>직접 입력</button>
       </div>}
-      {scores.cursor && <button type="button" className="ghost" disabled={scores.more} onClick={() => void scores.loadMore()}>이전 분석 더 보기</button>}
+      {scores.cursor && <button type="button" className="ghost" disabled={scores.more} onClick={() => void scores.loadMore()}>이전 분석 추가 조회</button>}
     </div>}
     {mode === "dataset" && <div className="source-body">
       <div className="source-select-field"><span>등록 데이터</span><WorkbenchSelect label="등록 데이터" value={selectedDataset} onChange={setSelectedDataset}
@@ -211,7 +216,7 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
       {dataState?.error && <p role="alert">{dataState.error} <button type="button" className="ghost" onClick={() => setRetry(v => v+1)}>다시 조회</button></p>}
       {dataState?.data && !compatible && <ModelDatasetCompatibility model={model} columns={cols} onPrepare={onPrepareData ? () => onPrepareData(selectedDataset) : undefined} />}
       {compatible && dataState?.data && <div className="source-observations">
-        <div className="source-list-header"><span>실제 미리보기 관측값</span><span>아직 계산하지 않음</span></div>
+        <div className="source-list-header"><span>데이터 관측값</span><span>계산 전</span></div>
         {dataState.data.rows.map((row,index) => {
           const prepared = observationInputForPlayground(model,row);
           return <button type="button" className="source-row" key={index} disabled={!prepared.fields} onClick={() => datasetInput(row,index)}>
@@ -232,7 +237,7 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
         <strong>{typeof item.result?.anomaly_score === "number" ? item.result.anomaly_score.toFixed(4) : "—"}</strong><span>선택 →</span>
       </button>)}</div>
       {!history.loading && !history.items.length && <p className="muted">저장된 실험 없음</p>}
-      {history.cursor && <button type="button" className="ghost" disabled={history.more} onClick={() => void history.loadMore()}>이전 실험 더 보기</button>}
+      {history.cursor && <button type="button" className="ghost" disabled={history.more} onClick={() => void history.loadMore()}>이전 실험 추가 조회</button>}
     </div>}
     {mode === "manual" && <div className="source-body source-manual">
       {exampleValues(model) && <button type="button" className="surface-button source-manual-option" onClick={() => onDirect("reference")}>

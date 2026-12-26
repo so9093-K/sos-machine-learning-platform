@@ -259,21 +259,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,su
 }
 .workspace-link small { font-size:11px; color:var(--sos-muted); }
 
-/* 홈: 제품 영역과 모델 제공 상태를 함께 표시한다. */
-.platform-home { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--sos-section-gap); min-width:0; }
-.platform-compact-list { display:grid; grid-template-columns:minmax(0,1fr); gap:1px; }
-:is(button, a).platform-list-link.ghost { min-width:0; width:100%; display:flex; justify-content:space-between;
-  align-items:center; gap:12px; text-align:left; border-bottom:1px solid var(--sos-border);
-  padding:12px 4px; border-radius:0; color:var(--sos-text); font-size:var(--sos-body-size); text-decoration:none; }
-:is(button, a).platform-list-link.ghost:hover { color:var(--sos-accent); }
-a.platform-list-link.ghost span { color:var(--sos-muted); font-size:12px; }
-.platform-analysis { display:grid; min-width:0; gap:4px; }
-.platform-analysis-meta { display:flex; flex-wrap:wrap; gap:2px 12px; color:var(--sos-muted); font-size:var(--sos-caption-size); }
+/* 분석 이력의 제목과 조건을 한 줄에 표시한다. */
 .analysis-history-entry { display:flex; align-items:center; gap:6px 12px; flex-wrap:wrap; text-align:left; min-width:0; }
 .analysis-history-entry .platform-resource-name { flex:1 1 12rem; }
-.analysis-history-entry time, .platform-analysis time { color:var(--sos-muted); font-size:var(--sos-caption-size); font-variant-numeric:tabular-nums; }
+.analysis-history-entry time { color:var(--sos-muted); font-size:var(--sos-caption-size); font-variant-numeric:tabular-nums; }
 .platform-resource-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.platform-list-link small { color:var(--sos-muted); font-size:var(--sos-caption-size); flex-shrink:0; }
 @media(max-width:850px) {
   .platform-nav { display:grid; gap:10px; }
   .platform-nav-group { display:flex; align-items:center; flex-wrap:wrap; }
@@ -281,12 +271,7 @@ a.platform-list-link.ghost span { color:var(--sos-muted); font-size:12px; }
   .global-nav a.workspace-link { width:auto; }
   .topic-navigation { flex-basis:100%; width:100%; }
 }
-@media(max-width:620px) {
-  .platform-home .panel-head { margin-bottom:12px; gap:8px; }
-  .platform-home .platform-list-link.ghost { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; }
-  .platform-analysis { gap:3px; }
-  .platform-list-link small { color:var(--sos-accent); }
-}
+
 
 /* 불변 ML 리소스: 실행 폼과 판본 상세를 분리하며 ID·근거가 긴 경우에도 읽을 수 있게 한다. */
 .ml-resource-workspace { display:grid; gap:16px; min-width:0; }
@@ -977,7 +962,6 @@ main details > summary { cursor:pointer; font-size:13px; font-weight:600; color:
 
 /* 데이터와 모델을 탐색하는 진입점, 모델 체험은 같은 업무 공간의 시각 체계를 공유한다. */
 
-.workspace-recent { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:24px; align-items:start; }
 .model-discovery { display:grid; gap:24px; min-width:0; }
 .model-discovery .model-version-identity .model-discovery-name { color:var(--sos-text); font-size:16px; font-weight:650; }
 .model-discovery-topics { display:grid; gap:12px; }
@@ -1261,7 +1245,7 @@ input[type="range"]::-moz-range-thumb { width:12px; height:12px; border-radius:5
   .workspace-header { gap:8px; }
   .workspace-heading h1 { font-size:21px; }
   .account-menu-trigger span { display:none; }
-  .workspace-recent { grid-template-columns:1fr; }
+
 }
 
 /* 분석 결과: 동일 점수의 순위 범위와 분포, 관측값 목록·상세를 연동한다. */
@@ -1336,20 +1320,7 @@ button.shap-contribution-row[aria-pressed="true"] { background:var(--sos-accent-
   .shap-contribution-row strong { grid-column:2; grid-row:1; }
 }
 
-/* 홈·작업 이력·운영: 자원을 다시 찾거나 상태를 확인하는 작업 중심 표면. */
-.workspace-launch { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;
-  padding:10px 0 25px; border-bottom:1px solid var(--sos-border); }
-.workspace-launch h2 { font-size:23px; letter-spacing:-.025em; }
-.workspace-launch p { color:var(--sos-muted); margin-top:5px; }
-.workspace-launch-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-.workspace-launch-actions button,.home-row-action { display:inline-flex; align-items:center; gap:8px; }
-.workspace-recent .panel { background:transparent; border:0; padding:6px 0; }
-.workspace-recent .panel-head h2 { display:flex; gap:8px; align-items:center; font-size:18px; }
-.workspace-recent .panel-head h2 svg { color:var(--sos-muted); }
-.workspace-recent .panel-head { margin-bottom:13px; }
-.platform-compact-list { border-top:1px solid var(--sos-border); }
-.platform-list-link.ghost { padding:15px 2px; }
-.home-row-action { flex-shrink:0; color:var(--sos-muted); }
+/* 작업 이력·운영: 상태와 작업 결과를 중심으로 읽는다. */
 .activity-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:17px; }
 .activity-toolbar input { min-width:160px; flex:1 1 240px; }
 .ml-activity-row { padding:15px 0; gap:9px 18px; }

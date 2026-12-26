@@ -8,20 +8,24 @@ export function DataPreviewGrid({ data, columns = Object.keys(data.schema), labe
   data: Preview; columns?: string[]; label: string; inspect?: boolean;
 }) {
   const [selection, setSelection] = useState("");
+  const [rowSelection, setRowSelection] = useState<{data: Preview; index: number} | null>(null);
+  const [search, setSearch] = useState("");
+  const rowIndex = rowSelection?.data === data ? rowSelection.index : null;
+  const selectedRow = rowIndex === null ? undefined : data.rows[rowIndex];
   const selected = columns.includes(selection) ? selection : "";
   const rows = selected ? data.rows.map(row => row[selected]) : [];
   const count = rows.filter(value => value == null).length;
   const numeric = rows.filter((value): value is number => typeof value === "number" && Number.isFinite(value));
-  return <div className={"dw-grid-layout" + (inspect && selected ? " dw-grid-inspecting" : "")}>
+  return <div className={"dw-grid-layout" + (inspect && (selected || selectedRow) ? " dw-grid-inspecting" : "")}>
     <div className="table-scroll" tabIndex={0} role="region" aria-label={label}>
       <table className="dw-grid"><thead><tr><th scope="col" className="dw-row-index">#</th>
         {columns.map(name => <th key={name} scope="col" data-selected={name === selected}>
-          {inspect ? <button type="button" className="ghost dw-select-link" onClick={() => setSelection(value => value === name ? "" : name)}
+          {inspect ? <button type="button" className="ghost dw-select-link" onClick={() => { setRowSelection(null); setSelection(value => value === name ? "" : name); }}
             aria-pressed={selected === name} title={name}>{activityFeatureLabel(name)}<small>{formatDtype(data.schema[name])}</small></button>
           : <><span title={name}>{activityFeatureLabel(name)}</span><small>{formatDtype(data.schema[name])}</small></>}
         </th>)}
-      </tr></thead><tbody>{data.rows.map((row,index) => <tr key={index}>
-        <td className="dw-row-index">{index + 1}</td>
+      </tr></thead><tbody>{data.rows.map((row,index) => <tr key={index} data-selected={rowIndex === index}>
+        <td className="dw-row-index">{inspect ? <button type="button" className="ghost dw-row-trigger" aria-label={`${index + 1}행 상세`} aria-pressed={rowIndex === index} onClick={() => {setSelection(""); setSearch(""); setRowSelection(rowIndex === index ? null : {data, index});}}>{index + 1}</button> : index + 1}</td>
         {columns.map(name => <td key={name} className={name === selected ? "dw-column-active" : undefined}
           title={row[name] === null || row[name] === undefined ? "결측값" : String(row[name])}>
           {row[name] == null ? <span className="null">NULL</span> : String(row[name])}
@@ -29,6 +33,11 @@ export function DataPreviewGrid({ data, columns = Object.keys(data.schema), labe
       </tr>)}</tbody></table>
       {!data.rows.length && <p className="dw-grid-empty muted">조회 결과 없음</p>}
     </div>
+    {inspect && selectedRow && <aside className="dw-inspector" aria-label="선택 행 상세">
+      <div className="dw-section-head"><h4>{(rowIndex ?? 0) + 1}행 상세</h4><button type="button" className="ghost" onClick={() => setRowSelection(null)}>닫기</button></div>
+      <input type="search" aria-label="행의 컬럼 검색" placeholder="컬럼 검색" value={search} onChange={event => setSearch(event.target.value)}/>
+      <dl className="dw-row-facts">{Object.entries(selectedRow).filter(([name]) => [name, activityFeatureLabel(name)].some(label => label.toLocaleLowerCase().includes(search.toLocaleLowerCase()))).map(([name,value]) => <div key={name}><dt title={name}>{activityFeatureLabel(name)}</dt><dd>{value == null ? "결측값" : String(value)}</dd></div>)}</dl>
+    </aside>}
     {inspect && selected && <aside className="dw-inspector" aria-label="선택 컬럼 정보">
       <div className="dw-section-head"><h4>컬럼 정보</h4><button className="ghost" type="button" onClick={() => setSelection("")}>닫기</button></div>
       <div><strong>{activityFeatureLabel(selected)}</strong>{activityFeatureLabel(selected) !== selected && <p className="muted">{selected}</p>}</div>

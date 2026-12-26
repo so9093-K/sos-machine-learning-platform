@@ -284,7 +284,7 @@ export function MLScoringPanel({
       </div>}
       {selectedJob.status === "Succeeded" &&
         !hasResultReference &&
-        <p role="alert">점수 계산은 완료됐지만 결과 참조가 없습니다. 작업 이력에서 실행 근거를 확인해 주세요.</p>}
+        <p role="alert">점수 계산은 완료됐지만 결과 참조가 없습니다. 작업 이력에서 실행 기록를 확인해 주세요.</p>}
       {selectedJob.status === "Succeeded" && hasResultReference &&
         resultError && <div role="alert" className="notice-blocked">
           <p>점수 계산은 완료됐지만 결과를 불러오지 못했습니다: {resultError}</p>
@@ -293,14 +293,14 @@ export function MLScoringPanel({
         </div>}
       {selectedJob.status === "Succeeded" && hasResultReference &&
         !visibleResult && !resultError &&
-        <p role="status">완료된 분석의 결과 판본을 조회하는 중입니다.</p>}
+        <p role="status">분석 결과 조회 중</p>}
       {visibleResult && <div className="scoring-result-complete">
         {model.creation_evidence_visible && visibleResult.dataset_id === model.dataset_id && visibleResult.dataset_version === model.dataset_version &&
-          <p className="hint">학습 데이터와 동일 판본</p>}
+          <p className="hint">동일 학습 데이터</p>}
         <div className="analysis-complete-summary">
           <CheckCircle2 size={26} aria-hidden="true" />
           <div><strong>분석 완료</strong><p>{visibleResult.row_count.toLocaleString("ko-KR")}개 관측값 · 점수 결과 생성</p></div>
-          <button type="button" onClick={() => onOpenResult(visibleResult.id)}>분석 결과 열기</button>
+          <button type="button" onClick={() => onOpenResult(visibleResult.id)}>분석 결과 상세</button>
         </div>
         {(typeof visibleResult.ranking_metrics?.average_precision === "number" ||
           typeof visibleResult.ranking_metrics?.roc_auc === "number") && <details>
@@ -331,7 +331,7 @@ export function MLScoringPanel({
         파일 등록 후 별도 분석 실행. 입력 조건: 모델 특성 이름 및 자료형 일치.</p>
       {uploading && <div role="status" className="scoring-upload-status">
         <p>{uploadProgress?.phase === "registering"
-          ? "파일 전송 완료 · 서버에서 검증하고 데이터를 등록하고 있습니다."
+          ? "파일 전송 완료 · 데이터 등록 중"
           : `파일 전송 중 · ${uploadProgress?.total ? Math.floor(100 * uploadProgress.loaded / uploadProgress.total) : 0}%`}</p>
         {uploadProgress?.phase === "transferring" && uploadProgress.total > 0 &&
           <progress max={uploadProgress.total} value={uploadProgress.loaded} aria-label="파일 전송 진행률" />}
@@ -395,7 +395,7 @@ export function MLScoringPanel({
     {checkedColumns && <ModelDatasetCompatibility model={model} columns={columns}
       onPrepare={onPrepareInput && datasetId ? () => onPrepareInput(datasetId) : undefined} />}
     {model.creation_evidence_visible && datasetId === model.dataset_id && <p className="hint">
-      학습 데이터 ID와 일치 · 판본 확인 필요
+      학습 데이터 ID와 일치 · 버전 확인 필요
     </p>}
     {!datasetId && <p className="scoring-action-hint">분석 데이터 선택</p>}
     {datasetId && !inputReady && columnStatus === "loading" && <p className="scoring-action-hint">입력 구조 확인 중</p>}
@@ -406,7 +406,7 @@ export function MLScoringPanel({
     {datasets.length > 0 && fileInput}
     <details className="scoring-input-guidance">
       <summary>입력 조건과 결과 해석 안내</summary>
-      <p className="hint">모델 학습 때의 Feature 이름·자료형이 일치해야 합니다. 실제 값은 실행 시 검증합니다.
+      <p className="hint">모델 학습 때의 특성 이름·자료형이 일치해야 합니다. 값의 유효성은 계산 시 확인합니다.
         평가 레이블: 순위 지표 산정. 관측 시각: 명시적 시간대의 원본 시각 보존. 시간 분할과 독립 평가는 별도 설정.</p>
     </details>
     <details className="scoring-history" onToggle={event => {
@@ -439,7 +439,7 @@ export function MLScoringPanel({
       </div>;
       return selectedJob
         ? <details key={visibleResult ? "completed" : "selected"} className="scoring-next-analysis">
-            <summary>다른 데이터 분석</summary>{form}</details>
+            <summary>데이터 분석</summary>{form}</details>
         : form;
     })()}
   </section>;

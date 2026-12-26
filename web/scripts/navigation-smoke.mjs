@@ -15,6 +15,11 @@ try {
   const { routeAt, routeFromPath, contextPath, nextNavigationContext, resourcePath } =
     await vite.ssrLoadModule("/src/PlatformNavigation.tsx");
 
+  assert.equal(routeAt("/", "").tab, "overview");
+  assert.deepEqual(routeAt("/explanations", "?scoring=score-v1").resource, { kind: "scoring", id: "score-v1" });
+  assert.deepEqual(routeFromPath(contextPath("playground", { modelId: "m-1", playgroundJobId: "run-1" })).context,
+    { modelId: "m-1", playgroundJobId: "run-1" });
+
   const scoringId = "score-v1";
   const first = routeAt("/evaluations", "?scoring=" + scoringId);
   assert.equal(first.tab, "evaluations");
@@ -272,7 +277,7 @@ try {
   const { producedThreshold } = await vite.ssrLoadModule("/src/ModelCreationEvidence.tsx");
   const producedModel = evaluation => ({ source_kind: "mlflow_registry", source: { training: { evaluation } } });
   assert.deepEqual(producedThreshold(producedModel({ alert_fraction: 0.005, calibration_threshold: 0.6267 })),
-    { threshold: 0.6267, condition: "Calibration 구간의 점수 상위 0.5%" });
+    { threshold: 0.6267, condition: "판정 기준 산정 구간의 점수 상위 0.5%" });
   assert.equal(producedThreshold(producedModel({ calibration_threshold: 0 })).threshold, 0);
   assert.equal(producedThreshold(producedModel(undefined)), null);
   assert.equal(producedThreshold({ source_kind: "mlflow_registry" }), null);

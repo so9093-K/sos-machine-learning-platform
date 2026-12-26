@@ -29,7 +29,7 @@ type TopicInput = {
 export const learningTypeGuides: Record<string, Guide> = {
   unsupervised: {
     title: "비지도 학습",
-    summary: "정답이 표시되지 않은 데이터에서 반복되는 구조와 그 구조를 벗어난 관측을 찾아냅니다.",
+    summary: "데이터의 반복 패턴, 유사 관측 그룹 및 이례적인 관측 탐색",
     uses: [
       { title: "비레이블 데이터", text: "레이블 수집이 제한적인 데이터의 구조 및 변화 탐색." },
       { title: "규칙에 없던 변화", text: "학습 패턴 대비 신규 변화 탐색." },
@@ -55,12 +55,14 @@ export const taskGuides: Record<string, Guide> = {
   },
 };
 
-export const topicGuides: Record<string, Guide & { route: "topic"; input: TopicInput;
+export const topicGuides: Record<string, Guide & { route: "topic"; input: TopicInput; inputUnit: string; outputUse: string;
   /** 이 주제의 공개 기준 데이터를 가져올 때 무엇을 얻는지. 없으면 가져오기를 보이지 않는다. */
   publicData?: string }> = {
   activity_anomaly: {
     route: "topic",
     title: "활동 이상 탐지",
+    inputUnit: "사용자·호스트의 관측 구간별 활동 집계",
+    outputUse: "파일·프로세스·네트워크 활동 중 먼저 살펴볼 관측을 고르는 데 사용합니다.",
     summary: "사용자·호스트의 활동 집계에서 평소와 다른 패턴을 찾아 먼저 살펴볼 대상을 좁힙니다.",
     uses: [
       { title: "검토 대상 선별", text: "많은 사용자·호스트 중 평소와 가장 다르게 활동한 관측부터 확인합니다." },
@@ -74,19 +76,21 @@ export const topicGuides: Record<string, Guide & { route: "topic"; input: TopicI
   network_flow_anomaly: {
     route: "topic",
     title: "네트워크 흐름 이상 탐지",
+    inputUnit: "연결 한 건의 패킷·전송량·시간 등 흐름 통계",
+    outputUse: "평소와 다른 연결을 찾아 조사 순서를 정하는 데 사용합니다.",
     summary: "연결 단위 흐름 통계에서 평소 트래픽과 다른 흐름을 찾아 먼저 검토할 연결을 좁힙니다.",
-    publicData: "공개 흐름 데이터는 데이터 탐색에서 가져올 수 있습니다. 점수 분포 및 검토 대상 탐색, 평가 레이블 기반 순위 지표·정밀도·재현율 산정. 평가 결과의 적용 범위는 해당 데이터셋입니다.",
+    publicData: "흐름 데이터의 이상 점수 분포, 검토 우선순위 및 레이블 기반 평가",
     uses: [
       { title: "검토 대상 선별", text: "하루 수십만 개의 흐름 중 평소 트래픽과 가장 다른 흐름부터 확인합니다." },
       { title: "평소와의 차이 확인", text: "패킷 길이·도착 간격·TCP 플래그 중 어떤 값이 학습 기준과 달랐는지 흐름별로 비교합니다." },
-      { title: "검토 기준 설정", text: "점수 분포에서 검토할 대상을 정하고, 평가 레이블을 기준으로 포착 정도를 산정합니다." },
+      { title: "검토 기준 설정", text: "현재 네트워크에서 감당할 수 있는 검토량에 맞춰 점수가 높은 연결부터 확인합니다." },
     ],
     input: {
       summary: "입력: 흐름 추출 도구의 연결별 숫자형 통계 특성. 원본 헤더 이름 사용. 흐름 ID·IP·포트·프로토콜·관측 시각은 부가 정보입니다. PCAP의 흐름 추출은 입력 준비 단계에 해당합니다.",
       steps: [
-        { title: "1. 흐름 통계 생성", text: "pcap을 CIC-IDS2017 정정판(CNS2022)을 만든 수정 CICFlowMeter로 변환합니다(Flow Timeout 120초·Activity Timeout 5초). 같은 도구·설정이어야 Feature의 의미가 학습 데이터와 같습니다." },
+        { title: "1. 흐름 통계 생성", text: "PCAP을 연결 단위 통계로 변환합니다. 선택한 모델의 상세에서 학습 데이터에 사용된 흐름 추출 도구와 설정을 확인하고 같은 의미의 특성을 만듭니다." },
         { title: "2. 데이터 등록 및 확인", text: "CSV를 등록하면 입력 조건과 이름·자료형을 대조합니다. 이름·자료형만 다르면 데이터 준비에서 맞출 수 있습니다." },
-        { title: "3. 무한값 정리", text: "지속 시간이 0인 흐름은 Flow Bytes/s·Flow Packets/s가 무한대로 기록됩니다. 데이터 준비의 '무한값을 결측으로'를 적용하면 학습 기준값으로 대체해 계산합니다." },
+        { title: "3. 무한값 정리", text: "일부 흐름 추출 도구는 지속 시간이 0이면 초당 전송량을 무한값으로 기록합니다. 데이터 준비에서 결측으로 변환하고 선택 모델의 결측 처리 조건을 확인합니다." },
         { title: "4. 내 네트워크의 판정 기준 설정", text: "다른 망의 트래픽으로 학습한 모델은 우리 망의 평범한 연결도 높은 점수로 볼 수 있습니다. 모델 설명에서 학습 데이터를 확인하고, 판정 기준은 우리 데이터의 점수 분포로 정합니다." },
       ],
     },
@@ -235,7 +239,7 @@ function DiagramFrame({ label, children }: { label: string; children: ReactNode 
 /** 정답 없는 데이터 → 평소 구조 학습 → 찾아낸 것. */
 export function UnsupervisedDiagram() {
   return <DiagramFrame label="정답 없는 데이터에서 평소 구조를 학습해 묶음, 벗어난 관측, 핵심 요약을 찾는 비지도 학습의 개념도">
-    <text x={20} y={26} className="diagram-title">1. 정답이 없는 데이터</text>
+    <text x={20} y={26} className="diagram-title">1. 관측 데이터</text>
     <rect x={20} y={40} width={210} height={190} rx={10} className="diagram-box" />
     <Dots points={[...groupA, ...groupB, ...strays]} className="diagram-dot" />
     <Arrow x={240} y={135} />

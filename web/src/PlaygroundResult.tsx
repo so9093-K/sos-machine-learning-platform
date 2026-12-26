@@ -1,5 +1,5 @@
 import { activityFeatureLabel, formatFeaturePair } from "./feature-presentation";
-import { ScoreDistribution, ScoreMeaning, scoreText } from "./ScoreDistribution";
+import { ScoreDistribution, scoreText } from "./ScoreDistribution";
 import { modelTrainingHistogram } from "./score-distribution";
 import type { Experiment } from "./ModelLabPlayground";
 import type { ModelRevision } from "./types";
@@ -34,7 +34,7 @@ export function PlaygroundResult({ model, run, comparison, editing, onEdit }: {
     {histogram && <ScoreDistribution histogram={histogram} compact label="학습 점수 분포"
       markers={[{ label: comparison ? "B · 이번 점수" : "이번 점수", score: run.score },
         ...(comparison ? [{ label: "A · 비교 점수", score: comparison.score, kind: "comparison" as const }] : [])]} />}
-    <ScoreMeaning />
+    <p className="pg-score-interpretation">점수가 클수록 학습 패턴과 다른 관측으로 평가됩니다. 같은 모델로 계산한 관측끼리 검토 순서를 정하는 데 활용할 수 있습니다.</p>
     {comparison && changed.length > 0 && <div className="pg-changes">
       <h4>입력 비교 · {changed.length}개 변경</h4>
       {changed.slice(0, 3).map(name => {

@@ -1,7 +1,8 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { ApiError, formatError, request } from "./api";
-import { modelEvaluationLabel } from "./analysis-history";
+import { appliedPolicyLabel, modelEvaluationLabel } from "./analysis-history";
 import { EvaluationSummary } from "./EvaluationSummary";
+import { EvaluationMetricCells, EvaluationMetricHeaders } from "./PublishedEvaluations";
 import { formatRecordedAt, policyModeLabel, scoreDirectionLabel } from "./display-format";
 import type { MLResourceKind } from "./PlatformNavigation";
 import type { DecisionPolicyRevision, ModelEvaluation, ModelEvaluationPage, ScoringResult } from "./types";
@@ -13,11 +14,11 @@ function failure(cause: unknown): Failure {
 
 function EvidenceFailure({ error, onRetry }: { error: Failure; onRetry: () => void }) {
   return <div role="alert">
-    <p>{error.restricted ? "평가 근거 접근 불가" : "평가 근거 조회 실패"} · {error.message}</p>
+    <p>{error.restricted ? "평가 접근 제한" : "평가 조회 실패"} · {error.message}</p>
     <p className="hint">{error.restricted
-      ? "이 계정의 열람 권한 또는 결과의 현재 상태를 확인하세요. 모델 제공은 공급자의 비공개 평가를 공개하지 않습니다."
+      ? "이 계정의 열람 권한 또는 결과의 현재 상태를 확인하세요. 모델 제공은 제한된 평가는 해당 권한으로만 조회할 수 있습니다."
       : "평가 부재로 판단할 수 없습니다. 다시 조회해 주세요."}</p>
-    <button type="button" className="secondary" onClick={onRetry}>평가 근거 다시 조회</button>
+    <button type="button" className="secondary" onClick={onRetry}>재조회</button>
   </div>;
 }
 
@@ -42,38 +43,38 @@ function EvaluationEvidenceDetails({ modelId, evaluation, onOpenResource }: {
     ]).then(([scoring, policy]) => {
       if (scoring.id !== evaluation.scoring_result_id || scoring.model_revision_id !== modelId ||
         (policy && policy.id !== evaluation.policy_revision_id)) {
-        throw new Error("평가·점수·모델의 판본 참조가 일치하지 않습니다. 근거를 표시하지 않습니다.");
+        throw new Error("평가 대상 모델과 분석 결과 불일치");
       }
       if (active) setState({ scoring, policy });
     }).catch(cause => { if (active) setError(failure(cause)); });
     return () => { active = false; };
   }, [modelId, evaluation.id, revision]);
   if (error) return <EvidenceFailure error={error} onRetry={() => setRevision(value => value + 1)} />;
-  if (!state) return <p role="status">평가의 모델·입력·정책 참조 확인 중…</p>;
+  if (!state) return <p role="status">평가 상세 조회 중</p>;
   const { scoring, policy } = state;
   const scope = scoring.score_summary.temporal_scope as Record<string, unknown> | undefined;
   const start = scope?.partition === "test" ? scope.calibration_end : scope?.partition === "calibration" ? scope.train_end : null;
   const end = scope?.partition === "calibration" ? scope.calibration_end : null;
-  return <div className="model-evaluation-detail">
-    <h4>{scope?.partition === "test" ? "Test 평가 결과" : "점수 결과 평가"}</h4>
-    <p className="model-evaluation-subject">{modelEvaluationLabel(evaluation)}</p>
-    <p className="hint">기록 평가 · {formatRecordedAt(evaluation.created_at)}</p>
+  return <div className="md-eval-detail">
+    <h4>{scope?.partition === "test" ? "평가 구간 결과" : "선택 평가"}</h4>
+    <p className="md-eval-subject">{modelEvaluationLabel(evaluation)}</p>
+    <p className="hint">평가 · {formatRecordedAt(evaluation.created_at)}</p>
     <EvaluationSummary evaluation={evaluation} />
     <div className="ml-resource-actions">
       <button type="button" className="secondary" onClick={() => onOpenResource("evaluation", evaluation.id)}>평가 상세 →</button>
       <button type="button" className="secondary" onClick={() => onOpenResource("scoring", scoring.id)}>
-        {scope?.partition === "test" ? "Test 점수 결과 →" : "평가한 점수 결과 →"}</button>
+        {scope?.partition === "test" ? "평가 구간 결과 →" : "분석 결과 →"}</button>
       {policy && <button type="button" className="secondary" onClick={() => onOpenResource("policy", policy.id)}>판정 기준 →</button>}
     </div>
     <details>
-      <summary>평가 입력·점수·정책 조건</summary>
-      <p>Dataset 판본 · {scoring.dataset_id} · {scoring.dataset_version}</p>
+      <summary>분석 및 판정 조건</summary>
+      <p>데이터 버전 · {scoring.dataset_id} · {scoring.dataset_version}</p>
       <p>점수화 범위 · {scoring.row_count.toLocaleString("ko-KR")}행 · {scoreDirectionLabel(scoring.score_direction)}</p>
       {scope ? <p>기록된 시간 구간 · {String(scope.partition ?? "미확인")} · 시간 컬럼 {String(scope.timestamp_column ?? "미확인")}
         {typeof start === "string" && ` · ${formatRecordedAt(start)} 이상`}
         {typeof end === "string" && ` · ${formatRecordedAt(end)} 미만`}</p>
         : <p>시간 분할 미기록</p>}
-      {scoring.score_summary.training_data_reused === true && <p>학습 데이터와 동일 판본</p>}
+      {scoring.score_summary.training_data_reused === true && <p>동일 학습 데이터</p>}
       <p>평가 레이블 컬럼 · {scoring.label_column ?? "없음"}</p>
       <p>{policy ? `판정 기준 · ${policyModeLabel(policy.mode)} · 임계값 ${policy.threshold.toLocaleString("ko-KR", { maximumSignificantDigits: 6 })}`
         : "판정 기준 미적용"}</p>
@@ -89,7 +90,6 @@ export function ModelEvaluationEvidence({ modelId, onOpenResource, supplierEvide
   modelId: string; onOpenResource: (kind: MLResourceKind, id: string) => void;
   supplierEvidenceVisible: boolean | null;
 }) {
-  const selectId = useId();
   const [cursor, setCursor] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const [selectedId, setSelectedId] = useState("");
@@ -97,7 +97,7 @@ export function ModelEvaluationEvidence({ modelId, onOpenResource, supplierEvide
   const key = `${modelId}:${cursor ?? ""}:${revision}`;
   useEffect(() => {
     let active = true;
-    void request<ModelEvaluationPage>(`/api/ml/models/${encodeURIComponent(modelId)}/evaluations?limit=5` +
+    void request<ModelEvaluationPage>(`/api/ml/models/${encodeURIComponent(modelId)}/evaluations?limit=10` +
       (cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""))
       .then(page => { if (active) setState({ key, page, error: null }); })
       .catch(cause => { if (active) setState({ key, page: null, error: failure(cause) }); });
@@ -105,28 +105,31 @@ export function ModelEvaluationEvidence({ modelId, onOpenResource, supplierEvide
   }, [key]);
   const current = state?.key === key ? state : null;
   const page = current?.page;
-  const selected = page?.items.find(item => item.id === selectedId) ?? page?.items[0];
-  return <section className="model-evaluation-evidence" aria-label="모델 평가 근거">
-    <h3>평가 근거</h3>
-    {supplierEvidenceVisible === false && <p className="hint" role="status">
-      공급자의 평가 근거는 이 계정에 비공개입니다. 이 계정이 생성한 평가만 조회합니다.</p>}
-    {!current && <p role="status">모델의 평가 근거 확인 중…</p>}
+  const selected = page?.items.find(item => item.id === selectedId);
+  return <section className="md-model-evaluations" aria-label="모델 평가 이력">
+    <div className="md-section-title"><div><h3>평가 이력</h3>
+      <p>{supplierEvidenceVisible === false ? "내 평가 기록" : "접근 가능한 평가 기록"}</p></div></div>
+    {!current && <p role="status" className="muted">평가 목록 조회 중</p>}
     {current?.error && <EvidenceFailure error={current.error} onRetry={() => setRevision(value => value + 1)} />}
     {page && <>
-      {page.items.length > 0 && <p className="hint">기본 표시는 조회한 목록의 최근 평가입니다.
-        모델의 대표 평가나 승인된 성능을 뜻하지 않습니다.</p>}
-      {page.items.length === 0 && <p>{cursor ? "해당 페이지 평가 결과 없음"
-        : supplierEvidenceVisible === false ? "이 계정이 생성한 평가가 없습니다. 공급자의 평가 부재를 뜻하지 않습니다."
-          : "평가 결과 없음"}</p>}
-      {page.items.length > 1 && <div className="model-evaluation-picker"><label htmlFor={selectId}>평가 선택</label>
-        <select id={selectId} value={selected?.id ?? ""} onChange={event => setSelectedId(event.target.value)}>
-        {page.items.map(item => <option key={item.id} value={item.id}>
-          {`${modelEvaluationLabel(item)} · ${formatRecordedAt(item.created_at)}`}</option>)}
-      </select></div>}
+      {!page.items.length ? <p className="md-empty">평가 기록 없음</p> :
+        <div className="table-scroll md-eval-scroll" tabIndex={0} role="region" aria-label="평가 이력 비교표">
+          <table className="md-eval-table"><thead><tr>
+            <th scope="col">데이터</th><th scope="col">판정 기준</th><EvaluationMetricHeaders /><th scope="col">상세</th>
+          </tr></thead><tbody>{page.items.map(item => <tr key={item.id} data-selected={selected?.id === item.id}>
+            <td className="md-eval-subject"><strong>{item.dataset_name}</strong>
+              <small>{formatRecordedAt(item.created_at)}{item.label_coverage === "none" ? " · 레이블 없음" : ""}</small></td>
+            <td>{item.policy ? appliedPolicyLabel(item.policy,item.scoring_result_id) : "기준 미적용"}</td>
+            <EvaluationMetricCells decision={item.decision_metrics} ranking={item.ranking_metrics}/>
+            <td><button type="button" className="secondary" aria-expanded={selected?.id===item.id}
+              onClick={() => setSelectedId(id => id===item.id ? "" : item.id)}>{selected?.id===item.id ? "닫기" : "상세"}</button></td>
+          </tr>)}</tbody></table>
+        </div>}
+      {page.items.length > 0 && <p className="md-caption">— 미계산 또는 미정의 · 평가별 데이터 및 기준</p>}
       {selected && <EvaluationEvidenceDetails key={selected.id} modelId={modelId} evaluation={selected} onOpenResource={onOpenResource} />}
-      {(cursor || page.next_cursor) && <div className="ml-resource-actions">
+      {(cursor || page.next_cursor) && <div className="md-pagination">
         {cursor && <button type="button" className="secondary" onClick={() => { setCursor(null); setSelectedId(""); }}>최근 평가</button>}
-        {page.next_cursor && <button type="button" className="secondary" onClick={() => { setCursor(page.next_cursor!); setSelectedId(""); }}>이전 평가 5건</button>}
+        {page.next_cursor && <button type="button" className="secondary" onClick={() => { setCursor(page.next_cursor!); setSelectedId(""); }}>이전 평가</button>}
       </div>}
     </>}
   </section>;

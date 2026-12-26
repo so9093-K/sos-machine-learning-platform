@@ -3,11 +3,11 @@ import { Dialog } from "@base-ui/react/dialog";
 import { ArrowLeft, ArrowRight, Database, ChevronDown, X } from "lucide-react";
 import { WorkbenchSelect } from "./WorkbenchSelect";
 import "./model-workbench.css";
-import { PlaygroundSourcePicker } from "./PlaygroundSourcePicker";
+import { PlaygroundSourcePicker, loadPlaygroundExperiment } from "./PlaygroundSourcePicker";
 import { useOfferedModels } from "./useOfferedModels";
 import { useModelRevision } from "./ModelInputPreparation";
 import { formatError, request } from "./api";
-import { PublishedEvaluations } from "./PublishedEvaluations";
+import { algorithmLabel, modelVersionLabel } from "./display-format";
 import { ModelLabPlayground, observationInputForPlayground, type ObservationExperiment, type PlaygroundRun } from "./ModelLabPlayground";
 import { ModelApiUsage, servesModel } from "./ModelApiUsage";
 import { canApplyModel, modelAvailableForNewWork, useModelOffering } from "./ModelOffering";
@@ -43,7 +43,7 @@ function servingFor(items: ServingEndpoint[], modelId: string): ServingEndpoint 
  */
 export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAdministrator,
   canRun, canCancel, canInfer, onOpenResource, links, catalog, onAnalyze, onOpenCatalog, onOpenData,
-  observationSource, onClearObservation, onBackToResult, datasets, selectedDatasetId, hasMoreDatasets,
+  observationSource, onClearObservation, experimentJobId, onClearExperiment, onBackToResult, datasets, selectedDatasetId, hasMoreDatasets,
   onLoadMoreDatasets, onPrepareData }: {
   topicId?: string;
   preferredModelId?: string;
@@ -58,6 +58,8 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
   onOpenData: () => void;
   observationSource?: { resultId: string; rowIndex: number };
   onClearObservation: () => void;
+  experimentJobId?: string;
+  onClearExperiment?: () => void;
   onBackToResult: (id: string) => void;
   datasets: readonly Dataset[];
   selectedDatasetId?: string;
@@ -109,12 +111,13 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
     setInputChoice(null); setPickerOpen(false); setExperimentBusy(false);
   }, [chosenId]);
   // 같은 모델로 다른 저장 결과를 직접 열었을 때 이전 편집 내용을 가져오지 않는다.
-  useEffect(() => { if (observationSource) { setPickerOpen(false); setInputChoice(null); } },
-    [observationSource?.resultId, observationSource?.rowIndex]);
+  useEffect(() => { if (observationSource || experimentJobId) { setPickerOpen(false); setInputChoice(null); } },
+    [observationSource?.resultId, observationSource?.rowIndex, experimentJobId]);
   function chooseInput(input: ObservationExperiment | null, mode: "empty" | "reference" = "empty") {
     setInputChoice(previous => ({ modelId: chosenId, input, mode, revision: (previous?.revision ?? 0) + 1 }));
     setPickerOpen(false); setLastRun(null);
     if (observationSource) onClearObservation();
+    if (experimentJobId) onClearExperiment?.();
   }
 
   useEffect(() => {
@@ -129,19 +132,25 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
   const sourceId = observationSource?.resultId;
   const sourceRow = observationSource?.rowIndex;
   const sourceKey = chosen && sourceId && sourceRow !== undefined
-    ? `${chosenId}:${sourceId}:${sourceRow}` : null;
+    ? `${chosenId}:${sourceId}:${sourceRow}` : chosen && experimentJobId ? `${chosenId}:job:${experimentJobId}` : null;
   const [observation, setObservation] = useState<{ key: string; value: ObservationExperiment | null; error: string } | null>(null);
   const [observationRetry, setObservationRetry] = useState(0);
   useEffect(() => { setLastRun(null); }, [chosenId, sourceKey]);
   useEffect(() => {
-    if (!canRun || !sourceKey || !sourceId || sourceRow === undefined || !chosen) return;
+    if (!canRun || !sourceKey || !chosen) return;
     const model = chosen.model;
     let active = true;
     setObservation(null);
+    if (!sourceId || sourceRow === undefined) {
+      if (experimentJobId) void loadPlaygroundExperiment(model, experimentJobId)
+        .then(value => { if (active) setObservation({key: sourceKey, value, error: ""}); })
+        .catch(cause => { if (active) setObservation({key: sourceKey, value: null, error: formatError(cause)}); });
+      return () => { active = false; };
+    }
     const path = "/api/ml/scoring/results/" + encodeURIComponent(sourceId);
     void request<ScoringResult>(path).then(async result => {
       if (result.id !== sourceId || result.model_revision_id !== model.id)
-        throw new Error("관측값과 선택한 모델 판본이 일치하지 않습니다.");
+        throw new Error("관측값과 선택한 모델 버전이 일치하지 않습니다.");
       const rows = await request<ScoringObservations>(path + "/observations?row_index=" + sourceRow + "&limit=1");
       const row = rows.items.find(item => item.row_index === sourceRow);
       if (rows.result_id !== sourceId || !row || !Number.isFinite(row.anomaly_score))
@@ -165,7 +174,6 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
     const timer = window.setTimeout(() => setServingCheck(value => value + 1), SERVING_RECHECK_MS);
     return () => window.clearTimeout(timer);
   }, [preparing, serving]);
-  const evidence = chosenOffering.offering?.published_evaluations ?? [];
   if (topicId && catalog.items && !topic) return <section className="panel">
     <h2>알 수 없는 분석 주제</h2>
     <p className="muted">요청한 분석 주제를 찾을 수 없습니다. 모델 탐색에서 다시 선택하세요.</p>
@@ -196,7 +204,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
         <div><h2>모델 선택</h2><p className="muted">{guide?.summary ?? "모델을 선택하면 Playground에서 입력값과 모델 응답을 탐색할 수 있습니다."}</p></div>
         {models.length > 0 ? <div className="model-selection-list">{models.map(item =>
           <button className="surface-button model-selection-row" key={item.model.id} type="button" onClick={() => onSelectModel(item.model.id)}>
-            <span><strong>{modelDisplayName(item.model, topicId ? null : catalog.items)}</strong><small>{item.description}</small></span>
+            <span><strong>{modelDisplayName(item.model, topicId ? null : catalog.items)}</strong><small>{guide?.summary ?? (item.model.output_type === "anomaly_score_v1" ? "입력의 이례성을 점수로 계산합니다." : "모델 입력과 출력 조건을 확인할 수 있습니다.")}</small></span>
             <span className="model-selection-meta">{item.model.features.length}개 특성 · 제공 {formatRecordedAt(item.offered_at)}</span>
             <ArrowRight size={16} aria-hidden="true" />
           </button>)}</div> : <div className="model-selection-empty">
@@ -205,34 +213,46 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
           {!nextCursor && <button className="secondary" disabled={loadingModels} onClick={() => void catalogModels.refresh()}>제공 모델 다시 조회</button>}
         </div>}
       </section>}
-      {nextCursor && <button type="button" className="secondary"
+      {!chosen && nextCursor && <button type="button" className="secondary"
         disabled={loadingModels || catalogModels.loadingMore} onClick={() => void catalogModels.loadMore()}>
         모델 추가 조회</button>}
       {chosen && <>
-        <div className="experience-toolbar">{contextBar}<div className="playground-model experience-model">
-          <div className="experience-model-selection">
-            <span className="eyebrow">선택 모델</span>
-            <WorkbenchSelect label="사용할 모델" value={chosen.model.id} disabled={experimentBusy || models.length <= 1 && Boolean(listed)}
-              onChange={onSelectModel} options={[
-                ...(!models.some(item => item.model.id === chosen.model.id) ? [{ value: chosen.model.id, label: modelDisplayName(chosen.model, topicId ? null : catalog.items) }] : []),
-                ...models.map(item => ({ value: item.model.id, label: modelDisplayName(item.model, topicId ? null : catalog.items) + " · " + formatRecordedAt(item.offered_at) }))
-              ]} />
+        <div className="model-usage-header">
+          <div className="model-usage-identity">
+            {contextBar}
+            <div className="model-usage-name">
+              <h2>{algorithmLabel(chosen.model.algorithm)}</h2>
+              <span className="chip">{modelVersionLabel(chosen.model)}</span>
+              {!topicId && matchedTopic && <span className="muted">{matchedTopic.name}</span>}
+              {endpoint && <span className={onlineReady ? "chip chip-ready" : "chip"}>{onlineReady ? "온라인 추론" : "온라인 추론 준비 중"}</span>}
+            </div>
+            <p>{guide?.summary ?? (chosen.model.output_type === "anomaly_score_v1" ? "학습된 패턴에서 벗어난 입력을 점수로 살펴봅니다." : "모델의 입력과 출력을 직접 탐색합니다.")}</p>
           </div>
-          {endpoint && <span className={onlineReady ? "chip chip-ready" : "chip"}>
-            {onlineReady ? "온라인 추론" : "온라인 추론 준비 중"}</span>}
-          <button type="button" className="ghost" onClick={() => onOpenResource("model", chosen.model.id)}>모델 상세 <ArrowRight size={14} aria-hidden="true" /></button>
-          {canRun && !chosen.model.playground_supported && <button type="button" className="secondary" onClick={() => onAnalyze(chosen.model.id)}>데이터 분석 <ArrowRight size={14} aria-hidden="true" /></button>}
-          {!chosen.offered && <span className="chip">{isAdministrator ? "관리자" : "소유자"} 권한</span>}
-        </div></div>
+          <div className="model-usage-actions">
+            {models.some(item => item.model.id !== chosen.model.id) && <WorkbenchSelect label="다른 모델 선택" value={chosen.model.id} disabled={experimentBusy}
+              onChange={id => { if (experimentJobId) onClearExperiment?.(); onSelectModel(id); }} options={[
+                ...(!listed ? [{ value: chosen.model.id, label: modelDisplayName(chosen.model, null) }] : []),
+                ...models.map(item => ({ value: item.model.id, label: modelDisplayName(item.model, null) }))
+              ]} />}
+            {nextCursor && <button type="button" className="ghost" disabled={loadingModels || catalogModels.loadingMore || experimentBusy} onClick={() => void catalogModels.loadMore()}>다른 모델 조회</button>}
+            <button type="button" className="secondary" onClick={() => onOpenResource("model", chosen.model.id)}>모델 상세 <ArrowRight size={14} aria-hidden="true" /></button>
+            {canRun && !chosen.model.playground_supported && <button type="button" onClick={() => onAnalyze(chosen.model.id)}>데이터 분석 <ArrowRight size={14} aria-hidden="true" /></button>}
+            {!chosen.offered && <span className="chip">{isAdministrator ? "관리자" : "소유자"} 권한</span>}
+          </div>
+          <dl className="model-usage-contract">
+            <div><dt>입력 · {chosen.model.features.length}개 특성</dt><dd>{guide?.inputUnit ?? "모델이 지정한 입력 특성"}</dd></div>
+            <div><dt>출력</dt><dd>{chosen.model.output_type === "anomaly_score_v1" ? "관측별 이상 점수" : chosen.model.output_type}</dd></div>
+          </dl>
+        </div>
         {!canRun && <div className="playground-notice" role="status">
-          <p>조회 전용 · 모델 정보, 공개 평가, API 사용</p>
+          <p>조회 전용 · 모델 상세 정보와 연동 방법을 확인할 수 있습니다.</p>
         </div>}
         {canRun && !chosen.model.playground_supported && <p role="status">Playground 미지원 출력 유형</p>}
-        {canRun && chosen.model.playground_supported && observationSource && !sourceState && <p role="status">선택한 관측값을 불러오는 중입니다.</p>}
+        {canRun && chosen.model.playground_supported && sourceKey && !sourceState && <p role="status">선택한 입력을 불러오는 중입니다.</p>}
         {canRun && chosen.model.playground_supported && sourceState?.error && <div role="alert" className="playground-notice">
           <p>{sourceState.error}</p>
-          <button type="button" className="secondary" onClick={() => setObservationRetry(n => n + 1)}>관측값 다시 조회</button>{" "}
-          <button type="button" className="secondary" onClick={() => { onClearObservation(); setPickerOpen(true); }}>다른 입력 선택</button>
+          <button type="button" className="secondary" onClick={() => setObservationRetry(n => n + 1)}>입력 다시 조회</button>{" "}
+          <button type="button" className="secondary" onClick={() => { onClearObservation(); onClearExperiment?.(); setPickerOpen(true); }}>다른 입력 선택</button>
         </div>}
         {canRun && chosen.model.playground_supported && (!sourceKey || sourceState?.value || sourceState?.error) && <ModelLabPlayground
           key={chosen.model.id} model={chosen.model} topicId={matchedTopic?.id}
@@ -249,7 +269,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
                 <Dialog.Backdrop className="pg-picker-backdrop" />
                 <Dialog.Popup className="pg-picker-dialog">
                   <div className="pg-picker-heading"><div><Dialog.Title>입력 데이터 선택</Dialog.Title>
-                    <Dialog.Description>선택한 모델 판본과 일치하는 단일 관측을 불러옵니다.</Dialog.Description></div>
+                    <Dialog.Description>선택한 모델 버전과 일치하는 단일 관측을 불러옵니다.</Dialog.Description></div>
                     <Dialog.Close className="ghost pg-picker-close" aria-label="입력 선택 닫기"><X size={20} aria-hidden="true" /></Dialog.Close>
                   </div>
                   <PlaygroundSourcePicker model={chosen.model} datasets={datasets} selectedDatasetId={selectedDatasetId}
@@ -263,31 +283,15 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
           </div>}
           onLatestRun={setLastRun} onBusyChange={setExperimentBusy} onBackToAnalysis={onBackToResult}
           onAnalyze={datasetId => onAnalyze(chosen.model.id, datasetId ?? selectedDatasetId)} />}
-        <details className="experience-meta" open={!canRun ? true : undefined}>
-          <summary>모델 정보 및 활용</summary>
-          <div className="experience-meta-body">
-            <p className="model-offering-description">{chosen.description || "공급자가 작성한 모델 설명이 없습니다."}</p>
-            {guide && <>
-              <p>{guide.summary}</p>
-              <ul className="experience-guide-list">{guide.uses.map(item =>
-                <li key={item.title}><strong>{item.title}</strong><p>{item.text}</p></li>)}</ul>
-              <p>{guide.input.summary}</p>
-              {guide.input.steps && <details><summary>입력 데이터 준비 방법</summary>
-                <ul className="experience-guide-list">{guide.input.steps.map(item =>
-                  <li key={item.title}><strong>{item.title}</strong><p>{item.text}</p></li>)}</ul>
-              </details>}
-              {guide.publicData && <p>{guide.publicData}</p>}
-              <button type="button" className="ghost" onClick={onOpenData}>데이터 탐색 →</button>
-            </>}
-            {evidence.length > 0 && <details>
-              <summary>공개 기준 평가 · {evidence.length}건</summary>
-              <PublishedEvaluations items={evidence} />
-            </details>}
-          </div>
-        </details>
+        {guide?.input.steps && <details className="guide-reference"><summary>입력 데이터 준비 방법</summary>
+          <ul className="experience-guide-list">{guide.input.steps.map(item => <li key={item.title}><strong>{item.title}</strong><p>{item.text}</p></li>)}</ul>
+          <button type="button" className="ghost" onClick={onOpenData}>데이터 탐색 <ArrowRight size={14} aria-hidden="true" /></button>
+        </details>}
+        <div id="model-api-usage">
         <ModelApiUsage key={"api:" + chosen.model.id} model={chosen.model} endpoint={endpoint} endpointError={current?.error ?? ""}
           onRecheckEndpoint={() => setServingCheck(value => value + 1)}
           lastRun={lastRun?.modelRevisionId === chosen.model.id ? lastRun : undefined} />
+        </div>
       </>}
     </section>
     {!chosen && guide && <details className="experience-meta" open>

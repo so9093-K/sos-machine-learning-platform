@@ -8,7 +8,7 @@ import { PlatformNavigation, ModelAreaNavigation, isModelsArea,
   type WorkspaceTab, type MLNavigationContext, type ResourceRoute } from "./PlatformNavigation";
 
 const pageLabels: Record<WorkspaceTab, { title: string }> = {
-  overview: { title: "Workspace" },
+  overview: { title: "홈" },
   understanding: { title: "데이터 탐색" },
   preview: { title: "데이터 탐색" },
   profile: { title: "데이터 탐색" },
@@ -18,13 +18,13 @@ const pageLabels: Record<WorkspaceTab, { title: string }> = {
   topic: { title: "분석 주제" },
   ml: { title: "모델 탐색" },
   playground: { title: "Playground" },
-  scoring: { title: "분석 및 결과" },
+  scoring: { title: "분석 결과" },
   policies: { title: "판정 기준" },
   evaluations: { title: "평가 결과" },
   explanations: { title: "점수 설명" },
   jobs: { title: "작업 이력" },
   "ml-jobs": { title: "작업 이력" },
-  serving: { title: "온라인 서빙" },
+  serving: { title: "추론 서비스" },
   storage: { title: "저장소 상태" },
   audit: { title: "보안 감사" },
 };
@@ -62,7 +62,7 @@ export function PlatformShell({ actor, section, pageTitle, onNavigate, onSignOut
     setLocalOperatorHost(isLocalOperatorHost());
   }, []);
   const label = pageLabels[section];
-  const title = section === "overview" ? "홈" : pageTitle ?? label.title;
+  const title = pageTitle ?? label.title;
   useEffect(() => {
     document.title = `${title} · ${brandName}`;
   }, [section, title, brandName]);
@@ -95,7 +95,7 @@ export function PlatformShell({ actor, section, pageTitle, onNavigate, onSignOut
           Feast · Feature Catalog/Lineage ↗
         </a>
         <a href={rayDashboardUrl()} target="_blank" rel="noopener noreferrer">
-          Ray · 온라인 서빙 복제본/로그 ↗
+          Ray · 추론 서비스 복제본/로그 ↗
         </a>
         <small>운영자용 별도 관리 UI입니다. 같은 PC에서만 접속할 수 있으며
           SOS 로그인 권한이 이 도구에 적용되는 것은 아닙니다.</small></details>
