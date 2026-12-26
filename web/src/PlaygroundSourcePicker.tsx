@@ -1,8 +1,9 @@
+import { activityFeatureLabel, formatFeatureValue } from "./feature-presentation";
 import { useEffect, useState } from "react";
+import { Database, Table2, History, PencilLine, ArrowRight, ChartNoAxesCombined } from "lucide-react";
+import { WorkbenchSelect } from "./WorkbenchSelect";
 import { formatError, request } from "./api";
 import { observationInputForPlayground, exampleValues, type ObservationExperiment } from "./ModelLabPlayground";
-import { activityFeatureLabel } from "./ActivityFeatureLabels";
-import { formatFeatureValue } from "./feature-format";
 import { formatRecordedAt } from "./display-format";
 import { checkModelDatasetInput, ModelDatasetCompatibility } from "./ModelDatasetCompatibility";
 import { schemaColumns } from "./ModelInputPreparation";
@@ -67,7 +68,7 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
   onDirect: (mode: "empty" | "reference") => void;
   onOpenData: () => void; onPrepareData?: (datasetId: string) => void;
 }) {
-  const [mode, setMode] = useState<SourceMode>("manual");
+  const [mode, setMode] = useState<SourceMode>(selectedDatasetId ? "dataset" : "manual");
   const scores = useCompletedJobs(model.id, "ml_score", mode === "observations");
   const history = useCompletedJobs(model.id, "ml_playground", mode === "history");
   const [selectedScore, setSelectedScore] = useState("");
@@ -149,21 +150,21 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
       datasetId: dataset.id, datasetVersion: dataset.version, rowIndex: index, sourceName: dataset.name,
       modelRevisionId: model.id, originalScore: null, fields: prepared.fields });
   }
-  return <section className="experience-source-picker" aria-labelledby="experience-source-heading">
-    <h3 id="experience-source-heading">입력 선택</h3>
-    <div className="source-tabs" role="group" aria-label="입력 선택">
-      {([["manual","예시 · 직접 입력"],["dataset","내 데이터"],["observations","분석 관측값"],["history","이전 실험"]] as const).map(([id,label]) =>
-        <button key={id} type="button" className="secondary" aria-pressed={mode === id} disabled={Boolean(historyBusy)} onClick={() => setMode(id)}>{label}</button>)}
+  return <section className="experience-source-picker" aria-label="입력 출처">
+    <div className="source-tabs" role="group" aria-label="입력 출처 유형">
+      {([["manual","학습 기준 / 직접 입력", PencilLine],["dataset","등록 데이터", Database],
+        ["observations","분석 관측값", ChartNoAxesCombined],["history","저장 실험", History]] as const).map(([id, label, Icon]) =>
+        <button key={id} type="button" className="secondary" aria-pressed={mode === id}
+          disabled={Boolean(historyBusy)} onClick={() => setMode(id)}><Icon size={16} aria-hidden="true" />{label}</button>)}
     </div>
     {mode === "observations" && <div className="source-body">
       {scores.loading && <p role="status">이 모델의 분석 결과 확인 중…</p>}
       {scores.error && <p role="alert">{scores.error} <button type="button" className="ghost" onClick={scores.reload}>다시 조회</button></p>}
       {scores.items.length > 0 && <>
-        <label>분석 결과<select value={scoreId} onChange={event => setSelectedScore(event.target.value)}>
-          {scores.items.filter(job => resultId(job)).map(job => <option value={resultId(job)} key={job.id}>
-            {datasets.find(data => data.id === job.dataset_id)?.name ?? "데이터 분석"} · {formatRecordedAt(job.created_at)}
-          </option>)}
-        </select></label>
+        <div className="source-select-field"><span>분석 결과</span><WorkbenchSelect label="분석 결과" value={scoreId} onChange={setSelectedScore}
+          options={scores.items.filter(job => resultId(job)).map(job => ({
+            value: resultId(job), label: (datasets.find(data => data.id === job.dataset_id)?.name ?? "데이터 분석") + " · " + formatRecordedAt(job.created_at)
+          }))} /></div>
         {scoreId && !scoreState && <p role="status">관측값 조회 중…</p>}
         {scoreState?.error && <p role="alert">{scoreState.error} <button type="button" className="ghost" onClick={() => setRetry(v => v+1)}>다시 조회</button></p>}
         {scoreState?.rows && <div className="source-observations">
@@ -196,11 +197,9 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
       {scores.cursor && <button type="button" className="ghost" disabled={scores.more} onClick={() => void scores.loadMore()}>이전 분석 더 보기</button>}
     </div>}
     {mode === "dataset" && <div className="source-body">
-      <label>데이터<select value={selectedDataset} onChange={event => setSelectedDataset(event.target.value)}>
-        <option value="">등록한 데이터 선택</option>
-        {selectedDataset && !datasets.some(data => data.id === selectedDataset) && <option value={selectedDataset}>선택한 데이터</option>}
-        {datasets.map(data => <option value={data.id} key={data.id}>{data.name}</option>)}
-      </select></label>
+      <div className="source-select-field"><span>등록 데이터</span><WorkbenchSelect label="등록 데이터" value={selectedDataset} onChange={setSelectedDataset}
+        options={[{value:"", label:"등록 데이터 선택"}, ...(selectedDataset && !datasets.some(data => data.id === selectedDataset)
+          ? [{value:selectedDataset, label:"선택한 데이터"}] : []), ...datasets.map(data => ({value:data.id, label:data.name}))]} /></div>
       <div className="source-actions">
         <button type="button" className="ghost" onClick={onOpenData}>데이터 등록·탐색 →</button>
         {hasMoreDatasets && <button type="button" className="ghost" disabled={datasetBusy} onClick={() => {
@@ -236,9 +235,12 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
       {history.cursor && <button type="button" className="ghost" disabled={history.more} onClick={() => void history.loadMore()}>이전 실험 더 보기</button>}
     </div>}
     {mode === "manual" && <div className="source-body source-manual">
-      <button type="button" className="secondary" onClick={() => onDirect("empty")}>직접 입력</button>
-      {exampleValues(model) && <button type="button" className="secondary" onClick={() => onDirect("reference")}>예시 입력</button>}
-      {exampleValues(model) && <details className="score-meaning"><summary>예시 정보</summary><p>학습 중앙값 기반 입력</p></details>}
+      {exampleValues(model) && <button type="button" className="surface-button source-manual-option" onClick={() => onDirect("reference")}>
+        <Table2 size={22} aria-hidden="true" /><span><strong>학습 중앙값 사용</strong><small>모델에 제공된 특성별 중앙값으로 채웁니다. 실제 관측 행은 아닙니다.</small></span><ArrowRight size={17} aria-hidden="true" />
+      </button>}
+      <button type="button" className="surface-button source-manual-option" onClick={() => onDirect("empty")}>
+        <PencilLine size={22} aria-hidden="true" /><span><strong>직접 입력</strong><small>새로운 입력값을 각 특성에 직접 입력하거나 결측값으로 지정합니다.</small></span><ArrowRight size={17} aria-hidden="true" />
+      </button>
     </div>}
   </section>;
 }

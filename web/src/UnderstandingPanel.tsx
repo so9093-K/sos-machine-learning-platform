@@ -1,6 +1,7 @@
 /** Dataset 판본의 실제 Profile과 실행 가능한 탐색을 공통 API로 표시한다. */
 import { useEffect, useState } from "react";
 import { formatError, request, submitJob } from "./api";
+import { WorkbenchSelect } from "./WorkbenchSelect";
 import { explorationMetricLabel } from "./exploration-format";
 import { AnalysisEvidence, analysisScopeLabel, coversAllRows, dataSelectionLabel } from "./AnalysisEvidence";
 import { formatDtype, jobStatusLabel, roleCandidateLabel } from "./display-format";
@@ -34,6 +35,7 @@ export function UnderstandingPanel({
   const [revision, setRevision] = useState(0);
   const [columnSearch, setColumnSearch] = useState("");
   const [columnFilter, setColumnFilter] = useState("all");
+  const [selectedColumn, setSelectedColumn] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -96,155 +98,99 @@ export function UnderstandingPanel({
     coversAllRows(profile.row_count, profile.sample_limit));
   const scopeLabel = profile
     ? completeSample ? analysisScopeLabel("full") : analysisScopeLabel(profile.scope) : "";
-  return <section className="understanding-content" aria-label="Dataset Understanding">
-    <div className="panel-head"><div><h3>원본 데이터 개요</h3>
-      <p>데이터 등록과 프로파일 계산은 별도 작업입니다. 원본 정보부터 확인하세요.</p>
-    </div></div>
-    {overviewStatus === "error" && <div role="alert">
-      기본 메타데이터 조회 실패: {overviewError}
-      <button className="secondary" onClick={onRetryOverview}>기본 정보 다시 조회</button>
-    </div>}
-    {overviewStatus === "loading" && <p role="status">기본 메타데이터 조회 중</p>}
-    {overview && <>
-      <div className="cards">
-        <div className="stat"><span>등록된 컬럼</span><strong>{overview.column_count}</strong></div>
-        <div className="stat"><span>원본 행 수</span><strong>{
-          overview.row_count === null ? "미계산" : overview.row_count.toLocaleString()
-        }</strong></div>
-        {overview.size_bytes !== null && <div className="stat">
-          <span>등록 파일 크기</span><strong>{overview.size_bytes < 1024
-            ? overview.size_bytes.toLocaleString() + " B"
-            : overview.size_bytes < 1024 * 1024
-              ? (overview.size_bytes / 1024).toFixed(1) + " KiB"
-              : (overview.size_bytes / (1024 * 1024)).toFixed(2) + " MiB"}</strong>
-        </div>}
-      </div>
-      <p className="hint">{overview.row_count_basis === "parquet_metadata"
-        ? "행 수는 Parquet 메타데이터 기준입니다."
-        : overview.row_count_basis === "upload_validation"
-          ? "행 수는 등록할 때 파일 전체를 검사해 확인했습니다."
-          : "이 Dataset은 등록 시 행 수를 기록하지 않아 원본 행 수를 계산하지 않았습니다."}
-        {" · "}{profile ? "원본 규모와 분석 결과의 범위는 구별합니다." : "분포와 역할 후보는 별도 분석에서 계산됩니다."}</p>
-      {!profile && <details className="dataset-schema"><summary>전체 컬럼·자료형 ({overview.column_count}개)</summary>
-      <div className="table-scroll" tabIndex={0} role="region" aria-label="컬럼 특성 표"><table><thead><tr>
-        <th>컬럼</th><th>자료형</th>
-      </tr></thead><tbody>{overview.columns.map(col => <tr key={col.name}>
-        <td>{col.name}</td><td title={col.dtype}>{formatDtype(col.dtype)}</td>
-      </tr>)}</tbody></table></div></details>}
-    </>}
-    <div className="panel-head"><div><h3>데이터 프로파일</h3>
-      <p>분포·결측·컬럼 특성을 확인합니다 · 기본 분석은 최대 1,000행, 전체 분석은 모든 행을 대상으로 합니다.</p></div>
-    {canCreate && <div className="actions">
-      <button className="secondary" disabled={busy || !state || !!error ||
-        state.job_status === "Queued" || state.job_status === "Running"}
-        onClick={() => void start("sample")}>{profile ? "기본 분석 다시 실행" :
-          state?.job_status === "Failed" ? "기본 분석 재시도" : "기본 분석 실행"}</button>
-      <button disabled={busy || !state || !!error ||
-        state.job_status === "Queued" || state.job_status === "Running"}
-        onClick={() => void start("full")}>전체 데이터 분석 실행</button>
-    </div>}
+  const schema = profile ? filteredColumns : (overview?.columns ?? []).filter(col =>
+    col.name.toLocaleLowerCase().includes(columnSearch.trim().toLocaleLowerCase()));
+  const inspected = columns.find(col => col.name === selectedColumn);
+  const inspectedSchema = overview?.columns.find(col => col.name === selectedColumn);
+  return <section className="dw-understanding" aria-label="데이터 개요 및 품질">
+    <div className="dw-section-head">
+      <div><h3>데이터 품질</h3><p className="muted">스키마 및 컬럼별 특성</p></div>
+      {canCreate && <div className="dw-resource-actions">
+        <button className="secondary" disabled={busy || !state || !!error ||
+          state.job_status === "Queued" || state.job_status === "Running"}
+          onClick={() => void start("sample")}>{profile ? "표본 프로파일 갱신" : "표본 프로파일"}</button>
+        <button disabled={busy || !state || !!error ||
+          state.job_status === "Queued" || state.job_status === "Running"}
+          onClick={() => void start("full")}>전체 프로파일</button>
+      </div>}
     </div>
-    {!state && !error && <p role="status">분석 실행 상태를 확인하는 중입니다.</p>}
-    {error && <div role="alert">{error} <button onClick={() => setRevision(n => n + 1)}>다시 조회</button></div>}
-    {state && <p className="hint" title={`원본 판본 ${state.version}`}>분석 상태 {
-      state.job_status ? jobStatusLabel(state.job_status) : profile ? "완료" : "미실행"
-    }{state.job_id && <> · 작업 <code title={state.job_id}>{state.job_id.slice(0, 8)}</code></>}</p>}
-    {state?.job_id && <button className="secondary" onClick={() => onViewJobs(state.job_id!)}>
-      분석 작업 상세 →
-    </button>}
-    {state?.job_status === "Failed" && <p role="alert">
-      최근 분석에 실패했습니다. Dataset과 이전 완료 결과는 그대로 사용할 수 있습니다.
-    </p>}
-    {!profile && !state?.job_status && canCreate && <p className="hint">
-      기본 분석은 무작위로 고른 최대 1,000행으로 계산하며, 실행할 때만 작업이 시작됩니다.
-      분석 없이 데이터 조회나 데이터 준비로 이동할 수도 있습니다.
-    </p>}
-    {profile && <>
-      <div className="cards">
-        <div className="stat"><span>분석한 행</span><strong>{profile.row_count.toLocaleString()}</strong></div>
-        <div className="stat"><span>결측 셀</span><strong>{
-          profile.columns.reduce((sum, col) => sum + col.null_count, 0).toLocaleString()
-        }</strong></div>
-      </div>
-      <AnalysisEvidence
-        summary={scopeLabel + " · " + profile.row_count.toLocaleString() + "행 분석"}
-        note={completeSample
-          ? `표본 상한(${(profile.sample_limit ?? 0).toLocaleString()}행)보다 데이터가 작아 전체 행을 분석했습니다.`
-          : profile.scope === "sample"
-          ? profile.sampling_method === "reservoir"
-            ? "무작위로 선택된 데이터의 결과입니다. 전체 분포를 대표한다고 보장하지 않습니다."
-            : "부분 데이터 분석 결과입니다. 전체 데이터의 특성으로 단정하지 마세요."
-          : "전체 데이터를 대상으로 분석했습니다. 고유값 수 등 지표별 계산 정확도는 별도로 확인하세요."}
-        details={[
-          { label: "데이터 선택 방식", value: dataSelectionLabel(profile.sampling_method) },
-          { label: "계산 대상 행 수", value: profile.row_count.toLocaleString() + "행" },
-          ...(profile.sample_limit === null ? [] : [{
-            label: "표본 크기 상한", value: profile.sample_limit.toLocaleString() + "행",
-          }]),
-          ...(profile.sample_seed == null ? [] : [{
-            label: "무작위 추출 Seed", value: String(profile.sample_seed),
-          }]),
-          { label: "고유값 수", value: profile.columns.some(col => !col.distinct_exact)
-            ? "근사값 포함 (≈ 표시)" : "분석한 범위 내 정확" },
-          { label: "Dataset 판본", value: profile.version },
-          { label: "분석 알고리즘 판본", value: profile.algorithm_version },
-        ]}
-      />
-      <div className="profile-findings" aria-label="주요 데이터 특성">
-        <div><strong>{constantCount.toLocaleString()}</strong>
-          <span>{profile.scope === "sample" && !completeSample ? "표본 내 상수 후보" : "전체 상수 컬럼"}</span></div>
-        <div><strong>{missingCount.toLocaleString()}</strong><span>결측 포함 컬럼</span></div>
-        <div><strong>{timeCount.toLocaleString()}</strong><span>시간 역할 후보</span></div>
-      </div>
-      <div className="panel-head profile-head">
-        <div><h4>컬럼 특성</h4><p>검색과 역할 후보 필터로 관심 컬럼을 찾을 수 있습니다.</p></div>
-      </div>
-      <div className="profile-filters">
-        <label>컬럼 검색<input aria-label="프로파일 컬럼 검색" type="search" value={columnSearch}
-          onChange={event => setColumnSearch(event.target.value)} placeholder="컬럼 이름" /></label>
-        <label>특성 필터<select aria-label="특성 필터" value={columnFilter}
-          onChange={event => setColumnFilter(event.target.value)}>
-          <option value="all">전체</option>
-          <option value="missing">결측 포함</option>
-          <option value="constant">상수 후보</option>
-          <option value="temporal">시간 후보</option>
-          <option value="numeric_measure">수치형 후보</option>
-          <option value="categorical">범주형 후보</option>
-          <option value="identifier">식별자 후보</option>
-          <option value="potentially_sensitive">민감정보 후보</option>
-        </select></label>
-        <span className="filter-count" role="status">{filteredColumns.length.toLocaleString()} / {columns.length.toLocaleString()} 컬럼</span>
-      </div>
-      <div className="table-scroll" tabIndex={0} role="region" aria-label="데이터 이해 결과 표"><table><thead><tr>
-        <th>컬럼</th><th>자료형</th><th>NULL</th><th>NaN</th><th>고유값</th><th>역할 후보 (미확정)</th>
-      </tr></thead><tbody>{filteredColumns.map(col => <tr key={col.name}>
-        <td>{col.name}</td><td title={col.dtype}>{formatDtype(col.dtype)}</td>
-        <td>{col.null_ratio === null ? "—" : (col.null_ratio * 100).toFixed(1) + "%"}</td>
-        <td>{col.nan_count === null ? "—" : col.nan_count.toLocaleString()}</td>
-        <td>{col.distinct_exact ? "" : "≈ "}{col.distinct_count.toLocaleString()}</td>
-        <td>{col.is_constant ? "상수 · " : ""}
-          {col.roles.map(r => roleCandidateLabel(r.role, r.basis)).join(", ") || "미확인"}</td>
-      </tr>)}</tbody></table></div>
-      {columns.some(col => !col.distinct_exact) && <p className="hint">
-        ≈ 표시는 고유값 수가 근사 계산되었음을 뜻합니다. 다른 컬럼 통계까지 근사라는 의미는 아닙니다.
-      </p>}
-      {filteredColumns.length === 0 && <p className="muted" role="status">선택한 조건에 해당하는 컬럼이 없습니다.</p>}
-      <h4>실행 가능한 분석 예시</h4>
-      <p className="hint">데이터 특성과 지원 연산을 기준으로 구성된 항목입니다. 분석 적합성이나 업무적 의미를 확정하지 않습니다.</p>
-      {profile.insights.length === 0 && <p className="muted">현재 확인된 컬럼으로 구성할 기본 분석 예시가 없습니다. 탐색 탭에서 직접 조건을 정할 수 있습니다.</p>}
-      <div className="understanding-insight-grid">{profile.insights.map((item, i) => <article
-        className="understanding-insight-card" key={item.kind + i}>
-        <h4>{item.title}</h4><p>{item.reason}</p>
-        <p className="hint">구성 근거: {scopeLabel}
-          {" · "}실행 범위: 별도로 제한 조회한 부분 데이터</p>
-        <p className="hint">분석 조건: {item.request.column} · {explorationMetricLabel(item.request.metric)}{
-          item.request.group_by ? ` · 그룹 ${item.request.group_by}` : " · 전체 그룹"
-        }</p>
-        <button onClick={() => onChooseCandidate(item, profile.version, profile.scope)}>
-          탐색 조건 보기
-        </button>
-      </article>)}</div>
-    </>}
+    {overviewStatus === "error" && <div role="alert">기본 정보 조회 실패: {overviewError}
+      <button className="secondary" onClick={onRetryOverview}>다시 조회</button></div>}
+    {overviewStatus === "loading" && <p role="status" className="muted">기본 정보 조회 중</p>}
+    <div className="dw-facts">
+      {overview && <><div className="dw-fact"><span>전체 행</span><strong>{overview.row_count?.toLocaleString("ko-KR") ?? "미계산"}</strong></div>
+        <div className="dw-fact"><span>컬럼</span><strong>{overview.column_count.toLocaleString("ko-KR")}</strong></div></>}
+      {profile && <><div className="dw-fact"><span>결측 포함 컬럼</span><strong>{missingCount.toLocaleString("ko-KR")}</strong></div>
+        <div className="dw-fact"><span>{profile.scope === "sample" && !completeSample ? "상수 후보" : "상수 컬럼"}</span><strong>{constantCount.toLocaleString("ko-KR")}</strong></div>
+        <div className="dw-fact"><span>시간 컬럼 후보</span><strong>{timeCount.toLocaleString("ko-KR")}</strong></div></>}
+    </div>
+    <div className="dw-status-line">
+      {profile && <span className="chip">{scopeLabel} · {profile.row_count.toLocaleString("ko-KR")}행</span>}
+      {!profile && <span className="chip">{state?.job_status ? jobStatusLabel(state.job_status) : "스키마"}</span>}
+      {profile && state?.job_status && state.job_status !== "Succeeded" && <span role="status">{jobStatusLabel(state.job_status)}</span>}
+      {state?.job_id && <button className="ghost" onClick={() => onViewJobs(state.job_id!)}>프로파일 작업 →</button>}
+      {!profile && canCreate && !state?.job_status && <span className="muted">표본 프로파일: 무작위 최대 1,000행 · 전체 프로파일: 모든 행</span>}
+    </div>
+    {!state && !error && <p role="status" className="muted">프로파일 상태 조회 중</p>}
+    {error && <div role="alert">{error} <button className="secondary" onClick={() => setRevision(n => n + 1)}>다시 조회</button></div>}
+    {state?.job_status === "Failed" && <p role="alert">최근 프로파일 실행 실패</p>}
     {jobError && <p role="alert">{jobError}</p>}
+    <div className="dw-control-row">
+      <label>컬럼 검색<input type="search" value={columnSearch} onChange={event => setColumnSearch(event.target.value)} /></label>
+      {profile && <label>특성<WorkbenchSelect label="특성 필터" value={columnFilter}
+        onChange={setColumnFilter} options={Object.entries({all:"전체",missing:"결측 포함",constant:"상수 후보",temporal:"시간 후보",numeric_measure:"수치형 후보",categorical:"범주형 후보",identifier:"식별자 후보",potentially_sensitive:"민감정보 후보"}).map(([value,label])=>({value,label}))}/></label>}
+      <span className="muted" role="status">{schema.length.toLocaleString("ko-KR")}개 컬럼</span>
+    </div>
+    <div className={"dw-grid-layout" + (selectedColumn ? " dw-grid-inspecting" : "")}>
+      <div className="table-scroll" tabIndex={0} role="region" aria-label="데이터 컬럼 및 품질 표">
+        <table><thead><tr><th scope="col">컬럼</th><th scope="col">자료형</th>
+          {profile && <><th scope="col">결측 비율</th><th scope="col">고유값</th><th scope="col">역할 후보</th></>}
+        </tr></thead><tbody>{schema.map(col => {
+          const stats = profile ? columns.find(item => item.name === col.name) : null;
+          return <tr key={col.name} data-selected={selectedColumn === col.name}>
+            <td><button type="button" className="ghost dw-select-link" aria-pressed={selectedColumn === col.name}
+              onClick={() => setSelectedColumn(value => value === col.name ? "" : col.name)}>{col.name}</button></td>
+            <td>{formatDtype(col.dtype)}</td>
+            {stats && <><td>{stats.null_ratio === null ? "—" : <div className="dw-quality-rate"><span>{(stats.null_ratio * 100).toFixed(1)}%</span>
+              <i aria-hidden="true"><b style={{width: Math.min(100,Math.max(0,stats.null_ratio*100))+"%"}} /></i></div>}</td>
+              <td>{stats.distinct_exact ? "" : "≈ "}{stats.distinct_count.toLocaleString("ko-KR")}</td>
+              <td>{stats.is_constant ? "상수 · " : ""}{stats.roles.map(role => roleCandidateLabel(role.role, role.basis)).join(", ") || "—"}</td></>}
+          </tr>;
+        })}</tbody></table>
+        {schema.length === 0 && <p className="dw-grid-empty muted">컬럼 없음</p>}
+      </div>
+      {selectedColumn && <aside className="dw-inspector" aria-label="컬럼 품질 상세">
+        <div className="dw-section-head"><h4>컬럼 상세</h4><button type="button" className="ghost" onClick={() => setSelectedColumn("")}>닫기</button></div>
+        <strong>{selectedColumn}</strong>
+        <dl><div><dt>자료형</dt><dd>{formatDtype(inspected?.dtype ?? inspectedSchema?.dtype ?? "")}</dd></div>
+          {inspected && <><div><dt>결측값</dt><dd>{inspected.null_count.toLocaleString("ko-KR")}</dd></div>
+            <div><dt>NaN</dt><dd>{inspected.nan_count?.toLocaleString("ko-KR") ?? "—"}</dd></div>
+            <div><dt>고유값</dt><dd>{inspected.distinct_exact ? "" : "≈ "}{inspected.distinct_count.toLocaleString("ko-KR")}</dd></div>
+            <div><dt>역할 후보</dt><dd>{inspected.roles.map(role => roleCandidateLabel(role.role, role.basis)).join(", ") || "—"}</dd></div></>}
+        </dl>
+        <small>{inspected ? scopeLabel + " 기준" : "등록 스키마"}</small>
+      </aside>}
+    </div>
+    {profile && <>
+      {profile.insights.length > 0 && <div className="dw-candidates"><div className="dw-section-head"><h3>탐색 제안</h3><small>현재 프로파일 기준</small></div>
+        <div className="dw-candidate-grid">{profile.insights.map((item, i) => <article className="dw-candidate" key={item.kind+i}>
+          <strong>{item.title}</strong><span className="muted">{item.reason}</span>
+          <small>{item.request.column} · {explorationMetricLabel(item.request.metric)}{item.request.group_by && " · " + item.request.group_by}</small>
+          <button className="secondary" type="button" onClick={() => onChooseCandidate(item,profile.version,profile.scope)}>시각 탐색 →</button>
+        </article>)}</div></div>}
+      <AnalysisEvidence summary={scopeLabel + " · " + profile.row_count.toLocaleString("ko-KR") + "행"}
+        note={profile.scope === "sample" && !completeSample ? "무작위 표본 기준" : undefined}
+        details={[
+          { label:"데이터 선택 방식", value:dataSelectionLabel(profile.sampling_method) },
+          { label:"계산 대상 행 수", value:profile.row_count.toLocaleString("ko-KR") },
+          ...(profile.sample_limit === null ? [] : [{ label:"표본 상한",value:profile.sample_limit.toLocaleString("ko-KR") }]),
+          ...(profile.sample_seed == null ? [] : [{ label:"표본 시드",value:String(profile.sample_seed) }]),
+          { label:"고유값 수",value:profile.columns.some(col=>!col.distinct_exact) ? "≈ 근사값 포함" : "분석 범위 내 정확" },
+          { label:"데이터 판본",value:profile.version },{ label:"알고리즘 판본",value:profile.algorithm_version }
+        ]}/>
+    </>}
+    {overview && <details className="dw-disclosure"><summary>원본 정보</summary>
+      <dl><div><dt>데이터 판본</dt><dd>{overview.version}</dd></div><div><dt>행 수 기준</dt><dd>{overview.row_count_basis === "parquet_metadata" ? "Parquet 메타데이터" : overview.row_count_basis === "upload_validation" ? "등록 시 전체 검사" : "미계산"}</dd></div>
+        {overview.size_bytes !== null && <div><dt>파일 크기</dt><dd>{(overview.size_bytes/1024/1024).toLocaleString("ko-KR",{maximumFractionDigits:2})} MiB</dd></div>}</dl></details>}
   </section>;
 }

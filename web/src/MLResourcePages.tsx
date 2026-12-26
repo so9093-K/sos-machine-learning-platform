@@ -171,8 +171,9 @@ export function MLResourceDetail({ kind, id, onNavigateResult, onOpenResource, o
   return <section className={"panel ml-resource-detail" + (kind === "scoring" ? " scoring-detail" : "")}>
     {scoringId && (kind === "evaluation" || kind === "policy" || kind === "explanation") &&
       <ModelAreaNavigation active={kind === "evaluation" ? "evaluations" : kind === "policy" ? "policies" : "explanations"}
-        resource={null} context={{ scoringId }}
-        onNavigate={tab => onNavigateResult(tab, tab === "scoring" ? {} : { scoringId })} />}
+        resource={{ kind: "scoring", id: scoringId }} context={{ scoringId }}
+        onOpenScoring={id => onOpenResource("scoring", id)}
+        onNavigate={tab => tab === "scoring" ? onOpenResource("scoring", scoringId) : onNavigateResult(tab, { scoringId })} />}
     {kind !== "model" && kind !== "scoring" && <p className="ml-resource-created">생성 {formatRecordedAt(data.created_at)}</p>}
     {kind === "model" && (() => {
       const m = data as ModelRevision;
@@ -334,7 +335,7 @@ function JobRowSummary({ job, subject, detail }: { job: JobRow; subject: string;
 
 /** 특정 학습 화면을 거치지 않고 Model Revision과 Dataset으로 Scoring한다. */
 export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets, preferredModelId, canRun, canCancel,
-  onOpenResource, onModelSelected, onNavigate, onTryModel, onTryScoredRow, isAdministrator = false,
+  onOpenResource, onModelSelected, onNavigate, onTryModel, isAdministrator = false,
   hasMoreDatasets = false, onLoadMoreDatasets, canUpload = false, onDatasetRegistered, onPrepareInput, topics }: {
   topics: readonly AnalysisTopic[] | null;
   selectedDatasetId?: string; onSelectDataset?: (id: string) => void;
@@ -342,7 +343,6 @@ export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets,
   onOpenResource: OpenResource; onModelSelected: (id: string) => void;
   onNavigate: (tab: "ml" | "scoring") => void;
   onTryModel: (model: ModelRevision) => void;
-  onTryScoredRow: (modelId: string, scoringId: string, rowIndex: number, datasetId: string) => void;
   hasMoreDatasets?: boolean; onLoadMoreDatasets?: () => Promise<void>;
   canUpload?: boolean; onDatasetRegistered?: (dataset: Dataset) => void;
   onPrepareInput?: (datasetId: string, modelId: string) => void;
@@ -434,12 +434,9 @@ export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets,
       <MLScoringPanel selectedDatasetId={selectedDatasetId} onSelectDataset={onSelectDataset} key={current.id} model={current} datasets={datasets}
       hasMoreDatasets={hasMoreDatasets} onLoadMoreDatasets={onLoadMoreDatasets}
       canUpload={canUpload} onDatasetRegistered={onDatasetRegistered}
-      canRun={canRun} canCancel={canCancel} onOpenResource={onOpenResource}
+      canRun={canRun} canCancel={canCancel}
       onOpenResult={id => onOpenResource("scoring", id)}
       onResultViewChange={setResultFocused}
-      onTryObservation={(_features, rowIndex, _score, scoringId, modelId, datasetId) => {
-        onTryScoredRow(modelId, scoringId, rowIndex, datasetId); return null;
-      }}
       onPrepareInput={onPrepareInput ? datasetId => onPrepareInput(datasetId, current.id) : undefined} />}
     {!collapsed && <section className="panel">
       <div className="panel-head"><div><h2>전체 점수 계산 이력</h2>

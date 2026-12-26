@@ -1,4 +1,8 @@
 import { useEffect, useState } from "react";
+import { Dialog } from "@base-ui/react/dialog";
+import { ArrowLeft, ArrowRight, Database, ChevronDown, X } from "lucide-react";
+import { WorkbenchSelect } from "./WorkbenchSelect";
+import "./model-workbench.css";
 import { PlaygroundSourcePicker } from "./PlaygroundSourcePicker";
 import { useOfferedModels } from "./useOfferedModels";
 import { useModelRevision } from "./ModelInputPreparation";
@@ -11,7 +15,7 @@ import { isTopicCompatible } from "./ModelLabTaxonomy";
 import { topicGuides, topicTree, TaxonomyTrail, type useTopicCatalog,
   type TaxonomyLinks } from "./ModelLabGuide";
 import { modelDisplayName } from "./analysis-history";
-import { algorithmLabel, formatRecordedAt, modelVersionLabel } from "./display-format";
+import { formatRecordedAt } from "./display-format";
 import type { MLResourceKind } from "./PlatformNavigation";
 import type { Dataset, ModelRevision, ScoringObservations, ScoringResult, ServingEndpoint } from "./types";
 
@@ -167,7 +171,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
     <p className="muted">요청한 분석 주제를 찾을 수 없습니다. 모델 탐색에서 다시 선택하세요.</p>
   </section>;
   const contextBar = <div className="experience-context">
-    <button type="button" className="ghost" onClick={onOpenCatalog}>← 모델 탐색</button>
+    <button type="button" className="ghost" onClick={onOpenCatalog}><ArrowLeft size={14} aria-hidden="true" /> 모델 탐색</button>
     {trail && <TaxonomyTrail learningType={trail.learningType} task={trail.task} links={links} currentPage={false} />}
   </div>;
   return <div className="playground-page model-experience">
@@ -188,38 +192,36 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
         {models.length > 0 && <button type="button" className="secondary" onClick={() => onSelectModel("")}>
           제공 모델 중에서 다시 선택</button>}
       </div>}
-      {selection.state === "none" && offered !== null && topicReady && <div className="playground-notice">
-        {models.length > 0 ? <label>체험할 모델
-          <select value="" onChange={event => onSelectModel(event.target.value)}>
-            <option value="">모델 선택</option>
-            {models.map(item => <option key={item.model.id} value={item.model.id}>
-              {modelDisplayName(item.model, topicId ? null : catalog.items)} · {formatRecordedAt(item.offered_at)}
-            </option>)}
-          </select></label> : <>
+      {selection.state === "none" && offered !== null && topicReady && <section className="model-selection-section">
+        <div><h2>모델 선택</h2><p className="muted">{guide?.summary ?? "모델을 선택하면 Playground에서 입력값과 모델 응답을 탐색할 수 있습니다."}</p></div>
+        {models.length > 0 ? <div className="model-selection-list">{models.map(item =>
+          <button className="surface-button model-selection-row" key={item.model.id} type="button" onClick={() => onSelectModel(item.model.id)}>
+            <span><strong>{modelDisplayName(item.model, topicId ? null : catalog.items)}</strong><small>{item.description}</small></span>
+            <span className="model-selection-meta">{item.model.features.length}개 특성 · 제공 {formatRecordedAt(item.offered_at)}</span>
+            <ArrowRight size={16} aria-hidden="true" />
+          </button>)}</div> : <div className="model-selection-empty">
           <p>{nextCursor ? "현재 목록에 사용할 모델이 없습니다. 다음 제공 모델을 조회할 수 있습니다."
             : topicId ? `${title}용 제공 모델이 없습니다.` : "현재 제공된 모델이 없습니다."}</p>
           {!nextCursor && <button className="secondary" disabled={loadingModels} onClick={() => void catalogModels.refresh()}>제공 모델 다시 조회</button>}
-        </>}
-      </div>}
+        </div>}
+      </section>}
       {nextCursor && <button type="button" className="secondary"
         disabled={loadingModels || catalogModels.loadingMore} onClick={() => void catalogModels.loadMore()}>
         모델 추가 조회</button>}
       {chosen && <>
         <div className="experience-toolbar">{contextBar}<div className="playground-model experience-model">
-          <span className="eyebrow">모델</span>
-          {matchedTopic && !topicId && <strong>{matchedTopic.name}</strong>}
-          {models.length > 1 || (models.length > 0 && !listed && preferredModelId)
-            ? <select aria-label="사용할 모델" value={chosen.model.id} disabled={experimentBusy} onChange={event => onSelectModel(event.target.value)}>
-              {!models.some(item => item.model.id === chosen.model.id) && <option value={chosen.model.id}>
-                {algorithmLabel(chosen.model.algorithm)} · {modelVersionLabel(chosen.model)} · 선택한 모델</option>}
-              {models.map(item => <option key={item.model.id} value={item.model.id}>
-                {modelDisplayName(item.model, topicId ? null : catalog.items)} · {formatRecordedAt(item.offered_at)}</option>)}
-            </select>
-            : <strong>{algorithmLabel(chosen.model.algorithm)} · {modelVersionLabel(chosen.model)}</strong>}
+          <div className="experience-model-selection">
+            <span className="eyebrow">선택 모델</span>
+            <WorkbenchSelect label="사용할 모델" value={chosen.model.id} disabled={experimentBusy || models.length <= 1 && Boolean(listed)}
+              onChange={onSelectModel} options={[
+                ...(!models.some(item => item.model.id === chosen.model.id) ? [{ value: chosen.model.id, label: modelDisplayName(chosen.model, topicId ? null : catalog.items) }] : []),
+                ...models.map(item => ({ value: item.model.id, label: modelDisplayName(item.model, topicId ? null : catalog.items) + " · " + formatRecordedAt(item.offered_at) }))
+              ]} />
+          </div>
           {endpoint && <span className={onlineReady ? "chip chip-ready" : "chip"}>
             {onlineReady ? "온라인 추론" : "온라인 추론 준비 중"}</span>}
-          <button type="button" className="ghost" onClick={() => onOpenResource("model", chosen.model.id)}>모델 상세 →</button>
-          {canRun && !chosen.model.playground_supported && <button type="button" className="secondary" onClick={() => onAnalyze(chosen.model.id)}>데이터 분석 →</button>}
+          <button type="button" className="ghost" onClick={() => onOpenResource("model", chosen.model.id)}>모델 상세 <ArrowRight size={14} aria-hidden="true" /></button>
+          {canRun && !chosen.model.playground_supported && <button type="button" className="secondary" onClick={() => onAnalyze(chosen.model.id)}>데이터 분석 <ArrowRight size={14} aria-hidden="true" /></button>}
           {!chosen.offered && <span className="chip">{isAdministrator ? "관리자" : "소유자"} 권한</span>}
         </div></div>
         {!canRun && <div className="playground-notice" role="status">
@@ -239,15 +241,25 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
           selection={sourceState?.value ? { id: sourceKey!, input: sourceState.value, mode: "reference" } :
             { id: chosen.model.id + ":" + (ownChoice?.revision ?? 0), input: ownChoice?.input, mode: ownChoice?.mode ?? "reference" }}
           sourcePicker={(busy, inputLabel) => <div className="pg-source-control">
-            <button type="button" className="secondary pg-source-trigger" disabled={busy} onClick={() => setPickerOpen(value => !value)}
-              aria-label={"입력 선택 · " + inputLabel} aria-expanded={pickerOpen} aria-controls={pickerOpen ? "pg-sources" : undefined}>
-              <span>{inputLabel}</span><span aria-hidden="true">{pickerOpen ? "▴" : "▾"}</span></button>
-            {pickerOpen && <div id="pg-sources"><PlaygroundSourcePicker model={chosen.model}
-              datasets={datasets} selectedDatasetId={selectedDatasetId}
-              hasMoreDatasets={hasMoreDatasets} onLoadMoreDatasets={onLoadMoreDatasets}
-              onSelectInput={value => chooseInput(value)}
-              onDirect={mode => chooseInput(null, mode)} onOpenData={onOpenData}
-              onPrepareData={onPrepareData ? id => onPrepareData(id, chosen.model.id) : undefined} /></div>}
+            <Dialog.Root open={pickerOpen && !busy} onOpenChange={open => setPickerOpen(open)}>
+              <Dialog.Trigger className="secondary pg-source-trigger" disabled={busy} type="button" aria-label={"입력 선택 · " + inputLabel}>
+                <Database size={16} aria-hidden="true" /><span>{inputLabel}</span><ChevronDown size={14} aria-hidden="true" />
+              </Dialog.Trigger>
+              <Dialog.Portal>
+                <Dialog.Backdrop className="pg-picker-backdrop" />
+                <Dialog.Popup className="pg-picker-dialog">
+                  <div className="pg-picker-heading"><div><Dialog.Title>입력 데이터 선택</Dialog.Title>
+                    <Dialog.Description>선택한 모델 판본과 일치하는 단일 관측을 불러옵니다.</Dialog.Description></div>
+                    <Dialog.Close className="ghost pg-picker-close" aria-label="입력 선택 닫기"><X size={20} aria-hidden="true" /></Dialog.Close>
+                  </div>
+                  <PlaygroundSourcePicker model={chosen.model} datasets={datasets} selectedDatasetId={selectedDatasetId}
+                    hasMoreDatasets={hasMoreDatasets} onLoadMoreDatasets={onLoadMoreDatasets}
+                    onSelectInput={value => chooseInput(value)}
+                    onDirect={mode => chooseInput(null, mode)} onOpenData={onOpenData}
+                    onPrepareData={onPrepareData ? id => onPrepareData(id, chosen.model.id) : undefined} />
+                </Dialog.Popup>
+              </Dialog.Portal>
+            </Dialog.Root>
           </div>}
           onLatestRun={setLastRun} onBusyChange={setExperimentBusy} onBackToAnalysis={onBackToResult}
           onAnalyze={datasetId => onAnalyze(chosen.model.id, datasetId ?? selectedDatasetId)} />}

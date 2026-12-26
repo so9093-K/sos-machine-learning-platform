@@ -114,13 +114,12 @@ export function ServingOperations({ onOpenResource, canOpenOperatorTools }: {
 
   return <section className="panel serving-operations" aria-labelledby="serving-heading">
     <div className="panel-head">
-      <div><h2 id="serving-heading">온라인 서빙 Endpoint</h2>
-        <p>Endpoint마다 활성 판본과 서빙 Runtime 준비 상태입니다. 새 판본은 준비가 확인된 뒤에만 전환되며,
-          준비에 실패하면 기존 활성 판본을 유지합니다. 최초 배포는 모델 상세에서, 새 판본 전환은 공급 API에서 요청합니다.</p>
+      <div><h2 id="serving-heading">배포 서비스</h2>
+        <p>활성 모델 판본과 현재 서비스 상태</p>
       </div>
       <button type="button" className="secondary" onClick={() => void load()}>다시 조회</button>
     </div>
-    <p className="hint">Runtime 준비 상태와 별개로, 실제 API 요청은 판본 사용 가능 여부(보관·삭제)·호출 권한·입력 검증을 통과해야 합니다.</p>
+
     {loadError && <p className="job-error" role="alert">상태 조회 실패 · {loadError}{endpoints
       ? " · 아래는 마지막으로 확인한 상태이며, 10초마다 다시 확인합니다." : " · 10초마다 다시 확인합니다."}</p>}
     {actionError && <p className="job-error" role="alert">요청 실패 · {actionError}</p>}
@@ -153,7 +152,7 @@ export function ServingOperations({ onOpenResource, canOpenOperatorTools }: {
         {endpoint.manageable && <div className="serving-actions">
           {endpoint.previous_model_revision_id && !endpoint.pending_model_revision_id && endpoint.desired_state === "serving" &&
             <button type="button" className="secondary" disabled={disabled} onClick={() => void run(endpoint, "rollback")}>
-              {pending("rollback") ? "요청 중…" : "직전 판본으로 되돌리기"}</button>}
+              {pending("rollback") ? "요청 중…" : "직전 판본 복원"}</button>}
           {endpoint.pending_model_revision_id && endpoint.active_model_revision_id &&
             <button type="button" className="secondary" disabled={disabled} onClick={() => void run(endpoint, "cancel")}>
               {pending("cancel") ? "요청 중…" : "전환 취소"}</button>}
@@ -171,5 +170,8 @@ export function ServingOperations({ onOpenResource, canOpenOperatorTools }: {
         {confirm("delete", "삭제하면 Endpoint 주소가 사라집니다. 모델 판본은 유지됩니다.", "삭제")}
       </article>;
     })}</div>
+    <details className="operation-information"><summary>서빙 및 전환 정보</summary>
+      <p>최초 배포는 모델 상세에서, 판본 전환은 공급 API에서 요청합니다. 새 판본의 준비가 확인되면 전환하며 실패 시 활성 판본을 유지합니다. 실제 API 요청은 판본 상태, 호출 권한 및 입력 조건을 따릅니다.</p>
+    </details>
   </section>;
 }

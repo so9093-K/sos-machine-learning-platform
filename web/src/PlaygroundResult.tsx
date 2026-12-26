@@ -1,5 +1,4 @@
-import { activityFeatureLabel } from "./ActivityFeatureLabels";
-import { formatFeaturePair } from "./feature-format";
+import { activityFeatureLabel, formatFeaturePair } from "./feature-presentation";
 import { ScoreDistribution, ScoreMeaning, scoreText } from "./ScoreDistribution";
 import { modelTrainingHistogram } from "./score-distribution";
 import type { Experiment } from "./ModelLabPlayground";
@@ -26,6 +25,7 @@ export function PlaygroundResult({ model, run, comparison, editing, onEdit }: {
     <div className="pg-score" aria-live="polite">
       <span>{comparison ? "B · " : ""}이상 점수 · {run.label}</span>
       <strong>{formatPlaygroundScore(run.score)}</strong>
+      {run.inputLabel && run.inputLabel !== run.label && <small className="pg-result-origin">{run.inputLabel}</small>}
       {within && <span className="pg-position">{within}</span>}
       {comparison && <div className="pg-delta"><span>A · {comparison.label}<strong>{formatPlaygroundScore(comparison.score)}</strong></span>
         <span>점수 변화<strong>{delta !== null && delta > 0 ? "↑ " : delta !== null && delta < 0 ? "↓ " : ""}{deltaText}</strong></span></div>}

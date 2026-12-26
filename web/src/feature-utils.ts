@@ -55,14 +55,26 @@ export function histogram(rows: Record<string, unknown>[], column: string, bins 
     (value): value is number => typeof value === "number" && Number.isFinite(value));
   if (!values.length) return null;
   const min = Math.min(...values), max = Math.max(...values);
-  if (min === max) return { labels: [min.toFixed(2)], counts: [values.length] };
+  if (min === max) return { labels: [min.toLocaleString("ko-KR", { maximumSignificantDigits: 8 })], counts: [values.length] };
   const counts = Array.from({ length: bins }, () => 0);
   values.forEach(value => {
     const index = Math.min(bins - 1, Math.floor((value - min) / (max - min) * bins));
     counts[index]++;
   });
-  return {
-    labels: counts.map((_, i) => (min + (max - min) * i / bins).toFixed(2)),
-    counts,
+  const edges = counts.map((_, i) => min + (max - min) * (i / bins));
+  // 고정 소수 둘째 자리 대신 구간마다 구별 가능한 표시 정밀도를 사용한다.
+  // 매우 작은 값(예: 1e-6) 또는 큰 값에서도 모든 축 라벨이 같은 값으로 보이지 않게 한다.
+  const formatEdge = (value: number, digits: number) => {
+    const absolute = Math.abs(value);
+    return absolute !== 0 && (absolute < 0.001 || absolute >= 1e9)
+      ? Number(value.toPrecision(digits)).toExponential()
+      : value.toLocaleString("ko-KR", { maximumSignificantDigits: digits });
   };
+  let digits = 4;
+  let labels = edges.map(value => formatEdge(value, digits));
+  while (new Set(labels).size < new Set(edges).size && digits < 17) {
+    digits += 1;
+    labels = edges.map(value => formatEdge(value, digits));
+  }
+  return { labels, counts };
 }

@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { formatError, request, submitJob, uploadFile } from "./api";
 import { checkModelDatasetInput, ModelDatasetCompatibility } from "./ModelDatasetCompatibility";
 import { usePagedJobs } from "./usePagedJobs";
-import { ScoringObservationExplorer } from "./ScoringObservationExplorer";
-import type { MLResourceKind } from "./PlatformNavigation";
+import { CheckCircle2 } from "lucide-react";
 import type { Dataset, DatasetColumns, Job, ModelRevision, ScoringResult } from "./types";
 import { formatDtype, formatRecordedAt, jobStatusLabel } from "./display-format";
 
@@ -17,16 +16,11 @@ type Props = {
   canRun: boolean;
   canCancel: boolean;
   onOpenResult: (id: string) => void;
-  onOpenResource: (kind: MLResourceKind, id: string) => void;
   canUpload?: boolean;
   onDatasetRegistered?: (dataset: Dataset) => void;
   onResultViewChange?: (visible: boolean) => void;
   /** 선택한 데이터의 입력 구조가 모델과 일치하는지 확인될 때마다 알린다. */
   onInputReadyChange?: (datasetId: string, ready: boolean) => void;
-  onTryObservation?: (
-    features: Record<string, number | null>, rowIndex: number, score: number,
-    scoringResultId: string, modelRevisionId: string, datasetId: string,
-  ) => string | null;
   /** 선택한 Dataset을 이 모델의 입력 조건에 맞추도록 데이터 준비로 이동한다. */
   onPrepareInput?: (datasetId: string) => void;
 };
@@ -35,8 +29,8 @@ const TERMINAL = new Set(["Succeeded", "Failed", "Cancelled"]);
 
 /** 학습된 모델을 다른 Dataset에 적용하는 독립 Scoring 경험. */
 export function MLScoringPanel({
-  selectedDatasetId, onSelectDataset, model, datasets, hasMoreDatasets = false, onLoadMoreDatasets, canRun, canCancel, onOpenResult, onOpenResource,
-  canUpload = false, onDatasetRegistered, onResultViewChange, onInputReadyChange, onTryObservation,
+  selectedDatasetId, onSelectDataset, model, datasets, hasMoreDatasets = false, onLoadMoreDatasets, canRun, canCancel, onOpenResult,
+  canUpload = false, onDatasetRegistered, onResultViewChange, onInputReadyChange,
   onPrepareInput,
 }: Props) {
   const [localDatasetId, setLocalDatasetId] = useState("");
@@ -272,7 +266,7 @@ export function MLScoringPanel({
       {!visibleResult && <p className="hint">분석 대상 · <strong>{
         datasets.find(d => d.id === selectedJob.dataset_id)?.name ?? "현재 목록에 없는 데이터"}</strong></p>}
       {!TERMINAL.has(selectedJob.status) && <p className="scoring-result-preview">
-        완료되면 이 자리에 전체 관측값의 점수 분포와 점수가 높은 관측값이 표시됩니다.</p>}
+        완료 후 분석 결과를 열어 점수 분포와 관측값을 탐색할 수 있습니다.</p>}
       {canCancel && ["Queued", "Running"].includes(selectedJob.status) &&
         !selectedJob.cancel_requested &&
         <button type="button" className="secondary scoring-cancel" onClick={() => void cancel()}>
@@ -303,8 +297,11 @@ export function MLScoringPanel({
       {visibleResult && <div className="scoring-result-complete">
         {model.creation_evidence_visible && visibleResult.dataset_id === model.dataset_id && visibleResult.dataset_version === model.dataset_version &&
           <p className="hint">학습 데이터와 동일 판본</p>}
-        <ScoringObservationExplorer key={visibleResult.id} result={visibleResult} canRun={canRun}
-          canCancel={canCancel} onOpenResource={onOpenResource} onTryObservation={onTryObservation} />
+        <div className="analysis-complete-summary">
+          <CheckCircle2 size={26} aria-hidden="true" />
+          <div><strong>분석 완료</strong><p>{visibleResult.row_count.toLocaleString("ko-KR")}개 관측값 · 점수 결과 생성</p></div>
+          <button type="button" onClick={() => onOpenResult(visibleResult.id)}>분석 결과 열기</button>
+        </div>
         {(typeof visibleResult.ranking_metrics?.average_precision === "number" ||
           typeof visibleResult.ranking_metrics?.roc_auc === "number") && <details>
           <summary>순위 평가 지표</summary>
@@ -315,9 +312,7 @@ export function MLScoringPanel({
           <p className="hint">평가 레이블 기준.
             판정 지표는 평가 결과에서 확인합니다.</p>
         </details>}
-        <button type="button" className="secondary" onClick={() => onOpenResult(visibleResult.id)}>
-          결과 상세 · 판정 기준 · 평가 →
-        </button>
+
       </div>}
     </div>}
     {(() => {

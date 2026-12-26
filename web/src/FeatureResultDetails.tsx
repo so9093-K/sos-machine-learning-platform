@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
-import { activityFeatureLabel } from "./ActivityFeatureLabels";
+import { activityFeatureLabel } from "./feature-presentation";
 
 /** 전체 근거는 검색과 짧은 페이지로 확인하며 결과 화면을 길게 늘리지 않는다. */
 export function FeatureResultDetails({ summary, columns, rows, open = false }: {

@@ -7,6 +7,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { formatError, request } from "./api";
 import { modelLabTree, type ModelLabTree } from "./ModelLabTaxonomy";
 import type { AnalysisTopic } from "./types";
+import { ArrowRight } from "lucide-react";
+import "./model-workbench.css";
 
 type Point = readonly [number, number];
 type GuideItem = { title: string; text: string };
@@ -159,23 +161,20 @@ export function LearningTypePage({ id, links, catalog }: { id: string; links: Ta
   if (catalog.items && !tasks.length && !guide) return <section className="panel"><h2>알 수 없는 학습 유형</h2>
     <p className="muted">요청한 학습 유형을 찾을 수 없습니다. 왼쪽 메뉴에서 다시 선택하세요.</p></section>;
   return <div className="guide-page">
-    <section className="panel guide-hero">
-      {guide && <p className="guide-lead">{guide.summary}</p>}
-      {id === "unsupervised" && <UnsupervisedDiagram />}
-    </section>
-    {guide && <GuideCards heading="활용 상황" items={guide.uses} />}
+    {guide && <p className="guide-lead">{guide.summary}</p>}
     <section className="guide-section" aria-labelledby="learning-tasks">
       <h2 id="learning-tasks">분석 과제</h2>
       <CatalogState error={catalog.error} loading={catalog.items === null} onRetry={catalog.reload} />
       {catalog.items && tasks.length === 0 && <p className="muted">지원하는 분석 과제가 없습니다.</p>}
       <div className="guide-choices">{tasks.map(task => <button key={task.id} type="button"
         className="surface-button guide-choice" onClick={() => links.onOpenTask(task.id)}>
-        <span className="eyebrow">분석 과제</span>
-        <strong>{taskGuides[task.id]?.title ?? task.label}</strong>
-        <span>{taskGuides[task.id]?.summary}</span>
-        <small>{task.topics.map(topic => topic.name).join(" · ")} →</small>
+        <span><strong>{taskGuides[task.id]?.title ?? task.label}</strong><small>{taskGuides[task.id]?.summary}</small>
+          <small>{task.topics.map(topic => topic.name).join(" · ")}</small></span><ArrowRight size={18} aria-hidden="true" />
       </button>)}</div>
     </section>
+    {guide && <details className="guide-reference"><summary>학습 원리 및 활용 상황</summary>
+      {id === "unsupervised" && <UnsupervisedDiagram />}
+      <GuideCards heading="활용 상황" items={guide.uses} /></details>}
   </div>;
 }
 
@@ -188,24 +187,22 @@ export function AnalysisTaskPage({ id, links, catalog }: { id: string; links: Ta
     <p className="muted">요청한 분석 과제를 찾을 수 없습니다. 왼쪽 메뉴에서 다시 선택하세요.</p></section>;
   return <div className="guide-page">
     {learning && <TaxonomyTrail learningType={learning.id} task={id} links={links} />}
-    <section className="panel guide-hero">
-      {guide && <p className="guide-lead">{guide.summary}</p>}
-      {id === "anomaly_detection" && <AnomalyDiagram />}
-    </section>
+    {guide && <p className="guide-lead">{guide.summary}</p>}
     <section className="guide-section" aria-labelledby="task-topics">
       <h2 id="task-topics">분석 주제</h2>
       <CatalogState error={catalog.error} loading={catalog.items === null} onRetry={catalog.reload} />
       {catalog.items && topics.length === 0 && <p className="muted">지원하는 분석 주제가 없습니다.</p>}
       <div className="guide-choices">{topics.map(topic => <button key={topic.id} type="button"
         className="surface-button guide-choice" onClick={() => links.onOpenTopic(topic.topic)}>
-        <span className="eyebrow">주제 · Playground</span>
-        <strong>{topic.name}</strong>
-        <span>{topicGuides[topic.topic]?.summary}</span>
-        <small>Playground →</small>
+        <span><strong>{topic.name}</strong><small>{topicGuides[topic.topic]?.summary}</small><small>Playground</small></span>
+        <ArrowRight size={18} aria-hidden="true" />
       </button>)}</div>
     </section>
-    {guide && <GuideCards heading="활용 방법" items={guide.uses} />}
-    {guide?.reading && <GuideCards heading="결과 해석" items={guide.reading} />}
+    {guide && <details className="guide-reference"><summary>분석 원리 및 활용 방법</summary>
+      {id === "anomaly_detection" && <AnomalyDiagram />}
+      <GuideCards heading="활용 방법" items={guide.uses} />
+      {guide.reading && <GuideCards heading="결과 해석" items={guide.reading} />}
+    </details>}
   </div>;
 }
 

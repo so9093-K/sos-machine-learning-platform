@@ -1,24 +1,27 @@
+import { WorkbenchSelect } from "./WorkbenchSelect";
 import { useEffect, useState } from "react";
 import { formatError, request } from "./api";
 import { usePagedJobs } from "./usePagedJobs";
 import type { MLResourceKind, WorkspaceTab } from "./PlatformNavigation";
-import type { AnalysisTopic, Dataset, JobSummary } from "./types";
+import type { AnalysisTopic, Dataset, Job, JobSummary } from "./types";
 import { jobConditionLabel, jobModelId, useEvaluationPolicies, useModelNames } from "./analysis-history";
 import { formatRecordedAt, jobStatusLabel } from "./display-format";
 
-type Kind = "scoring" | "policy" | "evaluation" | "explanation";
+type Kind = "scoring" | "policy" | "evaluation" | "explanation" | "playground";
 const operations: Record<Kind, {
-  label: string; tab: WorkspaceTab; resource: MLResourceKind; field: string;
+  label: string; tab: WorkspaceTab; resource?: MLResourceKind; field: string;
 }> = {
   scoring: { label: "점수 계산", tab: "scoring", resource: "scoring", field: "scoring_result_id" },
   policy: { label: "판정 기준", tab: "policies", resource: "policy", field: "policy_revision_id" },
   evaluation: { label: "평가", tab: "evaluations", resource: "evaluation", field: "evaluation_revision_id" },
   explanation: { label: "설명", tab: "explanations", resource: "explanation", field: "explanation_result_id" },
+  playground: { label: "단일 입력 실험", tab: "playground", field: "" },
 };
 type Activity = { id: string; kind: Kind; status: string; created: string;
   datasetId: string | null; modelId: string | null; condition: string | null; resultId: string | null; error: string | null; errorCode: string | null;
   cancelRequested: boolean };
-function toActivity(job: JobSummary, kind: Kind, policies: ReturnType<typeof useEvaluationPolicies>): Activity {
+const kindByJob: Record<string, Kind> = { ml_score: "scoring", ml_policy: "policy", ml_evaluate: "evaluation", ml_explain: "explanation", ml_playground: "playground" };
+function toActivity(job: JobSummary | Job, kind: Kind, policies: ReturnType<typeof useEvaluationPolicies>): Activity {
   const value = job.result?.[operations[kind].field];
   return { id: job.id, kind, status: job.status, created: job.created_at,
     datasetId: job.dataset_id ?? null, modelId: jobModelId(job), condition: jobConditionLabel(job, policies),
@@ -72,7 +75,8 @@ function ActivityJobDetails({ job, canCancel, onChanged }: {
     } catch (e) { setError(formatError(e)); }
     finally { setCancelling(false); }
   }
-  return <details className="ml-activity-details" onToggle={event => {
+  useEffect(() => { void loadDetails(); }, []);
+  return <details className="ml-activity-details" open onToggle={event => {
     if (event.currentTarget.open && !detail && !loading && !error) void loadDetails();
   }}>
     <summary>실행 상세</summary>
@@ -102,7 +106,7 @@ function ActivityJobDetails({ job, canCancel, onChanged }: {
 
 /** 조회된 Job 페이지에 있는 활동만 보여준다. 전체 Job 수나 완료 진행률을 추정하지 않는다. */
 export function MLActivityPanel({ compact = false, canCancel = false, datasets = [], topics, onNavigate,
-  onOpenResource, onViewAll }: {
+  onOpenResource, onViewAll, selectedJobId, onSelectJob }: {
   compact?: boolean;
   canCancel?: boolean;
   datasets?: Dataset[];
@@ -110,54 +114,75 @@ export function MLActivityPanel({ compact = false, canCancel = false, datasets =
   onNavigate: (tab: WorkspaceTab) => void;
   onOpenResource: (kind: MLResourceKind, id: string) => void;
   onViewAll?: () => void;
+  selectedJobId?: string;
+  onSelectJob?: (id: string) => void;
 }) {
-  const scoring = usePagedJobs("ml_score");
-  const policy = usePagedJobs("ml_policy");
-  const evaluation = usePagedJobs("ml_evaluate");
-  const explanation = usePagedJobs("ml_explain");
+  // 서버의 복수 종류 필터·공통 커서를 사용해 하나의 시간순 이력을 조회한다.
+  const history = usePagedJobs("ml_score", "ml_policy", "ml_evaluate", "ml_explain", "ml_playground");
   const [filter, setFilter] = useState<Kind | "all">("all");
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const sources = { scoring, policy, evaluation, explanation };
+  const [directJob, setDirectJob] = useState<Job | null>(null);
+  const [directError, setDirectError] = useState("");
   async function refresh() {
     setLoading(true);
-    try {
-      const settled = await Promise.allSettled(Object.values(sources).map(source => source.refresh()));
-      setError(settled.some(entry => entry.status === "rejected")
-        ? "일부 ML 작업 목록을 조회하지 못했습니다. 결과가 누락되거나 이전 조회 상태일 수 있습니다." : "");
-    } finally { setLoading(false); }
+    try { await history.refresh(); setError(""); }
+    catch (e) { setError(formatError(e)); }
+    finally { setLoading(false); }
   }
   useEffect(() => { void refresh(); }, []);
-  const policies = useEvaluationPolicies(evaluation.items);
-  const items = (Object.keys(operations) as Kind[])
-    .flatMap(kind => sources[kind].items.map(job => toActivity(job, kind, policies)))
+  const selectedInPage = history.items.some(job => job.id === selectedJobId);
+  useEffect(() => {
+    let active = true;
+    setDirectJob(null); setDirectError("");
+    if (!selectedJobId || selectedInPage) return;
+    void request<Job>(`/api/jobs/${encodeURIComponent(selectedJobId)}`).then(job => {
+      if (!active) return;
+      if (job.id !== selectedJobId || !kindByJob[job.kind]) throw new Error("모델 작업을 찾을 수 없습니다.");
+      setDirectJob(job);
+    }).catch(e => { if (active) setDirectError(formatError(e)); });
+    return () => { active = false; };
+  }, [selectedJobId, selectedInPage]);
+  const merged = directJob && !history.items.some(job=>job.id===directJob.id) ? [directJob,...history.items] : history.items;
+  const policies = useEvaluationPolicies(merged.filter(job => job.kind === "ml_evaluate"));
+  const items = merged.flatMap(job => kindByJob[job.kind] ? [toActivity(job, kindByJob[job.kind], policies)] : [])
     .filter(job => filter === "all" || filter === job.kind)
-    .sort((a, b) => b.created.localeCompare(a.created) || b.id.localeCompare(a.id))
+    .sort((a,b)=>b.created.localeCompare(a.created) || b.id.localeCompare(a.id))
     .slice(0, compact ? 4 : undefined);
   const modelName = useModelNames(items.map(job => job.modelId), topics);
+  const matches = items.filter(job => (statusFilter === "all" || statusFilter === job.status) &&
+    [operations[job.kind].label, job.condition, datasets.find(d => d.id === job.datasetId)?.name,
+      modelName(job.modelId), job.id].some(value => value?.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())));
+
   // 작업 이력 화면에서는 위의 종류 탭이 제목 역할을 하므로 같은 제목을 반복하지 않는다.
   return <section className="panel ml-activity" aria-labelledby={compact ? "recent-ml-heading" : undefined}
     aria-label={compact ? undefined : "모델 적용 작업"}>
     <div className="panel-head"><div>
-      {compact && <h3 id="recent-ml-heading">최근 모델 적용 작업</h3>}
-      <p>점수 계산·판정 기준·평가·설명 작업입니다.</p>
+      <h3 id={compact ? "recent-ml-heading" : undefined}>{compact ? "최근 모델 적용 작업" : "모델 작업"}</h3>
     </div>
       {compact
         ? <button className="secondary" onClick={onViewAll ?? (() => onNavigate("ml-jobs"))}>작업 이력 →</button>
         : <button className="secondary" disabled={loading} onClick={() => void refresh()}>
           {loading ? "조회 중…" : "다시 조회"}</button>}
     </div>
-    {!compact && <label className="ml-activity-filter">작업 유형
-      <select value={filter} onChange={event => setFilter(event.target.value as Kind | "all")}>
-        <option value="all">모든 유형 (조회된 페이지)</option>
-        {(Object.keys(operations) as Kind[]).map(kind =>
-          <option value={kind} key={kind}>{operations[kind].label}</option>)}
-      </select>
-    </label>}
+    {!compact && <div className="activity-toolbar">
+      <input type="search" aria-label="모델 작업 검색" value={search} placeholder="데이터·모델·조건 검색"
+        onChange={event => setSearch(event.target.value)} />
+      <WorkbenchSelect label="작업 유형" value={filter}
+        options={[{ value: "all", label: "전체 작업 유형" }, ...(Object.keys(operations) as Kind[]).map(kind => ({value:kind,label:operations[kind].label}))]}
+        onChange={value => setFilter(value as Kind | "all")} />
+      <WorkbenchSelect label="작업 상태" value={statusFilter}
+        options={[{value:"all",label:"전체 상태"}, ...["Queued","Running","Succeeded","Failed","Cancelled"].map(value => ({value,label:jobStatusLabel(value)}))]}
+        onChange={setStatusFilter}/>
+      <span className="muted">{matches.length}건 · 조회된 목록</span>
+    </div>}
     {loading && <p role="status" className="hint">조회 가능한 ML 작업 이력을 확인하는 중입니다.</p>}
     {error && <p className="hint" role="alert">{error}</p>}
+    {directError && <p className="hint" role="alert">{directError}</p>}
     <div className="ml-activity-list">
-      {items.map(job => <article className="ml-activity-row" key={job.kind + ":" + job.id}>
+      {matches.map(job => <article className={"ml-activity-row" + (selectedJobId === job.id ? " is-selected" : "")} key={job.kind + ":" + job.id}>
         <div className="ml-activity-title">
           <strong>{operations[job.kind].label}{job.condition && ` · ${job.condition}`}
             {job.datasetId && <span> · {datasets.find(d => d.id === job.datasetId)?.name ??
@@ -171,27 +196,23 @@ export function MLActivityPanel({ compact = false, canCancel = false, datasets =
           {jobStatusLabel(job.status)}{job.cancelRequested ? " · 취소 요청 중" : ""}
         </span>
         <div className="ml-activity-actions">
-          {job.resultId && <button className="secondary"
-            onClick={() => onOpenResource(operations[job.kind].resource, job.resultId!)}>
+          {job.resultId && operations[job.kind].resource && <button className="secondary"
+            onClick={() => onOpenResource(operations[job.kind].resource!, job.resultId!)}>
             결과 보기 →
           </button>}
-          <button className="secondary" onClick={() => onNavigate(operations[job.kind].tab)}>
-            {job.resultId ? "관련 작업" : "실행 화면"} →
-          </button>
+          {!compact && onSelectJob && <button className="secondary" aria-pressed={selectedJobId === job.id}
+            onClick={() => onSelectJob(job.id)}>작업 상세</button>}
+          {compact && <button className="secondary" onClick={() => onNavigate(operations[job.kind].tab)}>실행 화면</button>}
         </div>
-        {!compact && <ActivityJobDetails job={job} canCancel={canCancel}
+        {!compact && (!onSelectJob || selectedJobId === job.id) && <ActivityJobDetails key={job.id} job={job} canCancel={canCancel}
           onChanged={() => void refresh()}/>}
       </article>)}
-      {!loading && items.length === 0 && <p className="muted">
-        {error ? "일부 이력을 조회하지 못해 표시할 작업이 없습니다." : "조회된 모델 작업이 없습니다."}
+      {!loading && matches.length === 0 && <p className="muted">
+        {error ? "일부 이력을 조회하지 못해 표시할 작업이 없습니다." : items.length ? "검색 조건과 일치하는 작업 없음" : "조회된 모델 작업 없음"}
       </p>}
     </div>
-    {!compact && filter !== "all" && sources[filter].nextCursor &&
-      <button className="secondary" onClick={() =>
-        void sources[filter].loadMore().catch(e => setError(formatError(e)))}>
-        이전 {operations[filter].label} 작업 추가 조회
-      </button>}
-    {!compact && filter === "all" &&
-      <p className="hint">더 오래된 작업을 찾으려면 작업 유형을 선택한 다음 이전 페이지를 조회하세요.</p>}
+    {!compact && history.nextCursor && <button className="secondary" onClick={() => void history.loadMore().catch(e=>setError(formatError(e)))}>
+      이전 작업 추가 조회
+    </button>}
   </section>;
 }

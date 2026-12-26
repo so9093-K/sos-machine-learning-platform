@@ -1,6 +1,7 @@
 /** 전체 원본 버전을 유지한 채 DuckDB Query 계약에 따라 작은 결과만 조회한다. */
 import { useEffect, useRef, useState } from "react";
 import { jsonPost, formatError } from "./api";
+import { WorkbenchSelect } from "./WorkbenchSelect";
 import type { Preview } from "./types";
 import type { components } from "./api.generated";
 
@@ -80,15 +81,20 @@ export function DatasetQueryPanel({
     } finally { if (mounted.current) setLoading(false); }
   }
 
-  return <div className="query-tools">
-    <details><summary>컬럼·필터·정렬 선택</summary>
+  return <div className="dw-query-tools">
+    <div className="dw-query-toolbar">
+      <span className="chip">{chosen.length ? chosen.length + "개 컬럼 선택" : "전체 컬럼"}</span>
+      {filterColumn && <span className="chip">{filterColumn} 필터</span>}
+      {sortColumn && <span className="chip">{sortColumn} · {descending ? "내림차순" : "오름차순"}</span>}
+      <label className="dw-query-limit">반환 행 수 <WorkbenchSelect label="반환 행 수" value={String(limit)}
+        onChange={value=>edit({limit:Number(value)})} options={[10,30,50,100].map(n=>({value:String(n),label:String(n)}))}/></label>
+      <button type="button" disabled={busy || loading} onClick={() => void apply()}>{loading ? "조회 중" : "조회 적용"}</button>
+      <button type="button" className="ghost" disabled={busy || loading} onClick={() => { invalidate(); onDraftChange(emptyQueryDraft()); setSearch(""); }}>초기화</button>
+    </div>
+    <details className="dw-disclosure"><summary>컬럼 · 필터 · 정렬</summary>
       <div className="form-row">
         <label>컬럼 검색 <input aria-label="컬럼 검색" value={search}
           onChange={event => { setSearch(event.target.value); }} placeholder="컬럼명 검색" /></label>
-        <label>반환 행 수 <select aria-label="반환 행 수" value={limit}
-          onChange={event => edit({ limit: Number(event.target.value) })}>
-          {[10, 30, 50, 100].map(n => <option key={n} value={n}>{n}</option>)}
-        </select></label>
       </div>
       <p className="hint">컬럼을 선택하지 않으면 모든 컬럼을 반환합니다. 필터는 전체 Dataset 판본에 적용됩니다.</p>
       <div className="column-picks" role="group" aria-label="표시할 컬럼 선택">
@@ -100,32 +106,21 @@ export function DatasetQueryPanel({
             }} />{name}
         </label>)}
       </div>
-      <div className="form-row">
-        <label>필터 컬럼 <select aria-label="필터 컬럼" value={filterColumn}
-          onChange={event => edit({ filterColumn: event.target.value })}>
-          <option value="">필터 없음</option>
-          {columns.map(c => <option key={c} value={c}>{c}</option>)}
-        </select></label>
-        <label>비교 연산 <select aria-label="비교 연산" value={filterOp}
-          onChange={event => edit({ filterOp: event.target.value as FilterOp })}>
-          {["eq", "ne", "lt", "lte", "gt", "gte", "is_null", "is_not_null"].map(op =>
-            <option key={op} value={op}>{{ eq: "같음 (=)", ne: "다름 (≠)", lt: "미만 (<)", lte: "이하 (≤)",
-              gt: "초과 (>)", gte: "이상 (≥)", is_null: "결측값", is_not_null: "결측값 제외" }[op]}</option>)}
-        </select></label>
-        {filterColumn && !["is_null", "is_not_null"].includes(filterOp) &&
+      <div className="dw-control-row">
+        <label>필터 컬럼 <WorkbenchSelect label="필터 컬럼" value={filterColumn}
+          onChange={value=>edit({filterColumn:value})} options={[{value:"",label:"필터 없음"},...columns.map(c=>({value:c,label:c}))]}/></label>
+        <label>비교 연산 <WorkbenchSelect label="비교 연산" value={filterOp}
+          onChange={value=>edit({filterOp:value as FilterOp})} disabled={!filterColumn}
+          options={Object.entries({eq:"같음 (=)",ne:"다름 (≠)",lt:"미만 (<)",lte:"이하 (≤)",gt:"초과 (>)",gte:"이상 (≥)",is_null:"결측값",is_not_null:"결측값 제외"}).map(([value,label])=>({value,label}))}/></label>
+        {filterColumn && !["is_null","is_not_null"].includes(filterOp) &&
           <label>비교 값 <input aria-label="비교 값" value={filterValue}
-            onChange={event => edit({ filterValue: event.target.value })} /></label>}
-        <label>정렬 컬럼 <select aria-label="정렬 컬럼" value={sortColumn}
-          onChange={event => edit({ sortColumn: event.target.value })}>
-          <option value="">정렬 지정 없음</option>
-          {columns.map(c => <option key={c} value={c}>{c}</option>)}
-        </select></label>
+            onChange={event=>edit({filterValue:event.target.value})}/></label>}
+        <label>정렬 컬럼 <WorkbenchSelect label="정렬 컬럼" value={sortColumn}
+          onChange={value=>edit({sortColumn:value})} options={[{value:"",label:"정렬 지정 없음"},...columns.map(c=>({value:c,label:c}))]}/></label>
         <label>내림차순 <input aria-label="내림차순" type="checkbox" checked={descending}
           onChange={event => edit({ descending: event.target.checked })} /></label>
       </div>
-      <button className="secondary" disabled={busy || loading} onClick={() => void apply()}>
-        {loading ? "조회 중" : "조회 적용"}</button>
-      {error && <p role="alert">{error}</p>}
     </details>
+    {error && <p role="alert">{error}</p>}
   </div>;
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { House, Database, SlidersHorizontal, Boxes, ChartNoAxesCombined, History, Server, HardDrive, ShieldCheck } from "lucide-react";
 import type { ModelLabTree } from "./ModelLabTaxonomy";
 import type { TaxonomyLinks } from "./ModelLabGuide";
 
@@ -11,6 +12,7 @@ export type ResourceRoute = { kind: MLResourceKind; id: string } | null;
 export type MLNavigationContext = {
   datasetId?: string; modelId?: string; scoringId?: string; observationRow?: number;
   dataJobId?: string;
+  mlJobId?: string;
   dataJobKind?: "data" | "exploration";
   /** 학습 유형·분석 과제 화면의 분류 ID. */
   taxonomyId?: string;
@@ -57,6 +59,7 @@ function contextAt(tab: WorkspaceTab, search: string): MLNavigationContext {
         dataJobKind: params.get("type") === "exploration" ? "exploration" as const : "data" as const,
       } : {}) };
   }
+  if (tab === "ml-jobs") return params.get("job") ? { mlJobId: params.get("job")! } : {};
   if (tab === "scoring") return { modelId: params.get("model") ?? "", ...inputDatasetContext(params) };
   if (isDecisionTab(tab)) return { scoringId: params.get("scoring") ?? "" };
   return {};
@@ -65,6 +68,7 @@ function contextAt(tab: WorkspaceTab, search: string): MLNavigationContext {
 export function contextPath(tab: WorkspaceTab, context: MLNavigationContext): string {
   const params = new URLSearchParams();
   if (DATA_TABS.includes(tab) && context.datasetId) params.set("dataset", context.datasetId);
+  if (tab === "ml-jobs" && context.mlJobId) params.set("job", context.mlJobId);
   if (tab === "jobs" && context.dataJobId) {
     params.set("job", context.dataJobId);
     if (context.dataJobKind === "exploration") params.set("type", "exploration");
@@ -249,6 +253,11 @@ export function useWorkspaceNavigation() {
 }
 
 type NavItem = { tab: WorkspaceTab; label: string };
+const navIcons = {
+  overview: House, understanding: Database, preparation: SlidersHorizontal,
+  ml: Boxes, scoring: ChartNoAxesCombined, jobs: History, serving: Server,
+  storage: HardDrive, audit: ShieldCheck,
+} as const;
 // 실제 자원으로의 직접 이동과 분석 분류 탐색을 함께 제공한다.
 const groups: ReadonlyArray<{ title: string; items: NavItem[]; taxonomy?: boolean }> = [
   { title: "", items: [{ tab: "overview", label: "홈" }] },
@@ -267,9 +276,9 @@ const groups: ReadonlyArray<{ title: string; items: NavItem[]; taxonomy?: boolea
 ];
 
 const modelTools: ReadonlyArray<NavItem> = [
-  { tab: "scoring", label: "분석 및 결과" },
-  { tab: "evaluations", label: "평가" },
+  { tab: "scoring", label: "관측값 탐색" },
   { tab: "policies", label: "판정 기준" },
+  { tab: "evaluations", label: "평가" },
   { tab: "explanations", label: "점수 설명" },
 ];
 export function isModelsArea(tab: WorkspaceTab): boolean {
@@ -277,18 +286,22 @@ export function isModelsArea(tab: WorkspaceTab): boolean {
 }
 
 /** 모델 적용 이후의 결과 도구는 모델 활용 문맥 안에서 제공한다. */
-export function ModelAreaNavigation({ active, context, resource, onNavigate }: {
+export function ModelAreaNavigation({ active, context, resource, onNavigate, onOpenScoring }: {
   active: WorkspaceTab;
   context: MLNavigationContext;
   resource: ResourceRoute;
   onNavigate: (tab: WorkspaceTab) => void;
+  onOpenScoring?: (id: string) => void;
 }) {
+  const scoringId = resource?.kind === "scoring" ? resource.id : context.scoringId;
   const link = (item: NavItem, current: boolean) => <a key={item.tab}
-    href={contextPath(item.tab, nextNavigationContext({ tab: active, resource, context }, item.tab))}
+    href={item.tab === "scoring" && scoringId ? resourcePath("scoring", scoringId) : contextPath(item.tab, nextNavigationContext({ tab: active, resource, context }, item.tab))}
     aria-current={current ? "page" : undefined} className="model-area-link"
     onClick={event => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      event.preventDefault(); onNavigate(item.tab);
+      event.preventDefault();
+      if (item.tab === "scoring" && scoringId && onOpenScoring) onOpenScoring(scoringId);
+      else onNavigate(item.tab);
     }}>{item.label}</a>;
   // 분석 전에는 결과 도구를 숨기고 결과 상세에서 해당 점수를 연결한다.
   if (active === "ml" || (active === "scoring" && !resource)) return null;
@@ -336,6 +349,7 @@ export function PlatformNavigation({ active, onNavigate, canInspectStorage, canV
           event.preventDefault();
           onNavigate(item.tab);
         }}>
+        {(() => { const Icon = navIcons[item.tab as keyof typeof navIcons]; return Icon ? <Icon size={16} strokeWidth={1.7} aria-hidden="true" /> : null; })()}
         <span>{item.label}</span>
       </a>)}
       {group.taxonomy && taxonomy && canViewDataset && <TopicNavigation

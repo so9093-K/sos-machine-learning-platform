@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { formatError, request, submitJob } from "./api";
 import { usePagedJobs } from "./usePagedJobs";
 import type {
-  DecisionPolicyRevision, EvaluationRevision, ExplanationResult, Job, ModelRevision, ScoringResult,
+  DecisionPolicyRevision, EvaluationRevision, Job, ModelRevision, ScoringResult,
 } from "./types";
 import { appliedPolicyLabel, jobConditionLabel, policyConditionLabel, useEvaluationPolicies } from "./analysis-history";
 import { PolicyComparison, useAppliedPolicies } from "./PolicyComparison";
@@ -14,7 +14,7 @@ import { producedThreshold } from "./ModelCreationEvidence";
 export type DecisionView = "policy" | "evaluation" | "explanation";
 type Props = {
   scoring: ScoringResult;
-  view: DecisionView;
+  view: Exclude<DecisionView, "explanation">;
   canRun: boolean;
   canCancel: boolean;
   onOpenResult: (kind: DecisionView | "scoring", id: string) => void;
@@ -37,7 +37,6 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
   const [produced, setProduced] = useState<ReturnType<typeof producedThreshold>>(null);
   const [fixed, setFixed] = useState(typeof scoring.score_summary.score_mean === "number" ? Number(scoring.score_summary.score_mean.toPrecision(8)) : NaN);
   const [fraction, setFraction] = useState(0.05);
-  const [rowIndex, setRowIndex] = useState(0);
   const [policySubmitting, setPolicySubmitting] = useState(false);
   const [policyJob, setPolicyJob] = useState<Job | null>(null);
   const [policy, setPolicy] = useState<DecisionPolicyRevision | null>(null);
@@ -47,19 +46,15 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
   const [loadingPolicy, setLoadingPolicy] = useState(false);
   const [evaluationJob, setEvaluationJob] = useState<Job | null>(null);
   const [evaluation, setEvaluation] = useState<EvaluationRevision | null>(null);
-  const [explanationJob, setExplanationJob] = useState<Job | null>(null);
-  const [explanation, setExplanation] = useState<ExplanationResult | null>(null);
   const [error, setError] = useState("");
   const appliedPolicies = useAppliedPolicies(scoring.id);
   const evaluationHistory = usePagedJobs("ml_evaluate");
   const evaluations = evaluationHistory.items.filter(job => job.spec.scoring_result_id === scoring.id);
   const evaluationPolicies = useEvaluationPolicies(evaluations);
-  const explanationHistory = usePagedJobs("ml_explain");
 
   useEffect(() => {
     let alive = true;
-    const read = view === "evaluation" ? evaluationHistory.refresh() :
-      view === "explanation" ? explanationHistory.refresh() : null;
+    const read = view === "evaluation" ? evaluationHistory.refresh() : null;
     void read?.catch(e => { if (alive) setError(formatError(e)); });
     return () => { alive = false; };
   }, [scoring.id, view]);
@@ -108,28 +103,6 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
   }, [evaluationJob?.status, evaluationJob?.result?.evaluation_revision_id]);
 
   useEffect(() => {
-    if (!explanationJob || DONE.has(explanationJob.status)) return;
-    let active = true;
-    const timer = setInterval(() => {
-      void request<Job>(`/api/jobs/${explanationJob.id}`)
-        .then(j => { if (active) setExplanationJob(j); })
-        .catch(e => { if (active) setError(formatError(e)); });
-    }, 1500);
-    return () => { active = false; clearInterval(timer); };
-  }, [explanationJob?.id, explanationJob?.status]);
-
-  useEffect(() => {
-    let alive = true;
-    const id = explanationJob?.result?.explanation_result_id;
-    if (explanationJob?.status === "Succeeded" && typeof id === "string") {
-      void request<ExplanationResult>(`/api/ml/explanations/${id}`)
-        .then(x => { if (alive) setExplanation(x); })
-        .catch(e => { if (alive) setError(formatError(e)); });
-    }
-    return () => { alive = false; };
-  }, [explanationJob?.status, explanationJob?.result?.explanation_result_id]);
-
-  useEffect(() => {
     if (policyJob && DONE.has(policyJob.status)) void appliedPolicies.refresh();
   }, [policyJob?.id, policyJob?.status]);
 
@@ -139,12 +112,6 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
       void appliedPolicies.refresh();
     }
   }, [evaluationJob?.id, evaluationJob?.status]);
-
-  useEffect(() => {
-    if (explanationJob && DONE.has(explanationJob.status)) {
-      void explanationHistory.refresh().catch(e => setError(formatError(e)));
-    }
-  }, [explanationJob?.id, explanationJob?.status]);
 
   async function loadPolicyById(identifier: string) {
     if (!identifier) return;
@@ -170,15 +137,6 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
     } catch (e) { setError(formatError(e)); }
   }
 
-  async function restoreExplanation(id: string) {
-    try {
-      setExplanation(null);
-      setExplanationJob(await request<Job>(
-        `/api/jobs/${encodeURIComponent(id)}`,
-      ));
-    } catch (e) { setError(formatError(e)); }
-  }
-
   async function cancelPolicy() {
     if (!canCancel || !policyJob || DONE.has(policyJob.status)) return;
     try {
@@ -198,17 +156,6 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
         { method: "POST" },
       );
       setEvaluationJob(current => current?.id === updated.id ? updated : current);
-    } catch (e) { setError(formatError(e)); }
-  }
-
-  async function cancelExplanation() {
-    if (!canCancel || !explanationJob || DONE.has(explanationJob.status)) return;
-    try {
-      const updated = await request<Job>(
-        `/api/jobs/${encodeURIComponent(explanationJob.id)}/cancel`,
-        { method: "POST" },
-      );
-      setExplanationJob(current => current?.id === updated.id ? updated : current);
     } catch (e) { setError(formatError(e)); }
   }
 
@@ -244,23 +191,10 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
     finally { setSubmitting(false); }
   }
 
-  async function createExplanation() {
-    setError("");
-    setExplanation(null);
-    try {
-      setExplanationJob(await submitJob<Job>("/api/ml/explanations/jobs", {
-        scoring_result_id: scoring.id, row_index: rowIndex,
-      }));
-    } catch (e) { setError(formatError(e)); }
-  }
-
   const metric = (v: unknown) =>
     typeof v === "number" && Number.isFinite(v) ? v.toFixed(5) : "미정의";
-  const details = explanation?.output;
-  const sensitivities = Array.isArray(details?.feature_sensitivities)
-    ? details.feature_sensitivities as Array<Record<string, unknown>> : [];
   return <div className="steps" role="region" aria-label="판정 방식과 평가">
-    <h3>{view === "policy" ? "판정 기준 설정" : view === "evaluation" ? "모델 평가" : "개별 이상 점수 설명"}</h3>
+    <h3>{view === "policy" ? "판정 기준 설정" : "모델 평가"}</h3>
     {error && <p role="alert">{error}</p>}
     {view === "policy" && <>
     <PolicyRuleEditor scoring={scoring} mode={mode} setMode={setMode} fixed={fixed} setFixed={setFixed}
@@ -339,50 +273,6 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
       <details className="score-meaning"><summary>평가 지표 정보</summary><p>순위 지표 및 판정 지표는 평가 레이블 기준입니다. 평가에 사용한 점수에서 임계값을 산정한 경우 동일 데이터 평가로 해석합니다.</p></details>
       <button type="button" className="secondary"
         onClick={() => onOpenResult("evaluation", evaluation.id)}>평가 상세 →</button>
-    </div>}
-    </>}
-    {view === "explanation" && <>
-    <label>결과 내 행 번호
-      <input type="number" aria-label="설명할 행 번호" min="0"
-        max={Math.max(0, scoring.row_count - 1)} value={rowIndex}
-        onChange={e => setRowIndex(Number(e.target.value))} />
-    </label>
-    <button disabled={!canRun || !Number.isInteger(rowIndex) || rowIndex < 0 ||
-      rowIndex >= scoring.row_count || (explanationJob !== null && !DONE.has(explanationJob.status))}
-      onClick={() => void createExplanation()}>점수 민감도 설명 실행</button>
-    {explanationJob && <p role="status">설명 작업 · {jobStatusLabel(explanationJob.status)}
-      {explanationJob.cancel_requested && explanationJob.status === "Running" && " · 취소 요청됨"}
-    </p>}
-    {canCancel && explanationJob && !DONE.has(explanationJob.status) && !explanationJob.cancel_requested &&
-      <button className="secondary" onClick={() => void cancelExplanation()}>설명 취소 요청</button>}
-    {explanationJob?.status === "Failed" && <p role="alert">설명 실패 · {explanationJob.error ?? explanationJob.error_code}</p>}
-    <div className="job-list">
-      <strong>이 점수의 설명 이력</strong>
-      {explanationHistory.items.filter(job => job.spec.scoring_result_id === scoring.id)
-        .map(job => <button key={job.id} className="secondary"
-          onClick={() => void restoreExplanation(job.id)}>
-          설명 {formatRecordedAt(job.created_at)} · {jobStatusLabel(job.status)}
-        </button>)}
-      {explanationHistory.nextCursor && <button className="secondary"
-        onClick={() => void explanationHistory.loadMore().catch(e => setError(formatError(e)))}>
-        이전 설명 조회
-      </button>}
-    </div>
-    {explanation && <div className="result">
-      <p>설명 결과 · 기준 이상 점수 {metric(details?.score)}</p>
-      <table>
-        <caption>Feature를 학습 참조 중앙값으로 바꾸었을 때의 점수 변화</caption>
-        <thead><tr><th>Feature</th><th>실제값</th><th>참조 중앙값</th>
-          <th>이상 점수 변화</th></tr></thead>
-        <tbody>{sensitivities.map((x, i) => <tr key={i}>
-          <th>{String(x.feature)}</th><td>{metric(x.actual_value)}</td>
-          <td>{metric(x.reference_median)}</td>
-          <td>{metric(x.anomaly_score_delta)}</td>
-        </tr>)}</tbody>
-      </table>
-      <p className="hint">특성 치환 민감도 · 입력 변경에 따른 점수 변화</p>
-      <button type="button" className="secondary"
-        onClick={() => onOpenResult("explanation", explanation.id)}>설명 결과 상세 →</button>
     </div>}
     </>}
   </div>;

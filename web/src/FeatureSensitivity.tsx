@@ -1,6 +1,6 @@
 import { CHART_COLORS, DataChart } from "./DataChart";
 import { FeatureResultDetails } from "./FeatureResultDetails";
-import { activityFeatureLabel } from "./ActivityFeatureLabels";
+import { activityFeatureLabel } from "./feature-presentation";
 import { escapeShapTooltipText } from "./ShapExplanation";
 import type { ExplanationResult } from "./types";
 const numeric = (value: unknown): number | null => typeof value === "number" && Number.isFinite(value) ? value : null;
