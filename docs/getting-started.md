@@ -62,11 +62,11 @@ Web UI의 인증 화면에 보관한 Bearer Token을 입력한다. 토큰은 브
 
 ## 준비된 모델 활용
 
-1. 홈의 **모델 목록** 또는 메뉴의 **ML 분석 → 모델 활용**에서 제공 중인 모델과 목적·적용 대상·한계 설명을 본다. **모델 상세**에서 입력 조건(필수 Feature 이름·자료형)과 생성·평가 근거를 확인하고 **데이터에 적용**으로 이동한다. Playground 주제가 있는 모델은 그 주제의 Playground로 이동한다.
-2. Playground 또는 적용 화면에서 Dataset을 선택해 입력 조건을 확인한 뒤 분석을 시작하거나, **값 직접 입력**으로 소량 점수 계산을 한다. 입력 구조가 모델과 다른 Dataset은 접수 전에 원인 컬럼과 함께 거부된다.
-3. 점수 분포·점수순 관측값·선택적 설명을 살펴보고, 필요하면 결과 화면 상단의 **평가·판정 정책·점수 설명**을 이어서 실행한다. 이전 실행은 **작업 이력 → 모델 적용 작업**에서 찾는다.
+1. **모델 탐색**에서 제공 모델을 고르거나 분석 주제 트리에서 호환 모델을 찾는다. 모델 상세에서 설명·입력 조건·공개 평가를 확인할 수 있다.
+2. **Playground**에서 완료한 분석의 관측값, 등록 데이터 미리보기, 이전 실험 또는 직접 입력을 선택한다. 학습 기준값은 별도로 고를 수 있는 합성 입력이다. 결과가 있는 관측은 원래 점수가 표시되며, 선택만으로 실행하지 않는다.
+3. Dataset 전체를 계산하려면 **분석 및 결과**에서 데이터와 모델을 선택한다. 점수 분포·관측값·설명·판정 기준·평가를 결과 문맥에서 확인하고, 기존 결과의 관측값을 Playground로 가져와 다시 실험할 수 있다.
 
-메뉴의 **ML 분석 → 비지도 학습 → 이상 탐지 → 활동 이상 탐지**는 활용 방법을 보여주고, 같은 화면에서 입력 조건(44개 숫자형 활동 Feature, 관측 시각 컬럼은 선택)에 맞는 제공 모델을 자신의 Dataset·직접 입력에 적용해 결과와 API 연동 방법까지 확인하게 한다. 이상 점수는 사고 확정·정확도·확률이 아니며, 원시 로그에서 Feature를 자동 생성하지 않는다.
+이상 탐지 모델에서 점수는 같은 판본의 관측값을 비교해 검토 순서를 정하는 값이다. 정답 레이블은 모델을 체험하거나 점수 분포를 탐색하기 위한 조건이 아니다.
 
 <a name="wiki-shutdown"></a>
 
@@ -102,7 +102,7 @@ make down      # 컨테이너 종료, 데이터 볼륨 보존
 
 ### Dagster를 통한 SOS 자동 연결
 
-Dagster의 `anomaly_production` Job이 Run 설정 `topic`(기본 `activity_anomaly`)이 정한 입력 Feature로 학습 데이터를 시간순 Train·Calibration·Test로 나누어 학습·평가하고, 모델 패키지(`sos_model.json`·`estimator.skops`)를 MLflow 모델 버전으로 등록한 뒤 SOS에 연결을 요청한다. 학습 파일은 `dagster/inputs`(또는 `SOS_PIPELINE_INPUT_DIR`)에 두고 Run 설정의 `data_path`에 `/data/inputs/<파일>`로 지정한다. 파일에는 UTC 시각 `ts`(문자열이면 오프셋 포함)와 주제의 입력 Feature가 필요하다. `registered_model`을 생략하면 `<주제>-if`(예: `activity-anomaly-if`)로 등록한다. SOS 연결에는 공급 계정 토큰의 해시를 `SOS_AUTH_TOKEN_HASHES`에 `kind: service`, `roles: [automation]`으로 등록하고, 원문은 `SOS_SUPPLY_TOKEN`으로 실행 환경에 주입한 뒤 Compose를 기동한다. 공급 토큰은 Dagster Code Location에만 전달되며 API·Web 컨테이너에는 전달되지 않는다.
+Dagster의 `anomaly_production` Job이 Run 설정에 명시한 `topic`이 정한 입력 Feature로 학습 데이터를 시간순 Train·Calibration·Test로 나누어 학습·평가하고, 모델 패키지(`sos_model.json`·`estimator.skops`)를 MLflow 모델 버전으로 등록한 뒤 SOS에 연결을 요청한다. 학습 파일은 `dagster/inputs`(또는 `SOS_PIPELINE_INPUT_DIR`)에 두고 Run 설정의 `data_path`에 `/data/inputs/<파일>`로 지정한다. 파일에는 UTC 시각 `ts`(문자열이면 오프셋 포함)와 주제의 입력 Feature가 필요하다. `registered_model`을 생략하면 `<주제>-if`(예: `activity-anomaly-if`)로 등록한다. SOS 연결에는 공급 계정 토큰의 해시를 `SOS_AUTH_TOKEN_HASHES`에 `kind: service`, `roles: [automation]`으로 등록하고, 원문은 `SOS_SUPPLY_TOKEN`으로 실행 환경에 주입한 뒤 Compose를 기동한다. 공급 토큰은 Dagster Code Location에만 전달되며 API·Web 컨테이너에는 전달되지 않는다.
 
 ```yaml
 ops:
@@ -130,11 +130,11 @@ uv run --locked python scripts/prepare_cic_ids2017.py \
   --source <CICIDS2017_improved.zip> --output dagster/inputs/network-flow
 ```
 
-SOS 화면에서는 같은 준비를 **데이터 → 데이터 추가·연결 → 공개 데이터 가져오기** 또는 네트워크 흐름 주제 화면의 **공개 기준 데이터 가져오기**로 실행한다(Worker가 원본을 받아 확인한다). 스크립트는 Dagster 입력처럼 SOS 밖에서 파일이 필요할 때 쓴다.
+SOS 화면에서는 같은 준비를 **데이터 → 데이터 추가·연결 → 공개 데이터 가져오기**로 실행한다(Worker가 원본을 받아 확인한다). 스크립트는 Dagster 입력처럼 SOS 밖에서 파일이 필요할 때 쓴다.
 
 출력은 정상 트래픽만 있는 월요일의 `train.parquet`(`ts`·입력 Feature), 화~금의 `evaluation-<요일>.parquet`(`ts`·`label`·`attack`·입력 Feature), 출처·인용·행 수·제외 수를 담은 `manifest.json`이다. 효과 없이 끝난 공격 시도(`Attempted`)는 정상·공격 어느 쪽으로도 단정할 수 없어 평가에서 제외한다. 지속 시간이 0인 흐름의 무한 비율은 결측으로 두며 학습 중앙값으로 대체된다.
 
-학습은 위 Dagster Job을 `topic: network_flow_anomaly`, `data_path: /data/inputs/network-flow/train.parquet`로 실행한다. 월요일 안에서 시간순으로 나눈 Test 구간의 판정 비율은 정상 트래픽에서 경보가 나는 비율이다. 공격 포착은 SOS에서 `evaluation-<요일>.parquet`을 등록하고, 주제 화면에서 정답 레이블 `label`·관측 시각 `ts`를 지정해 점수를 계산한 뒤 판정 정책과 평가를 실행해 요일(공격 유형)별로 확인한다. 제공 설명에는 학습 데이터가 연구용 망의 정상 트래픽이라는 점과, 다른 망에서는 판정 기준을 그 망의 점수 분포로 다시 정해야 한다는 한계를 적는다.
+학습은 위 Dagster Job을 `topic: network_flow_anomaly`, `data_path: /data/inputs/network-flow/train.parquet`로 실행한다. 월요일 안에서 시간순으로 나눈 Test 구간의 판정 비율은 정상 트래픽에서 경보가 나는 비율이다. 공격 포착은 SOS에서 `evaluation-<요일>.parquet`을 등록하고, 분석 및 결과에서 정답 레이블 `label`·관측 시각 `ts`를 지정해 점수를 계산한 뒤 판정 정책과 평가를 실행해 요일(공격 유형)별로 확인한다. 제공 설명에는 학습 데이터가 연구용 망의 정상 트래픽이라는 점과, 다른 망에서는 판정 기준을 그 망의 점수 분포로 다시 정해야 한다는 한계를 적는다.
 
 다른 생산 Pipeline도 `ml_model_package.package_isolation_forest`로 같은 패키지를 만들어 MLflow 버전의 아티팩트 위치에 두면 연결할 수 있다. 생산 환경의 Python minor·numpy·scikit-learn 버전은 SOS와 같아야 한다.
 
@@ -152,11 +152,11 @@ SOS_SUPPLY_TOKEN=<automation 토큰> .venv/bin/python scripts/supply_model.py \
 # Dataset으로 SOS에서 학습
 SOS_SUPPLY_TOKEN=<automation 토큰> .venv/bin/python scripts/supply_model.py \
   --state-file .sos/supply/activity.json \
-  --dataset-file <학습 데이터.parquet> --description-file <제공 설명.txt> [--sample-rows 200000] \
+  --topic activity_anomaly --dataset-file <학습 데이터.parquet> --description-file <제공 설명.txt> [--sample-rows 200000] \
   [--endpoint activity-anomaly]
 ```
 
-스크립트는 MLflow 고정 버전을 다시 학습하지 않고 연결하거나, 학습 데이터를 등록해 `--topic`(기본 `activity_anomaly`) 주제의 필수 Feature로 SOS Worker 학습을 실행한다. 이후 게시된 판본을 설명과 함께 제공한다. `--state-file`은 하나의 공급 실행을 식별하며, 같은 파일로 재실행하면 기존 등록·학습에서 이어 간다. 새로운 입력·학습에는 새 상태 파일을 쓴다. 파일 등록 응답이 유실되면 자동 재업로드하지 않으므로, `GET /api/datasets`에서 등록 상태를 확인하고 같은 `--state-file`과 확인한 `--dataset-id`로 재개한다.
+스크립트는 MLflow 고정 버전을 다시 학습하지 않고 연결하거나, 학습 데이터를 등록해 명시한 `--topic` 주제의 필수 Feature로 SOS Worker 학습을 실행한다. 이후 게시된 판본을 설명과 함께 제공한다. `--state-file`은 하나의 공급 실행을 식별하며, 같은 파일로 재실행하면 기존 등록·학습에서 이어 간다. 새로운 입력·학습에는 새 상태 파일을 쓴다. 파일 등록 응답이 유실되면 자동 재업로드하지 않으므로, `GET /api/datasets`에서 등록 상태를 확인하고 같은 `--state-file`과 확인한 `--dataset-id`로 재개한다.
 
 학습 원본은 접근 권한이 통제된 연구 환경에서 관리하며 공개 저장소나 기본 다운로드 데이터에 포함하지 않는다. 모델 공급 전에는 Feature별 결측의 의미와 사용할 입력, 정상 기준·학습 기간, 레이블 정의와 평가 조건을 연구에서 정한다. 필수 Feature가 모두 존재하거나 중앙값 대체가 가능하다는 사실은 연구적 유효성이나 탐지 성능을 입증하지 않는다.
 
@@ -166,7 +166,7 @@ Dataset 학습 경로는 선택한 Dataset 전체(또는 명시적 표본)와 Tr
 
 제공한 판본의 기준 평가는 **모델 상세 → 공개 평가 근거 → 공개할 평가 고르기**(또는 `PUT /api/ml/models/{id}/offering/evaluations`)에서 공개한다. 평가마다 기준 데이터 설명(예: 공개 데이터 이름·기간·레이블 정의)을 적으며, 사용자에게는 집계 요약만 보인다. 정상 기준 임계값과 검토량을 늘린 판정 정책처럼 서로 다른 기준을 함께 공개하면 사용자가 검토량과 포착의 관계를 판단할 수 있다.
 
-`--endpoint`를 지정하면 공급한 판본을 그 이름의 온라인 서빙 Endpoint에 배포한다. 대상은 공급 계정이 소유한 같은 이름의 Endpoint이며, 처음 선택하거나 만든 Endpoint ID를 상태 파일에 고정한다. 관리자 토큰으로 실행해도 다른 계정의 Endpoint는 바꾸지 않는다. 이 계정의 Endpoint가 있으면 새 판본으로 전환을 요청하며, 서빙 Runtime이 새 판본의 준비를 확인할 때까지 기존 판본이 요청을 처리한다. 스크립트는 새 판본이 활성 판본이 되면 끝나고, 배포에 실패하면 사유를 출력하고 실패한다. 이후 상태 확인·되돌리기·중단은 웹의 **작업·운영 → 온라인 서빙** 또는 `/api/serving/endpoints` API로 한다. 추론 요청은 다음과 같다.
+`--endpoint`를 지정하면 공급한 판본을 그 이름의 온라인 서빙 Endpoint에 배포한다. 대상은 공급 계정이 소유한 같은 이름의 Endpoint이며, 처음 선택하거나 만든 Endpoint ID를 상태 파일에 고정한다. 관리자 토큰으로 실행해도 다른 계정의 Endpoint는 바꾸지 않는다. 이 계정의 Endpoint가 있으면 새 판본으로 전환을 요청하며, 서빙 Runtime이 새 판본의 준비를 확인할 때까지 기존 판본이 요청을 처리한다. 스크립트는 새 판본이 활성 판본이 되면 끝나고, 배포에 실패하면 사유를 출력하고 실패한다. 이후 상태 확인·되돌리기·중단은 웹의 **운영 → 온라인 서빙** 또는 `/api/serving/endpoints` API로 한다. 추론 요청은 다음과 같다.
 
 ```bash
 curl -X POST "$SOS_API/api/serving/endpoints/<Endpoint ID>/predict" -H "Authorization: Bearer $SOS_TOKEN" \

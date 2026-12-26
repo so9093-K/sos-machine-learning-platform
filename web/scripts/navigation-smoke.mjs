@@ -46,7 +46,8 @@ try {
 
   // 주제 화면 주소는 주제 ID를 하이픈으로 표기한다. 기존 활동 이상 탐지 주소와 주제 미지정 이동은 같은 화면이다.
   assert.deepEqual(routeAt("/topics/activity-anomaly", "").context, { topicId: "activity_anomaly" });
-  assert.equal(contextPath("topic", {}), "/topics/activity-anomaly");
+  assert.equal(contextPath("topic", {}), "/models");
+  assert.equal(routeAt("/topics", "").tab, "ml");
   const networkTopic = routeAt("/topics/network-flow-anomaly", "?model=m-1&dataset=d-1");
   assert.equal(networkTopic.tab, "topic");
   assert.deepEqual(networkTopic.context, { topicId: "network_flow_anomaly", modelId: "m-1", datasetId: "d-1" });
@@ -128,7 +129,7 @@ try {
   assert.deepEqual(routeAt("/scoring", contextPath("scoring", applyContext).split("?")[1]).context,
     { modelId: "model-a", datasetId: "data one" });
   assert.equal(contextPath("topic", nextNavigationContext(sourceData, "topic")),
-    "/topics/activity-anomaly?dataset=data+one");
+    "/models?dataset=data+one");
   const { checkModelDatasetInput } = await vite.ssrLoadModule("/src/ModelDatasetCompatibility.tsx");
   const contract = { features: ["count", "ratio"], runtime: { feature_dtypes: ["Int64", "Float64"] } };
   assert.equal(checkModelDatasetInput(contract, [
@@ -233,7 +234,7 @@ try {
   assert.equal(escapeShapTooltipText('<img src=x onerror="test()">&'),
     '&lt;img src=x onerror=&quot;test()&quot;&gt;&amp;');
   // 입력을 바꾸거나 관측값을 가져온 뒤 이전 계산 결과를 재사용하지 않는다.
-  const { playgroundInputMatchesResult, playgroundJobVisibleAfterImport, playgroundNumberValid } =
+  const { playgroundInputMatchesResult, playgroundJobVisibleAfterImport, playgroundNumberValid, observationInputForPlayground } =
     await vite.ssrLoadModule("/src/ModelLabPlayground.tsx");
   const imported = { id: "source-1", modelRevisionId: "model-1", scoringResultId: "sc-1",
     rowIndex: 12, originalScore: 0.7, fields: { a: "2" } };
@@ -255,6 +256,11 @@ try {
   assert.ok(!playgroundNumberValid("-1", "UInt8"));
   assert.ok(!playgroundNumberValid("1e39", "Float32"));
   assert.ok(playgroundNumberValid("1.75", "Float32"));
+  const nullable = { features: ["a", "b"], runtime: { feature_dtypes: ["Float64", "Int32"] } };
+  assert.deepEqual(observationInputForPlayground(nullable, { a: null, b: 3 }).fields, { a: "null", b: "3" });
+  assert.equal(observationInputForPlayground(nullable, { b: 3 }).fields, null);
+  assert.equal(playgroundInputMatchesResult({ a: "null", b: "3" }, { a: null, b: 3 }, ["a","b"]), true);
+
   // 주제 적합성은 입력 Feature 이름과 출력 계약으로 판정한다. 알고리즘·Pipeline은 보지 않는다.
   const { isTopicCompatible } = await vite.ssrLoadModule("/src/ModelLabTaxonomy.ts");
   const topic = { required_features: ["a", "b"], output_type: "anomaly_score_v1" };

@@ -120,13 +120,13 @@ export function ObservationInvestigation({
           values: [format(value), referenceLabel(name), referenceDifference(name, value) ?? "비교 불가"],
         }))} />
     </section>
-    <details className="observation-secondary-analysis" onToggle={event => {
+    {model?.explanation_methods.includes("permutation_shap_median_v1") && <details className="observation-secondary-analysis" onToggle={event => {
       if (event.currentTarget.open) setShapVisited(true);
     }}>
       <summary>모델 점수 설명 · SHAP</summary>
       {shapVisited && <ShapExplanation candidate={candidate} scoringResultId={scoringResultId}
         modelRevisionId={modelRevisionId} canRun={canRun} canCancel={canCancel}
         onOpenResource={onOpenResource} />}
-    </details>
+    </details>}
   </section>;
 }

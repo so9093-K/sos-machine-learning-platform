@@ -6,6 +6,7 @@
   --sos-raised: #47423f;
   --sos-field: #302d2b;
   --sos-border: #5d5651;
+  --sos-control-border: #938a81;
   --sos-text: #f3f0eb;
   --sos-muted: #c3bab1;
   --sos-accent: #9ec6f2;
@@ -68,7 +69,7 @@ header p,.dataset-hero p{color:var(--sos-muted);font-size:13px}
 .storage-panel > .panel-head{margin-top:24px}
 .storage-panel > .panel-head:first-child{margin-top:0}
 .hero-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-input,select{background:var(--sos-field);border:1px solid var(--sos-border);border-radius:8px;padding:11px;color:var(--sos-text);min-width:0;max-width:100%}
+input,select{background:var(--sos-field);border:1px solid var(--sos-control-border);border-radius:8px;padding:11px;color:var(--sos-text);min-width:0;max-width:100%}
 input:focus,select:focus,button:focus-visible{outline:2px solid var(--sos-accent);outline-offset:2px}
 button:not(.tab):not(.ghost):not(.surface-button){background:var(--sos-accent);border:1px solid var(--sos-accent);padding:10px 15px;color:var(--sos-sidebar);border-radius:9px;font-weight:650;font-size:var(--sos-label-size);line-height:1.45}
 button.secondary:not(.tab):not(.ghost){background:var(--sos-raised);border-color:var(--sos-border);color:var(--sos-text)}
@@ -307,18 +308,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,su
 
 /* 홈: 제품 영역과 모델 제공 상태를 함께 표시한다. */
 .platform-home { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--sos-section-gap); min-width:0; }
-.platform-section-title { font-size:18px; margin-bottom:12px; }
-.platform-destinations { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
-/* 사용자 진입 기능은 단순 링크가 아니라 목적·제약·실행 동작을 갖춘 카드다. */
-.platform-destinations>.platform-destination.panel {
-  display:flex; flex-direction:column; align-items:flex-start; gap:12px;
-  min-width:0;
-}
-.platform-destinations>.platform-destination.panel h3 { font-size:18px; margin:0; }
-.platform-destinations>.platform-destination.panel p {
-  color:var(--sos-muted); font-size:var(--sos-body-size); line-height:1.65; margin:0;
-}
-.platform-destinations>.platform-destination.panel button { margin-top:auto; }
 .platform-compact-list { display:grid; grid-template-columns:minmax(0,1fr); gap:1px; }
 :is(button, a).platform-list-link.ghost { min-width:0; width:100%; display:flex; justify-content:space-between;
   align-items:center; gap:12px; text-align:left; border-bottom:1px solid var(--sos-border);
@@ -332,18 +321,12 @@ a.platform-list-link.ghost span { color:var(--sos-muted); font-size:12px; }
 .analysis-history-entry time, .platform-analysis time { color:var(--sos-muted); font-size:var(--sos-caption-size); font-variant-numeric:tabular-nums; }
 .platform-resource-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .platform-list-link small { color:var(--sos-muted); font-size:var(--sos-caption-size); flex-shrink:0; }
-.platform-outlook { border-top:1px solid var(--sos-border); padding-top:20px; }
-.platform-outlook h2 { font-size:17px; margin-bottom:8px; }
-.platform-outlook p { font-size:13px; line-height:1.6; color:var(--sos-muted); max-width:790px; }
-.platform-outlook-actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:17px; }
-@media(max-width:980px) {
-  .platform-destinations { grid-template-columns:1fr; }
-}
 @media(max-width:850px) {
   .platform-nav { display:grid; gap:10px; }
   .platform-nav-group { display:flex; align-items:center; flex-wrap:wrap; }
   .platform-nav .section-title { flex-basis:100%; }
   .global-nav a.workspace-link { width:auto; }
+  .topic-navigation { flex-basis:100%; width:100%; }
 }
 @media(max-width:620px) {
   .platform-home .panel-head { margin-bottom:12px; gap:8px; }
@@ -496,8 +479,7 @@ button.surface-button[aria-pressed="true"] {
   border-color:var(--sos-accent); background:var(--sos-accent-bg);
   box-shadow:inset 3px 0 var(--sos-accent);
 }
-.model-lab-usage-tabs { display:flex; gap:8px; flex-wrap:wrap; }
-.model-lab-usage-tabs button.secondary[aria-pressed="true"], .api-usage-flows button.secondary[aria-pressed="true"] {
+.api-usage-flows button.secondary[aria-pressed="true"] {
   box-shadow:inset 0 -3px var(--sos-accent); border-color:var(--sos-accent); }
 .model-lab-playground { display:grid; grid-template-columns:minmax(0,1fr); gap:15px; }
 .model-lab-workspace { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(330px,.95fr);
@@ -523,7 +505,6 @@ button.surface-button[aria-pressed="true"] {
 .model-score-context p { font-size:13px; line-height:1.65; }
 .model-score-context .chart { height:230px; min-height:230px; }
 .result-stale { margin:0; font-size:13px; color:var(--sos-muted); }
-.model-application { min-width:0; }
 .observation-title { display:flex; align-items:baseline; flex-wrap:wrap; gap:8px 16px; }
 .observation-title > span { font-size:13px; color:var(--sos-muted); }
 .observation-score { display:flex; align-items:baseline; gap:14px; }
@@ -776,8 +757,6 @@ button.scoring-observation-choice { display:flex; gap:10px; justify-content:spac
 .scoring-input-guidance .hint { margin:10px 0 0; line-height:1.65; }
 
 /* 모델 적용: 데이터 선택은 하나의 시작 경험, 관측값 실험은 같은 분석의 다음 행동이다. */
-.model-lab-start-choice { display:grid; gap:8px; margin:14px 0 12px; }
-.model-lab-start-choice .hint { margin:0; }
 .model-lab-observation-source { display:grid; justify-items:start; gap:9px; margin-bottom:16px;
   padding:15px 18px; background:var(--sos-raised); border:1px solid var(--sos-accent);
   border-radius:10px; }
@@ -1020,7 +999,6 @@ button.surface-button.guide-choice:hover { background:var(--sos-raised); }
 .playground-details[open] > summary { margin-bottom:12px; }
 .playground-details:not([open]) { padding-block:14px; }
 .playground-details.api-usage > .hint { margin:0 0 14px; }
-.model-application.result-focused .model-lab-start-choice > .hint { display:none; }
 .playground-details p { font-size:var(--sos-body-size); line-height:1.65; }
 .playground-feature-group { margin-top:10px; }
 .playground-feature-group p { margin:4px 0 0; color:var(--sos-muted); }
@@ -1060,7 +1038,7 @@ main details > summary { cursor:pointer; font-size:13px; font-weight:600; color:
 .primary-action { justify-self:start; align-self:start; width:auto; min-width:min(220px,100%); }
 @media(max-width:520px) {
   .primary-action { width:100%; }
-  .model-lab-usage-tabs > button, .api-usage-flows > button { flex:1 1 auto; }
+  .api-usage-flows > button { flex:1 1 auto; }
 }
 /* 조회 표는 화면 안에서 스크롤하고 컬럼 이름은 고정한다. */
 .data-table-scroll { max-height:min(70vh, 640px); }
@@ -1204,3 +1182,85 @@ main details > summary { cursor:pointer; font-size:13px; font-weight:600; color:
 @media(max-width:650px) { .experience-model select { flex:1 1 100%; width:100%; } }
 .experience-guide-list { display:grid; gap:10px; padding-left:20px; }
 .experience-guide-list p { margin:4px 0 0; color:var(--sos-muted); }
+
+
+/* 모델 탐색 트리: 링크 선택과 접기 조작을 분리하고 현재 주제를 시각적으로 유지한다. */
+.topic-navigation, .topic-navigation ul { list-style:none; margin:3px 0; padding:0; min-width:0; }
+.topic-navigation > li { margin:2px 0; }
+.topic-navigation ul { border-left:1px solid var(--sos-border); padding-left:12px; margin-left:14px; }
+.topic-navigation ul[hidden] { display:none; }
+.topic-navigation-row { display:flex; align-items:center; gap:2px; min-width:0; }
+button.ghost.topic-caret { min-width:28px; min-height:28px; padding:4px; flex-shrink:0; color:var(--sos-muted); }
+.topic-navigation-link { display:flex; align-items:center; gap:7px; color:var(--sos-text); font-size:13px; line-height:1.4; padding:8px; min-height:34px; border-radius:7px; flex:1; overflow-wrap:anywhere; text-decoration:none; }
+.topic-navigation-link:hover { background:var(--sos-raised); text-decoration:none; }
+.topic-navigation-link[aria-current="page"] { background:var(--sos-accent-bg); box-shadow:inset 3px 0 var(--sos-accent); font-weight:700; }
+.topic-navigation-status { font-size:12px; color:var(--sos-muted); padding:6px; }
+a:focus-visible, summary:focus-visible { outline:2px solid var(--sos-accent); outline-offset:3px; }
+
+/* Source Picker와 실제 모델 출력. 입력 출처의 선택·편집은 한 공간에서 일어나며 세로 목록은 제한한다. */
+.model-experience { gap:12px; }
+.model-experience .playground-try { gap:12px; }
+.experience-model { padding:6px 0 12px; gap:8px; }
+.experience-model .eyebrow { letter-spacing:normal; }
+.experience-input-toolbar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; min-width:0; }
+.experience-input-toolbar span { flex:1 1 240px; font-size:13px; line-height:1.5; color:var(--sos-muted); }
+.experience-source-picker { border:1px solid var(--sos-border); border-radius:12px; padding:18px; background:var(--sos-panel); display:grid; gap:14px; min-width:0; }
+.source-heading { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:8px; }
+.source-heading h2 { font-size:18px; }
+.source-heading .muted { font-size:12px; }
+.source-tabs { display:flex; gap:6px; flex-wrap:wrap; padding-bottom:10px; border-bottom:1px solid var(--sos-border); }
+.source-tabs button[aria-pressed="true"] { box-shadow:inset 0 -3px var(--sos-accent); border-color:var(--sos-accent); }
+.source-body { display:grid; gap:12px; min-width:0; }
+.source-body label { display:grid; gap:5px; font-size:13px; max-width:100%; }
+.source-body select { width:100%; text-overflow:ellipsis; }
+.source-actions, .source-manual, .source-empty { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.source-empty strong { flex-basis:100%; }
+.source-observations { max-height:360px; overflow:auto; display:grid; gap:0; min-width:0; border-top:1px solid var(--sos-border); }
+.source-list-header { display:flex; justify-content:space-between; gap:8px; padding:9px 12px; background:var(--sos-rail,var(--sos-sidebar)); color:var(--sos-muted); font-size:12px; }
+button.source-row:not(.ghost):not(.tab) { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:12px; align-items:center; padding:12px; text-align:left; background:transparent; border:0; border-bottom:1px solid var(--sos-border); color:var(--sos-text); border-radius:0; min-width:0; font-weight:400; }
+button.source-row:hover:not(:disabled) { background:var(--sos-raised); }
+.source-row > span:first-child { display:grid; gap:5px; min-width:0; }
+.source-row small { color:var(--sos-muted); line-height:1.45; overflow-wrap:anywhere; }
+.source-row strong { font-variant-numeric:tabular-nums; }
+.model-experience .model-lab-playground { padding:16px; gap:12px; }
+.model-experience .model-lab-observation-source { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; padding:10px; margin:0; }
+.model-experience .model-lab-workspace { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; }
+.model-experience .model-lab-input-pane,.model-experience .model-lab-results-pane { gap:10px; }
+.model-experience .model-lab-input-pane > .hint { margin:0; }
+.model-experience .model-lab-results-pane { background:var(--sos-sidebar); border-color:var(--sos-control-border); }
+.playground-input-summary { display:grid; border-top:1px solid var(--sos-border); }
+.playground-input-summary > div { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,auto) auto; gap:6px; align-items:center; padding:8px 0; border-bottom:1px solid var(--sos-border); }
+.playground-input-summary span { font-size:13px; color:var(--sos-muted); overflow-wrap:anywhere; }
+.playground-input-summary strong { font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.compact-feature-editor { display:grid; gap:4px; max-height:340px; overflow:auto; padding:4px; }
+.compact-feature-editor .model-lab-feature { display:grid; grid-template-columns:minmax(110px,1fr) minmax(120px,1fr); align-items:center; gap:6px; padding:7px 0; border-bottom:1px solid var(--sos-border); }
+.compact-feature-editor .model-lab-feature small { grid-column:1 / -1; }
+.playground-value-control { display:flex; align-items:center; gap:4px; min-width:0; }
+.playground-value-control input { width:100%; padding:7px; min-width:0; }
+button.ghost.missing-toggle { padding:7px 5px; white-space:nowrap; flex-shrink:0; font-size:12px; }
+button.ghost.missing-toggle[aria-pressed="true"] { background:var(--sos-raised); border:1px solid var(--sos-control-border); color:var(--sos-text); }
+.original-score { display:grid; gap:6px; padding:10px 0; border-bottom:1px solid var(--sos-border); }
+.original-score span,.original-score p { color:var(--sos-muted); font-size:13px; }
+.original-score strong { font-size:28px; font-variant-numeric:tabular-nums; }
+@media(max-width:1050px) { .model-experience .model-lab-workspace { display:flex; flex-direction:column; } }
+@media(max-width:650px) {
+  .experience-source-picker { padding:12px; }
+  .source-tabs button { flex:1 1 42%; }
+  .source-row > span:first-child { min-width:0; }
+  .source-observations { max-height:320px; }
+  .compact-feature-editor .model-lab-feature { grid-template-columns:minmax(0,1fr); }
+}
+
+.playground-input-summary small { display:block; font-size:11px; margin-top:3px; }
+
+.topic-navigation-link svg { flex-shrink:0; color:var(--sos-muted); }
+.model-experience .experience-meta, .model-experience .api-usage {
+  background:transparent; border:0; border-top:1px solid var(--sos-border); border-radius:0; padding:9px 0; margin:0; }
+.experience-meta-body { display:grid; gap:10px; padding:10px 0; min-width:0; }
+.experience-meta-body > p { font-size:13px; line-height:1.6; overflow-wrap:anywhere; }
+.experience-meta-body button { justify-self:start; }
+
+.result-context { padding:14px 16px; display:grid; gap:12px; }
+.result-context-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+.result-context-head h2 { font-size:17px; margin-bottom:5px; }
+.result-context-head .actions { display:flex; flex-wrap:wrap; gap:6px; }

@@ -122,11 +122,9 @@ function ShapExplanation({ source, canRun, canCancel }: {
   </section>;
 }
 
-export function PlaygroundExplanations({ source, canRun, canCancel, shapSupported = true }: {
+export function PlaygroundExplanations({ source, canRun, canCancel }: {
   source: Job; canRun: boolean; canCancel: boolean;
-  shapSupported?: boolean;
 }) {
   if (source.status !== "Succeeded" || typeof source.result?.anomaly_score !== "number") return null;
-  return shapSupported ? <ShapExplanation key={source.id} source={source}
-    canRun={canRun} canCancel={canCancel} /> : <p className="hint">이 모델의 입력 수는 SHAP 계산 범위를 넘습니다.</p>;
+  return <ShapExplanation key={source.id} source={source} canRun={canRun} canCancel={canCancel} />;
 }

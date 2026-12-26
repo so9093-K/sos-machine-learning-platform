@@ -2514,6 +2514,11 @@ export interface components {
          * @description 현재 Actor가 본 모델 판본의 제공 상태. 학습 데이터 접근 권한은 포함하지 않는다.
          */
         ModelOfferingStateOut: {
+            /**
+             * Can Apply
+             * @description 이 Actor의 판본 사용 허용 상태. 별도 작업 실행 권한은 서버가 검사한다.
+             */
+            can_apply: boolean;
             /** Description */
             description?: string | null;
             /** Offered */
@@ -2561,6 +2566,11 @@ export interface components {
             dataset_id: string | null;
             /** Dataset Version */
             dataset_version: string | null;
+            /**
+             * Explanation Methods
+             * @description 현재 출력·학습 기준값으로 지원되는 설명 방법.
+             */
+            readonly explanation_methods: string[];
             /** Features */
             features: string[];
             /**
@@ -2584,6 +2594,11 @@ export interface components {
             /** Location */
             location: string;
             /**
+             * New Work Block Reason
+             * @description 판본·그룹 수명주기로 새 사용을 금지하는 사유. Actor 권한은 별도다.
+             */
+            readonly new_work_block_reason: string | null;
+            /**
              * Output Type
              * @description 학습 때 기록한 출력 계약. 응답의 공개 범위와 무관하게 같은 의미를 유지한다.
              */
@@ -2592,6 +2607,11 @@ export interface components {
             params: {
                 [key: string]: unknown;
             };
+            /**
+             * Playground Supported
+             * @description 이 판본의 실제 단일 입력 계산 지원 여부.
+             */
+            readonly playground_supported: boolean;
             /**
              * Registry Version
              * @description SOS 모델 그룹의 MLflow 등록 버전(외부 기록). 사용 가능 여부와 무관하다
@@ -2747,6 +2767,11 @@ export interface components {
              * @constant
              */
             creation_evidence_visible: false;
+            /**
+             * Explanation Methods
+             * @description 현재 출력·학습 기준값으로 지원되는 설명 방법.
+             */
+            readonly explanation_methods: string[];
             /** Features */
             features: string[];
             /**
@@ -2763,10 +2788,20 @@ export interface components {
              */
             lifecycle_state: "Active" | "Deleting" | "Deleted";
             /**
+             * New Work Block Reason
+             * @description 판본·그룹 수명주기로 새 사용을 금지하는 사유. Actor 권한은 별도다.
+             */
+            readonly new_work_block_reason: string | null;
+            /**
              * Output Type
              * @description 학습 때 기록한 출력 계약. 응답의 공개 범위와 무관하게 같은 의미를 유지한다.
              */
             readonly output_type: string;
+            /**
+             * Playground Supported
+             * @description 이 판본의 실제 단일 입력 계산 지원 여부.
+             */
+            readonly playground_supported: boolean;
             /**
              * Registry Version
              * @description SOS 모델 그룹의 MLflow 등록 버전(외부 기록). 사용 가능 여부와 무관하다

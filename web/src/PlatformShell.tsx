@@ -30,13 +30,14 @@ const pageLabels: Record<WorkspaceTab, { title: string; description: string }> =
 /** 모든 페이지에 공통인 탐색·인증 문맥을 업무 화면에서 분리한다. */
 export function PlatformShell({ actor, section, pageTitle, onNavigate, onSignOut, canConfigure,
   brandName, brandReady, brandLoadError, onBrandChange, onBrandRetry,
-  canInspectStorage, canViewAudit, modelContext, modelResource, children }: {
+  canInspectStorage, canViewAudit, modelContext, modelResource, taxonomy, children }: {
   actor: Identity;
   section: WorkspaceTab;
   /** 분류 ID처럼 화면 내용에 따라 정해지는 제목. */
   pageTitle?: string;
   modelContext: MLNavigationContext;
   modelResource: ResourceRoute;
+  taxonomy?: React.ComponentProps<typeof PlatformNavigation>["taxonomy"];
   onNavigate: (tab: WorkspaceTab) => void;
   onSignOut: () => void;
   canConfigure: boolean;
@@ -73,7 +74,7 @@ export function PlatformShell({ actor, section, pageTitle, onNavigate, onSignOut
         </button>
       </div>
       <div id="sos-sidebar-menu" className={"sidebar-menu" + (menuOpen ? " open" : "")}>
-      <PlatformNavigation active={section} context={modelContext} resource={modelResource} onNavigate={onNavigate}
+      <PlatformNavigation active={section} context={modelContext} resource={modelResource} onNavigate={onNavigate} taxonomy={taxonomy}
         canInspectStorage={canInspectStorage} canViewAudit={canViewAudit}
         canViewDataset={actor.capabilities.includes("dataset.read")}
         canPrepareData={actor.capabilities.includes("job.create")}

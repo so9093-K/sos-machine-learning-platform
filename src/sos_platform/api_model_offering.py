@@ -29,11 +29,11 @@ def model_offering_router(store: Store, access: ResourceAccess) -> APIRouter:
     def offering_state(model: dict, actor: Actor) -> dict:
         offering = store.get_model_offering(model["id"]) or {}
         owned = model.get("owner_actor") == actor.id
+        available = use_blocked(model) is None
+        offered = bool(offering) and offering.get("withdrawn_at") is None and available
         return {
-            "offered": (
-                bool(offering) and offering.get("withdrawn_at") is None
-                and use_blocked(model) is None
-            ),
+            "offered": offered,
+            "can_apply": available and (offered or owned or actor.privileged),
             "description": offering.get("description"),
             "offered_by": offering.get("offered_by"),
             "offered_at": offering.get("offered_at"),

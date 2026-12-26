@@ -75,7 +75,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
   onOpenResource: (kind: MLResourceKind, id: string) => void;
   onTryObservation?: (
     features: Record<string, number | null>, rowIndex: number, score: number,
-    scoringResultId: string, modelRevisionId: string,
+    scoringResultId: string, modelRevisionId: string, datasetId: string,
   ) => string | null;
 }) {
   const [loaded, setLoaded] = useState<ScoringObservations | null>(null);
@@ -277,7 +277,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
               modelRevisionId={result.model_revision_id}
               canRun={canRun} canCancel={canCancel} onOpenResource={onOpenResource}
               onTryObservation={onTryObservation ? (features, rowIndex, score) =>
-                onTryObservation(features, rowIndex, score, result.id, result.model_revision_id) : undefined} />
+                onTryObservation(features, rowIndex, score, result.id, result.model_revision_id, result.dataset_id) : undefined} />
           : <p className="hint">{loading ? "관측값 상세를 준비하고 있습니다."
             : "선택한 관측값이 없습니다. 조회 가능한 관측값을 확인해 주세요."}</p>}
       </section>

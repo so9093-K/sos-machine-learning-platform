@@ -14,7 +14,7 @@ import { DiscoveryPanel } from "./DiscoveryPanel";
 import { UnderstandingPanel } from "./UnderstandingPanel";
 import type { Dataset, Job, Identity, ExplorationRequest, ModelRevision } from "./types";
 import { WorkspaceTabs, type DatasetTab } from "./WorkspaceTabs";
-import { DEFAULT_TOPIC, nextNavigationContext, useWorkspaceNavigation, type WorkspaceTab } from "./PlatformNavigation";
+import { nextNavigationContext, useWorkspaceNavigation, type WorkspaceTab } from "./PlatformNavigation";
 import { PlatformShell } from "./PlatformShell";
 import { PlatformOverview } from "./PlatformOverview";
 import { ActivityWorkspace } from "./ActivityWorkspace";
@@ -23,6 +23,7 @@ import { AnalysisTaskPage, LearningTypePage, learningTypeGuides, taskGuides,
   topicGuides, useTopicCatalog, type TaxonomyLinks } from "./ModelLabGuide";
 import { DataSourceBar } from "./DataSourceBar";
 import { ModelCatalog } from "./ModelCatalog";
+import { isTopicCompatible } from "./ModelLabTaxonomy";
 import { MLResourceDetail, ScoringWorkspace, DecisionWorkspace } from "./MLResourcePages";
 import { draftForDataset, type ExplorationDraft } from "./ExplorationDraft";
 import { useDatasetOverview } from "./useDatasetOverview";
@@ -88,11 +89,12 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
   function openTopic(topicId: string) {
     navigateWithContext("topic", { ...nextNavigationContext({ tab, resource, context }, "topic"), topicId });
   }
-  const topicId = context.topicId ?? DEFAULT_TOPIC;
+  const topicId = context.topicId;
   const topicCatalog = useTopicCatalog(actor.capabilities.includes("job.read"));
   // 모델 체험과 데이터 분석은 다른 목적이다. 주제 유무로 모델을 쓸 화면을 결정하지 않는다.
   function tryModel(model: ModelRevision) {
-    navigateWithContext("playground", { modelId: model.id, datasetId: context.datasetId });
+    navigateWithContext("playground", { modelId: model.id, datasetId: context.datasetId,
+      topicId: topicCatalog.items?.find(topic => isTopicCompatible(model, topic))?.id });
   }
   function startScoring(modelId: string, datasetId = context.datasetId) {
     navigateWithContext("scoring", { modelId, datasetId });
@@ -276,10 +278,11 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
   return <PlatformShell actor={actor} section={tab} modelContext={context}
     pageTitle={tab === "learning" ? learningTypeGuides[context.taxonomyId ?? ""]?.title
       : tab === "task" ? taskGuides[context.taxonomyId ?? ""]?.title
-      : tab === "topic" ? topicGuides[topicId]?.title
+      : tab === "topic" ? topicCatalog.items?.find(item => item.id === topicId)?.name
       : resource ? { model: "모델 상세", scoring: "점수 결과", policy: "판정 기준",
         evaluation: "평가 결과", explanation: "설명 결과" }[resource.kind] : undefined}
     modelResource={resource} onNavigate={setTab}
+    taxonomy={{ tree: topicCatalog.tree, loading: !topicCatalog.items && !topicCatalog.error, error: topicCatalog.error, onRetry: topicCatalog.reload, links: taxonomyLinks }}
     onSignOut={onSignOut} canConfigure={canConfigure}
     brandName={brandName} brandReady={brandReady} brandLoadError={brandLoadError}
     onBrandChange={onBrandChange} onBrandRetry={onBrandRetry}
@@ -344,12 +347,12 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
         onOpenResult={id => openResource("scoring", id)}
         datasetsLoading={catalog.loading} datasetsError={Boolean(catalog.readError)}
         onOpenDataset={id => chooseDataset(id, "understanding")} />}
-      {tab === "learning" && <LearningTypePage id={context.taxonomyId ?? ""} links={taxonomyLinks} />}
-      {tab === "task" && <AnalysisTaskPage id={context.taxonomyId ?? ""} links={taxonomyLinks} />}
+      {tab === "learning" && <LearningTypePage id={context.taxonomyId ?? ""} links={taxonomyLinks} catalog={topicCatalog} />}
+      {tab === "task" && <AnalysisTaskPage id={context.taxonomyId ?? ""} links={taxonomyLinks} catalog={topicCatalog} />}
       {(tab === "topic" || tab === "playground") && <ModelExperience
         key={tab === "topic" ? topicId : "playground"} topicId={tab === "topic" ? topicId : undefined}
         preferredModelId={context.modelId}
-        onSelectModel={modelId => selectContext({ ...context, modelId, scoringId: undefined, observationRow: undefined })}
+        onSelectModel={modelId => selectContext({ ...context, modelId, topicId: tab === "topic" ? context.topicId : undefined, scoringId: undefined, observationRow: undefined })}
         observationSource={context.scoringId && context.observationRow !== undefined
           ? { resultId: context.scoringId, rowIndex: context.observationRow } : undefined}
         onClearObservation={() => selectContext({ ...context, scoringId: undefined, observationRow: undefined })}
@@ -357,6 +360,10 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
         isAdministrator={actor.roles.includes("administrator")}
         canRun={canRun} canCancel={canCancel} canInfer={actor.capabilities.includes("model.infer")}
         onOpenResource={openResource} links={taxonomyLinks} catalog={topicCatalog} onAnalyze={startScoring}
+        datasets={datasets} selectedDatasetId={context.datasetId}
+        hasMoreDatasets={Boolean(catalog.nextCursor)} onLoadMoreDatasets={loadMoreDatasets}
+        onSelectScoredRow={(modelId, scoringId, observationRow, datasetId) => navigateWithContext("playground", { modelId, scoringId, observationRow, datasetId, topicId: context.topicId })}
+        onPrepareData={canRun ? prepareModelInput : undefined}
         onOpenCatalog={() => navigateWithContext("ml", { datasetId: context.datasetId })}
         onOpenData={() => navigateWithContext("understanding", { datasetId: context.datasetId })} />}
       {isDataArea && <DataSourceBar datasets={datasets} loading={catalog.loading} readError={Boolean(catalog.readError)} selected={selected} canWrite={canWrite} busy={busy}
@@ -488,6 +495,7 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
           navigateWithContext("playground", { modelId, datasetId, scoringId, observationRow })} />}
       {tab === "scoring" && !resource && <ScoringWorkspace
         datasets={datasets} topics={topicCatalog.items} preferredModelId={context.modelId ?? ""}
+        onTryModel={tryModel} onTryScoredRow={(modelId, scoringId, observationRow, datasetId) => navigateWithContext("playground", { modelId, scoringId, observationRow, datasetId })}
         selectedDatasetId={context.datasetId ?? ""}
         onSelectDataset={datasetId => selectContext({ ...context, datasetId })}
         hasMoreDatasets={Boolean(catalog.nextCursor)} onLoadMoreDatasets={loadMoreDatasets}
@@ -501,6 +509,7 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
           preferredScoringId={context.scoringId ?? ""}
           onScoringSelected={scoringId => selectContext({ ...context, scoringId })}
           onNavigate={setTab} canRun={canRun} canCancel={canCancel}
+          onTryScoredRow={(modelId, scoringId, observationRow, datasetId) => navigateWithContext("playground", { modelId, scoringId, observationRow, datasetId })}
           onOpenResource={openResource} datasets={datasets} topics={topicCatalog.items} />}
       {actor.capabilities.includes("model.manage") && tab === "serving" && <ServingOperations onOpenResource={openResource}
         canOpenOperatorTools={canInspectStorage || canViewAudit} />}

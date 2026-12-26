@@ -1,10 +1,11 @@
 import { useEffect, useId, useState } from "react";
 import { formatError, request } from "./api";
-import type { AnalysisTopic, DatasetColumns, ModelOffering, ModelOfferingPage, ModelRevision } from "./types";
+import type { AnalysisTopic, DatasetColumns, ModelRevision } from "./types";
 import { checkModelDatasetInput, ModelDatasetCompatibility } from "./ModelDatasetCompatibility";
 import { algorithmLabel, formatRecordedAt, modelVersionLabel } from "./display-format";
 import { isTopicCompatible } from "./ModelLabTaxonomy";
 import { topicGuides, taskGuides } from "./ModelLabGuide";
+import { useOfferedModels } from "./useOfferedModels";
 
 /** 모델 활용의 진입점. 개발·배포 과정이 제공한 모델 판본의 목적과 입력 조건을 먼저 보인다.
  *
@@ -29,11 +30,9 @@ export function ModelCatalog({ onOpenModel, onScoreModel, onTryModel, canRun = f
   onScoreModel: (model: ModelRevision) => void;
 }) {
   const headingPrefix = useId();
-  const [items, setItems] = useState<ModelOffering[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState("");
+  const offered = useOfferedModels();
+  const { nextCursor: cursor, loading, loadingMore, error, loadMore } = offered;
+  const items = offered.items ?? [];
   const [revision, setRevision] = useState(0);
   const [schema, setSchema] = useState<{ id: string; columns: DatasetColumns["columns"] | null; error: string } | null>(null);
   useEffect(() => {
@@ -47,33 +46,12 @@ export function ModelCatalog({ onOpenModel, onScoreModel, onTryModel, canRun = f
   }, [datasetId, revision]);
   const currentSchema = schema?.id === datasetId ? schema : null;
   const shown = accepts ? items.filter(item => accepts(item.model)) : items;
-  useEffect(() => {
-    let active = true;
-    setLoading(true); setError("");
-    void request<ModelOfferingPage>("/api/ml/offered-models?limit=50")
-      .then(page => { if (active) { setItems(page.items); setCursor(page.next_cursor ?? null); } })
-      .catch(cause => { if (active) setError(formatError(cause)); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [revision]);
-  async function loadMore() {
-    if (!cursor || loadingMore) return;
-    setLoadingMore(true);
-    try {
-      const page = await request<ModelOfferingPage>(
-        "/api/ml/offered-models?limit=50&cursor=" + encodeURIComponent(cursor));
-      setItems(previous => [...previous, ...page.items.filter(item =>
-        !previous.some(entry => entry.model.id === item.model.id))]);
-      setCursor(page.next_cursor ?? null);
-    } catch (cause) { setError(formatError(cause)); }
-    finally { setLoadingMore(false); }
-  }
   return <div className="model-discovery">
     <section className="panel model-version-panel" aria-labelledby="offered-models-heading">
     <div className="panel-head"><div><h2 id="offered-models-heading">{title}</h2>
       <p>모델의 활용 목적을 확인하고 직접 체험하거나 데이터에 적용합니다.</p></div>
       <div className="actions">
-        <button type="button" className="secondary" onClick={() => setRevision(x => x + 1)}>새로고침</button>
+        <button type="button" className="secondary" onClick={() => { setRevision(x => x + 1); void offered.refresh(); }}>새로고침</button>
       </div>
     </div>
     {!canRun && <p className="hint">조회 전용 · 모델 설명과 입력 조건을 확인할 수 있습니다. 데이터 적용에는 작업 실행 권한이 필요합니다.</p>}
@@ -104,7 +82,7 @@ export function ModelCatalog({ onOpenModel, onScoreModel, onTryModel, canRun = f
           {datasetId && currentSchema?.columns && <ModelDatasetCompatibility compact model={item.model} columns={currentSchema.columns} />}
         </div>
         <div className="model-index-actions">
-          {onTryModel && <button type="button" onClick={() => onTryModel(item.model)}>Playground →</button>}
+          {onTryModel && item.model.playground_supported && <button type="button" onClick={() => onTryModel(item.model)}>Playground →</button>}
           <button className="secondary" type="button" disabled={!canRun || Boolean(datasetId &&
             (!currentSchema?.columns || !checkModelDatasetInput(item.model, currentSchema.columns).ready))}
             onClick={() => onScoreModel(item.model)}>{datasetId ? "선택 데이터에 적용 →" : "데이터에 적용 →"}</button>
