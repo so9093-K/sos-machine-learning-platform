@@ -12,7 +12,7 @@ export function ScoreMeaning() {
   </details>;
 }
 type Histogram = { edges: number[]; counts: number[] };
-type Marker = { label: string; score: number; kind?: "current" | "comparison" | "threshold" };
+type Marker = { label: string; shortLabel?: string; score: number; kind?: "current" | "comparison" | "threshold" };
 
 /** 동일 구간의 실제 집계와 선택 점수 위치. 마우스·키보드 모두 같은 구간을 선택한다. */
 export function ScoreDistribution({ histogram, markers = [], selectedBin, onSelect, highlightAbove, label = "점수 분포", compact = false, directMarkers = false, showCurrentContext = true, showLegend = true }: {
@@ -33,8 +33,8 @@ export function ScoreDistribution({ histogram, markers = [], selectedBin, onSele
     <div className="score-distribution-chart" aria-label={label}>
     {directMarkers && markers.length > 0 && <div className="score-direct-marker-band" data-count={markers.length} aria-hidden="true">
       {markers.map((marker,index) => <span key={index} className={"score-direct-marker " + (marker.kind ?? "current")}
-        style={{left: `clamp(14px, ${position(marker.score)}%, calc(100% - 14px))`, top: (marker.kind === "comparison" ? 26 : 0) + "px"}}>
-        {marker.kind === "comparison" ? "A" : markers.some(item=>item.kind==="comparison") ? "B" : "현재"}
+        style={{left: `clamp(${marker.shortLabel ? 28 : 14}px, ${position(marker.score)}%, calc(100% - ${marker.shortLabel ? 28 : 14}px))`, top: (marker.kind === "comparison" ? 26 : 0) + "px"}}>
+        {marker.shortLabel ?? (marker.kind === "comparison" ? "A" : markers.some(item=>item.kind==="comparison") ? "B" : "현재")}
       </span>)}
     </div>}
       {counts.map((count, i) => {

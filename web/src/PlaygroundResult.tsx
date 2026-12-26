@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { ScoreDistribution, scoreText } from "./ScoreDistribution";
 import { modelTrainingHistogram, histogramBinOfScore } from "./score-distribution";
-import { PlaygroundFeatureComparison } from "./PlaygroundFeatureComparison";
+import { PlaygroundFeatureComparison, type DraftFeatureValues } from "./PlaygroundFeatureComparison";
 import { usePlaygroundExplanation } from "./PlaygroundExplanations";
 import type { Experiment } from "./ModelLabPlayground";
 import type { Job, ModelRevision } from "./types";
@@ -24,7 +24,7 @@ function ScoreRange({ min,max,current,comparison }: {min:number;max:number;curre
   </div>;
 }
 
-function ScoreReference({ model, run, comparison }: {model:ModelRevision;run?:Experiment;comparison?:Experiment}) {
+function ScoreReference({ model, run, comparison, editing=false }: {model:ModelRevision;run?:Experiment;comparison?:Experiment;editing?:boolean}) {
   const histogram=modelTrainingHistogram(model);
   const summary=model.training_score_summary;
   const count=summary.score_count;
@@ -37,8 +37,10 @@ function ScoreReference({ model, run, comparison }: {model:ModelRevision;run?:Ex
       current={run?.score} comparison={comparison?.score}/>{within&&<p className="pgr-outside">{within}</p>}</>
       : <div className="pgr-no-reference">학습 점수 분포 · 미제공</div>}
   </div>;
-  const markers=run?[{label:comparison?"B · 현재":"현재 점수",score:run.score},
-    ...(comparison?[{label:"A · 비교",score:comparison.score,kind:"comparison" as const}]:[])]:[];
+  const markers=[
+    ...(run?[{label:editing?"최근 계산 점수":"현재 점수",shortLabel:editing?"최근 계산":"현재",score:run.score}]:[]),
+    ...(comparison?[{label:"기준 점수",shortLabel:"기준",score:comparison.score,kind:"comparison" as const}]:[]),
+  ];
   const total=histogram.counts.reduce((a,b)=>a+b,0);
   const bin=run?histogramBinOfScore(histogram.edges,run.score):-1;
   const below=bin>=0 ? histogram.counts.slice(0,bin).reduce((a,b)=>a+b,0)
@@ -46,9 +48,9 @@ function ScoreReference({ model, run, comparison }: {model:ModelRevision;run?:Ex
   const inBin=bin>=0?histogram.counts[bin]:0;
   const above=total-below-inBin;
   const groups=[{label:"낮은 점수 구간",count:below,className:"lower"},
-    {label:"현재 구간",count:inBin,className:"current"},{label:"높은 점수 구간",count:above,className:"higher"}];
+    {label:editing?"최근 계산 구간":"현재 구간",count:inBin,className:"current"},{label:"높은 점수 구간",count:above,className:"higher"}];
   return <div className="pgr-reference">
-    <ScoreDistribution histogram={histogram} label="학습 점수 분포" compact directMarkers={Boolean(run)}
+    <ScoreDistribution histogram={histogram} label="학습 점수 분포" compact directMarkers={markers.length>0}
       showCurrentContext={false} showLegend={false} markers={markers}/>
     {run&&<div className="pgr-bin-summary">
       <div className="pgr-bin-track" role="img" aria-label={groups.map(group=>group.label+" "+group.count.toLocaleString("ko-KR")+"건").join(", ")}>
@@ -62,59 +64,78 @@ function ScoreReference({ model, run, comparison }: {model:ModelRevision;run?:Ex
   </div>;
 }
 
-export function PlaygroundEmptyResult({model,busy=false,actions}:{model:ModelRevision;busy?:boolean;actions?:ReactNode}) {
-  return <section className="pgr-result" aria-label="모델 점수">
+export function PlaygroundEmptyResult({model,busy=false,actions,draftFeatures,draftChanges,onEdit,comparison,compareControl}: {
+  model:ModelRevision;busy?:boolean;actions?:ReactNode;
+  draftFeatures?:DraftFeatureValues;draftChanges?:readonly string[];onEdit?:(feature?:string)=>void;
+  comparison?:Experiment;compareControl?:ReactNode;
+}) {
+  return <section className="pgr-result" aria-label="모델 점수와 입력 미리보기">
     <div className="pgr-score-card">
       <div className="pgr-score-title"><h2>이상 점수</h2>{actions}</div>
-      <div className="pgr-score-header"><strong className="pgr-score-value">—</strong>
-        <small role="status">{busy?"계산 중":"입력 점수 계산 대기"}</small></div>
-      <ScoreReference model={model}/>
+      <div className="pgr-await-row">
+        <span className="pgr-await" role="status">{busy?"계산 중":"계산 대기"}</span>
+        {comparison && <span className="pgr-await-reference">기준 · {comparison.label} <strong>{formatPlaygroundScore(comparison.score)}</strong></span>}
+      </div>
+      <ScoreReference model={model} comparison={comparison}/>
     </div>
+    {compareControl&&<div className="pgr-compare-control">{compareControl}</div>}
+    {draftFeatures&&<div className="pgr-feature-context pgr-draft-context">
+      <div className="pgr-feature-heading"><h2>입력 미리보기</h2></div>
+      <PlaygroundFeatureComparison model={model} values={draftFeatures}
+        comparisonValues={comparison?.features} draftChanges={draftChanges} onEdit={onEdit}/>
+    </div>}
   </section>;
 }
 
 /** 실제 계산한 점수, 학습 구간 및 관측 특성을 한 결과 문맥으로 연결한다. */
 export function PlaygroundResult({model,run,comparison,editing,onEdit,explanationSource,canRun=false,canCancel=false,
-  onExplain,explainDisabled=false,compareControl,actions}:{
+  onExplain,explainDisabled=false,compareControl,actions,draftFeatures,draftChanges}:{
   model:ModelRevision;run:Experiment;comparison?:Experiment;
   editing:boolean;onEdit:(feature?:string)=>void;explanationSource?:Job;canRun?:boolean;canCancel?:boolean;
   onExplain?:()=>void;explainDisabled?:boolean;compareControl?:ReactNode;actions?:ReactNode;
+  draftFeatures?:DraftFeatureValues;draftChanges?:readonly string[];
 }) {
   const explanation=usePlaygroundExplanation({source:explanationSource,modelRevisionId:model.id,score:run.score,
     features:run.features,canRun,canCancel});
   const delta=comparison?run.score-comparison.score:null;
+  const previewing=editing&&Boolean(draftFeatures);
   return <section className="pgr-result" aria-label="모델 점수와 관측 특성">
     <div className="pgr-score-card">
       <div className="pgr-score-title"><h2>이상 점수</h2>{actions}</div>
       <div className={"pgr-score-top"+(comparison?" comparing":"")}><div className="pgr-score-header" aria-live="polite">
-        {comparison&&<span>B · 현재</span>}
+        {(comparison||editing)&&<span>{editing?"최근 계산":"현재"}</span>}
         <strong className="pgr-score-value" title={String(run.score)}>{formatPlaygroundScore(run.score)}</strong>
         <small>{run.label}{run.inputLabel&&run.inputLabel!==run.label?" · "+run.inputLabel:""}</small>
-        {editing&&<span className="pgr-stale" role="status">입력 수정 중 · 이전 계산 결과</span>}
+        {editing&&<span className="pgr-stale" role="status">새 입력 편집 중</span>}
       </div>
       {comparison&&<div className="pgr-score-comparison">
-        <div><span>A · {comparison.label}</span><strong>{formatPlaygroundScore(comparison.score)}</strong></div>
-        <div><span>점수 변화 B−A</span><strong className={delta!>0?"positive":delta!<0?"negative":""}>{signed(delta!)}</strong></div>
+        <div><span>기준 · {comparison.label}</span><strong>{formatPlaygroundScore(comparison.score)}</strong></div>
+        <div><span>점수 변화 ({editing?"최근 계산":"현재"}−기준)</span><strong className={delta!>0?"positive":delta!<0?"negative":""}>{signed(delta!)}</strong></div>
       </div>}</div>
-      <ScoreReference model={model} run={run} comparison={comparison}/>
+      <ScoreReference model={model} run={run} comparison={comparison} editing={editing}/>
     </div>
     {compareControl&&<div className="pgr-compare-control">{compareControl}</div>}
-    <div className="pgr-feature-context">
+    <div className={"pgr-feature-context"+(previewing?" pgr-draft-context":"")}>
       <div className="pgr-feature-heading">
-        <h2>입력 특성과 점수</h2>
-        {onExplain&&!explanationSource&&<button type="button" className="secondary" disabled={explainDisabled} onClick={onExplain}>기여도 계산</button>}
+        <div><h2>{previewing?"입력 미리보기":"입력 특성과 점수"}</h2>
+          {previewing&&<small className="pgr-draft-label">최근 계산 입력과 비교</small>}</div>
+        {!editing&&canRun&&onExplain&&!explanationSource&&<button type="button" className="secondary" disabled={explainDisabled} onClick={onExplain}>기여도 계산</button>}
       </div>
       {explanation.running&&<div className="pgr-explain-status" role="status">
-        <span>점수 기여도 계산 중</span>
+        <span>{previewing?"최근 계산의 기여도 계산 중":"점수 기여도 계산 중"}</span>
         {explanation.canCancel&&<button type="button" className="ghost" disabled={explanation.cancelling||explanation.cancelRequested}
           onClick={()=>void explanation.cancel()}>{explanation.cancelRequested?"취소 요청됨":"계산 취소"}</button>}
       </div>}
       {(explanation.error||explanation.cancelled)&&<div className="pgr-explain-status" role={explanation.error?"alert":"status"}>
-        <span>{explanation.error||"기여도 계산 취소 완료"}</span>
-        <button type="button" className="secondary" onClick={explanation.retry}>다시 계산</button>
+        <span>{previewing?"최근 계산 · ":""}{explanation.error||"기여도 계산 취소 완료"}</span>
+        {!editing&&<button type="button" className="secondary" onClick={explanation.retry}>다시 계산</button>}
       </div>}
-      <PlaygroundFeatureComparison key={run.id} model={model} run={run} comparison={comparison}
-        attribution={explanation.result} onEdit={onEdit}/>
+      <PlaygroundFeatureComparison key={run.id} model={model}
+        values={previewing?draftFeatures!:run.features}
+        comparisonValues={previewing?run.features:comparison?.features}
+        comparisonLabel={previewing?"최근 계산":"기준"}
+        draftChanges={previewing?draftChanges:undefined}
+        attribution={previewing?null:explanation.result} onEdit={onEdit}/>
     </div>
   </section>;
 }

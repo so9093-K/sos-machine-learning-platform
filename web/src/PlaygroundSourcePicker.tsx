@@ -1,10 +1,10 @@
 import { activityFeatureLabel, formatFeatureValue } from "./feature-presentation";
 import { useEffect, useState } from "react";
-import { Database, Table2, History, PencilLine, ArrowRight, ChartNoAxesCombined } from "lucide-react";
+import { Database, History, ChartNoAxesCombined } from "lucide-react";
 import { playgroundSummaryNames } from "./playground-presentation";
 import { WorkbenchSelect } from "./WorkbenchSelect";
 import { formatError, request } from "./api";
-import { observationInputForPlayground, exampleValues, type ObservationExperiment } from "./ModelLabPlayground";
+import { observationInputForPlayground, type ObservationExperiment } from "./ModelLabPlayground";
 import { formatRecordedAt } from "./display-format";
 import { checkModelDatasetInput, ModelDatasetCompatibility } from "./ModelDatasetCompatibility";
 import { schemaColumns } from "./ModelInputPreparation";
@@ -25,7 +25,7 @@ export async function loadPlaygroundExperiment(model: ModelRevision, jobId: stri
     sourceName: "이전 실험 · " + formatRecordedAt(detail.created_at), fields: prepared.fields, originalScore: score, job: detail };
 }
 
-type SourceMode = "observations" | "dataset" | "history" | "manual";
+type SourceMode = "observations" | "dataset" | "history";
 type JobKind = "ml_score" | "ml_playground";
 const ROW_LIMIT = 8;
 
@@ -165,7 +165,7 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
   return <section className="experience-source-picker" aria-label="입력 출처">
     <div className="source-tabs" role="group" aria-label="입력 출처 유형">
       {([["dataset","등록 데이터", Database],["observations","분석 관측값", ChartNoAxesCombined],
-        ["history","저장 실험", History],["manual","직접 입력", PencilLine]] as const).map(([id, label, Icon]) =>
+        ["history","저장 실험", History]] as const).map(([id, label, Icon]) =>
         <button key={id} type="button" className="secondary" aria-pressed={mode === id}
           disabled={Boolean(historyBusy)} onClick={() => setMode(id)}><Icon size={16} aria-hidden="true" />{label}</button>)}
     </div>
@@ -211,7 +211,7 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
       {!scores.loading && !scores.error && !availableScores.length && <div className="source-empty">
         <strong>분석 결과 없음</strong>
         <button type="button" className="secondary" onClick={() => setMode("dataset")}>등록 데이터에서 선택 →</button>
-        <button type="button" className="ghost" onClick={() => setMode("manual")}>직접 입력</button>
+        <button type="button" className="ghost" onClick={() => onDirect("empty")}>직접 입력</button>
       </div>}
       {scores.cursor && <button type="button" className="ghost" disabled={scores.more} onClick={() => void scores.loadMore()}>이전 분석 추가 조회</button>}
     </div>}
@@ -254,13 +254,6 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
       {!history.loading && !history.items.length && <p className="muted">저장된 실험 없음</p>}
       {history.cursor && <button type="button" className="ghost" disabled={history.more} onClick={() => void history.loadMore()}>이전 실험 추가 조회</button>}
     </div>}
-    {mode === "manual" && <div className="source-body source-manual">
-      {exampleValues(model) && <button type="button" className="surface-button source-manual-option" onClick={() => onDirect("reference")}>
-        <Table2 size={22} aria-hidden="true" /><span><strong>학습 중앙값 사용</strong><small>모델에 제공된 특성별 중앙값으로 채웁니다. 실제 관측 행은 아닙니다.</small></span><ArrowRight size={17} aria-hidden="true" />
-      </button>}
-      <button type="button" className="surface-button source-manual-option" onClick={() => onDirect("empty")}>
-        <PencilLine size={22} aria-hidden="true" /><span><strong>직접 입력</strong><small>값 직접 입력 또는 JSON 일괄 입력.</small></span><ArrowRight size={17} aria-hidden="true" />
-      </button>
-    </div>}
+
   </section>;
 }

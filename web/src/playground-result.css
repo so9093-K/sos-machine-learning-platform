@@ -117,3 +117,10 @@ button.pgf-feature-name { display:flex; text-align:left; flex:1 1 155px; flex-wr
   .pgf-impact { border-left:0; padding-left:0; }
 }
 .pgf-quantile-line { position:absolute; top:7px; height:10px; width:1px; background:var(--sos-control-border); transform:translateX(-50%); }
+.pgr-await-row { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px 10px; font-size:13px; }
+.pgr-await { color:var(--sos-muted); font-weight:600; }
+.pgr-await-reference { color:var(--sos-muted); overflow-wrap:anywhere; }
+.pgr-await-reference strong { color:var(--sos-chart-third); font-variant-numeric:tabular-nums; margin-left:5px; }
+.pgr-draft-label { display:block; color:var(--sos-muted); font-size:12px; margin-top:3px; }
+.pgr-draft-context .pgr-feature-heading { border-left:2px solid var(--sos-accent); padding-left:9px; }
+.pgf-values strong.pgf-unentered { color:var(--sos-muted); font-size:12px; font-weight:500; }

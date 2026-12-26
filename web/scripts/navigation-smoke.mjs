@@ -188,6 +188,7 @@ try {
   assert.equal(shiftDecimal("1.001", 3), "1001");
   assert.equal(shiftDecimal("3", 6), "3000000");
   assert.equal(shiftDecimal("0x10", 3), "");
+  assert.equal(shiftDecimal(shiftDecimal("9007199254740991", -3), 3), "9007199254740991");
 
   assert.notEqual(...formatFeaturePair("Bwd Bytes/Bulk Avg", 12345.6, 12345.7));
   const { createStep } = await vite.ssrLoadModule("/src/feature-utils.ts");

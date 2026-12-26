@@ -1,19 +1,33 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { activityFeatureLabel, featureDisplayUnits, preferredFeatureUnit } from "./feature-presentation";
+import { WorkbenchSelect } from "./WorkbenchSelect";
 
-/** 10진수의 지수를 옮겨 원본 모델 단위로 변환한다. 정수 입력에서 불필요한 곱셈 반올림을 만들지 않는다. */
+/** 숫자 문자열의 소수점 위치를 옮긴다. 단위 전환 자체가 원본 정밀도를 바꾸지 않게 한다. */
 export function shiftDecimal(raw: string, exponent: number): string {
   if (!raw.trim()) return raw;
-  const match=raw.trim().match(/^([+-]?(?:\d+\.?\d*|\.\d+))(?:e([+-]?\d+))?$/i);
+  const match=raw.trim().match(/^([+-]?)(\d+\.?\d*|\.\d+)(?:e([+-]?\d+))?$/i);
   if (!match) return "";
   if (!exponent) return raw.trim();
-  const shifted = match[1] + "e" + (Number(match[2] ?? 0) + exponent);
-  const value=Number(shifted);
-  return Number.isFinite(value) ? String(value) : shifted;
+  const power=Number(match[3] ?? 0)+exponent;
+  if (!Number.isSafeInteger(power)) return match[1]+match[2]+"e"+String(power);
+  const [integer, fraction=""]=match[2].split(".");
+  const digits=integer+fraction;
+  const point=integer.length+power;
+  // 아주 큰 지수는 불필요하게 긴 문자열 대신 동일한 지수 표기로 표현한다.
+  if (point < -24 || point > digits.length+24) return match[1]+match[2]+"e"+power;
+  let decimal=point<=0 ? "0."+"0".repeat(-point)+digits
+    : point>=digits.length ? digits+"0".repeat(point-digits.length)
+    : digits.slice(0,point)+"."+digits.slice(point);
+  decimal=decimal.replace(/^0+(?=\d)/,"");
+  if(decimal.includes(".")) decimal=decimal.replace(/0+$/,"").replace(/\.$/,"");
+  return match[1]+(decimal||"0");
 }
 
-/** 숫자의 원본 단위는 부모 입력 상태에 남기고, 편집용 표시 단위만 전환한다. */
-export function PlaygroundNumericInput({name,value,invalid,onChange}:{name:string;value:string;invalid:boolean;onChange:(raw:string)=>void}) {
+/** 모델 단위의 실제 값은 부모 상태에 남기며 표시 단위만 전환한다. */
+export function PlaygroundNumericInput({ id, name, value, invalid, onChange }: {
+  id?: string; name: string; value: string; invalid: boolean; onChange: (raw:string)=>void;
+}) {
+  const generatedId=useId();
   const units=featureDisplayUnits(name);
   const [unit,setUnit]=useState(()=>preferredFeatureUnit(name,Number(value)).exponent);
   const [draft,setDraft]=useState(()=>shiftDecimal(value,-unit));
@@ -26,9 +40,9 @@ export function PlaygroundNumericInput({name,value,invalid,onChange}:{name:strin
   },[value,unit]);
   const unitLabel=units.find(option=>option.exponent===unit)?.label;
   return <div className="pg-numeric-input">
-    <input id="pg-interest-value" type="text" inputMode="decimal" value={draft}
+    <input id={id ?? generatedId} type="text" inputMode="decimal" value={draft}
       aria-label={activityFeatureLabel(name)+" 현재 입력"+(unitLabel?" ("+unitLabel+")":"")}
-      aria-invalid={invalid}
+      aria-invalid={invalid} placeholder="값 입력"
       onChange={event=>{
         const next=event.target.value;
         setDraft(next);
@@ -36,11 +50,11 @@ export function PlaygroundNumericInput({name,value,invalid,onChange}:{name:strin
         lastChange.current=raw;
         onChange(raw);
       }}/>
-    {units.length>1 ? <select aria-label={activityFeatureLabel(name)+" 입력 단위"} value={unit}
-      onChange={event=>{
-        const next=Number(event.target.value);
+    {units.length>1 ? <WorkbenchSelect label={activityFeatureLabel(name)+" 입력 단위"} value={String(unit)}
+      onChange={nextValue=>{
+        const next=Number(nextValue);
         setUnit(next);setDraft(shiftDecimal(value,-next));lastChange.current=value;
-      }}>{units.map(option=><option key={option.exponent} value={option.exponent}>{option.label}</option>)}</select>
+      }} options={units.map(option=>({value:String(option.exponent),label:option.label}))}/>
       : unitLabel && <span className="pg-numeric-unit">{unitLabel}</span>}
   </div>;
 }
