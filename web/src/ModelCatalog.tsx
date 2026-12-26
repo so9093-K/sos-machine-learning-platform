@@ -15,7 +15,7 @@ import { useOfferedModels } from "./useOfferedModels";
  * 분석 주제 화면은 `accepts`로 해당 주제의 입력 계약에 맞는 판본만 보인다.
  */
 export function ModelCatalog({ onOpenModel, onScoreModel, onTryModel, canRun = false, datasetId = "", datasetName, onClearDataset,
-  title = "제공 모델", accepts, emptyMessage, topics = null, topicsError = "", onRetryTopics, onOpenTopic, onOpenTask }: {
+  title = "모델 목록", accepts, emptyMessage, topics = null, topicsError = "", onRetryTopics, onOpenTopic, onOpenTask }: {
   title?: string;
   accepts?: (model: ModelRevision) => boolean;
   emptyMessage?: string;
@@ -62,7 +62,7 @@ export function ModelCatalog({ onOpenModel, onScoreModel, onTryModel, canRun = f
     <section className="model-version-panel" aria-labelledby="offered-models-heading">
       <div className="model-catalog-heading">
         <div><h2 id="offered-models-heading">{title}</h2>
-          <p>모델을 찾아 직접 체험하거나 데이터에 적용합니다.</p></div>
+          <p>모델 정보, 입력 실험 및 데이터 분석</p></div>
         <button type="button" className="secondary" onClick={() => { setRevision(x => x + 1); void offered.refresh(); }}>
           <RefreshCw size={15} aria-hidden="true" /> 새로고침
         </button>
@@ -83,7 +83,7 @@ export function ModelCatalog({ onOpenModel, onScoreModel, onTryModel, canRun = f
           options={[{value:"",label:"모든 주제"}, ...loadedTopics.map(t => ({value:t.id,label:t.name}))]} />}
         <span className="muted" role="status">{loading ? "조회 중" : `불러온 ${available.length}개 중 ${shown.length}개`}</span>
       </div>
-      {loading && <p role="status">사용할 수 있는 모델을 조회하고 있습니다.</p>}
+      {loading && <p role="status">모델 목록 조회 중</p>}
       {error && <p role="alert">{error}</p>}
       {!loading && !error && shown.length === 0 && <div className="model-selection-empty">
         <p>{search || topicFilter ? "조건에 맞는 모델이 현재 목록에 없습니다."
@@ -124,7 +124,7 @@ export function ModelCatalog({ onOpenModel, onScoreModel, onTryModel, canRun = f
         onClick={() => void loadMore()}>모델 추가 조회</button>}
     </section>
     {onOpenTopic && <section className="model-discovery-topics" aria-labelledby="discovery-topic-heading">
-      <div className="model-catalog-heading"><div><h2 id="discovery-topic-heading">분석 주제</h2><p>목적이나 분석 과제에서 모델을 찾습니다.</p></div></div>
+      <div className="model-catalog-heading"><div><h2 id="discovery-topic-heading">분석 주제</h2><p>문제와 분석 목적에 따른 모델 탐색</p></div></div>
       {topicsError ? <p role="alert">분석 주제 조회 실패. <button type="button" className="ghost" onClick={onRetryTopics}>다시 조회</button></p>
         : topics === null ? <p role="status">분석 주제 확인 중…</p>
         : !topics.length ? <p className="muted">등록된 분석 주제가 없습니다.</p>

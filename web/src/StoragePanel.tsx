@@ -7,7 +7,7 @@ const statusLabel = {
   waiting: "관측 대기",
   candidate: "정리 검토 후보",
   unknown: "확인 필요",
-  missing: "Snapshot 누락",
+  missing: "스냅샷 누락",
   retained: "보존 확인",
   available_unprotected: "읽기 가능 · 보존 미보장",
 } as const;
@@ -125,19 +125,19 @@ export function StoragePanel() {
     {cursor && <button className="secondary" disabled={loading} onClick={() => void inspect(cursor)}>
       다음 객체 페이지 확인 →
     </button>}
-    <div className="panel-head"><div><h3>Iceberg Snapshot 참조</h3>
-      <p>Snapshot을 읽을 수 있는지와 플랫폼 보존 Tag가 확인됐는지를 구별합니다.</p></div>
+    <div className="panel-head"><div><h3>Iceberg 스냅샷 참조</h3>
+      <p>스냅샷을 읽을 수 있는지와 플랫폼 보존 태그가 확인됐는지를 구별합니다.</p></div>
       <button className="secondary" disabled={loading} onClick={() => void inspectSnapshots()}>
-        Snapshot 검사
+        스냅샷 검사
       </button></div>
     {snapshots && (snapshots.length === 0 ? <p className="muted">등록된 Iceberg 참조가 없습니다.</p>
       : <div className="job-list">{snapshots.map(item =>
         <article className="job" key={item.dataset_id}>
           <strong>{item.table_name} · {statusLabel[item.status]}</strong>
-          <p className="muted">{item.reason}</p><small>Snapshot {item.snapshot_id}</small>
+          <p className="muted">{item.reason}</p><small>스냅샷 {item.snapshot_id}</small>
           {item.status === "available_unprotected" && <button className="secondary"
             disabled={loading} onClick={() => void retainSnapshot(item.dataset_id)}>
-            이 Dataset의 보존 Tag 생성
+            이 데이터셋의 보존 태그 생성
           </button>}
         </article>)}</div>)}
   </section>;

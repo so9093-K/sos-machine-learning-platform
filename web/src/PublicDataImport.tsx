@@ -96,9 +96,9 @@ export function PublicDataImport({ topicId, onImported }: {
         <strong>{source.title}</strong>
         <p className="hint">{source.summary}</p>
         <p className="hint">원본 {mebibytes(source.size_bytes)}MB · 받은 원본은 검증한 SHA-256과 같을 때만 쓰며,
-          처음 가져올 때 원본을 받으므로 시간이 걸립니다. 결과는 출처가 기록된 일반 Dataset입니다.</p>
+          최초 등록 시 원본 다운로드가 진행되며 데이터 출처도 함께 기록됩니다.</p>
         <details className="input-fix-more">
-          <summary>이용 조건·인용 (판본 {source.terms_version})</summary>
+          <summary>이용 조건·인용 (버전 {source.terms_version})</summary>
           <p>{source.terms}</p>
           <ul className="input-fix-list">{source.citations.map(item => <li key={item}>{item}</li>)}</ul>
           <p className="hint">원본 위치: <code>{source.url}</code></p>
@@ -122,8 +122,8 @@ export function PublicDataImport({ topicId, onImported }: {
               {job && <p className="hint" role="status">{job.status === "Succeeded"
                 ? `가져옴 · ${importSummary(job.result as Record<string, unknown>)}`
                 : job.status === "Failed"
-                  ? `가져오기 실패 · ${job.error ?? ""}${job.error_code ? ` (${job.error_code})` : ""}`
-                  : `가져오기 ${jobStatusLabel(job.status)}`}</p>}
+                  ? `데이터 등록 실패 · ${job.error ?? ""}${job.error_code ? ` (${job.error_code})` : ""}`
+                  : `데이터 등록 ${jobStatusLabel(job.status)}`}</p>}
               {state?.error && <p role="alert">{state.error}</p>}
             </div>
             <button type="button" className="secondary" disabled={!consent || busy}

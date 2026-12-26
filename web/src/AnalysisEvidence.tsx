@@ -27,11 +27,11 @@ export function AnalysisEvidence({ summary, details, note }: {
   details: readonly EvidenceDetail[];
   note?: string;
 }) {
-  return <div className="analysis-evidence" aria-label="분석 근거">
+  return <div className="analysis-evidence" aria-label="분석 정보">
     <p className="analysis-evidence-summary">{summary}</p>
     {note && <p className="analysis-evidence-note">{note}</p>}
     <details>
-      <summary>분석 근거 자세히</summary>
+      <summary>분석 정보 상세</summary>
       <dl>{details.map(item => <div key={item.label}>
         <dt>{item.label}</dt><dd>{item.value}</dd>
       </div>)}</dl>

@@ -24,7 +24,7 @@ const pageLabels: Record<WorkspaceTab, { title: string }> = {
   explanations: { title: "점수 설명" },
   jobs: { title: "작업 이력" },
   "ml-jobs": { title: "작업 이력" },
-  serving: { title: "온라인 서빙" },
+  serving: { title: "추론 서비스" },
   storage: { title: "저장소 상태" },
   audit: { title: "보안 감사" },
 };
@@ -95,7 +95,7 @@ export function PlatformShell({ actor, section, pageTitle, onNavigate, onSignOut
           Feast · Feature Catalog/Lineage ↗
         </a>
         <a href={rayDashboardUrl()} target="_blank" rel="noopener noreferrer">
-          Ray · 온라인 서빙 복제본/로그 ↗
+          Ray · 추론 서비스 복제본/로그 ↗
         </a>
         <small>운영자용 별도 관리 UI입니다. 같은 PC에서만 접속할 수 있으며
           SOS 로그인 권한이 이 도구에 적용되는 것은 아닙니다.</small></details>

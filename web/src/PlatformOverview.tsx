@@ -13,7 +13,7 @@ export function PlatformOverview({ brandName, topics, canViewModels, onNavigate,
     <section className="service-intro">
       <div className="service-intro-content">
         <span className="service-eyebrow"><Workflow size={16} aria-hidden="true"/> {brandName} · Machine Learning Platform</span>
-        <h2>데이터에서 패턴을 발견하고<br/>모델을 실제 분석에 활용합니다.</h2>
+        <h2>데이터와 모델을 연결하는<br/>머신러닝 분석 환경</h2>
         <p>데이터 탐색부터 모델 적용, 관측값 분석과 판정 기준 설정까지 하나의 작업 공간에서 연결합니다.</p>
         <div className="service-intro-actions">
           {canViewModels && <button type="button" onClick={()=>onNavigate("ml")}>모델 탐색 <ArrowRight size={16} aria-hidden="true"/></button>}

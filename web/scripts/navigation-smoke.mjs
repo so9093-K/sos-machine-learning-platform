@@ -277,7 +277,7 @@ try {
   const { producedThreshold } = await vite.ssrLoadModule("/src/ModelCreationEvidence.tsx");
   const producedModel = evaluation => ({ source_kind: "mlflow_registry", source: { training: { evaluation } } });
   assert.deepEqual(producedThreshold(producedModel({ alert_fraction: 0.005, calibration_threshold: 0.6267 })),
-    { threshold: 0.6267, condition: "Calibration 구간의 점수 상위 0.5%" });
+    { threshold: 0.6267, condition: "판정 기준 산정 구간의 점수 상위 0.5%" });
   assert.equal(producedThreshold(producedModel({ calibration_threshold: 0 })).threshold, 0);
   assert.equal(producedThreshold(producedModel(undefined)), null);
   assert.equal(producedThreshold({ source_kind: "mlflow_registry" }), null);

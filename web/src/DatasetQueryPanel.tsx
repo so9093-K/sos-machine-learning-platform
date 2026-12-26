@@ -86,7 +86,7 @@ export function DatasetQueryPanel({
       <span className="chip">{chosen.length ? chosen.length + "개 컬럼 선택" : "전체 컬럼"}</span>
       {filterColumn && <span className="chip">{filterColumn} 필터</span>}
       {sortColumn && <span className="chip">{sortColumn} · {descending ? "내림차순" : "오름차순"}</span>}
-      <label className="dw-query-limit">반환 행 수 <WorkbenchSelect label="반환 행 수" value={String(limit)}
+      <label className="dw-query-limit">표시 행 수 <WorkbenchSelect label="표시 행 수" value={String(limit)}
         onChange={value=>edit({limit:Number(value)})} options={[10,30,50,100].map(n=>({value:String(n),label:String(n)}))}/></label>
       <button type="button" disabled={busy || loading} onClick={() => void apply()}>{loading ? "조회 중" : "조회 적용"}</button>
       <button type="button" className="ghost" disabled={busy || loading} onClick={() => { invalidate(); onDraftChange(emptyQueryDraft()); setSearch(""); }}>초기화</button>
@@ -96,7 +96,7 @@ export function DatasetQueryPanel({
         <label>컬럼 검색 <input aria-label="컬럼 검색" value={search}
           onChange={event => { setSearch(event.target.value); }} placeholder="컬럼명 검색" /></label>
       </div>
-      <p className="hint">컬럼을 선택하지 않으면 모든 컬럼을 반환합니다. 필터는 전체 Dataset 판본에 적용됩니다.</p>
+      <p className="hint">기본값: 전체 컬럼 · 필터 범위: 전체 데이터셋</p>
       <div className="column-picks" role="group" aria-label="표시할 컬럼 선택">
         {found.map(name => <label key={name}>
           <input type="checkbox" checked={chosen.includes(name)}

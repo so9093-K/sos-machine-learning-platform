@@ -20,7 +20,7 @@ export function SensitivityChart({ result, headingLevel = 6 }: {
     .filter(entry => typeof entry.feature === "string" && numeric(entry.anomaly_score_delta) !== null)
     .sort((a, b) => Math.abs(Number(b.anomaly_score_delta)) - Math.abs(Number(a.anomaly_score_delta)));
   const ranked = entries.filter(entry => entry.anomaly_score_delta !== 0).slice(0, 5);
-  if (!entries.length) return <p>점수 민감도 근거가 없습니다.</p>;
+  if (!entries.length) return <p>점수 민감도 결과 없음</p>;
   const shown = [...ranked].reverse();
   const option = { baseOption: {
     aria: { enabled: true },
@@ -53,8 +53,8 @@ export function SensitivityChart({ result, headingLevel = 6 }: {
       ? <p>입력값이 이미 학습 중앙값과 같습니다. 이번 치환에서는 실제 입력값이 달라지지 않았습니다.</p>
       : entries.some(item => numeric(item.actual_value) !== null && numeric(item.reference_median) !== null && item.actual_value !== item.reference_median)
         ? <p>기준값과 다른 입력을 각각 바꿔도 이번 비교에서 점수가 달라지지 않았습니다. 이 결과만으로 항목의 전반적인 중요도를 판단할 수는 없습니다.</p>
-        : <p>이번 계산에서 점수 차이는 모두 0입니다. 치환 전 입력을 확인할 근거가 없어 입력이 실제로 달라졌는지는 판단할 수 없습니다.</p>}</div>}
-    <FeatureResultDetails key={result.id} summary={`개별 값 확인 · ${entries.length}개 항목`}
+        : <p>점수 변화 0 · 변경 전 입력값 미기록</p>}</div>}
+    <FeatureResultDetails key={result.id} summary={`특성별 상세 · ${entries.length}개 항목`}
       columns={["관측값", "학습 중앙값", "치환 후 점수", "점수 차이"]}
       rows={entries.map(item => ({ feature: String(item.feature), values: [
         item.missing_imputed ? "결측값 대체" : number(item.actual_value), number(item.reference_median),

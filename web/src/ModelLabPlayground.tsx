@@ -405,7 +405,7 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
           {origin && "scoringResultId" in origin && <button type="button" className="ghost pg-origin-link"
             onClick={() => onBackToAnalysis(origin.scoringResultId)}>원본 분석 <ArrowRight size={14} aria-hidden="true" /></button>}
         </div>
-        {referenceInput && <p className="pg-input-hint">학습 중앙값 기준 · 값 편집 또는 관측값 선택</p>}
+        {referenceInput && <p className="pg-input-hint">학습 중앙값 · 특성 편집 및 관측값 선택</p>}
         <div className="pg-feature-toolbar">
           <div className="pg-filter-tabs segmented-control" role="group" aria-label="특성 표시 범위">
             <button type="button" className="ghost" aria-pressed={activeFilter === "overview"}
@@ -440,14 +440,14 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
           </div>
           {!shown.length && <div className="pg-editor-empty">{activeFilter === "changed" && !changed.length ? "수정한 특성이 없습니다." : "해당하는 특성이 없습니다."}</div>}
           <div className="pg-editor-foot"><span>{shown.length} / {model.features.length}개 · 행 선택 시 학습 참고값</span>
-            {activeFilter === "overview" && <button type="button" className="ghost" onClick={() => setFilter("all")}>전체 특성 보기 <ArrowRight size={14} aria-hidden="true" /></button>}
+            {activeFilter === "overview" && <button type="button" className="ghost" onClick={() => setFilter("all")}>전체 특성 <ArrowRight size={14} aria-hidden="true" /></button>}
           </div>
         </section>
         {invalid.length > 0 && <button type="button" className="secondary" onClick={() => { setSearch(""); setFilter("invalid"); }}>입력 오류 {invalid.length}개 확인</button>}
-        <div className="pg-input-status"><span>{changed.length ? `변경 ${changed.length}개` : "원본값과 동일"}</span><span>{fast ? "온라인 추론 · 선택 저장" : "작업 계산 · 자동 기록"}</span></div>
+        <div className="pg-input-status"><span>{changed.length ? `변경 ${changed.length}개` : "변경 없음"}</span><span>{fast ? "온라인 추론 · 선택 저장" : "실험 자동 저장"}</span></div>
       </form>
       <section className="pg-output model-lab-results-pane" aria-label="모델 출력">
-        <div className="pg-pane-heading"><div><h2>실험 결과</h2><small>동일 모델 판본에서 비교</small></div>
+        <div className="pg-pane-heading"><div><h2>실험 결과</h2><small>동일 모델 버전 기준</small></div>
           <div className="pg-actions">
             {busy && <span role="status" className="chip">{busy === "run" ? "계산 중" : "저장 중"}</span>}
             <button type="button" className="ghost pg-analysis-link" disabled={!!busy} onClick={() => onAnalyze(origin && "datasetId" in origin ? origin.datasetId : undefined)}>데이터 분석 <ArrowRight size={14} aria-hidden="true" /></button>
@@ -467,14 +467,14 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
           onEdit={editFeature} /> :
           <><div className="pg-start-result">
             <span className="pg-result-kicker">모델 출력 · 이상 점수</span>
-            <h3>{busy === "run" ? "점수를 계산하는 중입니다" : "입력 점수 계산"}</h3>
+            <h3>{busy === "run" ? "점수를 계산하는 중입니다" : "이상 점수"}</h3>
             <p>학습 패턴과의 차이를 이상 점수로 표시합니다. 입력값에 따른 점수 변화와 특성 기여도를 비교할 수 있습니다.</p>
             <button type="submit" form="pg-input-form" disabled={runDisabled}><Play size={14} aria-hidden="true" /> {busy === "run" ? "계산 중" : "입력값으로 점수 계산"}</button>
 
           </div>
           {initialHistogram && <div className="pg-learning-reference"><ScoreDistribution histogram={initialHistogram} compact label="학습 데이터의 이상 점수" /><p>모델이 학습한 데이터에서 계산된 분포입니다. 현재 입력을 계산하면 결과의 위치를 함께 표시합니다.</p></div>}</>}
         {current && <div className="pg-actions pg-result-actions">
-          {!current.job && <button type="button" className="secondary" disabled={!!busy} title="이 입력을 기록형 계산으로 보존" onClick={() => void execute("save")}>실험 저장</button>}
+          {!current.job && <button type="button" className="secondary" disabled={!!busy} title="실험 입력 및 결과 저장" onClick={() => void execute("save")}>실험 저장</button>}
           {current.job && <span className="muted pg-saved"><Check size={14} aria-hidden="true" /> 저장됨</span>}
           {explanationAvailable && explainId !== current.id && <button type="button" className="secondary" disabled={!!busy}
             onClick={() => current.job ? setExplainId(current.id) : void execute("explain")}>

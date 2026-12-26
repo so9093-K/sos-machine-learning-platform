@@ -73,7 +73,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
   const summary = result.score_summary as Record<string, unknown>;
   const scope = summary.temporal_scope && typeof summary.temporal_scope === "object"
     ? summary.temporal_scope as Record<string, unknown> : null;
-  const partitionLabel = scope?.partition === "test" ? "Test 시간 구간"
+  const partitionLabel = scope?.partition === "test" ? "평가 시간 구간"
     : scope?.partition === "calibration" ? "판정 기준 산정 시간 구간"
     : scope?.partition === "train" ? "학습 시간 구간" : null;
   const selected = loaded?.items.find(item => item.row_index === selectedRow) ??
@@ -108,7 +108,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
       "/api/ml/scoring/results/" + encodeURIComponent(result.id) + "/observations?limit=" + Math.min(rowLimit, availableCount) + "&start_rank=" + firstRank,
     ).then(page => {
       if (!active) return;
-      if (page.result_id !== result.id) throw new Error("조회 결과 판본이 일치하지 않습니다.");
+      if (page.result_id !== result.id) throw new Error("조회 결과 버전이 일치하지 않습니다.");
       setLoaded(page);
     }).catch(cause => { if (active) setError(formatError(cause)); })
       .finally(() => { if (active) setLoading(false); });
@@ -154,7 +154,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
         "/api/ml/scoring/results/" + encodeURIComponent(result.id) +
         "/observations?limit=" + Math.min(rowLimit, availableCount - loaded.items.length) + "&cursor=" + encodeURIComponent(loaded.next_cursor),
       );
-      if (next.result_id !== result.id) throw new Error("조회 결과 판본이 변경됐습니다.");
+      if (next.result_id !== result.id) throw new Error("조회 결과 버전이 변경됐습니다.");
       if (generation !== pageRequest.current) return;
       setLoaded(previous => previous?.result_id === result.id ? {
         ...next, items: [...previous.items,
@@ -172,7 +172,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
       <div className="scoring-scope-title">
         <strong>{result.row_count.toLocaleString("ko-KR")}건</strong><span>전체 관측값</span>
         {partitionLabel && <span className="chip">{partitionLabel}</span>}
-        {summary.training_data_reused === true && <span className="chip">학습 데이터와 동일 판본</span>}
+        {summary.training_data_reused === true && <span className="chip">동일 학습 데이터</span>}
       </div>
       <div className="scoring-scope-control">
         <span>순위 범위</span>
@@ -236,7 +236,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
           {!loaded && <button type="button" className="secondary"
             onClick={() => setRetry(n => n + 1)}>관측값 다시 조회</button>}
         </div>}
-        {(!availableCount || loaded && loaded.items.length === 0) && <div className="scoring-empty"><p>현재 범위의 관측값 없음</p><button className="secondary" onClick={() => {setRankPercent(100);setSelectedBin(undefined);}}>전체 순위 보기</button></div>}
+        {(!availableCount || loaded && loaded.items.length === 0) && <div className="scoring-empty"><p>현재 범위의 관측값 없음</p><button className="secondary" onClick={() => {setRankPercent(100);setSelectedBin(undefined);}}>전체 순위</button></div>}
         <div className="scoring-observation-list">
           {loaded?.items.map((item, index) =>
             <button key={item.row_index} type="button"
@@ -286,19 +286,19 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
       <EvidenceFacts compact facts={[
         { label: "데이터셋", value: shortIdentifier(result.dataset_id, 8),
           title: result.dataset_id },
-        { label: "데이터셋 판본", value: shortIdentifier(result.dataset_version),
+        { label: "데이터셋 버전", value: shortIdentifier(result.dataset_version),
           title: result.dataset_version },
-        { label: "모델 판본", value: shortIdentifier(result.model_revision_id, 8),
+        { label: "모델 버전", value: shortIdentifier(result.model_revision_id, 8),
           title: result.model_revision_id },
         { label: "결과 생성", value: new Date(result.created_at).toLocaleString("ko-KR") },
       ]} />
       <dl className="scoring-provenance-identifiers">
           <div><dt>최고 이상 점수</dt><dd>{readable(summary.score_max)}</dd></div>
           <div><dt>평균 이상 점수</dt><dd>{readable(summary.score_mean)}</dd></div>
-          <div><dt>Dataset ID</dt><dd>{result.dataset_id}</dd></div>
-          <div><dt>Dataset 판본</dt><dd>{result.dataset_version}</dd></div>
-          <div><dt>Model Revision</dt><dd>{result.model_revision_id}</dd></div>
-          <div><dt>Scoring Result</dt><dd>{result.id}</dd></div>
+          <div><dt>데이터셋 ID</dt><dd>{result.dataset_id}</dd></div>
+          <div><dt>데이터셋 버전</dt><dd>{result.dataset_version}</dd></div>
+          <div><dt>모델 버전 ID</dt><dd>{result.model_revision_id}</dd></div>
+          <div><dt>분석 결과 ID</dt><dd>{result.id}</dd></div>
       </dl>
     </details>
   </section>;

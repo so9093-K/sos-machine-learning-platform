@@ -16,7 +16,7 @@ function EvidenceFailure({ error, onRetry }: { error: Failure; onRetry: () => vo
   return <div role="alert">
     <p>{error.restricted ? "평가 접근 제한" : "평가 조회 실패"} · {error.message}</p>
     <p className="hint">{error.restricted
-      ? "이 계정의 열람 권한 또는 결과의 현재 상태를 확인하세요. 모델 제공은 공급자의 비공개 평가를 공개하지 않습니다."
+      ? "이 계정의 열람 권한 또는 결과의 현재 상태를 확인하세요. 모델 제공은 제한된 평가는 해당 권한으로만 조회할 수 있습니다."
       : "평가 부재로 판단할 수 없습니다. 다시 조회해 주세요."}</p>
     <button type="button" className="secondary" onClick={onRetry}>재조회</button>
   </div>;
@@ -43,7 +43,7 @@ function EvaluationEvidenceDetails({ modelId, evaluation, onOpenResource }: {
     ]).then(([scoring, policy]) => {
       if (scoring.id !== evaluation.scoring_result_id || scoring.model_revision_id !== modelId ||
         (policy && policy.id !== evaluation.policy_revision_id)) {
-        throw new Error("평가·점수·모델의 판본 참조가 일치하지 않습니다. 근거를 표시하지 않습니다.");
+        throw new Error("평가 대상 모델과 분석 결과 불일치");
       }
       if (active) setState({ scoring, policy });
     }).catch(cause => { if (active) setError(failure(cause)); });
@@ -68,13 +68,13 @@ function EvaluationEvidenceDetails({ modelId, evaluation, onOpenResource }: {
     </div>
     <details>
       <summary>분석 및 판정 조건</summary>
-      <p>데이터 판본 · {scoring.dataset_id} · {scoring.dataset_version}</p>
+      <p>데이터 버전 · {scoring.dataset_id} · {scoring.dataset_version}</p>
       <p>점수화 범위 · {scoring.row_count.toLocaleString("ko-KR")}행 · {scoreDirectionLabel(scoring.score_direction)}</p>
       {scope ? <p>기록된 시간 구간 · {String(scope.partition ?? "미확인")} · 시간 컬럼 {String(scope.timestamp_column ?? "미확인")}
         {typeof start === "string" && ` · ${formatRecordedAt(start)} 이상`}
         {typeof end === "string" && ` · ${formatRecordedAt(end)} 미만`}</p>
         : <p>시간 분할 미기록</p>}
-      {scoring.score_summary.training_data_reused === true && <p>학습 데이터와 동일 판본</p>}
+      {scoring.score_summary.training_data_reused === true && <p>동일 학습 데이터</p>}
       <p>평가 레이블 컬럼 · {scoring.label_column ?? "없음"}</p>
       <p>{policy ? `판정 기준 · ${policyModeLabel(policy.mode)} · 임계값 ${policy.threshold.toLocaleString("ko-KR", { maximumSignificantDigits: 6 })}`
         : "판정 기준 미적용"}</p>

@@ -90,14 +90,14 @@ function OfferingEditor({ model, offering, disabled, statusError, onSaved, onRet
     }
   }
   const form = <form onSubmit={event => { event.preventDefault(); void change("save"); }}>
-    <label htmlFor={fieldId}>공급자 사용 안내</label>
+    <label htmlFor={fieldId}>모델 사용 안내</label>
     <p id={`${fieldId}-guide`} className="md-caption">사용 목적, 적용할 데이터 및 환경, 주의사항 · 모델 이용자에게 표시</p>
     <textarea id={fieldId} value={description} rows={5} required
       aria-describedby={`${fieldId}-guide ${fieldId}-length`}
       disabled={disabled || Boolean(operation)} onChange={event => setDescription(event.target.value)} />
     <span id={`${fieldId}-length`} className="hint">{length.toLocaleString("ko-KR")} / 1,000자
       {length > 1000 ? " · 1,000자 이하로 줄여야 합니다" : ""}</span>
-    {!eligible && <p className="hint">삭제됐거나 삭제 중인 판본, 보관된 판본 또는 보관된 모델 그룹의 판본은 제공할 수 없습니다.</p>}
+    {!eligible && <p className="hint">삭제됐거나 삭제 중인 버전, 보관된 버전 또는 보관된 모델 그룹의 버전은 제공할 수 없습니다.</p>}
     <div className="model-offering-submit">
       <button type="submit" disabled={disabled || Boolean(operation) || !eligible || length < 1 || length > 1000}>
         {operation === "save" ? "제공 상태 저장 중…" : offering.offered ? "제공 설명 저장"
@@ -116,7 +116,7 @@ function OfferingEditor({ model, offering, disabled, statusError, onSaved, onRet
         onClick={() => setConfirmWithdrawal(value => !value)}>모델 제공 중단</button>
       {confirmWithdrawal ? <div id={`${fieldId}-confirmation`} className="notice-blocked" role="group" aria-labelledby={`${fieldId}-withdraw`}>
         <h4 id={`${fieldId}-withdraw`}>모델 제공 중단 확인</h4>
-        <p>대상 판본 · {model.id}</p>
+        <p>대상 버전 · {model.id}</p>
         <p>다른 사용자의 신규 모델 적용 중단 · 기존 결과 유지 · 다시 제공 가능</p>
         <button type="button" disabled={disabled || Boolean(operation)} onClick={() => void change("withdraw")}>
           {operation === "withdraw" ? "제공 중단 중…" : "제공 중단 확인"}</button>
@@ -163,7 +163,7 @@ export function ModelOfferingPanel({ model, offering, error, loading, canManage,
     {editable && <OfferingEditor key={model.id} model={model} offering={offering}
       disabled={loading || Boolean(error)} statusError={Boolean(error)} onSaved={onSaved} onRetry={onRetry} />}
     {editable && <details className="md-disclosure" onToggle={event => { if (event.currentTarget.open) setEvaluationEditorLoaded(true); }}>
-      <summary>공급자 평가 공유 설정 · {offering.published_evaluations?.length ?? 0}건</summary>
+      <summary>모델 평가 공유 설정 · {offering.published_evaluations?.length ?? 0}건</summary>
       {evaluationEditorLoaded && <PublishedEvaluationsEditor key={model.id} modelId={model.id} offering={offering} onSaved={onSaved}/>}
     </details>}
     {offering.offered && !loading && !error && <button type="button" className="secondary md-fit" onClick={onOpenCatalog}>모델 목록 →</button>}

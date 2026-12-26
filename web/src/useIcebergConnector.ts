@@ -57,7 +57,7 @@ export function useIcebergConnector({
     await withFeedback(async () => {
       const job = await submitJob<Job>("/api/iceberg/import",
         { dataset_id: selected, table_name: importTableName });
-      await onImported(job, "Iceberg 적재 Job이 등록되었습니다. 완료 후 데이터셋 목록에서 확인할 수 있습니다.");
+      await onImported(job, "Iceberg 적재 작업이 등록되었습니다. 완료 후 데이터셋 목록에서 확인할 수 있습니다.");
     });
   }
 

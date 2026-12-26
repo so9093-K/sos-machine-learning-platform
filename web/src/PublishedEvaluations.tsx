@@ -42,9 +42,9 @@ export function EvaluationMetricCells({ decision, ranking }: {
 
 /** 공급자 평가별 설명과 시각을 보존한다. 동일 설명은 데이터 동일성의 근거가 아니다. */
 export function PublishedEvaluations({ items }: { items: PublishedEvaluation[] }) {
-  if (!items.length) return <p className="muted">공급자 평가 없음</p>;
+  if (!items.length) return <p className="muted">모델 평가 없음</p>;
   return <div className="published-evaluations md-eval-list">
-    <div className="table-scroll md-eval-scroll" tabIndex={0} role="region" aria-label="공급자 평가 비교표">
+    <div className="table-scroll md-eval-scroll" tabIndex={0} role="region" aria-label="모델 평가 비교표">
       <table className="md-eval-table"><thead><tr>
         <th scope="col">평가 데이터 · 조건</th><th scope="col">판정 기준</th><EvaluationMetricHeaders />
       </tr></thead>
@@ -125,6 +125,6 @@ export function PublishedEvaluationsEditor({ modelId, offering, onSaved }: {
     {saveError && <p role="alert">{saveError}</p>}
     <button type="button" disabled={saving || missingNote || chosen.length > 10} onClick={() => void save()}>
       {saving ? "저장 중…" : `평가 공유 저장 (${chosen.length}개)`}</button>
-    {missingNote && <p className="hint">공개할 평가마다 기준 데이터 설명이 필요합니다.</p>}
+    {missingNote && <p className="hint">공유 평가의 데이터 설명 필수</p>}
   </div>;
 }

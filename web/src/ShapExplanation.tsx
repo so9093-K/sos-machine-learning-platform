@@ -78,7 +78,7 @@ export function ShapContributionChart({ result, valueLabel = "관측값",
     !item.missing_imputed && numeric(item.actual_value) &&
     item.actual_value === item.reference_median);
   if (!isValid) {
-    return <p role="alert">SHAP 결과 불일치 · 결과 판본 확인 필요</p>;
+    return <p role="alert">SHAP 결과 불일치 · 결과 버전 확인 필요</p>;
   }
   return <section aria-label="SHAP 모델 점수 기여도" className="shap-result">
     <p className="explanation-baseline">학습 중앙값 기준</p>
@@ -152,7 +152,7 @@ export function ShapContributionChart({ result, valueLabel = "관측값",
           ]} />
         </section>
       </div>
-      <FeatureResultDetails key={result.id} summary={`개별 값 확인 · ${contributions.length}개 항목`}
+      <FeatureResultDetails key={result.id} summary={`특성별 상세 · ${contributions.length}개 항목`}
         columns={["관측값", "학습 중앙값", "점수 기여"]}
         rows={contributions.map(item => ({ feature: item.feature, values: [
           item.missing_imputed ? "결측 대체" : key(item.actual_value), key(item.reference_median), key(item.shap_value),
@@ -235,7 +235,7 @@ export function ShapExplanation({
             Math.abs(explainedScore - candidate.anomaly_score) >
               1e-10 + 1e-9 * Math.abs(candidate.anomaly_score)) {
           setResult(null);
-          setError("SHAP 설명 판본의 모델·관측치·이상 점수가 현재 후보와 일치하지 않습니다.");
+          setError("SHAP 설명 버전의 모델·관측치·이상 점수가 현재 후보와 일치하지 않습니다.");
         } else { setResult(next); setError(""); }
       }).catch(reason => { if (active) setError(formatError(reason)); })
       .finally(() => { if (active) setResultLoading(false); });
@@ -302,7 +302,7 @@ export function ShapExplanation({
       {job.cancel_requested ? "취소 처리 중" : "SHAP 계산 취소 요청"}
     </button>}
     {job?.status === "Succeeded" && !result && !error && resultLoading &&
-      <p role="status">SHAP 계산이 완료됐습니다. 결과 판본을 불러오는 중입니다.</p>}
+      <p role="status">SHAP 계산이 완료됐습니다. 결과 버전을 불러오는 중입니다.</p>}
     {error && <div role="alert">
       <p>{error}</p>
       {job && <button type="button" className="secondary"

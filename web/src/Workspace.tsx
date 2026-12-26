@@ -134,7 +134,7 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
     sourceVersion: string, profileScope: "sample" | "full",
   ) {
     if (!dataset || dataset.version !== sourceVersion) {
-      setError("탐색 후보의 데이터 판본과 현재 Dataset이 다릅니다. 개요를 새로고침하세요.");
+      setError("탐색 후보의 데이터 버전과 현재 데이터셋이 다릅니다. 개요 새로고침 필요");
       return;
     }
     setExplorationDraft({
@@ -208,7 +208,7 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
       setNotice(message);
     } catch {
       setError("");
-      setNotice(`Job은 정상 접수됐습니다. 목록을 다시 확인하세요. 작업 ID: ${job.id}`);
+      setNotice(`작업은 정상 접수됐습니다. 목록을 다시 확인하세요. 작업 ID: ${job.id}`);
     }
   }
   async function loadMoreDatasets() {
@@ -237,7 +237,7 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
       // 실패를 업로드·Job 제출 실패로 표현하지 않으며 다음 기회에 재조회한다.
       catalog.refresh().catch(() => {
         unseen.forEach(j => refreshedCompletedJobs.current.delete(j.id));
-        setNotice(current => current || "일부 Job 결과 Dataset 목록을 갱신하지 못했습니다. 목록을 다시 조회하세요.");
+        setNotice(current => current || "일부 작업 결과 데이터 목록 갱신 실패 · 새로고침 필요");
       });
     }
   }, [dataJobs.jobs, datasets]);
@@ -376,14 +376,14 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
           hasMore={Boolean(catalog.nextCursor)} onLoadMore={() => void loadMoreDatasets()}
           pendingLabel={selected && !dataset ? (requested.error ? "선택한 데이터셋 · 조회 실패" : "선택한 데이터셋 · 조회 중") : undefined}
           onPublicImported={data => void showRegisteredDataset(data,
-            "공개 데이터를 가져왔습니다. 출처는 이 Dataset을 만든 작업에 기록됩니다.",
-            "공개 데이터는 정상 등록됐습니다. 목록 갱신 결과를 확인하지 못했지만 다시 가져올 필요는 없습니다.")} />
+            "데이터 등록 완료 · 출처는 작업 이력에서 확인",
+            "데이터 등록 완료 · 목록 새로고침 필요")} />
       {isDataArea && selected && !dataset && <section className="panel" aria-label="선택한 데이터셋 조회">
         {requested.error ? <ErrorNoticeView title="선택한 데이터셋 조회 실패" notice={requested.error}>
           <p className="hint">접근 권한 또는 삭제 여부를 확인하세요.</p>
           <button type="button" className="secondary" onClick={() => setReloadRevision(value => value + 1)}>선택 데이터 다시 조회</button>
         </ErrorNoticeView>
-          : <p role="status">{requested.loading ? "선택한 Dataset을 불러오는 중입니다." : "선택한 Dataset의 접근 권한을 확인하고 있습니다."}</p>}
+          : <p role="status">{requested.loading ? "선택한 데이터셋을 불러오는 중입니다." : "선택한 데이터셋의 접근 권한을 확인하고 있습니다."}</p>}
       </section>}
       {dataset && isDataArea && <>
         <header className="dw-resource-header">
@@ -409,7 +409,7 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
             onJobCreated={() => {
               // Job 등록은 이미 성공했다. 목록 갱신 실패를 제출 실패로 표현하지 않는다.
               void dataJobs.refreshJobs().catch(() => setNotice(current => current ||
-                "분석 Job은 접수됐습니다. 작업 이력에서 목록을 다시 조회할 수 있습니다."
+                "분석 작업은 접수됐습니다. 작업 이력에서 목록을 다시 조회할 수 있습니다."
               ));
             }}
             onViewJobs={jobId => openDataJob(jobId)}
@@ -432,7 +432,7 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
         </section>}
         {tab === "preparation" && <>
           {!preview && previewStatus === "loading" && <section className="panel">
-            <p className="muted" role="status">데이터 준비에 사용할 스키마와 미리보기를 불러오는 중입니다.</p>
+            <p className="muted" role="status">데이터 준비에 사용할 데이터 구조와 미리보기를 불러오는 중입니다.</p>
           </section>}
           {!preview && previewStatus === "error" && <section className="panel">
             <p role="alert">데이터 준비에 필요한 미리보기를 불러오지 못했습니다. {previewError}</p>

@@ -71,15 +71,15 @@ export function ModelInputBanner({ model, loading, error, onRetry, columns, data
       {error && <p role="alert">적용할 모델을 확인하지 못했습니다. {error}
         <button type="button" className="ghost" onClick={onRetry}>다시 조회</button></p>}
       <p className="hint">{waitingForJob
-        ? "변환이 끝나면 결과 Dataset을 열어 입력 구조를 확인한 뒤 모델 적용으로 돌아갑니다."
-        : "이 모델에 적용할 Dataset을 준비하고 있습니다. 준비한 Dataset을 선택한 뒤 모델 적용으로 돌아갑니다."}</p>
+        ? "변환이 끝나면 결과 데이터셋을 열어 입력 구조를 확인한 뒤 모델 적용으로 돌아갑니다."
+        : "이 모델에 적용할 데이터셋을 준비하고 있습니다. 준비한 데이터셋을 선택한 뒤 모델 적용으로 돌아갑니다."}</p>
       {check && <p className={check.ready ? "scoring-input-ready" : "hint"} role="status">{check.ready
-        ? "선택한 Dataset 입력 구조 일치"
-        : `선택한 Dataset 입력 구조 불일치 · ${blockers}개`}</p>}
+        ? "선택한 데이터셋 입력 구조 일치"
+        : `선택한 데이터셋 입력 구조 불일치 · ${blockers}개`}</p>}
     </div>
     <div className="model-input-banner-actions">
       {!waitingForJob && <button type="button" className="secondary" disabled={!model || !datasetSelected}
-        onClick={onReturn}>선택한 Dataset으로 모델 적용 →</button>}
+        onClick={onReturn}>선택한 데이터셋으로 모델 적용 →</button>}
       <button type="button" className="ghost" onClick={onDismiss}>변환 종료</button>
     </div>
   </section>;
@@ -102,18 +102,18 @@ export function ModelInputPreparation({ model, columns, steps, transformed, onAd
   const after = transformed ? checkModelDatasetInput(model, transformed) : null;
   return <section className="panel model-input-preparation" aria-label="모델 입력 조건 변환">
     <div className="panel-head"><div><h3>모델 입력 조건 변환</h3>
-      <p>변환 결과가 모델의 Feature 이름·자료형과 맞는지 미리보기로 확인한 뒤 전체 변환을 실행합니다.</p>
+      <p>변환 결과가 모델의 특성 이름·자료형과 맞는지 미리보기로 확인한 뒤 전체 변환을 실행합니다.</p>
     </div></div>
     {current.ready
       ? <div role="status">
-        <p className="scoring-input-ready">현재 Dataset 입력 구조 일치</p>
+        <p className="scoring-input-ready">현재 데이터셋 입력 구조 일치</p>
         <p className="hint">이름·자료형은 맞습니다. 무한대처럼 정의되지 않은 값 때문에 점수 계산이 실패했다면
           아래 변환에서 '무한값을 결측으로'를 해당 컬럼에 더합니다. 결측은 모델의 학습 기준값으로 대체됩니다.</p>
       </div>
       : after?.ready
         // 미리보기로 해결이 확인되면 결과를 먼저 보이고, 원본의 불일치 내역은 펼쳐 확인한다.
         ? <details className="input-fix-more">
-          <summary>원본 Dataset의 불일치 {current.missing.length + current.mismatches.length}개 보기</summary>
+          <summary>원본 데이터의 입력 불일치 {current.missing.length + current.mismatches.length}개 보기</summary>
           <ModelDatasetCompatibility model={model} columns={columns} />
         </details>
         : <ModelDatasetCompatibility model={model} columns={columns} />}
@@ -122,12 +122,12 @@ export function ModelInputPreparation({ model, columns, steps, transformed, onAd
         onClick={() => onAddSteps(pending.slice(0, capacity))}>
         필요한 변환 단계 {Math.min(pending.length, capacity)}개 추가</button>
       <p className="hint">{pending.length > capacity
-        ? `한 번의 변환은 최대 ${MAX_TRANSFORM_STEPS}단계입니다. 나머지 ${pending.length - capacity}개는 변환 결과 Dataset에서 이어서 변환합니다.`
+        ? `한 번의 변환은 최대 ${MAX_TRANSFORM_STEPS}단계입니다. 나머지 ${pending.length - capacity}개는 변환 결과 데이터셋에서 이어서 변환합니다.`
         : "추가한 단계는 아래 변환 목록에서 확인·수정할 수 있습니다."}</p>
     </div>}
     {!current.ready && steps.length > 0 && (after
       ? <p className={after.ready ? "scoring-input-ready" : "hint"} role="status">{after.ready
-        ? "변환 미리보기 기준 입력 구조 일치 · 전체 변환을 실행하면 결과 Dataset을 이 모델에 적용할 수 있습니다."
+        ? "변환 미리보기 기준 입력 구조 일치 · 전체 변환을 실행하면 결과 데이터셋을 이 모델에 적용할 수 있습니다."
         : `변환 미리보기 기준 입력 구조 불일치 · ${after.missing.length + after.mismatches.length}개`}</p>
       : <p className="hint">변환 결과 미리보기로 입력 구조를 다시 확인할 수 있습니다.</p>)}
   </section>;

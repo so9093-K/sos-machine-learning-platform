@@ -59,7 +59,7 @@ export function ObservationInvestigation({
   const missing = Object.entries(candidate.features).filter(([, value]) => value === null || !Number.isFinite(value));
   function referenceLabel(name: string): string {
     if (referenceMap?.has(name)) return format(referenceMap.get(name));
-    if (!modelRevisionId) return "모델 판본 없음";
+    if (!modelRevisionId) return "모델 버전 없음";
     if (modelError) return "조회 오류";
     if (!model) return "조회 중";
     return "비교 기준 없음";
@@ -96,13 +96,13 @@ export function ObservationInvestigation({
       <button type="button" className="secondary" onClick={() => {
         setExperimentError(onTryObservation(candidate.features, candidate.row_index,
           candidate.anomaly_score) ?? "");
-      }}>Playground에서 열기</button>
+      }}>입력 실험</button>
       {experimentError && <p role="alert">{experimentError}</p>}
     </div>}
     <section className="observation-features" aria-label="관측된 입력 특성">
       {model && <FeatureProfile model={model} values={candidate.features} />}
       {missing.length > 0 && <p className="hint">결측·비유효 입력 · {missing.length}개</p>}
-      {!modelRevisionId && <p className="hint">모델 판본 미기록</p>}
+      {!modelRevisionId && <p className="hint">모델 버전 미기록</p>}
       {modelRevisionId && !model && !modelError &&
         <p role="status">학습 기준 조회 중</p>}
       {modelError && <div className="notice-blocked" role="alert">

@@ -125,10 +125,10 @@ export function DiscoveryPanel({
       {draft?.source && <div className="exploration-origin" role="status">
         <strong>탐색 후보에서 가져온 조건 · {draft.source.title}</strong>
         <p>{draft.source.reason}</p>
-        <small>구성 근거: {analysisScopeLabel(draft.source.profileScope)} · 사용자가 조건을 확인하고 실행합니다.</small>
+        <small>탐색 조건: {analysisScopeLabel(draft.source.profileScope)} · 사용자가 조건을 확인하고 실행합니다.</small>
       </div>}
       {invalidDraft && <div role="alert" className="alert">
-        이전 탐색 조건이 현재 Dataset 스키마 또는 집계 방식과 일치하지 않습니다.
+        이전 탐색 조건이 현재 데이터 구조 또는 집계 방식과 일치하지 않습니다.
         <button type="button" className="secondary" onClick={() => updateRequest({
           column: selectedMeasure, metric, group_by: null,
         })} disabled={!selectedMeasure}>기본 탐색 조건 적용</button>
@@ -178,7 +178,7 @@ export function DiscoveryPanel({
             { label: "그룹 표시", value: result.truncated ? "일부 그룹만 표시" : "그룹 제한으로 생략된 결과 없음" },
             { label: "집계 계산", value: result.metric === "mean"
               ? "부동소수 평균 계산 (근사 가능)" : "분석 범위와 결과 정확도는 별개" },
-            { label: "Dataset 판본", value: result.version },
+            { label: "데이터셋 버전", value: result.version },
           ]}
         />
         <div className="dw-split">

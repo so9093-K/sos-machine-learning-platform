@@ -23,15 +23,15 @@ function endpointStatus(endpoint: ServingEndpoint): { label: string; tone: "read
   const { runtime } = endpoint;
   if (endpoint.desired_state === "stopped") return { label: "중단됨", tone: "idle" };
   if (!runtime.reachable) return { label: endpoint.ready
-    ? "Runtime 준비됨 · 운영 상태 조회 실패" : "Runtime 미준비 · 운영 상태 조회 실패", tone: "failed" };
+    ? "모델 준비 완료 · 운영 상태 조회 실패" : "모델 준비 전 · 운영 상태 조회 실패", tone: "failed" };
   const pendingFailed = FAILED.has(runtime.pending?.status ?? "");
   if (!endpoint.active_model_revision_id) return pendingFailed
     ? { label: "첫 배포 실패", tone: "failed" } : { label: "첫 배포 준비 중", tone: "pending" };
-  if (!endpoint.ready) return { label: "활성 판본 복구 중", tone: "pending" };
-  if (runtime.active?.status === "OUT_OF_SYNC") return { label: "Runtime 준비됨 · 배포 설정 불일치", tone: "pending" };
+  if (!endpoint.ready) return { label: "활성 버전 복구 중", tone: "pending" };
+  if (runtime.active?.status === "OUT_OF_SYNC") return { label: "모델 준비 완료 · 배포 설정 불일치", tone: "pending" };
   if (endpoint.pending_model_revision_id) return pendingFailed
-    ? { label: "전환 실패 · 현재 판본 유지", tone: "failed" } : { label: "판본 전환 중", tone: "pending" };
-  return { label: "Runtime 준비됨", tone: "ready" };
+    ? { label: "전환 실패 · 현재 버전 유지", tone: "failed" } : { label: "버전 전환 중", tone: "pending" };
+  return { label: "모델 실행 준비 완료", tone: "ready" };
 }
 
 /** 온라인 서빙 Endpoint의 실제 상태와 운영 조작.
@@ -85,11 +85,11 @@ export function ServingOperations({ onOpenResource, canOpenOperatorTools }: {
       if (action === "resume") await request(`${base}/state`, { method: "PUT", ...json({ desired_state: "serving" }) });
       if (action === "delete") await request(base, { method: "DELETE" });
       setNotice({
-        rollback: `${endpoint.name} · 직전 판본을 준비합니다. 준비되기 전까지 현재 판본이 요청을 처리합니다.`,
-        cancel: `${endpoint.name} · 판본 전환을 취소했습니다. 현재 판본이 계속 요청을 처리합니다.`,
-        stop: `${endpoint.name} · 중단했습니다. 판본 기록은 유지됩니다.`,
+        rollback: `${endpoint.name} · 직전 버전을 준비합니다. 준비되기 전까지 현재 버전이 요청을 처리합니다.`,
+        cancel: `${endpoint.name} · 버전 전환을 취소했습니다. 현재 버전이 계속 요청을 처리합니다.`,
+        stop: `${endpoint.name} · 중단했습니다. 버전 기록은 유지됩니다.`,
         resume: `${endpoint.name} · 재개를 요청했습니다. 준비되면 요청을 처리합니다.`,
-        delete: `${endpoint.name} · Endpoint를 삭제했습니다.`,
+        delete: `${endpoint.name} · 추론 서비스를 삭제했습니다.`,
       }[action]);
     } catch (cause) {
       setActionError(`${endpoint.name} · ${formatError(cause)}`);
@@ -115,7 +115,7 @@ export function ServingOperations({ onOpenResource, canOpenOperatorTools }: {
   return <section className="panel serving-operations" aria-labelledby="serving-heading">
     <div className="panel-head">
       <div><h2 id="serving-heading">배포 서비스</h2>
-        <p>활성 모델 판본과 현재 서비스 상태</p>
+        <p>활성 모델 버전과 현재 서비스 상태</p>
       </div>
       <button type="button" className="secondary" onClick={() => void load()}>다시 조회</button>
     </div>
@@ -124,8 +124,8 @@ export function ServingOperations({ onOpenResource, canOpenOperatorTools }: {
       ? " · 아래는 마지막으로 확인한 상태이며, 10초마다 다시 확인합니다." : " · 10초마다 다시 확인합니다."}</p>}
     {actionError && <p className="job-error" role="alert">요청 실패 · {actionError}</p>}
     {notice && <p className="hint" role="status">{notice}</p>}
-    {endpoints === null && !loadError && <p role="status" className="muted">Endpoint를 불러오는 중입니다.</p>}
-    {endpoints?.length === 0 && <p className="muted">아직 Endpoint가 없습니다. 모델 상세에서 배포하거나 공급 API로 생성하면 이곳에 표시됩니다.</p>}
+    {endpoints === null && !loadError && <p role="status" className="muted">추론 서비스 조회 중</p>}
+    {endpoints?.length === 0 && <p className="muted">배포된 추론 서비스 없음 · 모델 상세에서 배포 가능</p>}
     <div className="serving-list">{endpoints?.map(endpoint => {
       const status = endpointStatus(endpoint);
       const pending = (action: Action) => busy === `${endpoint.id}:${action}`;
@@ -144,15 +144,15 @@ export function ServingOperations({ onOpenResource, canOpenOperatorTools }: {
           <span className="muted serving-updated">갱신 {formatRecordedAt(endpoint.updated_at)}</span>
         </div>
         <dl>
-          {revision("활성 판본", endpoint.active_model_revision_id, endpoint.runtime.active)}
-          {revision(endpoint.active_model_revision_id ? "전환 대상" : "첫 배포 판본",
+          {revision("활성 버전", endpoint.active_model_revision_id, endpoint.runtime.active)}
+          {revision(endpoint.active_model_revision_id ? "전환 대상" : "첫 배포 버전",
             endpoint.pending_model_revision_id, endpoint.runtime.pending)}
-          {revision("직전 판본", endpoint.previous_model_revision_id)}
+          {revision("직전 버전", endpoint.previous_model_revision_id)}
         </dl>
         {endpoint.manageable && <div className="serving-actions">
           {endpoint.previous_model_revision_id && !endpoint.pending_model_revision_id && endpoint.desired_state === "serving" &&
             <button type="button" className="secondary" disabled={disabled} onClick={() => void run(endpoint, "rollback")}>
-              {pending("rollback") ? "요청 중…" : "직전 판본 복원"}</button>}
+              {pending("rollback") ? "요청 중…" : "직전 버전 복원"}</button>}
           {endpoint.pending_model_revision_id && endpoint.active_model_revision_id &&
             <button type="button" className="secondary" disabled={disabled} onClick={() => void run(endpoint, "cancel")}>
               {pending("cancel") ? "요청 중…" : "전환 취소"}</button>}
@@ -166,12 +166,12 @@ export function ServingOperations({ onOpenResource, canOpenOperatorTools }: {
                 {pending("delete") ? "요청 중…" : "삭제"}</button>
             </>}
         </div>}
-        {confirm("stop", "중단하면 이 Endpoint로 들어오는 요청이 실패합니다.", "중단")}
-        {confirm("delete", "삭제하면 Endpoint 주소가 사라집니다. 모델 판본은 유지됩니다.", "삭제")}
+        {confirm("stop", "중단하면 이 서비스의 API 요청이 실패합니다.", "중단")}
+        {confirm("delete", "삭제하면 추론 API 주소가 사라집니다. 모델 버전은 유지됩니다.", "삭제")}
       </article>;
     })}</div>
     <details className="operation-information"><summary>서빙 및 전환 정보</summary>
-      <p>최초 배포는 모델 상세에서, 판본 전환은 공급 API에서 요청합니다. 새 판본의 준비가 확인되면 전환하며 실패 시 활성 판본을 유지합니다. 실제 API 요청은 판본 상태, 호출 권한 및 입력 조건을 따릅니다.</p>
+      <p>최초 배포는 모델 상세에서, 버전 전환은 공급 API에서 요청합니다. 새 버전의 준비가 확인되면 전환하며 실패 시 활성 버전을 유지합니다. 실제 API 요청은 버전 상태, 호출 권한 및 입력 조건을 따릅니다.</p>
     </details>
   </section>;
 }

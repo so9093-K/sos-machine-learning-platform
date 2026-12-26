@@ -150,7 +150,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
     const path = "/api/ml/scoring/results/" + encodeURIComponent(sourceId);
     void request<ScoringResult>(path).then(async result => {
       if (result.id !== sourceId || result.model_revision_id !== model.id)
-        throw new Error("관측값과 선택한 모델 판본이 일치하지 않습니다.");
+        throw new Error("관측값과 선택한 모델 버전이 일치하지 않습니다.");
       const rows = await request<ScoringObservations>(path + "/observations?row_index=" + sourceRow + "&limit=1");
       const row = rows.items.find(item => item.row_index === sourceRow);
       if (rows.result_id !== sourceId || !row || !Number.isFinite(row.anomaly_score))
@@ -269,7 +269,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
                 <Dialog.Backdrop className="pg-picker-backdrop" />
                 <Dialog.Popup className="pg-picker-dialog">
                   <div className="pg-picker-heading"><div><Dialog.Title>입력 데이터 선택</Dialog.Title>
-                    <Dialog.Description>선택한 모델 판본과 일치하는 단일 관측을 불러옵니다.</Dialog.Description></div>
+                    <Dialog.Description>선택한 모델 버전과 일치하는 단일 관측을 불러옵니다.</Dialog.Description></div>
                     <Dialog.Close className="ghost pg-picker-close" aria-label="입력 선택 닫기"><X size={20} aria-hidden="true" /></Dialog.Close>
                   </div>
                   <PlaygroundSourcePicker model={chosen.model} datasets={datasets} selectedDatasetId={selectedDatasetId}

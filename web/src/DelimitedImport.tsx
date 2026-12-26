@@ -45,7 +45,7 @@ export function DelimitedImport({ file, disabled, onConfirm, onCancel }: Props) 
     <div className="panel-head"><div><h3>파일 구조 확인 · 등록 전</h3>
       <p>{file.name} · 탭 구분 UTF-8 표만 지원하며 따옴표는 일반 문자로 취급합니다.</p>
     </div></div>
-    <p className="muted">구분자: Tab · 원본 파일을 변경하지 않고 등록합니다. 아래는 파일 앞부분의 확인용 미리보기이며 서버에서 전체 행을 검증합니다.</p>
+    <p className="muted">구분자: 탭 · 원본 파일 유지 · 등록 시 전체 행 확인</p>
     <label>첫 행의 의미
       <select aria-label="첫 행의 의미" value={hasHeader ? "header" : "data"}
         onChange={e => setHasHeader(e.target.value === "header")} disabled={disabled}>
@@ -68,7 +68,7 @@ export function DelimitedImport({ file, disabled, onConfirm, onCancel }: Props) 
     <div className="actions">
       <button disabled={disabled || !!error} onClick={() => onConfirm(new File(
         [file], file.name, { type: "text/tab-separated-values; header=" + (hasHeader ? "present" : "absent") }
-      ))}>이 설정으로 Dataset 등록</button>
+      ))}>데이터셋 등록</button>
       <button className="secondary" disabled={disabled} onClick={onCancel}>취소</button>
     </div>
   </section>;

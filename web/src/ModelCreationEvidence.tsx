@@ -7,7 +7,7 @@ function recordedRows(value: unknown): string {
 
 type ProducedEvaluation = { alert_fraction?: number; calibration_threshold?: number;
   test?: { alert_rate?: number; predicted_anomalies?: number; score_count?: number } };
-/** MLflow에서 연결한 판본의 출처. 생산 파이프라인이 기록한 학습 근거를 SOS가 그대로 보관한다. */
+/** MLflow에서 연결한 판본의 출처. 학습 파이프라인이 기록한 학습 근거를 SOS가 그대로 보관한다. */
 export type ModelImportSource = {
   mlflow_model: string; mlflow_version: string; run_id?: string | null;
   training?: { producer?: string; data_reference?: string | null;
@@ -20,13 +20,13 @@ export function modelImportSource(model: ModelRevision): ModelImportSource | nul
     ? model.source as ModelImportSource : null;
 }
 
-/** 생산 파이프라인이 보정 구간의 점수로 정한 임계값. 기록이 없거나 볼 수 없는 판본이면 null이다. */
+/** 학습 파이프라인이 보정 구간의 점수로 정한 임계값. 기록이 없거나 볼 수 없는 판본이면 null이다. */
 export function producedThreshold(model: ModelRevision): { threshold: number; condition: string } | null {
   const evaluation = modelImportSource(model)?.training?.evaluation;
   if (typeof evaluation?.calibration_threshold !== "number") return null;
   return { threshold: evaluation.calibration_threshold,
     condition: typeof evaluation.alert_fraction === "number"
-      ? `Calibration 구간의 점수 상위 ${rate(evaluation.alert_fraction)}` : "Calibration 구간의 점수" };
+      ? `판정 기준 산정 구간의 점수 상위 ${rate(evaluation.alert_fraction)}` : "판정 기준 산정 구간의 점수" };
 }
 
 /** 판본이 만들어진 방식의 짧은 표기. 생산 방식은 소비자 응답에도 공개된다. */
@@ -39,18 +39,18 @@ function rate(value: unknown): string {
     ? `${(value * 100).toLocaleString("ko-KR", { maximumFractionDigits: 3 })}%` : "기록 없음";
 }
 
-/** 생산 파이프라인이 기록한 학습·평가 근거. SOS는 이 학습을 다시 실행하지 않았다. */
+/** 학습 파이프라인이 기록한 학습·평가 근거. SOS는 이 학습을 다시 실행하지 않았다. */
 function ProducedTrainingInput({ model, source }: { model: ModelRevision; source: ModelImportSource }) {
   const rows = source.training?.rows;
   const evaluation = source.training?.evaluation;
   const criterion = producedThreshold(model);
   return <div className="model-training-input">
     <dl className="execution-facts">
-      <div><dt>생산 파이프라인</dt><dd>{source.training?.producer ?? "기록 없음"}</dd></div>
+      <div><dt>학습 파이프라인</dt><dd>{source.training?.producer ?? "기록 없음"}</dd></div>
       <div><dt>학습 입력</dt><dd>{recordedRows(rows?.train)} × {model.features.length} 개 특성</dd></div>
       {rows?.calibration != null && <div><dt>보정 구간</dt><dd>{recordedRows(rows.calibration)}</dd></div>}
       {rows?.test != null && <div><dt>평가 구간</dt><dd>{recordedRows(rows.test)}</dd></div>}
-      {criterion && <div><dt>생산 시 정한 임계값</dt>
+      {criterion && <div><dt>학습 시 설정한 임계값</dt>
         <dd>{criterion.threshold.toLocaleString("ko-KR", { maximumFractionDigits: 5 })} · {criterion.condition}</dd></div>}
       {evaluation?.test && <div><dt>평가 검토 비율</dt><dd>{rate(evaluation.test.alert_rate)}
         {typeof evaluation.alert_fraction === "number" && ` · 기준 ${rate(evaluation.alert_fraction)}`}</dd></div>}
@@ -94,10 +94,10 @@ export function ModelCreationEvidence({ model, datasetName, canReadCreation = mo
     ["python","scikit_learn","numpy","pandas","architecture","cpu_architecture","machine","platform"].includes(key)
       && (typeof value==="string" || typeof value==="number"));
   return <section className="md-record" aria-label="모델 정보">
-    <div className="md-section-title"><div><h3>모델 정보</h3><p>등록된 판본 및 실행 환경</p></div></div>
+    <div className="md-section-title"><div><h3>모델 정보</h3><p>모델 버전 및 실행 환경</p></div></div>
     <dl className="md-facts-grid">
       <div><dt>알고리즘</dt><dd>{algorithmLabel(model.algorithm)}</dd></div>
-      <div><dt>판본</dt><dd>{modelVersionLabel(model)}</dd></div>
+      <div><dt>버전</dt><dd>{modelVersionLabel(model)}</dd></div>
       <div><dt>생성 시각</dt><dd>{formatRecordedAt(model.created_at)}</dd></div>
       <div><dt>생산 방식</dt><dd>{model.source_kind==="mlflow_registry" ? "외부 모델 연결" : "SOS 학습"}</dd></div>
       <div><dt>모델 등록 버전</dt><dd>{model.registry_version ? "v"+model.registry_version : "미등록"}</dd></div>
@@ -122,11 +122,11 @@ export function ModelCreationEvidence({ model, datasetName, canReadCreation = mo
     <details className="md-disclosure">
       <summary>실행 환경 및 식별자</summary>
       <dl className="md-facts-grid">
-        <div><dt>모델 판본 ID</dt><dd><code>{model.id}</code></dd></div>
+        <div><dt>모델 버전 ID</dt><dd><code>{model.id}</code></dd></div>
         {creation && <><div><dt>{imported ? "연결 작업" : "학습 작업"}</dt><dd><code>{creation.job_id}</code></dd></div>
           {imported ? imported.run_id && <div><dt>MLflow Run</dt><dd><code>{imported.run_id}</code></dd></div>
             : <><div><dt>데이터 ID</dt><dd><code>{creation.dataset_id}</code></dd></div>
-              <div><dt>데이터 판본</dt><dd><code>{creation.dataset_version}</code></dd></div></>}</>}
+              <div><dt>데이터 버전</dt><dd><code>{creation.dataset_version}</code></dd></div></>}</>}
         {libraries.map(([key,value])=><div key={key}><dt>{key==="scikit_learn" ? "scikit-learn" : key}</dt><dd>{String(value)}</dd></div>)}
       </dl>
     </details>

@@ -275,7 +275,7 @@ const groups: ReadonlyArray<{ title: string; items: NavItem[]; taxonomy?: boolea
     { tab: "scoring", label: "분석 결과" }] },
   { title: "활동", items: [{ tab: "jobs", label: "작업 이력" }] },
   { title: "운영", items: [
-    { tab: "serving", label: "온라인 서빙" },
+    { tab: "serving", label: "추론 서비스" },
     { tab: "storage", label: "저장소 상태" },
     { tab: "audit", label: "보안 감사" },
   ] },

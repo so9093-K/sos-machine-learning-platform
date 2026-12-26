@@ -68,7 +68,7 @@ function InputSchema({ model }: { model: ModelRevision }) {
       <span>{current + 1} / {count}</span>
       <button type="button" className="secondary" disabled={current + 1 === count} onClick={() => setPage(current + 1)}>다음</button>
     </div>}
-    <p className="md-caption">데이터셋 컬럼 순서는 자유 · 특성 값은 자동으로 변환하지 않음</p>
+    <p className="md-caption">컬럼 순서 무관 · 입력 특성 값 유지</p>
   </section>;
 }
 
@@ -87,7 +87,7 @@ function ModelIO({ model, matchedTopic, compact = false }: {
     <article className="md-io-card">
       <div className="md-io-label"><Braces size={17} aria-hidden="true" /><span>출력</span></div>
       <strong className="md-io-value">{outputLabel(model.output_type)}</strong>
-      <p>{anomaly ? "관측당 점수 1개 · 높을수록 이례적" : "모델에 기록된 출력 계약"}</p>
+      <p>{anomaly ? "관측당 점수 1개 · 높을수록 이례적" : "모델에 기록된 출력 형식"}</p>
       {!compact && <code>{anomaly ? "anomaly_score: number" : model.output_type}</code>}
     </article>
   </div>;
@@ -151,8 +151,8 @@ export function ModelDetail({ model, topics, offeringState, datasetName, canRead
     <div className="md-content" id={tabsId+"-panel"} role="tabpanel" aria-labelledby={tabsId+"-"+view} tabIndex={0}>
       {view === "overview" && <>
         <section className="md-surface">
-          <div className="md-section-title"><div><h3>모델의 입출력</h3>
-            <p>{anomaly ? "입력 관측마다 학습 패턴과 다른 정도를 점수로 계산합니다." : "등록된 모델의 입력 특성과 출력 계약"}</p></div>
+          <div className="md-section-title"><div><h3>입출력 구조</h3>
+            <p>{anomaly ? "입력 관측마다 학습 패턴과 다른 정도를 점수로 계산합니다." : "모델 입력 특성과 출력 형식"}</p></div>
             <button type="button" className="ghost" onClick={() => setView("io")}>입출력 상세 <ArrowRight size={15} aria-hidden="true" /></button></div>
           <ModelIO model={model} matchedTopic={matchedTopic} compact />
         </section>
@@ -181,7 +181,7 @@ export function ModelDetail({ model, topics, offeringState, datasetName, canRead
       </>}
       {view === "evaluation" && <>
         {published.length > 0 && <section className="md-surface">
-          <div className="md-section-title"><div><h3>공급자 평가</h3><p>각 데이터와 조건에 기록된 결과</p></div><span className="md-tag">{published.length}건</span></div>
+          <div className="md-section-title"><div><h3>모델 평가</h3><p>데이터 및 판정 조건별 결과</p></div><span className="md-tag">{published.length}건</span></div>
           <PublishedEvaluations items={published} />
         </section>}
         <section className="md-surface">

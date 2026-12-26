@@ -193,9 +193,9 @@ export function MLActivityPanel({ canCancel = false, datasets = [], topics, onOp
         <div className="ml-activity-actions">
           {job.resultId && operations[job.kind].resource && <button className="secondary"
             onClick={() => onOpenResource(operations[job.kind].resource!, job.resultId!)}>
-            결과 보기 →
+            결과 상세 →
           </button>}
-          {job.kind === "playground" && job.status === "Succeeded" && job.modelId && <button className="secondary" onClick={() => onOpenExperiment(job.modelId!, job.id)}>Playground 열기</button>}
+          {job.kind === "playground" && job.status === "Succeeded" && job.modelId && <button className="secondary" onClick={() => onOpenExperiment(job.modelId!, job.id)}>실험 상세</button>}
           {onSelectJob && <button className="secondary" aria-pressed={selectedJobId === job.id}
             onClick={() => onSelectJob(job.id)}>작업 상세</button>}
         </div>

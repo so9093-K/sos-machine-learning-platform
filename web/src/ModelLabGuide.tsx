@@ -29,7 +29,7 @@ type TopicInput = {
 export const learningTypeGuides: Record<string, Guide> = {
   unsupervised: {
     title: "비지도 학습",
-    summary: "정답이 표시되지 않은 데이터에서 반복되는 구조와 그 구조를 벗어난 관측을 찾아냅니다.",
+    summary: "데이터의 반복 패턴, 유사 관측 그룹 및 이례적인 관측 탐색",
     uses: [
       { title: "비레이블 데이터", text: "레이블 수집이 제한적인 데이터의 구조 및 변화 탐색." },
       { title: "규칙에 없던 변화", text: "학습 패턴 대비 신규 변화 탐색." },
@@ -79,7 +79,7 @@ export const topicGuides: Record<string, Guide & { route: "topic"; input: TopicI
     inputUnit: "연결 한 건의 패킷·전송량·시간 등 흐름 통계",
     outputUse: "평소와 다른 연결을 찾아 조사 순서를 정하는 데 사용합니다.",
     summary: "연결 단위 흐름 통계에서 평소 트래픽과 다른 흐름을 찾아 먼저 검토할 연결을 좁힙니다.",
-    publicData: "공개 흐름 데이터로 모델의 점수 분포를 살펴보고 우선 검토할 연결을 고를 수 있습니다. 레이블이 있다면 별도로 평가에도 활용할 수 있습니다.",
+    publicData: "흐름 데이터의 이상 점수 분포, 검토 우선순위 및 레이블 기반 평가",
     uses: [
       { title: "검토 대상 선별", text: "하루 수십만 개의 흐름 중 평소 트래픽과 가장 다른 흐름부터 확인합니다." },
       { title: "평소와의 차이 확인", text: "패킷 길이·도착 간격·TCP 플래그 중 어떤 값이 학습 기준과 달랐는지 흐름별로 비교합니다." },
@@ -239,7 +239,7 @@ function DiagramFrame({ label, children }: { label: string; children: ReactNode 
 /** 정답 없는 데이터 → 평소 구조 학습 → 찾아낸 것. */
 export function UnsupervisedDiagram() {
   return <DiagramFrame label="정답 없는 데이터에서 평소 구조를 학습해 묶음, 벗어난 관측, 핵심 요약을 찾는 비지도 학습의 개념도">
-    <text x={20} y={26} className="diagram-title">1. 정답이 없는 데이터</text>
+    <text x={20} y={26} className="diagram-title">1. 관측 데이터</text>
     <rect x={20} y={40} width={210} height={190} rx={10} className="diagram-box" />
     <Dots points={[...groupA, ...groupB, ...strays]} className="diagram-dot" />
     <Arrow x={240} y={135} />
