@@ -88,6 +88,10 @@ class ServingEndpointOut(BaseModel):
 
 
 class PredictionRequest(BaseModel):
+    expected_model_revision_id: str | None = Field(
+        default=None, min_length=1, max_length=36,
+        description="지정하면 활성 판본이 달라진 경우 계산하지 않습니다.",
+    )
     inputs: list[dict[str, StrictFloat | StrictInt | None]] = Field(
         min_length=1, max_length=MAX_INPUTS,
         description="관측값별 모델 입력 Feature. 이름은 모델 입력 서명과 같아야 하며 null은 결측이다.",
@@ -362,7 +366,9 @@ def serving_router(store: Store, access: ResourceAccess) -> APIRouter:
     def predict(endpoint_id: str, body: PredictionRequest, actor: Actor = INFER):
         endpoint, _ = visible_endpoint(endpoint_id, actor)
         revision_id = endpoint["active_model_revision_id"]
-        if endpoint["desired_state"] != "serving" or not revision_id:
+        if (endpoint["desired_state"] != "serving" or not revision_id
+                or (body.expected_model_revision_id is not None
+                    and body.expected_model_revision_id != revision_id)):
             raise PlatformError("SOS-SERVING-NOT-READY")
         model = access.model_allowed(actor, access.model(revision_id), for_new_work=True)
         blocked = use_blocked(model)

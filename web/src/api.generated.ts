@@ -2676,6 +2676,11 @@ export interface components {
         /** PredictionRequest */
         PredictionRequest: {
             /**
+             * Expected Model Revision Id
+             * @description 지정하면 활성 판본이 달라진 경우 계산하지 않습니다.
+             */
+            expected_model_revision_id?: string | null;
+            /**
              * Inputs
              * @description 관측값별 모델 입력 Feature. 이름은 모델 입력 서명과 같아야 하며 null은 결측이다.
              */

@@ -362,7 +362,6 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
         onOpenResource={openResource} links={taxonomyLinks} catalog={topicCatalog} onAnalyze={startScoring}
         datasets={datasets} selectedDatasetId={context.datasetId}
         hasMoreDatasets={Boolean(catalog.nextCursor)} onLoadMoreDatasets={loadMoreDatasets}
-        onSelectScoredRow={(modelId, scoringId, observationRow, datasetId) => navigateWithContext("playground", { modelId, scoringId, observationRow, datasetId, topicId: context.topicId })}
         onPrepareData={canRun ? prepareModelInput : undefined}
         onOpenCatalog={() => navigateWithContext("ml", { datasetId: context.datasetId })}
         onOpenData={() => navigateWithContext("understanding", { datasetId: context.datasetId })} />}

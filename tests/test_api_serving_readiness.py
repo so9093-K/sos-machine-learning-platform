@@ -72,6 +72,10 @@ def test_predict_obeys_runtime_readiness_and_replica_digest(tmp_path, monkeypatc
     assert "digest" not in result.json()  # 내부 복제본 검증 정보는 공개 추론 계약이 아니다.
     assert len(calls) == 1
     assert len(dashboard_reads) == 1
+    # Playground가 선택한 판본과 다른 활성 판본은 실행하지 않는다.
+    mismatched = api.post(path + "/predict", json={**body, "expected_model_revision_id": "model-b"})
+    assert mismatched.status_code == 409
+    assert len(calls) == 1
 
     runtime[desired["name"]]["deployed_app_config"]["args"]["digest"] = "external-change"
     answer["digest"] = "external-change"
@@ -85,7 +89,7 @@ def test_predict_obeys_runtime_readiness_and_replica_digest(tmp_path, monkeypatc
     runtime[desired["name"]]["status"] = "DEPLOYING"
     answer["digest"] = desired["args"]["digest"]
     assert api.get(path).json()["ready"] is True
-    assert api.post(path + "/predict", json=body).status_code == 200
+    assert api.post(path + "/predict", json={**body, "expected_model_revision_id": model["id"]}).status_code == 200
     assert len(calls) == 3
     runtime[desired["name"]]["status"] = "RUNNING"
     # Dashboard가 일치해도 교체 중 남아 있는 이전 설정의 복제본 응답은 전달하지 않는다.
