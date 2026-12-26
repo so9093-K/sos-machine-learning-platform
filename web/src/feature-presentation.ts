@@ -241,16 +241,16 @@ export function preferredFeatureUnit(feature: string | undefined, value: number)
   const units = featureDisplayUnits(feature);
   return units.slice().reverse().find(option=>Math.abs(value)>=10**option.exponent) ?? units[0];
 }
-function readable(value: number, significantDigits: number): string {
+export function formatFeatureNumber(value: number, significantDigits = 4, useGrouping = true): string {
   const magnitude = Math.abs(value);
   if (value !== 0 && (magnitude < 0.0001 || magnitude >= 1e9)) return value.toExponential(significantDigits - 1);
   // 자릿수 제한은 소수에만 적용한다. 정수 자리를 반올림하면 원본과 다른 값으로 읽힌다.
   return value.toLocaleString("ko-KR", magnitude >= 10 ** significantDigits
-    ? { maximumFractionDigits: 0 } : { maximumSignificantDigits: significantDigits });
+    ? { maximumFractionDigits: 0, useGrouping } : { maximumSignificantDigits: significantDigits, useGrouping });
 }
 export function formatFeatureValue(feature: string | undefined, value: number, significantDigits = 4): string {
   const unit = preferredFeatureUnit(feature,value);
-  return readable(value / 10**unit.exponent, significantDigits) + (unit.label ? "\u00a0" + unit.label : "");
+  return formatFeatureNumber(value / 10**unit.exponent, significantDigits) + (unit.label ? "\u00a0" + unit.label : "");
 }
 
 /** 서로 다른 두 실제 값이 표시 반올림으로 같아질 때만 정밀도를 늘린다. */

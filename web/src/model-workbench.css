@@ -109,7 +109,7 @@ button.model-selection-row+button.model-selection-row { border-top:1px solid var
   .model-experience .pg-workbench .pg-output { border-left:0; border-top:1px solid var(--sos-border); border-radius:0 0 10px 10px; }
   .pg-workbench .pg-compact-summary { display:flex; position:sticky; top:0; z-index:5; }
   .pg-workbench .pg-compact-summary > button { flex-shrink:0; }
-  .model-experience .pg-input .pg-run-actions button[type="submit"] { display:none; }
+  .model-experience .pg-input .pg-run-actions .pg-run-button { display:none; }
   .pg-workbench :where(button,input,summary) { scroll-margin-top:58px; }
 }
 @container workbench (max-width:460px) {

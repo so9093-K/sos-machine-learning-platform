@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { activityFeatureLabel, featureDisplayUnits, preferredFeatureUnit } from "./feature-presentation";
+import { activityFeatureLabel, featureDisplayUnits, formatFeatureNumber, preferredFeatureUnit } from "./feature-presentation";
 import { WorkbenchSelect } from "./WorkbenchSelect";
 
 /** 숫자 문자열의 소수점 위치를 옮긴다. 단위 전환 자체가 원본 정밀도를 바꾸지 않게 한다. */
@@ -31,6 +31,7 @@ export function PlaygroundNumericInput({ id, name, value, invalid, onChange }: {
   const units=featureDisplayUnits(name);
   const [unit,setUnit]=useState(()=>preferredFeatureUnit(name,Number(value)).exponent);
   const [draft,setDraft]=useState(()=>shiftDecimal(value,-unit));
+  const [focused,setFocused]=useState(false);
   const lastChange=useRef(value);
   useEffect(()=>{
     if(lastChange.current!==value){
@@ -39,8 +40,13 @@ export function PlaygroundNumericInput({ id, name, value, invalid, onChange }: {
     }
   },[value,unit]);
   const unitLabel=units.find(option=>option.exponent===unit)?.label;
+  // 포커스가 없을 때만 읽기 좋은 표현을 사용한다. 표시값을 모델 입력으로 다시 쓰지 않는다.
+  const display = !focused && !invalid && draft.trim() && Number.isFinite(Number(draft))
+    ? formatFeatureNumber(Number(draft), 5, false) : draft;
   return <div className="pg-numeric-input">
-    <input id={id ?? generatedId} type="text" inputMode="decimal" value={draft}
+    <input id={id ?? generatedId} type="text" inputMode="decimal" value={display}
+      title={draft+(unitLabel?" "+unitLabel:"")}
+      onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}
       aria-label={activityFeatureLabel(name)+" 현재 입력"+(unitLabel?" ("+unitLabel+")":"")}
       aria-invalid={invalid} placeholder="값 입력"
       onChange={event=>{
