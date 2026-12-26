@@ -500,8 +500,6 @@ button.scoring-observation-choice { display:flex; gap:10px; justify-content:spac
 @media(max-width:1080px) { .scoring-observation-workspace { grid-template-columns:minmax(0,1fr); }
   .scoring-observation-list { max-height:440px; } }
 @media(max-width:650px) {
-  /* 터치 화면에서는 페이지 안의 중첩 스크롤 대신 목록을 본문 흐름으로 보인다. */
-  .scoring-observation-list { max-height:none; overflow:visible; }
   .scoring-distribution { padding:12px; }
   .scoring-observation-detail { padding:12px; } }
 

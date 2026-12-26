@@ -63,7 +63,8 @@
 .pgf-legends .pgf-legend-compare { width:8px; height:8px; background:var(--sos-chart-third); transform:rotate(45deg); }
 .pgf-legend-negative { background:var(--sos-chart-negative); }
 .pgf-legend-positive { background:var(--sos-chart-positive); }
-.pgf-rows { display:grid; min-width:0; max-width:100%; }
+/* 스크린 리더용 절대 위치 문구가 목록의 스크롤 영역을 벗어나 페이지 높이를 늘리지 않도록 기준 위치를 둔다. */
+.pgf-rows { position:relative; display:grid; min-width:0; max-width:100%; }
 .pgf-rows.expanded { max-height:720px; overflow:auto; scrollbar-width:thin; }
 .pgf-row { min-width:0; padding:13px 0; border-top:1px solid var(--sos-border); display:grid; gap:11px; }
 .pgf-row-heading { align-items:flex-start; }
