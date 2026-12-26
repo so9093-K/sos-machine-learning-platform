@@ -1,6 +1,7 @@
 import { activityFeatureLabel, formatFeatureValue } from "./feature-presentation";
 import { useEffect, useState } from "react";
 import { Database, Table2, History, PencilLine, ArrowRight, ChartNoAxesCombined } from "lucide-react";
+import { playgroundSummaryNames } from "./playground-presentation";
 import { WorkbenchSelect } from "./WorkbenchSelect";
 import { formatError, request } from "./api";
 import { observationInputForPlayground, exampleValues, type ObservationExperiment } from "./ModelLabPlayground";
@@ -62,7 +63,7 @@ function useCompletedJobs(modelId: string, kind: JobKind, enabled: boolean) {
 }
 
 function rowSummary(model: ModelRevision, row: Record<string, unknown>) {
-  return model.features.slice(0, 3).map(name => {
+  return playgroundSummaryNames(model, undefined, 4).map(name => {
     const value = row[name];
     return activityFeatureLabel(name) + " " + (typeof value === "number" && Number.isFinite(value)
       ? formatFeatureValue(name, value) : value === null ? "결측" : "—");
@@ -76,27 +77,33 @@ function resultId(job: JobSummary): string {
 
 /** 실행 없이 기존의 읽기 허용된 자원에서 실제 입력을 고른다. 레이블은 선택 조건이 아니다. */
 export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, hasMoreDatasets, onLoadMoreDatasets,
-  onSelectInput, onDirect, onOpenData, onPrepareData }: {
+  onSelectInput, onDirect, onOpenData, onPrepareData, initialMode }: {
+  initialMode?: SourceMode;
   model: ModelRevision; datasets: readonly Dataset[]; selectedDatasetId?: string;
   hasMoreDatasets: boolean; onLoadMoreDatasets: () => Promise<void>;
   onSelectInput: (input: ObservationExperiment) => void;
   onDirect: (mode: "empty" | "reference") => void;
   onOpenData: () => void; onPrepareData?: (datasetId: string) => void;
 }) {
-  const [mode, setMode] = useState<SourceMode>(selectedDatasetId ? "dataset" : "manual");
+  const [mode, setMode] = useState<SourceMode>(initialMode ?? (datasets.length || selectedDatasetId ? "dataset" : "observations"));
   const scores = useCompletedJobs(model.id, "ml_score", mode === "observations");
   const history = useCompletedJobs(model.id, "ml_playground", mode === "history");
   const [selectedScore, setSelectedScore] = useState("");
-  const [selectedDataset, setSelectedDataset] = useState(selectedDatasetId ?? "");
-  const [scoreRows, setScoreRows] = useState<{ id: string; result: ScoringResult | null; rows: ScoringObservations | null; error: string } | null>(null);
+  const [selectedDataset, setSelectedDataset] = useState(selectedDatasetId || (datasets.length === 1 && !hasMoreDatasets ? datasets[0].id : ""));
+  const [scoreRows, setScoreRows] = useState<{ key: string; id: string; result: ScoringResult | null; rows: ScoringObservations | null; error: string } | null>(null);
   const [preview, setPreview] = useState<{ id: string; dataset: Dataset | null; data: Preview | null; error: string } | null>(null);
   const [historyError, setHistoryError] = useState("");
   const [historyBusy, setHistoryBusy] = useState("");
   const [retry, setRetry] = useState(0);
+  const [rowIndexText, setRowIndexText] = useState("");
+  const [rowIndex, setRowIndex] = useState<number | null>(null);
+  const [datasetLimit, setDatasetLimit] = useState(ROW_LIMIT);
   const [rowsBusy, setRowsBusy] = useState(false);
   const [datasetBusy, setDatasetBusy] = useState(false);
   const [datasetError, setDatasetError] = useState("");
   const scoreId = selectedScore || scores.items.map(resultId).find(Boolean) || "";
+  const scoreQueryKey = scoreId + ":" + (rowIndex ?? "all") + ":" + retry;
+  const canLookupRow = Boolean(rowIndexText.trim()) && Number.isSafeInteger(Number(rowIndexText)) && Number(rowIndexText) >= 0;
   useEffect(() => {
     if (mode !== "observations" || !scoreId) return;
     let active = true;
@@ -104,29 +111,29 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
     setScoreRows(null); setRowsBusy(false);
     void request<ScoringResult>(path).then(async result => {
       if (result.id !== scoreId || result.model_revision_id !== model.id) throw new Error("선택한 모델과 분석 결과가 다릅니다.");
-      const rows = await request<ScoringObservations>(path + "/observations?limit=" + ROW_LIMIT);
-      if (rows.result_id !== result.id) throw new Error("관측값과 분석 결과 불일치");
-      if (active) setScoreRows({ id: scoreId, result, rows, error: "" });
-    }).catch(cause => { if (active) setScoreRows({ id: scoreId, result: null, rows: null, error: formatError(cause) }); });
+      const rows = await request<ScoringObservations>(path + "/observations?limit=" + (rowIndex !== null ? 1 : ROW_LIMIT) + (rowIndex !== null ? "&row_index=" + rowIndex : ""));
+      if (rows.result_id !== result.id || (rowIndex !== null && rows.items.some(item=>item.row_index!==rowIndex))) throw new Error("관측값과 분석 결과 불일치");
+      if (active) setScoreRows({ key:scoreQueryKey, id: scoreId, result, rows, error: "" });
+    }).catch(cause => { if (active) setScoreRows({ key:scoreQueryKey, id: scoreId, result: null, rows: null, error: formatError(cause) }); });
     return () => { active = false; };
-  }, [scoreId, mode, model.id, retry]);
+  }, [scoreId, mode, model.id, retry, rowIndex]);
   useEffect(() => {
     if (mode !== "dataset" || !selectedDataset) return;
     let active = true;
     const path = "/api/datasets/" + encodeURIComponent(selectedDataset);
     setPreview(null);
-    void Promise.all([request<Dataset>(path), request<Preview>(path + "/preview?limit=" + ROW_LIMIT)])
+    void Promise.all([request<Dataset>(path), request<Preview>(path + "/preview?limit=" + datasetLimit)])
       .then(([dataset, data]) => {
         if (dataset.id !== selectedDataset) throw new Error("선택한 데이터가 일치하지 않습니다.");
         if (active) setPreview({ id: selectedDataset, dataset, data, error: "" });
       }).catch(cause => { if (active) setPreview({ id: selectedDataset, dataset: null, data: null, error: formatError(cause) }); });
     return () => { active = false; };
-  }, [selectedDataset, mode, retry]);
-  const scoreState = scoreRows?.id === scoreId ? scoreRows : null;
+  }, [selectedDataset, mode, retry, datasetLimit]);
+  const scoreState = scoreRows?.key === scoreQueryKey ? scoreRows : null;
   const dataState = preview?.id === selectedDataset ? preview : null;
   const cols = dataState?.data ? schemaColumns(dataState.data.schema) : [];
   const compatible = dataState?.data && checkModelDatasetInput(model, cols).ready;
-  const resultChoice = scores.items.find(job => resultId(job) === scoreId);
+  const availableScores = scores.items.filter(job => resultId(job));
   async function loadMoreRows() {
     const cursor = scoreState?.rows?.next_cursor;
     if (!cursor || rowsBusy) return;
@@ -135,10 +142,10 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
       const page = await request<ScoringObservations>("/api/ml/scoring/results/" + encodeURIComponent(scoreId) +
         "/observations?limit=" + ROW_LIMIT + "&cursor=" + encodeURIComponent(cursor));
       if (page.result_id !== scoreId) throw new Error("관측값과 분석 결과 불일치");
-      setScoreRows(previous => previous?.id === scoreId && previous.rows
+      setScoreRows(previous => previous?.key === scoreQueryKey && previous.rows
         ? { ...previous, error: "", rows: { ...page, items: [...new Map([...previous.rows.items, ...page.items].map(row => [row.row_index, row])).values()] } }
         : previous);
-    } catch (cause) { setScoreRows(previous => previous?.id === scoreId ? { ...previous, error: formatError(cause) } : previous); }
+    } catch (cause) { setScoreRows(previous => previous?.key === scoreQueryKey ? { ...previous, error: formatError(cause) } : previous); }
     finally { setRowsBusy(false); }
   }
   async function historyInput(item: JobSummary) {
@@ -157,29 +164,36 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
   }
   return <section className="experience-source-picker" aria-label="입력 출처">
     <div className="source-tabs" role="group" aria-label="입력 출처 유형">
-      {([["manual","학습 기준 / 직접 입력", PencilLine],["dataset","등록 데이터", Database],
-        ["observations","분석 관측값", ChartNoAxesCombined],["history","저장 실험", History]] as const).map(([id, label, Icon]) =>
+      {([["dataset","등록 데이터", Database],["observations","분석 관측값", ChartNoAxesCombined],
+        ["history","저장 실험", History],["manual","직접 입력", PencilLine]] as const).map(([id, label, Icon]) =>
         <button key={id} type="button" className="secondary" aria-pressed={mode === id}
           disabled={Boolean(historyBusy)} onClick={() => setMode(id)}><Icon size={16} aria-hidden="true" />{label}</button>)}
     </div>
     {mode === "observations" && <div className="source-body">
       {scores.loading && <p role="status">이 모델의 분석 결과 확인 중…</p>}
       {scores.error && <p role="alert">{scores.error} <button type="button" className="ghost" onClick={scores.reload}>다시 조회</button></p>}
-      {scores.items.length > 0 && <>
-        <div className="source-select-field"><span>분석 결과</span><WorkbenchSelect label="분석 결과" value={scoreId} onChange={setSelectedScore}
-          options={scores.items.filter(job => resultId(job)).map(job => ({
+      {availableScores.length > 0 && <>
+        <div className="source-select-field"><span>분석 결과</span><WorkbenchSelect label="분석 결과" value={scoreId} onChange={value => { setSelectedScore(value); setRowIndex(null); setRowIndexText(""); }}
+          options={availableScores.map(job => ({
             value: resultId(job), label: (datasets.find(data => data.id === job.dataset_id)?.name ?? "데이터 분석") + " · " + formatRecordedAt(job.created_at)
           }))} /></div>
+        {scoreId && <div className="pg-source-row-search">
+          <label>행 번호 직접 조회<input type="number" step={1} min={0} inputMode="numeric" value={rowIndexText}
+            onChange={event => setRowIndexText(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && canLookupRow) { event.preventDefault(); setRowIndex(Number(rowIndexText)); } }} placeholder="0부터 시작" /></label>
+          <button type="button" className="secondary" disabled={!canLookupRow}
+            onClick={() => setRowIndex(Number(rowIndexText))}>조회</button>
+          {rowIndex !== null && <button type="button" className="ghost" onClick={() => { setRowIndex(null); setRowIndexText(""); }}>전체</button>}
+        </div>}
         {scoreId && !scoreState && <p role="status">관측값 조회 중…</p>}
         {scoreState?.error && <p role="alert">{scoreState.error} <button type="button" className="ghost" onClick={() => setRetry(v => v+1)}>다시 조회</button></p>}
         {scoreState?.rows && <div className="source-observations">
-          <div className="source-list-header"><span>{resultChoice ? "점수순 관측값" : "관측값"}</span><span>저장된 이상 점수</span></div>
+          <div className="source-list-header"><span>{rowIndex !== null ? "지정 행" : "점수 내림차순"}</span><span>저장된 이상 점수</span></div>
           {scoreState.rows.items.map(row => {
             const prepared = observationInputForPlayground(model, row.features);
             return <button type="button" key={row.row_index} className="source-row"
-              disabled={!prepared.fields}
+              disabled={!prepared.fields || !Number.isFinite(row.anomaly_score)}
               onClick={() => {
-                if (!scoreState.result || !prepared.fields) return;
+                if (!scoreState.result || !prepared.fields || !Number.isFinite(row.anomaly_score)) return;
                 onSelectInput({ id: scoreId + ":" + row.row_index, modelRevisionId: model.id,
                   scoringResultId: scoreId, datasetId: scoreState.result.dataset_id, rowIndex: row.row_index,
                   sourceName: datasets.find(item => item.id === scoreState.result!.dataset_id)?.name,
@@ -191,10 +205,10 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
             </button>;
           })}
           {scoreState.rows.items.length === 0 && <p className="muted">조회된 관측값이 없습니다.</p>}
-          {scoreState.rows.next_cursor && <button type="button" className="secondary" disabled={rowsBusy} onClick={() => void loadMoreRows()}>관측값 추가 조회</button>}
+          {rowIndex === null && scoreState.rows.next_cursor && <button type="button" className="secondary" disabled={rowsBusy} onClick={() => void loadMoreRows()}>관측값 추가 조회</button>}
         </div>}
       </>}
-      {!scores.loading && !scores.error && !scores.items.length && <div className="source-empty">
+      {!scores.loading && !scores.error && !availableScores.length && <div className="source-empty">
         <strong>분석 결과 없음</strong>
         <button type="button" className="secondary" onClick={() => setMode("dataset")}>등록 데이터에서 선택 →</button>
         <button type="button" className="ghost" onClick={() => setMode("manual")}>직접 입력</button>
@@ -202,7 +216,7 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
       {scores.cursor && <button type="button" className="ghost" disabled={scores.more} onClick={() => void scores.loadMore()}>이전 분석 추가 조회</button>}
     </div>}
     {mode === "dataset" && <div className="source-body">
-      <div className="source-select-field"><span>등록 데이터</span><WorkbenchSelect label="등록 데이터" value={selectedDataset} onChange={setSelectedDataset}
+      <div className="source-select-field"><span>등록 데이터</span><WorkbenchSelect label="등록 데이터" value={selectedDataset} onChange={value => { setSelectedDataset(value); setDatasetLimit(ROW_LIMIT); }}
         options={[{value:"", label:"등록 데이터 선택"}, ...(selectedDataset && !datasets.some(data => data.id === selectedDataset)
           ? [{value:selectedDataset, label:"선택한 데이터"}] : []), ...datasets.map(data => ({value:data.id, label:data.name}))]} /></div>
       <div className="source-actions">
@@ -225,6 +239,7 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
           </button>;
         })}
         {dataState.data.rows.length === 0 && <p className="muted">미리보기 행이 없습니다.</p>}
+        {dataState.data.rows.length === datasetLimit && datasetLimit < 100 && <button type="button" className="secondary" onClick={() => setDatasetLimit(limit => Math.min(100, limit + 16))}>미리보기 추가 조회</button>}
       </div>}
     </div>}
     {mode === "history" && <div className="source-body">
@@ -244,7 +259,7 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
         <Table2 size={22} aria-hidden="true" /><span><strong>학습 중앙값 사용</strong><small>모델에 제공된 특성별 중앙값으로 채웁니다. 실제 관측 행은 아닙니다.</small></span><ArrowRight size={17} aria-hidden="true" />
       </button>}
       <button type="button" className="surface-button source-manual-option" onClick={() => onDirect("empty")}>
-        <PencilLine size={22} aria-hidden="true" /><span><strong>직접 입력</strong><small>새로운 입력값을 각 특성에 직접 입력하거나 결측값으로 지정합니다.</small></span><ArrowRight size={17} aria-hidden="true" />
+        <PencilLine size={22} aria-hidden="true" /><span><strong>직접 입력</strong><small>값 직접 입력 또는 JSON 일괄 입력.</small></span><ArrowRight size={17} aria-hidden="true" />
       </button>
     </div>}
   </section>;

@@ -4,13 +4,13 @@ import { featureSliderStops, nearestStop, type FeatureRange } from "./feature-sc
 
 type Props = {
   name: string; value: string; dtype: string; range?: FeatureRange; reference?: string;
-  onChange: (value: string) => void;
+  onChange: (value: string) => void; showIdentity?: boolean;
 };
 
 /** 현재 행의 보조 조절기. 숫자 입력 자체는 행에서 한 번만 제공한다.
  * 학습 분위수는 편집 참고점이며 모델 입력의 허용 범위를 의미하지 않는다.
  */
-export function FeatureReferenceControl({ name, value, dtype, range, reference, onChange }: Props) {
+export function FeatureReferenceControl({ name, value, dtype, range, reference, onChange, showIdentity = true }: Props) {
   const label = activityFeatureLabel(name);
   const unit = featureUnit(name);
   const actual = value.trim() !== "" && value !== "null" && Number.isFinite(Number(value)) ? Number(value) : null;
@@ -21,7 +21,7 @@ export function FeatureReferenceControl({ name, value, dtype, range, reference, 
   const format = (v: number) => formatFeatureValue(name, v);
   return <div className="feature-reference">
     <div className="feature-reference-heading">
-      <span>{name} · {dtype}{unit ? " · " + unit : ""}</span>
+      {showIdentity ? <span>{name} · {dtype}{unit ? " · " + unit : ""}</span> : <span>학습 참고 범위</span>}
       {reference !== undefined && <button type="button" className="ghost"
         onClick={() => onChange(reference)}>학습 중앙값 적용 · {format(Number(reference))}</button>}
     </div>
@@ -38,7 +38,7 @@ export function FeatureReferenceControl({ name, value, dtype, range, reference, 
           onChange={e => onChange(String(stops[Number(e.target.value)]))} style={{ "--range-position": position(actual) + "%" } as CSSProperties} />
       </div>
     </div>}
-    {outside && <small className="muted">학습 분위수 구간 밖 · 현재값은 그대로 사용할 수 있습니다.</small>}
+    {outside && <small className="muted">학습 참고 구간 밖</small>}
     {!range && reference === undefined && <small className="muted">이 특성의 학습 참고값이 제공되지 않았습니다.</small>}
   </div>;
 }

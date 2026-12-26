@@ -182,6 +182,13 @@ try {
   assert.equal(formatFeatureValue("Bwd Bytes/Bulk Avg", 5053832), "5,053,832");
   assert.equal(formatFeatureValue("Bwd Bytes/Bulk Avg", 12345.6), "12,346");
   assert.equal(formatFeatureValue("Flow Duration", 101474), "101.5\u00a0ms");
+  // 익숙한 표시 단위로 입력해도 모델에 전달하는 원본 단위를 유지한다.
+  const { shiftDecimal } = await vite.ssrLoadModule("/src/PlaygroundNumericInput.tsx");
+  assert.equal(shiftDecimal("101474", -3), "101.474");
+  assert.equal(shiftDecimal("1.001", 3), "1001");
+  assert.equal(shiftDecimal("3", 6), "3000000");
+  assert.equal(shiftDecimal("0x10", 3), "");
+
   assert.notEqual(...formatFeaturePair("Bwd Bytes/Bulk Avg", 12345.6, 12345.7));
   const { createStep } = await vite.ssrLoadModule("/src/feature-utils.ts");
   assert.deepEqual(createStep("null_non_finite", "Flow Bytes/s", ""), { op: "null_non_finite", column: "Flow Bytes/s" });

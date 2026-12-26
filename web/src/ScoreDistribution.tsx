@@ -15,9 +15,9 @@ type Histogram = { edges: number[]; counts: number[] };
 type Marker = { label: string; score: number; kind?: "current" | "comparison" | "threshold" };
 
 /** 동일 구간의 실제 집계와 선택 점수 위치. 마우스·키보드 모두 같은 구간을 선택한다. */
-export function ScoreDistribution({ histogram, markers = [], selectedBin, onSelect, highlightAbove, label = "점수 분포", compact = false }: {
+export function ScoreDistribution({ histogram, markers = [], selectedBin, onSelect, highlightAbove, label = "점수 분포", compact = false, directMarkers = false, showCurrentContext = true, showLegend = true }: {
   histogram: Histogram; markers?: Marker[]; selectedBin?: number; highlightAbove?: number; onSelect?: (bin: number) => void;
-  label?: string; compact?: boolean;
+  label?: string; compact?: boolean; directMarkers?: boolean; showCurrentContext?: boolean; showLegend?: boolean;
 }) {
   const id = useId();
   const { edges, counts } = histogram;
@@ -28,9 +28,15 @@ export function ScoreDistribution({ histogram, markers = [], selectedBin, onSele
   const position = (score: number) => (score - min) / (max - min) * 100;
   const current = markers.find(mark => !mark.kind || mark.kind === "current");
   const currentBin = current ? histogramBinOfScore(edges, current.score) : -1;
-  return <figure className={"score-distribution" + (compact ? " compact" : "")} aria-labelledby={id}>
+  return <figure className={"score-distribution" + (compact ? " compact" : "") + (directMarkers ? " with-direct-markers" : "")} aria-labelledby={id}>
     <figcaption id={id}><strong>{label}</strong><small>{counts.reduce((sum, count) => sum + count, 0).toLocaleString("ko-KR")}건</small></figcaption>
     <div className="score-distribution-chart" aria-label={label}>
+    {directMarkers && markers.length > 0 && <div className="score-direct-marker-band" data-count={markers.length} aria-hidden="true">
+      {markers.map((marker,index) => <span key={index} className={"score-direct-marker " + (marker.kind ?? "current")}
+        style={{left: `clamp(14px, ${position(marker.score)}%, calc(100% - 14px))`, top: (marker.kind === "comparison" ? 26 : 0) + "px"}}>
+        {marker.kind === "comparison" ? "A" : markers.some(item=>item.kind==="comparison") ? "B" : "현재"}
+      </span>)}
+    </div>}
       {counts.map((count, i) => {
         const style = { left: position(edges[i]) + "%", width: (position(edges[i + 1]) - position(edges[i])) + "%" };
         const title = scoreText(edges[i]) + "–" + scoreText(edges[i + 1]) + " · " + count.toLocaleString("ko-KR") + "건" +
@@ -43,10 +49,10 @@ export function ScoreDistribution({ histogram, markers = [], selectedBin, onSele
       {markers.map((mark, i) => <span key={i} aria-hidden="true" className={"score-marker " + (mark.kind ?? "current")}
         style={{ left: position(mark.score) + "%" }} />)}
     </div>
-    <div className="score-distribution-axis"><span title={String(min)}>{axisText(min)}</span><span>이상 점수</span><span title={String(max)}>{axisText(max)}</span></div>
-    {markers.length > 0 && <div className="score-distribution-markers">{markers.map((mark, i) =>
+    <div className="score-distribution-axis"><span title={String(min)}>{axisText(min)}</span><span>{directMarkers ? "높을수록 이례적 →" : "이상 점수"}</span><span title={String(max)}>{axisText(max)}</span></div>
+    {showLegend && markers.length > 0 && <div className="score-distribution-markers">{markers.map((mark, i) =>
       <span key={i}><i className={mark.kind ?? "current"} />{mark.label} <strong>{scoreText(mark.score)}</strong></span>)}</div>}
-    {compact && currentBin >= 0 && <div className="score-current-context"><span>현재 점수 구간</span>
+    {compact && showCurrentContext && currentBin >= 0 && <div className="score-current-context"><span>현재 점수 구간</span>
       <strong title={String(edges[currentBin]) + "–" + String(edges[currentBin + 1])}>{scoreText(edges[currentBin])}–{scoreText(edges[currentBin + 1])}</strong>
       <span>{counts[currentBin].toLocaleString("ko-KR")}건</span></div>}
   </figure>;

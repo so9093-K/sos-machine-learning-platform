@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
-import { ArrowLeft, ArrowRight, Database, ChevronDown, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Database, ChevronDown, PencilLine, X } from "lucide-react";
 import { WorkbenchSelect } from "./WorkbenchSelect";
 import "./model-workbench.css";
 import { PlaygroundSourcePicker, loadPlaygroundExperiment } from "./PlaygroundSourcePicker";
@@ -8,7 +8,7 @@ import { useOfferedModels } from "./useOfferedModels";
 import { useModelRevision } from "./ModelInputPreparation";
 import { formatError, request } from "./api";
 import { algorithmLabel, modelVersionLabel } from "./display-format";
-import { ModelLabPlayground, observationInputForPlayground, type ObservationExperiment, type PlaygroundRun } from "./ModelLabPlayground";
+import { ModelLabPlayground, exampleValues, observationInputForPlayground, type ObservationExperiment, type PlaygroundRun } from "./ModelLabPlayground";
 import { ModelApiUsage, servesModel } from "./ModelApiUsage";
 import { canApplyModel, modelAvailableForNewWork, useModelOffering } from "./ModelOffering";
 import { isTopicCompatible } from "./ModelLabTaxonomy";
@@ -104,6 +104,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
     modelId: string; input: ObservationExperiment | null; mode: "empty" | "reference"; revision: number
   } | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerMode, setPickerMode] = useState<"dataset" | "observations" | "history" | "manual">("dataset");
   const [experimentBusy, setExperimentBusy] = useState(false);
   const ownChoice = inputChoice?.modelId === chosenId ? inputChoice : null;
   useEffect(() => { if (experimentBusy) setPickerOpen(false); }, [experimentBusy]);
@@ -160,6 +161,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
       if (active) setObservation({ key: sourceKey, error: "", value: {
         id: sourceKey, modelRevisionId: model.id, scoringResultId: sourceId, rowIndex: sourceRow,
         originalScore: row.anomaly_score, fields: prepared.fields, datasetId: result.dataset_id,
+        sourceName: datasets.find(item => item.id === result.dataset_id)?.name,
       } });
     }).catch(cause => { if (active) setObservation({ key: sourceKey, value: null, error: formatError(cause) }); });
     return () => { active = false; };
@@ -239,10 +241,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
             {canRun && !chosen.model.playground_supported && <button type="button" onClick={() => onAnalyze(chosen.model.id)}>데이터 분석 <ArrowRight size={14} aria-hidden="true" /></button>}
             {!chosen.offered && <span className="chip">{isAdministrator ? "관리자" : "소유자"} 권한</span>}
           </div>
-          <dl className="model-usage-contract">
-            <div><dt>입력 · {chosen.model.features.length}개 특성</dt><dd>{guide?.inputUnit ?? "모델이 지정한 입력 특성"}</dd></div>
-            <div><dt>출력</dt><dd>{chosen.model.output_type === "anomaly_score_v1" ? "관측별 이상 점수" : chosen.model.output_type}</dd></div>
-          </dl>
+
         </div>
         {!canRun && <div className="playground-notice" role="status">
           <p>조회 전용 · 모델 상세 정보와 연동 방법을 확인할 수 있습니다.</p>
@@ -260,19 +259,20 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
           onRecheckEndpoint={() => setServingCheck(value => value + 1)}
           selection={sourceState?.value ? { id: sourceKey!, input: sourceState.value, mode: "reference" } :
             { id: chosen.model.id + ":" + (ownChoice?.revision ?? 0), input: ownChoice?.input, mode: ownChoice?.mode ?? "reference" }}
-          sourcePicker={(busy, inputLabel) => <div className="pg-source-control">
+          sourcePicker={(busy, inputLabel) => <div className="pg-source-control pg-source-actions-row">
             <Dialog.Root open={pickerOpen && !busy} onOpenChange={open => setPickerOpen(open)}>
-              <Dialog.Trigger className="secondary pg-source-trigger" disabled={busy} type="button" aria-label={"입력 선택 · " + inputLabel}>
-                <Database size={16} aria-hidden="true" /><span>{inputLabel}</span><ChevronDown size={14} aria-hidden="true" />
+              <Dialog.Trigger className="secondary pg-source-trigger" disabled={busy} type="button"
+                onClick={()=>setPickerMode(datasets.length ? "dataset" : "observations")} aria-label={"관측값 선택 · " + inputLabel}>
+                <Database size={16} aria-hidden="true" /><span>관측값 선택</span><ChevronDown size={14} aria-hidden="true" />
               </Dialog.Trigger>
               <Dialog.Portal>
                 <Dialog.Backdrop className="pg-picker-backdrop" />
                 <Dialog.Popup className="pg-picker-dialog">
-                  <div className="pg-picker-heading"><div><Dialog.Title>입력 데이터 선택</Dialog.Title>
-                    <Dialog.Description>선택한 모델 버전과 일치하는 단일 관측을 불러옵니다.</Dialog.Description></div>
+                  <div className="pg-picker-heading"><div><Dialog.Title>관측값 선택</Dialog.Title>
+                    <Dialog.Description>데이터 · 분석 결과 · 이전 실험</Dialog.Description></div>
                     <Dialog.Close className="ghost pg-picker-close" aria-label="입력 선택 닫기"><X size={20} aria-hidden="true" /></Dialog.Close>
                   </div>
-                  <PlaygroundSourcePicker model={chosen.model} datasets={datasets} selectedDatasetId={selectedDatasetId}
+                  <PlaygroundSourcePicker model={chosen.model} datasets={datasets} selectedDatasetId={selectedDatasetId} initialMode={pickerMode}
                     hasMoreDatasets={hasMoreDatasets} onLoadMoreDatasets={onLoadMoreDatasets}
                     onSelectInput={value => chooseInput(value)}
                     onDirect={mode => chooseInput(null, mode)} onOpenData={onOpenData}
@@ -280,6 +280,8 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
                 </Dialog.Popup>
               </Dialog.Portal>
             </Dialog.Root>
+            {exampleValues(chosen.model) && <button type="button" className="secondary" disabled={busy} onClick={()=>chooseInput(null,"reference")}>학습 기준</button>}
+            <button type="button" className="secondary" disabled={busy} onClick={()=>chooseInput(null,"empty")}><PencilLine size={15} aria-hidden="true"/>직접 입력</button>
           </div>}
           onLatestRun={setLastRun} onBusyChange={setExperimentBusy} onBackToAnalysis={onBackToResult}
           onAnalyze={datasetId => onAnalyze(chosen.model.id, datasetId ?? selectedDatasetId)} />}

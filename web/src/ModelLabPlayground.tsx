@@ -1,16 +1,11 @@
-import { activityFeatureLabel, groupFeatures, featureUnit } from "./feature-presentation";
 /** 한 모델의 입력을 탐색하고 실제 응답을 비교하는 작업 공간. */
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, RotateCcw, SlidersHorizontal, ArrowRight, Search, Play, History, Check, X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { RotateCcw, ArrowRight, Play, History, Check } from "lucide-react";
 import "./model-workbench.css";
 import { WorkbenchSelect } from "./WorkbenchSelect";
-import { profileFeatureNames, trainingFeatureRanges } from "./FeatureProfile";
 import { ApiError, formatError, jsonPost, request, submitJob } from "./api";
-import { ScoreDistribution } from "./ScoreDistribution";
-import { modelTrainingHistogram } from "./score-distribution";
-import { FeatureReferenceControl } from "./FeatureControl";
-import { PlaygroundResult, formatPlaygroundScore } from "./PlaygroundResult";
-import { PlaygroundExplanations } from "./PlaygroundExplanations";
+import { PlaygroundInput } from "./PlaygroundInput";
+import { PlaygroundEmptyResult, PlaygroundResult, formatPlaygroundScore } from "./PlaygroundResult";
 import type { Job, ModelRevision, Prediction, ServingEndpoint } from "./types";
 
 const TERMINAL = new Set(["Succeeded", "Failed", "Cancelled"]);
@@ -61,7 +56,7 @@ const MISSING = "null";
 function fieldValue(raw: string | undefined): number | null {
   return raw === MISSING || raw == null || !raw.trim() ? null : Number(raw);
 }
-function fieldValid(raw: string, dtype: string): boolean {
+export function playgroundFieldValid(raw: string, dtype: string): boolean {
   return raw === MISSING ? playgroundNumberValid("0", dtype) : playgroundNumberValid(raw, dtype);
 }
 function fieldText(value: unknown): string {
@@ -83,7 +78,7 @@ export function observationInputForPlayground(
     const value = values[name];
     const dtype = Array.isArray(dtypes) ? String(dtypes[index] ?? "") : "";
     const raw = fieldText(value);
-    if (!fieldValid(raw, dtype)) invalid.push(name);
+    if (!playgroundFieldValid(raw, dtype)) invalid.push(name);
     else fields[name] = raw;
   });
   return { fields: invalid.length ? null : fields, invalid };
@@ -149,7 +144,6 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
   topicId?: string;
 }) {
   const reference = exampleValues(model);
-  const ranges = trainingFeatureRanges(model);
   const dtypes = model.runtime.feature_dtypes as string[];
   const defaultFields = () => selection.input?.fields ??
     (selection.mode === "reference" ? reference : null) ??
@@ -158,9 +152,9 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
   const [baseline, setBaseline] = useState(defaultFields);
   const [inputName, setInputName] = useState("");
   const [origin, setOrigin] = useState<ObservationExperiment | null>(selection.input ?? null);
-  const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState("overview");
-  const [expandedFeature, setExpandedFeature] = useState("");
+  const [focusFeature, setFocusFeature] = useState<{name?: string; sequence: number}>();
+  const [restoreSequence, setRestoreSequence] = useState(0);
+  const outputRef = useRef<HTMLElement>(null);
   const [experiments, setExperiments] = useState<Experiment[]>([]);
   const [currentId, setCurrentId] = useState("");
   const [compareId, setCompareId] = useState("");
@@ -183,8 +177,7 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
     controller.current?.abort(); controller.current = null;
     setBusy(null); setPendingJob(null);
     setFields(initial); setBaseline(initial); setInputName(label); setOrigin(source ?? null);
-    setSearch(""); setFilter(!source && (selection.mode === "empty" || !reference) ? "all" : "overview");
-    setExpandedFeature(""); setError(""); setNotice(""); setExplainId("");
+    setFocusFeature(undefined); setError(""); setNotice(""); setExplainId("");
     if (source?.originalScore != null) {
       const entry: Experiment = { id: "source:" + source.id, label,
         modelRevisionId: model.id, features: asValues(source.fields), score: source.originalScore,
@@ -206,28 +199,12 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
   useEffect(() => { onBusyChange(busy !== null); return () => onBusyChange(false); }, [busy, onBusyChange]);
   useEffect(() => () => controller.current?.abort(), []);
 
-  const invalid = model.features.filter((name, index) => !fieldValid(fields[name] ?? "", dtypes[index] ?? ""));
+  const invalid = model.features.filter((name, index) => !playgroundFieldValid(fields[name] ?? "", dtypes[index] ?? ""));
   const changed = playgroundChangedFeatures(fields, baseline, model.features);
-  const groups = groupFeatures(asValues(fields), topicId);
-  const ranked = profileFeatureNames(model, asValues(baseline), model.features.length);
-  const representative = (entries: typeof groups[number]["entries"]) =>
-    entries.find(([name]) => ranges?.[name] && ranges[name].p90 > ranges[name].p10)?.[0] ?? entries[0]?.[0];
-  // 대표 목록의 순서는 원본에 고정한다. 값을 수정해도 편집 중인 행이 사라지지 않는다.
-  const overview = origin ? ranked.slice(0, 6)
-    : [...new Set([...groups.map(item => representative(item.entries)).filter((name): name is string => !!name), ...ranked])].slice(0, 6);
-  const term = search.trim().toLocaleLowerCase();
-  const activeFilter = term && filter === "overview" ? "all" : filter;
-  const shown = (activeFilter === "overview" ? overview : model.features).filter(name =>
-    [name, activityFeatureLabel(name)].some(value => value.toLocaleLowerCase().includes(term)) &&
-    (activeFilter === "overview" || activeFilter === "all" || (activeFilter === "changed" && changed.includes(name)) ||
-      (activeFilter === "invalid" && invalid.includes(name)) ||
-      groups.find(item => item.id === activeFilter)?.entries.some(([entry]) => entry === name)));
-  const group = groups.find(item => item.id === activeFilter);
   const fast = canInfer && endpoint?.ready && endpoint.active_model_revision_id === model.id;
   const explanationAvailable = model.explanation_methods.includes("permutation_shap_median_v1");
   const editing = current && !playgroundInputMatchesResult(fields, current.features, model.features);
-  const initialHistogram = !current ? modelTrainingHistogram(model) : null;
-  const referenceInput = !origin && inputName === "학습 중앙값";
+  const referenceInput = !origin && !!reference && playgroundChangedFeatures(baseline, reference, model.features).length === 0;
   const runDisabled = !!busy || invalid.length > 0 || !canRun;
 
   function record(entry: Experiment) {
@@ -327,161 +304,72 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
   }
 
   function editFeature(name?: string) {
-    setSearch(name ?? ""); setFilter("all");
-    setExpandedFeature(name ?? "");
-    requestAnimationFrame(() => {
-      (name ? document.getElementById("pg-all-" + encodeURIComponent(name)) ?? document.getElementById("pg-all-" + encodeURIComponent(name) + "-expand") : document.getElementById("pg-feature-search"))?.focus();
-    });
+    setFocusFeature(previous => ({name, sequence: (previous?.sequence ?? 0) + 1}));
   }
   function restore(run: Experiment) {
     setFields(asFields(run.features)); setBaseline(asFields(run.features)); setInputName(run.inputLabel ?? run.label); setOrigin(run.origin ?? null);
-    setCompareId(currentId); setCurrentId(run.id); setExplainId(""); setNotice(""); setError("");
-    setSearch(""); setFilter("overview"); setExpandedFeature("");
+    setCompareId(currentId === run.id ? compareId : currentId); setCurrentId(run.id); setExplainId(""); setNotice(""); setError("");
+    setFocusFeature(undefined); setRestoreSequence(value => value + 1);
   }
   function setValue(name: string, value: string) {
     setFields(previous => ({ ...previous, [name]: value }));
   }
-  function featureField(name: string) {
-    const dtype = dtypes[model.features.indexOf(name)] ?? "";
-    const fieldId = "pg-all-" + encodeURIComponent(name);
-    const value = fields[name] ?? "";
-    const original = baseline[name] ?? "";
-    const modified = changed.includes(name);
-    const valid = fieldValid(value, dtype);
-    const expanded = expandedFeature === name;
-    const unit = featureUnit(name);
-    return <Fragment key={name}>
-      <tr className={modified ? "is-changed" : ""} data-expanded={expanded || undefined}>
-        <th scope="row">
-          <button type="button" id={fieldId + "-expand"} className="ghost pg-feature-label" aria-expanded={expanded}
-            aria-controls={expanded ? fieldId + "-reference" : undefined}
-            onClick={() => setExpandedFeature(expanded ? "" : name)}>
-            <ChevronDown size={13} aria-hidden="true" className={expanded ? "" : "closed"} />
-            <span><strong>{activityFeatureLabel(name)}</strong><small>{unit || dtype}{modified ? " · 변경" : ""}</small></span>
-          </button>
-        </th>
-        <td className="pg-original" title={original === MISSING ? "결측값" : original}>
-          {original === MISSING ? "결측" : original || "—"}
-        </td>
-        <td className="pg-value-cell">
-          {value === MISSING ? <span className="pg-missing-value">결측값</span>
-            : <input id={fieldId} type="number" step={/^U?Int/.test(dtype) ? 1 : "any"} inputMode="decimal"
-                aria-label={activityFeatureLabel(name) + " 현재 입력" + (unit ? " (" + unit + ")" : "")}
-                aria-invalid={!valid} value={value} onChange={event => setValue(name, event.target.value)} />}
-        </td>
-        <td className="pg-row-actions">
-          <button type="button" className="ghost pg-null-toggle" aria-pressed={value === MISSING}
-            aria-label={activityFeatureLabel(name) + " 결측값"} title="결측값"
-            onClick={() => setValue(name, value === MISSING ? (original !== MISSING && original !== "" ? original : reference?.[name] ?? "") : MISSING)}>결측</button>
-          <button type="button" className="ghost pg-row-reset" disabled={!modified}
-            aria-label={activityFeatureLabel(name) + " 원본값 복원"} title="원본값 복원" onClick={() => setValue(name, original)}>
-            <RotateCcw size={14} aria-hidden="true" />
-          </button>
-        </td>
-      </tr>
-      {expanded && <tr id={fieldId + "-reference"} className="pg-reference-row">
-        <td colSpan={4}><div className="pg-reference-raw"><span>원본값 <strong>{original === MISSING ? "결측" : original || "—"}</strong></span><span>현재 입력 <strong>{value === MISSING ? "결측" : value || "—"}</strong></span></div><FeatureReferenceControl name={name} value={value} dtype={dtype}
-          range={ranges?.[name]} reference={reference?.[name]} onChange={newValue => setValue(name, newValue)} /></td>
-      </tr>}
-    </Fragment>;
+  function showOutput() {
+    outputRef.current?.focus({preventScroll:true});
+    outputRef.current?.scrollIntoView({block:"start",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
   }
+  const compareControl = experiments.length > 1 ? <div className="pg-compare">
+    <div className="pg-compare-select"><WorkbenchSelect label="비교 기준" value={comparison?.id ?? ""}
+      onChange={setCompareId} disabled={!!busy} options={[
+        {value:"",label:"비교 기준 선택"},
+        ...experiments.filter(item => item.id !== currentId).slice().reverse().map(item =>
+          ({value:item.id,label:item.label + " · " + formatPlaygroundScore(item.score)})),
+      ]}/></div>
+    {comparison && <button type="button" className="ghost" disabled={!!busy} onClick={()=>restore(comparison)}>비교 입력 복원</button>}
+  </div> : undefined;
 
+  const outputActions = <div className="pg-actions">
+    {busy && <span role="status" className="chip">{busy === "run" ? "계산 중" : "저장 중"}</span>}
+    <button type="button" className="ghost pg-analysis-link" disabled={!!busy} onClick={() => {
+      const resultOrigin = current?.origin ?? origin;
+      onAnalyze(resultOrigin && "datasetId" in resultOrigin ? resultOrigin.datasetId : undefined);
+    }}>데이터 분석 <ArrowRight size={14} aria-hidden="true"/></button>
+  </div>;
   return <section className="pg-workbench" aria-label="모델 Playground">
     <div className="pg-compact-summary">
-      <span>{editing ? "이전 점수" : "이상 점수"} <strong>{current ? formatPlaygroundScore(current.score) : "—"}</strong></span>
+      <button type="button" className="ghost pg-output-jump" aria-label="모델 출력으로 이동" onClick={showOutput}>{editing ? "이전 점수" : "이상 점수"} <strong>{current ? formatPlaygroundScore(current.score) : "—"}</strong><ArrowRight size={14} aria-hidden="true"/></button>
       <button type="submit" form="pg-input-form" disabled={runDisabled}><Play size={14} aria-hidden="true" /> {busy === "run" ? "계산 중" : "계산"}</button>
     </div>
     <div className="model-lab-workspace">
       <form id="pg-input-form" className="pg-input model-lab-input-pane" onSubmit={event => { event.preventDefault(); void execute(); }}>
-        <div className="pg-pane-heading"><div><h2>관측 입력</h2><small>{model.features.length}개 특성 · 단일 관측</small></div>
+        <div className="pg-pane-heading"><div><h2>입력</h2><small>단일 관측 · {model.features.length}개 특성</small></div>
           <div className="pg-actions pg-run-actions">
-            <button type="button" className="secondary" onClick={() => setFields({ ...baseline })} disabled={!changed.length}><RotateCcw size={14} aria-hidden="true" /> 복원</button>
+            <button type="button" className="secondary" onClick={() => setFields({ ...baseline })} disabled={!!busy || !changed.length}><RotateCcw size={14} aria-hidden="true" /> 복원</button>
             <button type="submit" disabled={runDisabled}><Play size={14} aria-hidden="true" /> {busy === "run" ? "계산 중" : "점수 계산"}</button>
           </div>
         </div>
-        <div className="pg-source-label">
-          <span>입력 출처</span>
-          {sourcePicker(busy !== null, inputName || label)}
-          {origin && "scoringResultId" in origin && <button type="button" className="ghost pg-origin-link"
-            onClick={() => onBackToAnalysis(origin.scoringResultId)}>원본 분석 <ArrowRight size={14} aria-hidden="true" /></button>}
-        </div>
-        {referenceInput && <p className="pg-input-hint">학습 중앙값 · 특성 편집 및 관측값 선택</p>}
-        <div className="pg-feature-toolbar">
-          <div className="pg-filter-tabs segmented-control" role="group" aria-label="특성 표시 범위">
-            <button type="button" className="ghost" aria-pressed={activeFilter === "overview"}
-              onClick={() => { setFilter("overview"); setSearch(""); }}>주요 특성</button>
-            <button type="button" className="ghost" aria-pressed={activeFilter === "all"}
-              onClick={() => { setFilter("all"); setSearch(""); }}>전체 {model.features.length}</button>
-            <button type="button" className="ghost" aria-pressed={activeFilter === "changed"}
-              onClick={() => { setFilter("changed"); setSearch(""); }}>변경 {changed.length}</button>
-          </div>
-          <div className="pg-feature-group"><SlidersHorizontal size={14} aria-hidden="true" />
-            <WorkbenchSelect label="특성 그룹" value={group?.id ?? (activeFilter === "invalid" ? "invalid" : "")}
-              onChange={value => { setFilter(value || "all"); setSearch(""); }} options={[
-                { value: "", label: "그룹 선택" },
-                ...groups.map(item => ({ value: item.id, label: item.title + " · " + item.entries.length })),
-                { value: "invalid", label: "입력 오류 · " + invalid.length },
-              ]} />
-          </div>
-        </div>
-        <label className="pg-feature-search"><Search size={15} aria-hidden="true" />
-          <input id="pg-feature-search" type="search" aria-label="특성 이름으로 검색" placeholder="특성 이름으로 검색" value={search}
-            onChange={event => setSearch(event.target.value)} />
-          {search && <button type="button" className="ghost" aria-label="검색 지우기" onClick={() => setSearch("")}><X size={14} /></button>}
-        </label>
-        {group && <p className="pg-group-description">{group.description}</p>}
-        <section className="pg-editor" aria-label="특성 편집">
-          <div className="pg-feature-table-wrap">
-            <table className="pg-feature-table">
-              <colgroup><col className="pg-label-col" /><col className="pg-original-col" /><col className="pg-value-col" /><col className="pg-actions-col" /></colgroup>
-              <thead><tr><th scope="col">특성 / 단위</th><th scope="col">원본값</th><th scope="col">현재 입력</th><th scope="col"><span className="sr-only">편집 작업</span></th></tr></thead>
-              <tbody>{shown.map(featureField)}</tbody>
-            </table>
-          </div>
-          {!shown.length && <div className="pg-editor-empty">{activeFilter === "changed" && !changed.length ? "수정한 특성이 없습니다." : "해당하는 특성이 없습니다."}</div>}
-          <div className="pg-editor-foot"><span>{shown.length} / {model.features.length}개 · 행 선택 시 학습 참고값</span>
-            {activeFilter === "overview" && <button type="button" className="ghost" onClick={() => setFilter("all")}>전체 특성 <ArrowRight size={14} aria-hidden="true" /></button>}
-          </div>
-        </section>
-        {invalid.length > 0 && <button type="button" className="secondary" onClick={() => { setSearch(""); setFilter("invalid"); }}>입력 오류 {invalid.length}개 확인</button>}
+        <PlaygroundInput model={model} topicId={topicId} fields={fields} baseline={baseline}
+          changed={changed} invalid={invalid} reference={reference} busy={!!busy}
+          sourceKind={origin ? "observation" : referenceInput ? "reference" : "manual"}
+          sourceLabel={inputName || label}
+          sourceControl={sourcePicker(busy !== null, inputName || label)}
+          sourceActions={origin && "scoringResultId" in origin ? <button type="button" className="ghost pg-origin-link"
+            disabled={!!busy} onClick={() => onBackToAnalysis(origin.scoringResultId)}>원본 분석 <ArrowRight size={14} aria-hidden="true"/></button> : undefined}
+          onChange={setValue} onReplaceFields={setFields}
+          focusFeature={focusFeature} selectionKey={selection.id + ":" + restoreSequence} />
         <div className="pg-input-status"><span>{changed.length ? `변경 ${changed.length}개` : "변경 없음"}</span><span>{fast ? "온라인 추론 · 선택 저장" : "실험 자동 저장"}</span></div>
       </form>
-      <section className="pg-output model-lab-results-pane" aria-label="모델 출력">
-        <div className="pg-pane-heading"><div><h2>실험 결과</h2><small>동일 모델 버전 기준</small></div>
-          <div className="pg-actions">
-            {busy && <span role="status" className="chip">{busy === "run" ? "계산 중" : "저장 중"}</span>}
-            <button type="button" className="ghost pg-analysis-link" disabled={!!busy} onClick={() => onAnalyze(origin && "datasetId" in origin ? origin.datasetId : undefined)}>데이터 분석 <ArrowRight size={14} aria-hidden="true" /></button>
-          </div>
-        </div>
-        {experiments.length > 1 && <div className="pg-compare">
-          <div className="pg-compare-select"><span>비교 기준 A</span><WorkbenchSelect label="비교 기준 A" value={comparison?.id ?? ""}
-            onChange={setCompareId} options={[
-              { value: "", label: "비교하지 않음" },
-              ...experiments.filter(item => item.id !== currentId).slice().reverse().map(item =>
-                ({ value: item.id, label: item.label + " · " + formatPlaygroundScore(item.score) })),
-            ]} /></div>
-          {comparison && <button type="button" className="ghost" disabled={!!busy}
-            onClick={() => restore(comparison)}>A 입력으로 전환</button>}
-        </div>}
+      <section className="pg-output model-lab-results-pane" ref={outputRef} tabIndex={-1} aria-label="모델 출력">
         {current ? <PlaygroundResult model={model} run={current} comparison={comparison} editing={Boolean(editing)}
-          onEdit={editFeature} /> :
-          <><div className="pg-start-result">
-            <span className="pg-result-kicker">모델 출력 · 이상 점수</span>
-            <h3>{busy === "run" ? "점수를 계산하는 중입니다" : "이상 점수"}</h3>
-            <p>학습 패턴과의 차이를 이상 점수로 표시합니다. 입력값에 따른 점수 변화와 특성 기여도를 비교할 수 있습니다.</p>
-            <button type="submit" form="pg-input-form" disabled={runDisabled}><Play size={14} aria-hidden="true" /> {busy === "run" ? "계산 중" : "입력값으로 점수 계산"}</button>
-
-          </div>
-          {initialHistogram && <div className="pg-learning-reference"><ScoreDistribution histogram={initialHistogram} compact label="학습 데이터의 이상 점수" /><p>모델이 학습한 데이터에서 계산된 분포입니다. 현재 입력을 계산하면 결과의 위치를 함께 표시합니다.</p></div>}</>}
+          onEdit={editFeature} compareControl={compareControl} actions={outputActions}
+          explanationSource={current.job && explainId === current.id ? current.job : undefined}
+          canRun={canRun} canCancel={canCancel} explainDisabled={!!busy}
+          onExplain={explanationAvailable ? () => current.job ? setExplainId(current.id) : void execute("explain") : undefined} /> :
+          <PlaygroundEmptyResult model={model} busy={busy === "run"} actions={outputActions}/>}
         {current && <div className="pg-actions pg-result-actions">
           {!current.job && <button type="button" className="secondary" disabled={!!busy} title="실험 입력 및 결과 저장" onClick={() => void execute("save")}>실험 저장</button>}
           {current.job && <span className="muted pg-saved"><Check size={14} aria-hidden="true" /> 저장됨</span>}
-          {explanationAvailable && explainId !== current.id && <button type="button" className="secondary" disabled={!!busy}
-            onClick={() => current.job ? setExplainId(current.id) : void execute("explain")}>
-            {current.job ? "점수 기여도" : "저장 후 점수 기여도"}</button>}
-          {explanationAvailable && explainId === current.id && <button type="button" className="ghost" onClick={() => setExplainId("")}>기여도 접기</button>}
         </div>}
-        {current?.job && explainId === current.id && <PlaygroundExplanations key={current.job.id} source={current.job} canRun={canRun} canCancel={canCancel} />}
         {pendingJob && canCancel && !TERMINAL.has(pendingJob.status) && <button type="button" className="ghost" disabled={cancelBusy || pendingJob.cancel_requested}
           onClick={() => void cancel()}>계산 취소</button>}
         {notice && <p role="status" className="hint">{notice}</p>}
