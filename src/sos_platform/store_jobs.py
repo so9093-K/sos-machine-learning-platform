@@ -329,6 +329,7 @@ class JobStoreMixin:
         actor_id: str | None = None,
         kinds: Sequence[str] | None = None,
         model_revision_id: str | None = None,
+        scoring_result_id: str | None = None,
     ) -> list[dict]:
         """Job 페이지와 각 Job의 마지막 Attempt 요약. `kinds`가 있으면 그 종류만 반환한다."""
         if not 1 <= limit <= 101:
@@ -345,6 +346,8 @@ class JobStoreMixin:
             # 다른 모델 실행에 밀려 있는 이력을 '없음'으로 잘못 보여준다.
             # 제출 명세에 모델 판본을 직접 지정한 Job만 찾는다. 결과를 거친 간접 참조는 대상이 아니다.
             filters.append("(spec::jsonb ->> 'model_revision_id')=:model_revision_id")
+        if scoring_result_id is not None:
+            filters.append("(spec::jsonb ->> 'scoring_result_id')=:scoring_result_id")
         predicate = ("WHERE " + " AND ".join(filters)) if filters else ""
         query = text(
             f"SELECT * FROM jobs {predicate} ORDER BY created_at DESC, id DESC LIMIT :limit"
@@ -354,6 +357,7 @@ class JobStoreMixin:
             "actor_id": actor_id,
             "kinds": list(kinds or ()),
             "model_revision_id": model_revision_id,
+            "scoring_result_id": scoring_result_id,
             **(before or {}),
         }
         with self.connection() as db:

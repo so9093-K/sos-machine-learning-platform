@@ -195,7 +195,7 @@ export function ScoringFeatureExplanation({
     inFlight.current=true;setBusy(true);setError("");
     try {
       if(!recalculate) {
-        const page=await request<JobPage>("/api/jobs?kind=ml_explain&limit=100");
+        const page=await request<JobPage>("/api/jobs?kind=ml_explain&limit=100&scoring_result_id="+encodeURIComponent(scoringResultId));
         if(!mounted.current)return;
         const prior=page.items.find(item=>item.spec.scoring_result_id===scoringResultId&&
           item.spec.row_index===candidate.row_index&&item.spec.method===METHOD);

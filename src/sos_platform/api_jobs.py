@@ -30,7 +30,8 @@ def job_router(store: Store, access: ResourceAccess) -> APIRouter:
         summary="작업 목록 조회",
         description="모든 종류의 Job을 최신순으로 조회합니다. `kind`를 반복 지정하면 그 종류만, "
         "`model_revision_id`를 지정하면 제출 명세에 그 모델 판본 ID를 직접 지정한 Job(Scoring·단일 입력 "
-        "점수 계산)만 조회합니다. 다른 결과를 거쳐 모델을 간접 참조하는 Job은 포함하지 않습니다.",
+        "점수 계산)만 조회합니다. 다른 결과를 거쳐 모델을 간접 참조하는 Job은 포함하지 않습니다. "
+        "`scoring_result_id`는 제출 명세가 직접 참조하는 점수 결과의 Job만 조회합니다.",
         response_model=JobPageOut,
     )
     def list_jobs(
@@ -38,6 +39,7 @@ def job_router(store: Store, access: ResourceAccess) -> APIRouter:
         cursor: str | None = Query(default=None, max_length=512),
         kind: list[JobKind] | None = KIND_FILTER,
         model_revision_id: str | None = Query(default=None, min_length=36, max_length=36),
+        scoring_result_id: str | None = Query(default=None, min_length=36, max_length=36),
         actor: Actor = READ_JOB_DEP,
     ):
         rows = store.jobs(
@@ -46,6 +48,7 @@ def job_router(store: Store, access: ResourceAccess) -> APIRouter:
             actor_id=None if actor.privileged else actor.id,
             kinds=kind,
             model_revision_id=model_revision_id,
+            scoring_result_id=scoring_result_id,
         )
         return page_from_rows(rows, limit)
 

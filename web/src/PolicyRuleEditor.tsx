@@ -1,5 +1,5 @@
 import { ScoreDistribution, scoreText } from "./ScoreDistribution";
-import { thresholdCountBounds, verifiedScoreHistogram } from "./score-distribution";
+import { histogramBinOfScore, thresholdCountBounds, verifiedScoreHistogram } from "./score-distribution";
 import type { ScoringResult } from "./types";
 
 export type PolicyMode = "fixed" | "quantile" | "produced";
@@ -18,17 +18,11 @@ export function PolicyRuleEditor({ scoring, mode, setMode, fixed, setFixed, frac
   const bounds = histogram && validThreshold ? thresholdCountBounds(histogram, threshold!) : null;
   const options: { mode: PolicyMode; label: string }[] = [{ mode: "quantile", label: "상위 비율" }, { mode: "fixed", label: "점수 경계" },
     ...(produced ? [{ mode: "produced" as const, label: "모델 기준" }] : [])];
-  let bin: number | undefined;
-  if (histogram && mode === "quantile" && validFraction) {
-    let cumulative = 0;
-    for (let i = histogram.counts.length - 1; i >= 0; i--) {
-      cumulative += histogram.counts[i];
-      if (cumulative >= scoring.row_count * fraction) { bin = i; break; }
-    }
-  }
+  // 순위 목표의 구간별 건수는 실제 판정 임계값의 위치를 추정하지 않고 표시한다.
+  const boundaryBin = histogram && validThreshold ? histogramBinOfScore(histogram.edges,threshold!) : -1;
   const low = histogram?.edges[0], high = histogram?.edges.at(-1);
   const readable = (n: number) => n.toLocaleString("ko-KR");
-  return <section className="policy-rule-editor" aria-label="검토량 미리보기">
+  return <section className={"policy-rule-editor"+(histogram?" has-distribution":"")} aria-label="검토량 미리보기">
     <div className="policy-rule-tabs" role="group" aria-label="판정 방식">{options.map(item =>
       <button key={item.mode} className="ghost" type="button" aria-pressed={mode === item.mode}
         disabled={disabled} onClick={() => setMode(item.mode)}>{item.label}</button>)}</div>
@@ -41,9 +35,14 @@ export function PolicyRuleEditor({ scoring, mode, setMode, fixed, setFixed, frac
       </div>
       <div className="policy-controls">
         {mode === "quantile" ? <>
-          <label>검토 비율 <span className="policy-exact"><input type="number" step="any" min="0.01" max="99.99"
+          <div className="policy-quantity-fields">
+          <label>목표 건수 <span className="policy-exact"><input type="number" step="1" min="1" max={Math.max(1,scoring.row_count-1)}
+            aria-label="목표 검토 건수" disabled={disabled||scoring.row_count<2} value={target??""}
+            onChange={e=>{const n=Number(e.target.value);setFraction(e.target.value!==""&&Number.isInteger(n)?n/scoring.row_count:NaN);}}/>건</span></label>
+          <label>목표 비율 <span className="policy-exact"><input type="number" step="any" min="0.01" max="99.99"
             aria-label="검토 비율 (%)" disabled={disabled} value={Number.isFinite(fraction) ? Number((fraction * 100).toPrecision(12)) : ""}
             onChange={e => setFraction(e.target.value === "" ? NaN : Number(e.target.value) / 100)} />%</span></label>
+          </div>
           <input type="range" min=".1" max="99.9" step=".1" aria-label="검토 비율 조절"
             disabled={disabled} value={validFraction ? Math.min(99.9, Math.max(.1, fraction * 100)) : 5}
             aria-valuetext={validFraction ? (fraction * 100).toPrecision(4) + "%" : "비율 미입력"}
@@ -61,8 +60,14 @@ export function PolicyRuleEditor({ scoring, mode, setMode, fixed, setFixed, frac
         </> : produced && <p>{scoreText(produced.threshold)} 이상 · {produced.condition}</p>}
       </div>
     </div>
-    {histogram && <ScoreDistribution histogram={histogram} label="점수 분포"
-      selectedBin={bin} highlightAbove={validThreshold ? threshold : bin !== undefined ? histogram.edges[bin + 1] : undefined} markers={validThreshold ? [{ label: "검토 경계", score: threshold!, kind: "threshold" }] : []} />}
+    {histogram && <div className="policy-distribution-preview">
+      <ScoreDistribution histogram={histogram} label="점수 분포"
+        rankRange={mode==="quantile"&&target!==null?{start:0,count:target}:undefined}
+        selectedBin={boundaryBin>=0?boundaryBin:undefined}
+        highlightAbove={validThreshold?threshold:undefined}
+        markers={validThreshold?[{label:"검토 경계",score:threshold!,kind:"threshold"}]:[]}/>
+      {mode==="quantile"&&target!==null&&<span className="scoring-scope-legend"><i/> 목표 순위 범위</span>}
+    </div>}
     <details className="score-meaning"><summary>검토량 산정 방식</summary>
       <p>{mode === "quantile" ? "목표 검토량: 전체 관측 수 × 선택 비율. 실제 검토량: 동점 및 임계값 보간을 반영한 판정 결과."
       : "예상 검토량: 점수 구간별 집계에서 산정한 범위. 실제 검토량: 임계값 적용 결과."}</p>

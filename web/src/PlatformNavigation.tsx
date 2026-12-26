@@ -11,6 +11,8 @@ export type MLResourceKind = "model" | "scoring" | "policy" | "evaluation" | "ex
 export type ResourceRoute = { kind: MLResourceKind; id: string } | null;
 export type MLNavigationContext = {
   datasetId?: string; modelId?: string; scoringId?: string; observationRow?: number;
+  /** 점수 순위 탐색에서 가져온 판정 목표와 평가할 기준 판본. */
+  alertFraction?: number; policyId?: string;
   dataJobId?: string;
   mlJobId?: string;
   playgroundJobId?: string;
@@ -63,7 +65,12 @@ function contextAt(tab: WorkspaceTab, search: string): MLNavigationContext {
   }
   if (tab === "ml-jobs") return params.get("job") ? { mlJobId: params.get("job")! } : {};
   if (tab === "scoring") return { modelId: params.get("model") ?? "", ...inputDatasetContext(params) };
-  if (isDecisionTab(tab)) return { scoringId: params.get("scoring") ?? "" };
+  if (isDecisionTab(tab)) {
+    const fraction = Number(params.get("fraction"));
+    return { scoringId: params.get("scoring") ?? "",
+      ...(tab === "policies" && fraction > 0 && fraction < 1 ? { alertFraction: fraction } : {}),
+      ...(tab === "evaluations" && params.get("policy") ? { policyId: params.get("policy")! } : {}) };
+  }
   return {};
 }
 
@@ -79,6 +86,9 @@ export function contextPath(tab: WorkspaceTab, context: MLNavigationContext): st
     params.set("model", context.modelId);
   }
   if (isDecisionTab(tab) && context.scoringId) params.set("scoring", context.scoringId);
+  if (tab === "policies" && context.scoringId && context.alertFraction && context.alertFraction > 0 && context.alertFraction < 1)
+    params.set("fraction", String(context.alertFraction));
+  if (tab === "evaluations" && context.scoringId && context.policyId) params.set("policy", context.policyId);
   if (tab === "playground" && context.topicId) params.set("topic", context.topicId);
   if (tab === "playground" && context.scoringId && context.observationRow !== undefined &&
       Number.isSafeInteger(context.observationRow) && context.observationRow >= 0) {
