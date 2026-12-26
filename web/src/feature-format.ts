@@ -13,7 +13,9 @@ export function featureUnit(feature: string | undefined): string {
 function readable(value: number, significantDigits: number): string {
   const magnitude = Math.abs(value);
   if (value !== 0 && (magnitude < 0.0001 || magnitude >= 1e9)) return value.toExponential(significantDigits - 1);
-  return value.toLocaleString("ko-KR", { maximumSignificantDigits: significantDigits });
+  // 자릿수 제한은 소수에만 적용한다. 정수 자리를 반올림하면 원본과 다른 값으로 읽힌다.
+  return value.toLocaleString("ko-KR", magnitude >= 10 ** significantDigits
+    ? { maximumFractionDigits: 0 } : { maximumSignificantDigits: significantDigits });
 }
 export function formatFeatureValue(feature: string | undefined, value: number, significantDigits = 4): string {
   const unit = featureUnit(feature);
@@ -26,7 +28,7 @@ export function formatFeatureValue(feature: string | undefined, value: number, s
     const divisor = Math.abs(value) >= 1e6 ? 1e6 : Math.abs(value) >= 1e3 ? 1e3 : 1;
     return readable(value / divisor, significantDigits) + "\u00a0" + (divisor === 1e6 ? "s" : divisor === 1e3 ? "ms" : unit);
   }
-  return (unit === "개" && Number.isSafeInteger(value) && Math.abs(value) < 1e9 ? value.toLocaleString("ko-KR") : readable(value, significantDigits)) + (unit ? "\u00a0" + unit : "");
+  return readable(value, significantDigits) + (unit ? "\u00a0" + unit : "");
 }
 
 /** 서로 다른 두 실제 값이 표시 반올림으로 같아질 때만 정밀도를 늘린다. */

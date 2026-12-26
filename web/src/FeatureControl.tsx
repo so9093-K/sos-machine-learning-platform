@@ -48,7 +48,9 @@ export function FeatureControl({ name, value, dtype, range, reference, changed, 
       </div>
       <div className="feature-range-labels">
         <span title={String(range!.p10)}><small>P10</small><strong>{format(range!.p10)}</strong></span>
+        <i style={{ flexGrow: position(range!.p50) }} />
         <span title={String(range!.p50)}><small>중앙값</small><strong>{format(range!.p50)}</strong></span>
+        <i style={{ flexGrow: 100 - position(range!.p50) }} />
         <span title={String(range!.p90)}><small>P90</small><strong>{format(range!.p90)}</strong></span>
       </div>
     </div>}

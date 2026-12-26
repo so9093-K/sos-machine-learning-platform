@@ -172,6 +172,12 @@ try {
   assert.ok(Math.abs(nearestStop(duration, 102562) / (duration.length - 1) - 0.5) < 0.1);
   assert.deepEqual(featureSliderStops({ p10: 1, p50: 2, p90: 5 }, true), [1, 2, 3, 4, 5]);
   assert.deepEqual(featureSliderStops({ p10: 0, p50: 0, p90: 0 }, true), []);
+  // 표시 자릿수를 줄여도 정수 자리는 원본과 같고, 다른 두 값은 같은 글자로 보이지 않는다.
+  const { formatFeatureValue, formatFeaturePair } = await vite.ssrLoadModule("/src/feature-format.ts");
+  assert.equal(formatFeatureValue("Bwd Bytes/Bulk Avg", 5053832), "5,053,832");
+  assert.equal(formatFeatureValue("Bwd Bytes/Bulk Avg", 12345.6), "12,346");
+  assert.equal(formatFeatureValue("Flow Duration", 101474), "101.5\u00a0ms");
+  assert.notEqual(...formatFeaturePair("Bwd Bytes/Bulk Avg", 12345.6, 12345.7));
   const { createStep } = await vite.ssrLoadModule("/src/feature-utils.ts");
   assert.deepEqual(createStep("null_non_finite", "Flow Bytes/s", ""), { op: "null_non_finite", column: "Flow Bytes/s" });
   assert.deepEqual(createStep("rename", " a ", "a"), { op: "rename", column: " a ", alias: "a" });
