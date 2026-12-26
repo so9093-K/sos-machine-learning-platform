@@ -185,6 +185,7 @@ export function MLResourceDetail({ kind, id, onNavigateResult, onOpenResource, o
         <div className="scoring-detail-context"><strong>{datasetName}</strong><span>{scoringModelName(r.model_revision_id) ?? "모델 조회 중"} · {formatRecordedAt(r.created_at)}</span></div>
         <ScoringObservationExplorer key={r.id} result={r} canRun={canRun} showHeading={false}
           canCancel={canCancel} onOpenResource={onOpenResource}
+          onOpenDataset={datasetId=>onNavigateResult("preview",{datasetId})}
           onTryObservation={(_values, rowIndex, _score, scoringId, modelId) => {
             onTryObservation(modelId, r.dataset_id, scoringId, rowIndex); return null;
           }} />
@@ -283,7 +284,7 @@ export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets,
   onTryModel: (model: ModelRevision) => void;
   hasMoreDatasets?: boolean; onLoadMoreDatasets?: () => Promise<void>;
   canUpload?: boolean; onDatasetRegistered?: (dataset: Dataset) => void;
-  onPrepareInput?: (datasetId: string, modelId: string) => void;
+  onPrepareInput?: (datasetId: string, modelId: string, focus?: "observation") => void;
 }) {
   const offeredModels = useOfferedModels();
   const offered = offeredModels.items ?? [];
@@ -375,7 +376,7 @@ export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets,
       canRun={canRun} canCancel={canCancel}
       onOpenResult={id => onOpenResource("scoring", id)}
       onResultViewChange={setResultFocused}
-      onPrepareInput={onPrepareInput ? datasetId => onPrepareInput(datasetId, current.id) : undefined} />}
+      onPrepareInput={onPrepareInput ? (datasetId, focus) => onPrepareInput(datasetId, current.id, focus) : undefined} />}
     {!collapsed && <section className="panel">
       <div className="panel-head"><div><h2>전체 점수 계산 이력</h2>
         <p>이 화면에서 실행하지 않은 기존 점수 계산도 찾을 수 있습니다. 현재 조회된 목록 기준입니다.</p></div>

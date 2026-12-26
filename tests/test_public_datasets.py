@@ -21,6 +21,11 @@ def _csv(path: Path, rows: list[tuple[str, str, int, float]]) -> Path:
     """(Timestamp, Label, Attempted Category, Flow Bytes/s) 행으로 원본 형식의 CSV를 만든다."""
     pl.DataFrame({
         "Timestamp": [row[0] for row in rows],
+        "Src IP": ["192.0.2.1"] * len(rows),
+        "Dst IP": ["192.0.2.2"] * len(rows),
+        "Src Port": [1234] * len(rows),
+        "Dst Port": [443] * len(rows),
+        "Protocol": [6] * len(rows),
         **{name: [1.0] * len(rows) for name in NETWORK_FLOW_FEATURES},
         "Label": [row[1] for row in rows],
         "Attempted Category": [row[2] for row in rows],
@@ -35,7 +40,11 @@ def test_training_part_keeps_benign_flows_with_utc_time_and_missing_for_infinity
     ])
     record = prepare_part(source, "train", tmp_path / "train.parquet")
     train = pl.read_parquet(tmp_path / "train.parquet")
-    assert train.columns == ["ts", *NETWORK_FLOW_FEATURES]
+    assert train.columns == ["ts", *NETWORK_FLOW_FEATURES, "Src IP", "Src Port",
+                             "Dst IP", "Dst Port", "Protocol", "sos_observation_id"]
+    assert train["Src IP"].to_list() == ["192.0.2.1", "192.0.2.1"]
+    assert train["sos_observation_id"].n_unique() == 2
+    assert record["observation_identity"]["source_column"] == "sos_observation_id"
     assert str(train.schema["ts"]) == "Datetime(time_unit='us', time_zone='UTC')"
     assert train["Flow Bytes/s"].to_list() == [10.0, None]
     assert record["nonfinite_to_missing"] == {"Flow Bytes/s": 1}

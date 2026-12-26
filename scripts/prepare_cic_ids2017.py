@@ -4,8 +4,8 @@ SOS의 '공개 데이터 가져오기'(`sos_platform.public_datasets`)와 같은
 Dagster 생산 Pipeline 입력처럼 SOS 밖에서 파일이 필요할 때 쓴다. 원본은 저장소·이미지에 넣지 않고,
 원본 위치에서 받은 zip을 고정한 SHA-256으로 확인한 뒤 변환한다.
 
-출력(`--output` 디렉터리): `train.parquet`(정상 월요일, `ts`·입력 Feature), `evaluation-<요일>.parquet`
-(`ts`·`label`·`attack`·입력 Feature, Attempted 제외), 출처·인용·행 수·제외 수의 `manifest.json`.
+출력(`--output` 디렉터리): `train.parquet`(정상 월요일, `ts`·입력 Feature·관측 정보), `evaluation-<요일>.parquet`
+(`ts`·`label`·`attack`·입력 Feature·관측 정보, Attempted 제외), 출처·인용·행 수·제외 수의 `manifest.json`.
 """
 
 import argparse

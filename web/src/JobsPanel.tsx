@@ -11,6 +11,10 @@ const TERMINAL = new Set(["Succeeded", "Failed", "Cancelled"]);
 export function dataJobLabel(job: Pick<JobSummary, "kind" | "spec">): string {
   if (job.kind === "profile") return job.spec.mode === "understanding"
     ? job.spec.scope === "full" ? "데이터 이해 · 전체 행" : "데이터 이해 · 표본" : "전체 데이터 프로파일";
+  const transform = job.spec.transform;
+  if (job.kind === "transform" && transform && typeof transform === "object" &&
+      "observation_id_column" in transform && typeof transform.observation_id_column === "string")
+    return "관측 ID 생성";
   return ({ iceberg_import: "Iceberg 적재", exploration: "전체 집계", transform: "데이터 변환",
     public_import: "공개 데이터 등록",
     feature_register: "특성 서비스 등록", feature_retrieve: "특성 시점 조회",

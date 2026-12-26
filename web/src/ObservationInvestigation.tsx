@@ -3,11 +3,12 @@ import { useEffect, useState } from "react";
 import { formatError, request } from "./api";
 import { FeatureResultDetails } from "./FeatureResultDetails";
 import type { MLResourceKind } from "./PlatformNavigation";
-import type { ModelRevision, ScoringObservations } from "./types";
+import type { ModelRevision, ScoringObservations, ScoringResult } from "./types";
 import { ShapExplanation } from "./ShapExplanation";
 import { FeatureProfile } from "./FeatureProfile";
 import { featureUnit } from "./feature-presentation";
 import { formatObservedAt } from "./display-format";
+import { SourceObservation } from "./SourceObservation";
 
 type Observation = ScoringObservations["items"][number];
 
@@ -21,10 +22,11 @@ function format(value: unknown): string {
 }
 
 export function ObservationInvestigation({
-  candidate, scoringResultId, modelRevisionId, canRun, canCancel, onOpenResource,
-  scoreOrder, isDefaultObservation = false, onTryObservation,
+  candidate, result, canRun, canCancel, onOpenResource,
+  scoreOrder, isDefaultObservation = false, onTryObservation, onOpenDataset,
 }: {
-  candidate: Observation; scoringResultId: string; modelRevisionId: string | null;
+  candidate: Observation; result: ScoringResult;
+  onOpenDataset?: (datasetId: string)=>void;
   scoreOrder?: number;
   canRun: boolean; canCancel: boolean;
   onOpenResource: (kind: MLResourceKind, id: string) => void;
@@ -33,12 +35,12 @@ export function ObservationInvestigation({
     features: Record<string, number | null>, rowIndex: number, score: number,
   ) => string | null;
 }) {
+  const {id:scoringResultId, model_revision_id:modelRevisionId}=result;
   const [model, setModel] = useState<ModelRevision | null>(null);
   const [modelError, setModelError] = useState("");
   const [experimentError, setExperimentError] = useState("");
   const [modelReload, setModelReload] = useState(0);
   useEffect(() => {
-    if (!modelRevisionId) return;
     let active = true;
     setModel(null); setModelError("");
     void request<ModelRevision>("/api/ml/models/" + encodeURIComponent(modelRevisionId))
@@ -59,7 +61,6 @@ export function ObservationInvestigation({
   const missing = Object.entries(candidate.features).filter(([, value]) => value === null || !Number.isFinite(value));
   function referenceLabel(name: string): string {
     if (referenceMap?.has(name)) return format(referenceMap.get(name));
-    if (!modelRevisionId) return "모델 버전 없음";
     if (modelError) return "조회 오류";
     if (!model) return "조회 중";
     return "비교 기준 없음";
@@ -88,7 +89,7 @@ export function ObservationInvestigation({
       : <p className="observation-meta">
             {candidate.observed_at && <span title={candidate.observed_at}>
               관측 시각 <strong>{formatObservedAt(candidate.observed_at)}</strong></span>}
-            {candidate.observation_id && <span>원본 관측치 ID <strong>{candidate.observation_id}</strong></span>}
+            {candidate.observation_id && <span title={candidate.observation_id}>관측 ID <strong>{candidate.observation_id.slice(0,8)}…</strong></span>}
             <span>결과 행 #{candidate.row_index.toLocaleString("ko-KR")}</span>
 
           </p>}
@@ -99,11 +100,11 @@ export function ObservationInvestigation({
       }}>입력 실험</button>
       {experimentError && <p role="alert">{experimentError}</p>}
     </div>}
+    <SourceObservation result={result} candidate={candidate} onOpenDataset={onOpenDataset}/>
     <section className="observation-features" aria-label="관측된 입력 특성">
       {model && <FeatureProfile model={model} values={candidate.features} />}
       {missing.length > 0 && <p className="hint">결측·비유효 입력 · {missing.length}개</p>}
-      {!modelRevisionId && <p className="hint">모델 버전 미기록</p>}
-      {modelRevisionId && !model && !modelError &&
+      {!model && !modelError &&
         <p role="status">학습 기준 조회 중</p>}
       {modelError && <div className="notice-blocked" role="alert">
         <p>학습 중앙값 조회 실패: {modelError}</p>

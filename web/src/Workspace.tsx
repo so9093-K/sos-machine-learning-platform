@@ -2,7 +2,7 @@ import "./data-workbench.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { needsTimeOrder } from "./feature-utils";
 import { useFeatureEditor } from "./useFeatureEditor";
-import { FeaturePanel } from "./FeaturePanel";
+import { FeaturePanel, ObservationIdPreparation } from "./FeaturePanel";
 import { useIcebergConnector } from "./useIcebergConnector";
 import { request, jsonPost, submitJob, describeError, type ErrorNotice } from "./api";
 import { ErrorNotice as ErrorNoticeView } from "./ErrorNotice";
@@ -101,7 +101,9 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
     navigateWithContext("scoring", { modelId, datasetId });
   }
   /** 모델 입력 불일치를 데이터 준비에서 맞추도록 적용할 모델과 Dataset을 함께 넘긴다. */
-  function prepareModelInput(datasetId: string, modelId: string) {
+  const [identityPreparationTarget,setIdentityPreparationTarget]=useState<string|null>(null);
+  function prepareModelInput(datasetId: string, modelId: string, focus?: "observation") {
+    setIdentityPreparationTarget(focus==="observation"?datasetId:null);
     setSelected(datasetId);
     navigateWithContext("preparation", { datasetId, modelId });
   }
@@ -264,6 +266,16 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
       const job = await submitJob<Job>("/api/jobs",
         { dataset_id: selected, kind, ...(kind === "transform" ? { transform } : {}) });
       await showSubmittedJob(job, "작업을 접수했습니다. 실행 상태와 결과를 확인할 수 있습니다.");
+    });
+  }
+  async function createObservationIds(column: string) {
+    if (!selected || !canRun || busy || !column || columnNames.includes(column)) return;
+    await withFeedback(async () => {
+      const job = await submitJob<Job>("/api/jobs", {
+        kind: "transform", dataset_id: selected, transform: {observation_id_column: column},
+      });
+      setIdentityPreparationTarget(null);
+      await showSubmittedJob(job, "관측 ID 생성 작업을 접수했습니다.");
     });
   }
   async function openJobDataset(datasetId: string) {
@@ -444,6 +456,8 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
             columns={schemaColumns(preview.schema)} steps={steps}
             transformed={editor.featurePreview ? schemaColumns(editor.featurePreview.schema) : null}
             onAddSteps={editor.appendSteps} />}
+          {canRun && preview && <ObservationIdPreparation key={selected} columnNames={columnNames}
+            focus={identityPreparationTarget===selected} busy={busy} onCreate={column=>void createObservationIds(column)}/>}
           {preview && <FeaturePanel editor={editor}
             columnNames={columnNames} busy={busy} canRun={canRun}
             onSubmit={() => void submit("transform")} preview={preview} />}
