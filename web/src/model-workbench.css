@@ -39,7 +39,8 @@ button.pg-origin-link.ghost { font-size:var(--sos-caption-size); color:var(--sos
 .pg-feature-table tbody tr.is-changed:not(.pg-reference-row) { background:var(--sos-accent-bg); }
 .pg-feature-table tbody tr.is-changed th { box-shadow:inset 2px 0 var(--sos-accent); }
 .pg-feature-table tbody tr[data-expanded="true"] { background:var(--sos-raised); }
-.pg-feature-table .pg-feature-label.ghost { display:flex; text-align:left; gap:5px; width:100%; min-height:33px; padding:3px 0; align-items:flex-start; }
+/* 표 머리글 공통의 nowrap을 물려받으면 좁은 폭에서 이름이 원본값 칸을 덮는다. */
+.pg-feature-table .pg-feature-label.ghost { display:flex; text-align:left; gap:5px; width:100%; min-height:33px; padding:3px 0; align-items:flex-start; white-space:normal; }
 .pg-feature-label > svg { color:var(--sos-muted); flex-shrink:0; margin-top:3px; }
 .pg-feature-label > svg.closed { transform:rotate(-90deg); }
 .pg-feature-label > span { min-width:0; display:grid; gap:2px; }

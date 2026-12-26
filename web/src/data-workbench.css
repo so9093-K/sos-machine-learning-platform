@@ -51,7 +51,6 @@
 .dw-query-result { display:grid; gap:10px; }
 .dw-query-result .table-scroll { max-height:460px; }
 .dw-query-result table th { position:sticky; top:0; z-index:1; white-space:nowrap; }
-.dw-query-result table td { max-width:260px; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
 .dw-query-tools .column-picks,.dw-prepare-editor .column-picks { max-height:180px; overflow:auto; display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:6px; }
 .dw-prepare { display:grid; gap:16px; }
 .dw-prepare-editor { display:grid; gap:14px; }
@@ -107,7 +106,8 @@
 .dw-grid th:not(.dw-row-index),.dw-grid td:not(.dw-row-index) { min-width:136px; max-width:230px; }
 .dw-grid th .dw-select-link { color:var(--sos-text); white-space:normal; word-break:keep-all; overflow-wrap:anywhere; min-width:100%; font-size:14px; line-height:1.45; }
 .dw-grid th small { font-size:12px; }
-.dw-grid td:not(.dw-row-index) { font-variant-numeric:tabular-nums; }
+/* 최대 폭보다 긴 값은 옆 칸을 덮지 않게 줄인다. 전체 값은 title과 행 상세에서 확인한다. */
+.dw-grid td:not(.dw-row-index) { overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; }
 .dw-grid th.dw-row-index,.dw-grid td.dw-row-index { min-width:52px; max-width:52px; }
 .data-workbench > .tabbar { margin:2px 0 8px; }
 
