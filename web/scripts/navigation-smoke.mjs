@@ -155,6 +155,23 @@ try {
     { name: "a", dtype: "Int64" }, { name: "b", dtype: "String" }, { name: "c", dtype: "Float64" },
     { name: "d", dtype: "Int64" },
   ], [{ op: "cast", column: "a", dtype: "Float64" }]), [{ op: "cast", column: "b", dtype: "Float64" }]);
+  // 치우친 분포에서도 P50 근처를 고를 수 있고, 정수 입력은 한 칸마다 값이 바뀐다.
+  const { featureSliderStops, nearestStop } = await vite.ssrLoadModule("/src/feature-scale.ts");
+  for (const [range, integer] of [
+    [{ p10: 205, p50: 102562, p90: 64070774.8 }, true], [{ p10: 0, p50: 18211.1, p90: 4583000 }, false],
+    [{ p10: -8, p50: -1, p90: 0 }, false], [{ p10: 1, p50: 2, p90: 18 }, true], [{ p10: 0, p50: 0, p90: 5 }, true],
+  ]) {
+    const stops = featureSliderStops(range, integer);
+    assert.equal(stops[0], range.p10);
+    assert.equal(stops.at(-1), integer ? Math.floor(range.p90) : range.p90);
+    assert.ok(stops.includes(range.p50));
+    assert.ok(stops.every((stop, index) => index === 0 || stop > stops[index - 1]));
+    if (integer) assert.ok(stops.every(Number.isInteger));
+  }
+  const duration = featureSliderStops({ p10: 205, p50: 102562, p90: 64070774.8 }, true);
+  assert.ok(Math.abs(nearestStop(duration, 102562) / (duration.length - 1) - 0.5) < 0.1);
+  assert.deepEqual(featureSliderStops({ p10: 1, p50: 2, p90: 5 }, true), [1, 2, 3, 4, 5]);
+  assert.deepEqual(featureSliderStops({ p10: 0, p50: 0, p90: 0 }, true), []);
   const { createStep } = await vite.ssrLoadModule("/src/feature-utils.ts");
   assert.deepEqual(createStep("null_non_finite", "Flow Bytes/s", ""), { op: "null_non_finite", column: "Flow Bytes/s" });
   assert.deepEqual(createStep("rename", " a ", "a"), { op: "rename", column: " a ", alias: "a" });

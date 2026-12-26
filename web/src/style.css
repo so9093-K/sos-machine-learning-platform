@@ -1230,7 +1230,7 @@ button.ghost.missing-toggle[aria-pressed="true"] { background:var(--sos-raised);
 .feature-exact { width:min(52%,175px); display:flex; align-items:center; gap:5px; font-size:11px; color:var(--sos-muted); }
 .feature-exact input { width:100%; padding:5px 7px; font-size:13px; }
 button.ghost.feature-value { color:var(--sos-text); background:var(--sos-field); border:1px solid var(--sos-border);
-  font-size:13px; font-weight:650; padding:5px 9px; min-height:32px; font-variant-numeric:tabular-nums; text-align:right; max-width:52%; overflow-wrap:anywhere; }
+  font-size:13px; font-weight:650; padding:5px 9px; min-height:32px; font-variant-numeric:tabular-nums; text-align:right; }
 .feature-value span { color:var(--sos-muted); margin-left:4px; }
 .feature-range,.range-track { position:relative; min-width:0; }
 input[type="range"] { height:24px; margin:0; padding:0; width:100%; background:transparent; border:0; accent-color:var(--sos-accent); cursor:pointer; }
