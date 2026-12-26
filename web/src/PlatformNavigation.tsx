@@ -13,6 +13,7 @@ export type MLNavigationContext = {
   datasetId?: string; modelId?: string; scoringId?: string; observationRow?: number;
   dataJobId?: string;
   mlJobId?: string;
+  playgroundJobId?: string;
   dataJobKind?: "data" | "exploration";
   /** 학습 유형·분석 과제 화면의 분류 ID. */
   taxonomyId?: string;
@@ -48,7 +49,8 @@ function contextAt(tab: WorkspaceTab, search: string): MLNavigationContext {
       ...(params.get("model") ? { modelId: params.get("model")! } : {}),
       ...(tab === "playground" && params.get("topic") ? { topicId: params.get("topic")! } : {}),
       ...(tab === "playground" && scoringId && Number.isSafeInteger(observationRow)
-        ? { scoringId, observationRow } : {}) };
+        ? { scoringId, observationRow }
+        : tab === "playground" && params.get("experiment") ? { playgroundJobId: params.get("experiment")! } : {}) };
   }
   if (DATA_TABS.includes(tab)) {
     return { datasetId: params.get("dataset") ?? "",
@@ -81,7 +83,7 @@ export function contextPath(tab: WorkspaceTab, context: MLNavigationContext): st
   if (tab === "playground" && context.scoringId && context.observationRow !== undefined &&
       Number.isSafeInteger(context.observationRow) && context.observationRow >= 0) {
     params.set("scoring", context.scoringId); params.set("row", String(context.observationRow));
-  }
+  } else if (tab === "playground" && context.playgroundJobId) params.set("experiment", context.playgroundJobId);
   if (context.datasetId && DATASET_CONTEXT_TABS.includes(tab)) params.set("dataset", context.datasetId);
   const base = TAXONOMY_TABS.includes(tab) && context.taxonomyId
     ? `${paths[tab]}/${encodeURIComponent(context.taxonomyId)}`
@@ -142,6 +144,10 @@ export function routeAt(pathname: string, search: string): WorkspaceRoute {
         catch { break; }
       }
     }
+  }
+  if (pathname === paths.explanations) {
+    const scoringId = new URLSearchParams(search).get("scoring");
+    return { tab: "scoring", resource: scoringId ? { kind: "scoring", id: scoringId } : null, context: {} };
   }
   if (pathname === paths.topic) return { tab: "ml", resource: null, context: inputDatasetContext(new URLSearchParams(search)) };
   const tab = (Object.keys(paths) as WorkspaceTab[]).find(key => paths[key] === pathname);
@@ -265,8 +271,8 @@ const groups: ReadonlyArray<{ title: string; items: NavItem[]; taxonomy?: boolea
     { tab: "understanding", label: "데이터 탐색" },
     { tab: "preparation", label: "데이터 준비" },
   ] },
-  { title: "머신러닝", taxonomy: true, items: [{ tab: "ml", label: "모델 탐색" },
-    { tab: "scoring", label: "분석 및 결과" }] },
+  { title: "모델 및 분석", taxonomy: true, items: [{ tab: "ml", label: "모델 탐색" },
+    { tab: "scoring", label: "분석 결과" }] },
   { title: "활동", items: [{ tab: "jobs", label: "작업 이력" }] },
   { title: "운영", items: [
     { tab: "serving", label: "온라인 서빙" },
@@ -279,10 +285,9 @@ const modelTools: ReadonlyArray<NavItem> = [
   { tab: "scoring", label: "관측값 탐색" },
   { tab: "policies", label: "판정 기준" },
   { tab: "evaluations", label: "평가" },
-  { tab: "explanations", label: "점수 설명" },
 ];
 export function isModelsArea(tab: WorkspaceTab): boolean {
-  return ["ml", ...modelTools.map(item => item.tab)].includes(tab);
+  return ["ml", "explanations", ...modelTools.map(item => item.tab)].includes(tab);
 }
 
 /** 모델 적용 이후의 결과 도구는 모델 활용 문맥 안에서 제공한다. */
@@ -340,7 +345,7 @@ export function PlatformNavigation({ active, onNavigate, canInspectStorage, canV
       : canViewDataset;
   return <nav className="global-nav platform-nav" aria-label="플랫폼 메뉴">
     {groups.filter(group => group.items.some(visible))
-      .map(group => <div className="platform-nav-group" key={group.title || "home"}>
+      .map(group => <div className="platform-nav-group" key={group.title}>
       {group.title && <span className="section-title">{group.title}</span>}
       {group.items.filter(visible).map(item => <a key={item.tab} href={hrefFor(item.tab)}
         className="workspace-link" aria-current={isCurrent(item.tab) ? "page" : undefined}

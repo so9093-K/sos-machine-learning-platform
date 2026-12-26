@@ -4,7 +4,6 @@ import { describeError, formatError, request, type ErrorNotice as Notice } from 
 import { ErrorNotice } from "./ErrorNotice";
 import { usePagedJobs } from "./usePagedJobs";
 import { MLScoringPanel } from "./MLScoringPanel";
-import { FeatureResultDetails } from "./FeatureResultDetails";
 import { ScoringObservationExplorer } from "./ScoringObservationExplorer";
 import { ShapContributionChart } from "./ShapExplanation";
 import { SensitivityChart } from "./FeatureSensitivity";
@@ -18,10 +17,9 @@ import {
   algorithmLabel, explanationMethodLabel, formatRecordedAt, jobStatusLabel, modelVersionLabel,
   scoreDirectionLabel,
 } from "./display-format";
-import { ModelServingPanel } from "./ModelServingPanel";
-import { ModelCreationEvidence, modelCreatedLabel, modelImportSource } from "./ModelCreationEvidence";
-import { ModelEvaluationEvidence } from "./ModelEvaluationEvidence";
-import { canApplyModel, ModelOfferingPanel, modelAvailableForNewWork, useModelOffering } from "./ModelOffering";
+import { ModelDetail } from "./ModelDetail";
+import { modelCreatedLabel } from "./ModelCreationEvidence";
+import { canApplyModel, modelAvailableForNewWork, useModelOffering } from "./ModelOffering";
 import { EvaluationSummary } from "./EvaluationSummary";
 import {
   jobConditionLabel, jobModelId, policyConditionLabel, reviewedLabel, useEvaluationPolicies, useModelNames,
@@ -114,9 +112,10 @@ export function ExplanationEvidence({ result }: { result: ExplanationResult }) {
 
 /** 불변 ID로 직접 조회하므로 목록 첫 페이지나 이전 학습 화면을 요구하지 않는다. */
 export function MLResourceDetail({ kind, id, onNavigateResult, onOpenResource, onScoring, onTryModel, onTryObservation, canRun, canCancel,
-  canManageModel = false, isAdministrator = false, onOpenModelCatalog, onOpenServing }: {
+  canManageModel = false, isAdministrator = false, onOpenModelCatalog, onOpenServing, topics = null }: {
   onNavigateResult: (tab: WorkspaceTab, context: MLNavigationContext) => void;
   kind: MLResourceKind; id: string; onOpenResource: OpenResource;
+  topics?: readonly AnalysisTopic[] | null;
   onScoring: (modelId: string) => void;
   onTryModel: (model: ModelRevision) => void;
   onTryObservation: (modelId: string, datasetId: string, scoringId: string, rowIndex: number) => void;
@@ -168,79 +167,18 @@ export function MLResourceDetail({ kind, id, onNavigateResult, onOpenResource, o
   // 주소의 임의 쿼리 대신 조회한 결과가 참조하는 점수만 전달한다.
   const scoringId = "scoring_result_id" in data ? data.scoring_result_id : undefined;
   // 화면 제목은 셸이 보이므로 여기서는 생성 시각만 덧붙인다.
-  return <section className={"panel ml-resource-detail" + (kind === "scoring" ? " scoring-detail" : "")}>
+  return <section className={kind === "model" ? "ml-resource-detail md-resource" : "panel ml-resource-detail" + (kind === "scoring" ? " scoring-detail" : "")}>
     {scoringId && (kind === "evaluation" || kind === "policy" || kind === "explanation") &&
       <ModelAreaNavigation active={kind === "evaluation" ? "evaluations" : kind === "policy" ? "policies" : "explanations"}
         resource={{ kind: "scoring", id: scoringId }} context={{ scoringId }}
         onOpenScoring={id => onOpenResource("scoring", id)}
         onNavigate={tab => tab === "scoring" ? onOpenResource("scoring", scoringId) : onNavigateResult(tab, { scoringId })} />}
     {kind !== "model" && kind !== "scoring" && <p className="ml-resource-created">생성 {formatRecordedAt(data.created_at)}</p>}
-    {kind === "model" && (() => {
-      const m = data as ModelRevision;
-      const creation = canReadCreation && m.creation_evidence_visible ? m : null;
-      const imported = creation ? modelImportSource(creation) : null;
-      return <>
-        <div className="ml-resource-summary">
-          <h3>제공 설명</h3>
-          {modelOffering.offering?.description
-            ? <p className="model-offering-description model-offering-purpose">{modelOffering.offering.description}</p>
-            : modelOffering.offering && <p className="muted">아직 작성된 제공 설명이 없습니다.</p>}
-          <p className="model-card-meta">{algorithmLabel(m.algorithm)} · {modelCreatedLabel(m)} {formatRecordedAt(m.created_at)}</p>
-          {m.lifecycle_state !== "Active" && <p>{m.lifecycle_state === "Deleting"
-            ? "모델 파일을 삭제 중입니다. 현재 새 점수화에 사용할 수 없습니다."
-            : "모델 파일이 삭제됐습니다. 과거 실행 근거만 남아 있습니다."}</p>}
-          <div className="ml-resource-actions">
-            <button disabled={!m.playground_supported || modelOffering.offering === null || modelOffering.loading ||
-              Boolean(modelOffering.error) || !canApplyModel(modelOffering.offering)}
-              onClick={() => onTryModel(m)}>Playground →</button>
-            <button className="secondary" disabled={!canRun || modelOffering.offering === null || modelOffering.loading ||
-              Boolean(modelOffering.error) || !canApplyModel(modelOffering.offering)}
-              onClick={() => onScoring(m.id)}>데이터 분석 →</button>
-          </div>
-        </div>
-        {!canRun && <p className="hint">조회 전용 · 점수 계산에는 작업 실행 권한이 필요합니다.</p>}
-        <section className="model-input-contract" aria-labelledby={`model-input-${m.id}`}>
-          <h3 id={`model-input-${m.id}`}>입력 조건</h3>
-          <p>숫자형 Feature {m.features.length.toLocaleString("ko-KR")}개를 아래 이름·자료형 그대로 요구합니다.
-            Dataset 컬럼 순서는 달라도 되며, 값은 자동으로 변환하지 않습니다.</p>
-          <FeatureResultDetails key={m.id} summary={`필수 Feature · ${m.features.length}개`}
-            columns={["입력 순서", "자료형"]} rows={m.features.map((feature, index) => ({
-              feature, values: [index + 1, Array.isArray(m.runtime.feature_dtypes)
-                ? String(m.runtime.feature_dtypes[index] ?? "미확인") : "미확인"],
-            }))} />
-        </section>
-        <ModelEvaluationEvidence key={`evaluation:${m.id}`} modelId={m.id} onOpenResource={onOpenResource}
-          supplierEvidenceVisible={isAdministrator ? true : modelOffering.offering ? modelOwned : null} />
-        {creation && <dl className="ml-resource-fields">
-          {imported
-            ? <Field label="MLflow 모델 버전">{imported.mlflow_model} v{imported.mlflow_version}</Field>
-            : <Field label="학습 Dataset">{datasetName}</Field>}
-        </dl>}
-        <ModelCreationEvidence key={m.id} model={m}
-          datasetName={creation && !imported ? datasetName : null} />
-        <ModelOfferingPanel model={m} offering={modelOffering.offering} error={modelOffering.error}
-          loading={modelOffering.loading} canManage={canManageModel && (modelOwned || isAdministrator)}
-          onRetry={modelOffering.reload} onSaved={state => { modelOffering.accept(state); modelOffering.reload(); }}
-          onOpenCatalog={onOpenModelCatalog} />
-        <ModelServingPanel key={`serving:${m.id}`} model={m}
-          canManage={canManageModel && Boolean(modelOffering.offering) && !modelOffering.error && !modelOffering.loading && (modelOwned || isAdministrator)}
-          onOpenServing={onOpenServing} />
-        <details className="ml-resource-evidence">
-          <summary>{creation ? `모델 버전 · ${imported ? "연결" : "학습"} 작업 · 실행 환경` : "모델 버전 및 실행 환경"}</summary>
-          <dl className="ml-resource-fields">
-            <Field label="모델 판본 ID">{m.id}</Field>
-            {creation && (imported
-              ? <Field label="MLflow 출처">{imported.mlflow_model} v{imported.mlflow_version}
-                  {imported.run_id ? ` · Run ${imported.run_id}` : ""}</Field>
-              : <Field label="Dataset ID · 판본">{creation.dataset_id} · {creation.dataset_version}</Field>)}
-            {creation && <Field label={imported ? "연결 Job" : "학습 Job"}>{creation.job_id}</Field>}
-            {creation && <Field label="학습 매개변수">{Object.entries(creation.params)
-              .map(([name, value]) => `${name}=${JSON.stringify(value)}`).join(", ") || "기록 없음"}</Field>}
-            <Field label="Runtime">{String(m.runtime.scikit_learn ?? "상세 근거 미확인")}</Field>
-          </dl>
-        </details>
-      </>;
-    })()}
+    {kind === "model" && <ModelDetail key={id} model={data as ModelRevision} topics={topics}
+      offeringState={modelOffering} datasetName={canReadCreation ? datasetName || null : null}
+      canReadCreation={canReadCreation} canRun={canRun} canManageModel={canManageModel} isAdministrator={isAdministrator}
+      onTryModel={onTryModel} onScoring={onScoring} onOpenResource={onOpenResource}
+      onOpenCatalog={onOpenModelCatalog} onOpenServing={onOpenServing} />}
     {kind === "scoring" && (() => {
       const r = data as ScoringResult;
       return <>
@@ -463,20 +401,18 @@ export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets,
 
 /** Scoring Result를 직접 선택해 정책·평가·설명을 독립 실행한다. */
 export function DecisionWorkspace({ view, preferredScoringId, canRun, canCancel,
-  onOpenResource, onScoringSelected, onNavigate, onTryScoredRow, datasets = [], topics }: {
+  onOpenResource, onScoringSelected, onNavigate, datasets = [], topics }: {
   topics: readonly AnalysisTopic[] | null;
-  view: DecisionView; preferredScoringId: string; datasets?: Dataset[];
+  view: Exclude<DecisionView, "explanation">; preferredScoringId: string; datasets?: Dataset[];
   canRun: boolean; canCancel: boolean; onOpenResource: OpenResource;
   onScoringSelected: (id: string) => void;
   onNavigate: (tab: "scoring") => void;
-  onTryScoredRow: (modelId: string, scoringId: string, rowIndex: number, datasetId: string) => void;
 }) {
   const scores = usePagedJobs("ml_score");
   const policies = usePagedJobs("ml_policy");
   const evaluations = usePagedJobs("ml_evaluate");
-  const explanations = usePagedJobs("ml_explain");
   const evaluationPolicies = useEvaluationPolicies(evaluations.items);
-  const histories = { policy: policies, evaluation: evaluations, explanation: explanations };
+  const histories = { policy: policies, evaluation: evaluations };
   const history = histories[view];
   // 주소에 확정된 결과 참조가 실제 선택이다. ID 입력칸에는 아직 제출하지 않은 초안만 둔다.
   const [draftScoringId, setDraftScoringId] = useState(preferredScoringId);
@@ -520,6 +456,7 @@ export function DecisionWorkspace({ view, preferredScoringId, canRun, canCancel,
   })();
   const config = resultConfig[view];
   const currentScoring = scoring?.id === preferredScoringId ? scoring : null;
+  const relevantHistory = currentScoring ? history.items.filter(job => job.spec.scoring_result_id === currentScoring.id) : history.items;
   return <div className="ml-resource-workspace">
     <section className="panel result-context">
       {currentScoring ? <div className="result-context-head">
@@ -560,23 +497,17 @@ export function DecisionWorkspace({ view, preferredScoringId, canRun, canCancel,
       {scores.nextCursor && <button className="secondary"
         onClick={() => void scores.loadMore().catch(e => setError(formatError(e)))}>이전 점수 결과 조회</button>}
       {!preferredScoringId && <div className="steps">
-        <p className="hint">평가·판정·설명은 이미 계산된 점수 결과를 독립적으로 재사용합니다.
-          기존 결과 ID를 선택하거나 먼저 모델 점수를 계산하세요.</p>
+        <p className="hint">분석 결과를 선택해 이어서 작업하거나 새로운 데이터에 모델을 적용할 수 있습니다.</p>
         <button type="button" className="secondary" onClick={() => onNavigate("scoring")}>
-          모델 점수화 화면으로 →
+          데이터 분석 시작 →
         </button>
       </div>}
       </>}
     </section>
     {currentScoring && <section className="panel">
-      {view === "explanation" ? <ScoringObservationExplorer key={currentScoring.id} result={currentScoring}
-        canRun={canRun} canCancel={canCancel} onOpenResource={onOpenResource}
-        onTryObservation={(_features, rowIndex, _score, scoringId, modelId, datasetId) => {
-          onTryScoredRow(modelId, scoringId, rowIndex, datasetId); return null;
-        }} /> :
       <MLDecisionPanel key={currentScoring.id + view} scoring={currentScoring} view={view}
         canRun={canRun} canCancel={canCancel}
-        onOpenResult={(kind,id) => onOpenResource(kind,id)} />}
+        onOpenResult={(kind,id) => onOpenResource(kind,id)} />
     </section>}
     <section className="panel">
       <div className="panel-head"><div><h2>작업 이력</h2>
@@ -592,7 +523,7 @@ export function DecisionWorkspace({ view, preferredScoringId, canRun, canCancel,
             결과 열기 →
           </button>}
         </div>)}
-        {history.items.length === 0 && <p className="muted">조회된 {config.title} Job이 없습니다.</p>}
+        {relevantHistory.length === 0 && <p className="muted">현재 조회 범위에 {config.title} 결과가 없습니다.</p>}
       </div>
       {history.nextCursor && <button className="secondary"
         onClick={() => void history.loadMore().catch(e => setError(formatError(e)))}>이전 결과 조회</button>}

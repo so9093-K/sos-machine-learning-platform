@@ -187,3 +187,34 @@ button.model-selection-row+button.model-selection-row { border-top:1px solid var
 .pg-compare-select > span { flex-shrink:0; color:var(--sos-muted); font-size:var(--sos-caption-size); }
 .pg-compare-select > .wb-select-trigger { flex:1; min-width:0; }
 .pg-result-origin { display:block; color:var(--sos-muted); font-size:var(--sos-caption-size); overflow-wrap:anywhere; }
+
+/* 모델 활용의 목적·입출력과 다음 행동을 한 눈에 보여 준다. */
+.model-usage-header { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px 20px; align-items:start; padding:0 0 14px; }
+.model-usage-identity { min-width:0; display:grid; gap:7px; }
+.model-usage-identity .experience-context { margin:0; }
+.model-usage-name { display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-width:0; }
+.model-usage-name h2 { font-size:20px; margin:0; }
+.model-usage-identity > p { color:var(--sos-muted); max-width:70ch; margin:0; line-height:1.55; }
+.model-usage-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:6px; padding-top:4px; }
+.model-usage-actions .wb-select-trigger { max-width:240px; }
+.model-usage-contract { grid-column:1/-1; display:grid; grid-template-columns:minmax(0,1.7fr) minmax(0,1fr); border-block:1px solid var(--sos-border); padding:10px 0; margin:0; }
+.model-usage-contract > div { padding:2px 14px; min-width:0; }
+.model-usage-contract > div:first-child { padding-left:0; }
+.model-usage-contract > div+div { border-left:1px solid var(--sos-border); }
+.model-usage-contract dt { color:var(--sos-muted); font-size:var(--sos-caption-size); margin:0 0 4px; }
+.model-usage-contract dd { margin:0; line-height:1.45; overflow-wrap:anywhere; font-size:var(--sos-label-size); }
+.pg-input-hint,.pg-score-interpretation,.pg-learning-reference > p { font-size:var(--sos-caption-size); color:var(--sos-muted); line-height:1.6; margin:0; }
+.pg-input-hint strong { color:var(--sos-text); font-weight:550; }
+.pg-start-result { display:grid; align-content:start; justify-items:start; gap:9px; padding:3px 0 14px; border-bottom:1px solid var(--sos-border); }
+.pg-result-kicker { color:var(--sos-accent); font-size:var(--sos-caption-size); font-weight:600; }
+.pg-start-result h3 { font-size:19px; margin:0; line-height:1.4; }
+.pg-start-result p { color:var(--sos-muted); font-size:var(--sos-label-size); margin:0; line-height:1.55; }
+.pg-start-result > button { display:inline-flex; align-items:center; gap:6px; margin-top:2px; }
+.pg-learning-reference { display:grid; gap:7px; }
+@container workbench (max-width:680px) {
+  .model-usage-header { grid-template-columns:minmax(0,1fr); gap:10px; }
+  .model-usage-actions { justify-content:flex-start; }
+  .model-usage-contract { grid-template-columns:1fr; gap:7px; }
+  .model-usage-contract > div,.model-usage-contract > div:first-child { padding:0; }
+  .model-usage-contract > div+div { border-left:none; }
+}

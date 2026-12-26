@@ -9,6 +9,21 @@ import { checkModelDatasetInput, ModelDatasetCompatibility } from "./ModelDatase
 import { schemaColumns } from "./ModelInputPreparation";
 import type { Dataset, Job, JobSummary, JobPage, ModelRevision, Preview, ScoringObservations, ScoringResult } from "./types";
 
+/** 저장 실험을 URL과 입력 선택기 양쪽에서 동일한 계약으로 복원한다. */
+export async function loadPlaygroundExperiment(model: ModelRevision, jobId: string): Promise<ObservationExperiment> {
+  const detail = await request<Job>("/api/jobs/" + encodeURIComponent(jobId));
+  const score = detail.result?.anomaly_score;
+  if (detail.id !== jobId || detail.kind !== "ml_playground" || detail.status !== "Succeeded" ||
+      detail.spec.model_revision_id !== model.id || typeof score !== "number" || !Number.isFinite(score))
+    throw new Error("이 모델의 완료된 입력을 확인하지 못했습니다.");
+  const values = detail.spec.features;
+  if (!values || typeof values !== "object" || Array.isArray(values)) throw new Error("저장된 입력 정보가 없습니다.");
+  const prepared = observationInputForPlayground(model, values as Record<string, unknown>);
+  if (!prepared.fields) throw new Error("저장된 입력의 자료형을 확인하세요.");
+  return { id: "job:" + jobId, jobId, rowIndex: 0, modelRevisionId: model.id,
+    sourceName: "이전 실험 · " + formatRecordedAt(detail.created_at), fields: prepared.fields, originalScore: score, job: detail };
+}
+
 type SourceMode = "observations" | "dataset" | "history" | "manual";
 type JobKind = "ml_score" | "ml_playground";
 const ROW_LIMIT = 8;
@@ -129,17 +144,7 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
   async function historyInput(item: JobSummary) {
     setHistoryBusy(item.id); setHistoryError("");
     try {
-      const detail = await request<Job>("/api/jobs/" + encodeURIComponent(item.id));
-      const score = detail.result?.anomaly_score;
-      if (detail.id !== item.id || detail.kind !== "ml_playground" || detail.status !== "Succeeded" ||
-          detail.spec.model_revision_id !== model.id || typeof score !== "number" || !Number.isFinite(score))
-        throw new Error("이 모델의 완료된 입력을 확인하지 못했습니다.");
-      const values = detail.spec.features;
-      if (!values || typeof values !== "object" || Array.isArray(values)) throw new Error("저장된 입력 정보가 없습니다.");
-      const prepared = observationInputForPlayground(model, values as Record<string, unknown>);
-      if (!prepared.fields) throw new Error("저장된 입력의 자료형을 확인하세요.");
-      onSelectInput({ id: "job:" + item.id, jobId: item.id, rowIndex: 0, modelRevisionId: model.id,
-        sourceName: "이전 실험 · " + formatRecordedAt(item.created_at), fields: prepared.fields, originalScore: score, job: detail });
+      onSelectInput(await loadPlaygroundExperiment(model, item.id));
     } catch (cause) { setHistoryError(formatError(cause)); }
     finally { setHistoryBusy(""); }
   }

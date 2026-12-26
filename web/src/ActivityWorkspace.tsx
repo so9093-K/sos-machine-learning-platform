@@ -1,15 +1,15 @@
 import type { ReactNode } from "react";
 import { MLActivityPanel } from "./MLActivityPanel";
 import type { AnalysisTopic, Dataset } from "./types";
-import type { MLResourceKind, WorkspaceTab } from "./PlatformNavigation";
+import type { MLResourceKind } from "./PlatformNavigation";
 
 export type ActivityView = "data" | "ml";
 
 /** 데이터 작업과 모델 적용 작업을 작업 맥락별로 나눠 보인다. 조회·취소는 모두 공통 Job API를 쓴다. */
-export function ActivityWorkspace({ active, onChange, onNavigate, onOpenResource, datasets, topics, canCancel, selectedMLJobId, onSelectMLJob, children }: {
+export function ActivityWorkspace({ active, onChange, onOpenResource, onOpenExperiment, datasets, topics, canCancel, selectedMLJobId, onSelectMLJob, children }: {
   active: ActivityView;
   onChange: (view: ActivityView) => void;
-  onNavigate: (tab: WorkspaceTab) => void;
+  onOpenExperiment: (modelId: string, jobId: string) => void;
   onOpenResource: (kind: MLResourceKind, id: string) => void;
   datasets: Dataset[];
   topics: readonly AnalysisTopic[] | null;
@@ -30,7 +30,7 @@ export function ActivityWorkspace({ active, onChange, onNavigate, onOpenResource
       </button>
     </nav>
     {active === "data" ? children :
-      <MLActivityPanel onNavigate={onNavigate} onOpenResource={onOpenResource} canCancel={canCancel}
+      <MLActivityPanel onOpenExperiment={onOpenExperiment} onOpenResource={onOpenResource} canCancel={canCancel}
         datasets={datasets} topics={topics} selectedJobId={selectedMLJobId} onSelectJob={onSelectMLJob} />}
   </div>;
 }

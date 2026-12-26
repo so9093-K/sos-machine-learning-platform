@@ -227,6 +227,7 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
   const explanationAvailable = model.explanation_methods.includes("permutation_shap_median_v1");
   const editing = current && !playgroundInputMatchesResult(fields, current.features, model.features);
   const initialHistogram = !current ? modelTrainingHistogram(model) : null;
+  const referenceInput = !origin && inputName === "학습 중앙값";
   const runDisabled = !!busy || invalid.length > 0 || !canRun;
 
   function record(entry: Experiment) {
@@ -392,7 +393,7 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
     </div>
     <div className="model-lab-workspace">
       <form id="pg-input-form" className="pg-input model-lab-input-pane" onSubmit={event => { event.preventDefault(); void execute(); }}>
-        <div className="pg-pane-heading"><div><h2>입력</h2><small>{model.features.length}개 특성 · 원본값과 비교</small></div>
+        <div className="pg-pane-heading"><div><h2>관측 입력</h2><small>{model.features.length}개 특성 · 단일 관측</small></div>
           <div className="pg-actions pg-run-actions">
             <button type="button" className="secondary" onClick={() => setFields({ ...baseline })} disabled={!changed.length}><RotateCcw size={14} aria-hidden="true" /> 복원</button>
             <button type="submit" disabled={runDisabled}><Play size={14} aria-hidden="true" /> {busy === "run" ? "계산 중" : "점수 계산"}</button>
@@ -404,6 +405,7 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
           {origin && "scoringResultId" in origin && <button type="button" className="ghost pg-origin-link"
             onClick={() => onBackToAnalysis(origin.scoringResultId)}>원본 분석 <ArrowRight size={14} aria-hidden="true" /></button>}
         </div>
+        {referenceInput && <p className="pg-input-hint">학습 중앙값 기준 · 값 편집 또는 관측값 선택</p>}
         <div className="pg-feature-toolbar">
           <div className="pg-filter-tabs segmented-control" role="group" aria-label="특성 표시 범위">
             <button type="button" className="ghost" aria-pressed={activeFilter === "overview"}
@@ -463,9 +465,14 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
         </div>}
         {current ? <PlaygroundResult model={model} run={current} comparison={comparison} editing={Boolean(editing)}
           onEdit={editFeature} /> :
-          <><div className="pg-empty-output"><span>이상 점수</span><strong>—</strong>
-            <p>입력값을 확인한 뒤 점수를 계산할 수 있습니다.</p></div>
-            {initialHistogram && <ScoreDistribution histogram={initialHistogram} compact label="학습 점수 분포" />}</>}
+          <><div className="pg-start-result">
+            <span className="pg-result-kicker">모델 출력 · 이상 점수</span>
+            <h3>{busy === "run" ? "점수를 계산하는 중입니다" : "입력 점수 계산"}</h3>
+            <p>학습 패턴과의 차이를 이상 점수로 표시합니다. 입력값에 따른 점수 변화와 특성 기여도를 비교할 수 있습니다.</p>
+            <button type="submit" form="pg-input-form" disabled={runDisabled}><Play size={14} aria-hidden="true" /> {busy === "run" ? "계산 중" : "입력값으로 점수 계산"}</button>
+
+          </div>
+          {initialHistogram && <div className="pg-learning-reference"><ScoreDistribution histogram={initialHistogram} compact label="학습 데이터의 이상 점수" /><p>모델이 학습한 데이터에서 계산된 분포입니다. 현재 입력을 계산하면 결과의 위치를 함께 표시합니다.</p></div>}</>}
         {current && <div className="pg-actions pg-result-actions">
           {!current.job && <button type="button" className="secondary" disabled={!!busy} title="이 입력을 기록형 계산으로 보존" onClick={() => void execute("save")}>실험 저장</button>}
           {current.job && <span className="muted pg-saved"><Check size={14} aria-hidden="true" /> 저장됨</span>}

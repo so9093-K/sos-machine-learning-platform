@@ -5,7 +5,7 @@ import "./model-workbench.css";
 import { formatError, request } from "./api";
 import type { AnalysisTopic, DatasetColumns, ModelRevision } from "./types";
 import { checkModelDatasetInput, ModelDatasetCompatibility } from "./ModelDatasetCompatibility";
-import { algorithmLabel, formatRecordedAt, modelVersionLabel } from "./display-format";
+import { algorithmLabel, modelVersionLabel } from "./display-format";
 import { isTopicCompatible } from "./ModelLabTaxonomy";
 import { topicGuides, taskGuides } from "./ModelLabGuide";
 import { useOfferedModels } from "./useOfferedModels";
@@ -94,6 +94,8 @@ export function ModelCatalog({ onOpenModel, onScoreModel, onTryModel, canRun = f
       <div className="model-version-list">
         {shown.map(item => {
           const topic = topicFor(item.model);
+          const guide = topic ? topicGuides[topic.id] : undefined;
+          const description = guide?.summary ?? (item.model.output_type === "anomaly_score_v1" ? "학습된 패턴과 다른 관측을 이상 점수로 탐색합니다." : "모델의 입력과 출력 조건을 활용할 수 있습니다.");
           const blocked = Boolean(datasetId && (!currentSchema?.columns || !checkModelDatasetInput(item.model, currentSchema.columns).ready));
           return <article className="model-version-row catalog-model-row" key={item.model.id}
             aria-labelledby={`${headingPrefix}-${item.model.id}`} aria-describedby={`${headingPrefix}-${item.model.id}-purpose`}>
@@ -103,15 +105,15 @@ export function ModelCatalog({ onOpenModel, onScoreModel, onTryModel, canRun = f
                 <h3 id={`${headingPrefix}-${item.model.id}`} className="model-discovery-name">{topic?.name ?? algorithmLabel(item.model.algorithm)}</h3>
                 <span className="chip">{modelVersionLabel(item.model)}</span>
               </div>
-              <p id={`${headingPrefix}-${item.model.id}-purpose`} className="model-offering-description model-offering-purpose">{item.description}</p>
+              <p id={`${headingPrefix}-${item.model.id}-purpose`} className="catalog-usage-purpose">{description}</p>
               <div className="catalog-model-metadata"><span>{algorithmLabel(item.model.algorithm)}</span>
-                <span>{item.model.features.length}개 입력 특성</span><span>{formatRecordedAt(item.offered_at)} 제공</span></div>
+                <span>{item.model.features.length}개 입력 특성</span><span>{item.model.output_type === "anomaly_score_v1" ? "관측별 이상 점수" : item.model.output_type}</span></div>
               {datasetId && currentSchema?.columns && <ModelDatasetCompatibility compact model={item.model} columns={currentSchema.columns} />}
             </div>
             <div className="model-index-actions">
-              {onTryModel && item.model.playground_supported && <button type="button" className="secondary" onClick={() => onTryModel(item.model)}>
+              {onTryModel && item.model.playground_supported && <button type="button" className={canRun ? "" : "secondary"} onClick={() => onTryModel(item.model)}>
                 {canRun ? "Playground" : "Playground 정보"} <ArrowRight size={14} aria-hidden="true" /></button>}
-              <button className={canRun && !blocked ? "" : "secondary"} type="button" disabled={!canRun || blocked}
+              <button className="secondary" type="button" disabled={!canRun || blocked}
                 onClick={() => onScoreModel(item.model)}>{datasetId ? "선택 데이터에 적용" : "데이터에 적용"} <ArrowRight size={14} aria-hidden="true" /></button>
               <button type="button" className="ghost" onClick={() => onOpenModel(item.model.id)}>상세</button>
             </div>

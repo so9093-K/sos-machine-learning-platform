@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { ChevronDown, Database, FileUp, Globe } from "lucide-react";
+import { ChevronDown, ChevronRight, Database, FileUp, Globe } from "lucide-react";
 import { PublicDataImport } from "./PublicDataImport";
 import type { Dataset, UploadPolicy } from "./types";
 
@@ -62,7 +62,7 @@ export function DataSourceBar(props: Props) {
   function closePicker() { setPickerOpen(false); setSearch(""); trigger.current?.focus(); }
   return <div className="dw-source">
     <div className="dw-source-toolbar">
-      <div className="dw-picker" ref={picker} onKeyDown={event=> { if(event.key === "Escape") closePicker(); }}>
+      {selected ? <div className="dw-picker" ref={picker} onKeyDown={event=> { if(event.key === "Escape") closePicker(); }}>
         <button ref={trigger} className="secondary dw-picker-trigger" type="button" aria-expanded={pickerOpen}
           aria-controls="dw-dataset-picker" onClick={() => setPickerOpen(open => !open)}>
           <span className="muted">데이터셋</span><strong>{selectedDataset?.name ?? pendingLabel ?? "데이터 선택"}</strong><ChevronDown size={16} aria-hidden="true"/>
@@ -79,6 +79,7 @@ export function DataSourceBar(props: Props) {
           {selected && <button type="button" className="ghost" onClick={() => { onChoose(""); closePicker(); }}>선택 해제</button>}
         </div>}
       </div>
+      : <h2 className="dw-library-title">데이터셋</h2>}
       {canWrite && <div className="dw-source-actions" aria-label="데이터 추가">
         <button type="button" className={importMode === "file" ? "secondary active" : "secondary"} aria-expanded={importMode === "file"} onClick={() => setImportMode(value => value === "file" ? null : "file")}><FileUp size={16} aria-hidden="true"/>파일 등록</button>
         <button type="button" className={importMode === "public" ? "secondary active" : "secondary"} aria-expanded={importMode === "public"} onClick={() => setImportMode(value => value === "public" ? null : "public")}><Globe size={16} aria-hidden="true"/>공개 데이터</button>
@@ -109,6 +110,17 @@ export function DataSourceBar(props: Props) {
           </select></label>}
           <button type="button" disabled={busy || !existingTableName.trim()} onClick={onConnectExisting}>{snapshotId ? "선택한 Snapshot 연결" : "최신 Snapshot 연결"}</button>
         </div>}
+    </section>}
+    {!selected && <section className="dw-library" aria-label="데이터셋 목록">
+      <div className="dw-section-head"><span className="muted">등록 데이터 · {datasets.length.toLocaleString("ko-KR")}{hasMore ? "+" : ""}개</span>
+        <input type="search" aria-label="데이터셋 검색" placeholder="데이터셋 검색" value={search} onChange={event => setSearch(event.target.value)} />
+      </div>
+      {visible.map(item => <button className="ghost dw-library-row" type="button" key={item.id} onClick={() => { setSearch(""); setImportMode(null); onChoose(item.id); }}>
+        <Database size={18} aria-hidden="true"/><strong>{item.name}</strong>
+        <span>{item.kind === "iceberg" ? "Iceberg" : "파일"}</span><time dateTime={item.created_at}>{new Date(item.created_at).toLocaleDateString("ko-KR")}</time><ChevronRight size={16} aria-hidden="true"/>
+      </button>)}
+      {!visible.length && <p className="dw-library-empty muted" role="status">{loading ? "데이터셋 조회 중" : readError ? "데이터 목록 조회 실패" : search.trim() ? "검색 결과 없음" : canWrite ? "파일 등록 또는 데이터 가져오기" : "등록된 데이터셋 없음"}</p>}
+      {hasMore && <button type="button" className="secondary" disabled={busy} onClick={onLoadMore}>데이터셋 더 보기</button>}
     </section>}
   </div>;
 }

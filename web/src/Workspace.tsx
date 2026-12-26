@@ -16,8 +16,8 @@ import { UnderstandingPanel } from "./UnderstandingPanel";
 import type { Dataset, Job, Identity, ExplorationRequest, ModelRevision } from "./types";
 import { WorkspaceTabs, type DatasetTab } from "./WorkspaceTabs";
 import { nextNavigationContext, useWorkspaceNavigation, type WorkspaceTab } from "./PlatformNavigation";
-import { PlatformShell } from "./PlatformShell";
 import { PlatformOverview } from "./PlatformOverview";
+import { PlatformShell } from "./PlatformShell";
 import { ActivityWorkspace } from "./ActivityWorkspace";
 import { ModelExperience } from "./ModelExperience";
 import { AnalysisTaskPage, LearningTypePage, learningTypeGuides, taskGuides,
@@ -296,7 +296,7 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
           {error.reference && <small className="alert-reference">{error.reference}</small>}
         </div>
         <button onClick={() => setError(null)} aria-label="오류 닫기">×</button></div>}
-      {catalog.readError && ["overview", "understanding", "preview", "profile", "preparation", "topic"].includes(tab) &&
+      {catalog.readError && ["understanding", "preview", "profile", "preparation", "topic"].includes(tab) &&
         <div role="alert" className="alert error">
           데이터 목록을 확인하지 못했습니다. 현재 화면의 데이터 선택이 제한될 수 있습니다.
           <details><summary>문제 정보</summary>{catalog.readError}</details>
@@ -337,27 +337,18 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
         datasetSelected={Boolean(selected)} waitingForJob={tab === "jobs"}
         onReturn={() => { if (preparingModel.model) startScoring(preparingModel.model.id, selected); }}
         onDismiss={() => selectContext({ ...context, modelId: undefined })} />}
-      {tab === "overview" && <PlatformOverview
-        datasets={datasets.map(d => ({ id: d.id, name: d.name, kind: d.kind }))}
-        canViewModels={actor.capabilities.includes("job.read")}
-        canViewData={actor.capabilities.includes("dataset.read")}
-        canManageServing={actor.capabilities.includes("model.manage")}
-        canInspectStorage={canInspectStorage} canViewAudit={canViewAudit}
-        canWrite={canWrite} canPrepare={canRun}
-        onNavigate={setTab} topicItems={topicCatalog.items}
-        onOpenResult={id => openResource("scoring", id)}
-        onOpenJob={id => navigateWithContext("ml-jobs", { mlJobId: id })}
-        datasetsLoading={catalog.loading} datasetsError={Boolean(catalog.readError)}
-        onOpenDataset={id => chooseDataset(id, "understanding")} />}
+      {tab === "overview" && <PlatformOverview brandName={brandName} topics={topicCatalog.items} canViewModels={actor.capabilities.includes("job.read")} onNavigate={setTab} onOpenTopic={openTopic} />}
       {tab === "learning" && <LearningTypePage id={context.taxonomyId ?? ""} links={taxonomyLinks} catalog={topicCatalog} />}
       {tab === "task" && <AnalysisTaskPage id={context.taxonomyId ?? ""} links={taxonomyLinks} catalog={topicCatalog} />}
       {(tab === "topic" || tab === "playground") && <ModelExperience
         key={tab === "topic" ? topicId : "playground"} topicId={tab === "topic" ? topicId : undefined}
         preferredModelId={context.modelId}
-        onSelectModel={modelId => selectContext({ ...context, modelId, topicId: tab === "topic" ? context.topicId : undefined, scoringId: undefined, observationRow: undefined })}
+        onSelectModel={modelId => selectContext({ ...context, modelId, topicId: tab === "topic" ? context.topicId : undefined, scoringId: undefined, observationRow: undefined, playgroundJobId: undefined })}
         observationSource={context.scoringId && context.observationRow !== undefined
           ? { resultId: context.scoringId, rowIndex: context.observationRow } : undefined}
-        onClearObservation={() => selectContext({ ...context, scoringId: undefined, observationRow: undefined })}
+        onClearObservation={() => selectContext({ ...context, scoringId: undefined, observationRow: undefined, playgroundJobId: undefined })}
+        experimentJobId={context.playgroundJobId}
+        onClearExperiment={() => { if (context.playgroundJobId) selectContext({ ...context, scoringId: undefined, observationRow: undefined, playgroundJobId: undefined }); }}
         onBackToResult={id => openResource("scoring", id)}
         isAdministrator={actor.roles.includes("administrator")}
         canRun={canRun} canCancel={canCancel} canInfer={actor.capabilities.includes("model.infer")}
@@ -394,17 +385,6 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
         </ErrorNoticeView>
           : <p role="status">{requested.loading ? "선택한 Dataset을 불러오는 중입니다." : "선택한 Dataset의 접근 권한을 확인하고 있습니다."}</p>}
       </section>}
-      {!selected && isDataArea && <div className="empty">
-        <h2>{tab === "preparation" ? "데이터 준비 시작" : "첫 데이터 탐색"}</h2>
-        <p>{!canWrite
-          ? "조회 전용 계정입니다. 등록된 데이터셋을 선택할 수 있습니다."
-          : tab === "preparation"
-          ? "데이터 준비는 탐색 분석 없이도 시작할 수 있습니다. 파일을 가져오거나 기존 데이터셋을 선택하세요."
-          : "기존 데이터셋을 선택하거나 CSV·Parquet·탭 구분 TSV/TXT 파일을 등록하세요. Iceberg 테이블도 연결할 수 있습니다."}</p>
-        {canWrite && <button className="secondary" onClick={() => uploadRef.current?.click()}>
-          파일 선택 (CSV·Parquet·TSV·TXT)
-        </button>}
-      </div>}
       {dataset && isDataArea && <>
         <header className="dw-resource-header">
           <div className="dw-resource-identity">
@@ -488,7 +468,7 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
         onOpenModel={id => openResource("model", id)} onTryModel={tryModel}
         onScoreModel={model => startScoring(model.id)} />}
       {resource && <MLResourceDetail key={resource.kind + ":" + resource.id}
-        kind={resource.kind} id={resource.id} onOpenResource={openResource}
+        kind={resource.kind} id={resource.id} onOpenResource={openResource} topics={topicCatalog.items}
         onNavigateResult={navigateWithContext}
         canRun={canRun} canCancel={canCancel}
         canManageModel={actor.capabilities.includes("model.manage")} isAdministrator={actor.roles.includes("administrator")}
@@ -507,13 +487,12 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
         onModelSelected={modelId => selectContext({ ...context, modelId })} onNavigate={setTab}
         isAdministrator={actor.roles.includes("administrator")} canRun={canRun} canCancel={canCancel} onOpenResource={openResource}
         onPrepareInput={canRun ? prepareModelInput : undefined} />}
-      {(["policies","evaluations","explanations"] as Tab[]).includes(tab) && !resource &&
+      {(tab === "policies" || tab === "evaluations") && !resource &&
         <DecisionWorkspace
-          key={tab} view={tab === "policies" ? "policy" : tab === "evaluations" ? "evaluation" : "explanation"}
+          key={tab} view={tab === "policies" ? "policy" : "evaluation"}
           preferredScoringId={context.scoringId ?? ""}
           onScoringSelected={scoringId => selectContext({ ...context, scoringId })}
           onNavigate={setTab} canRun={canRun} canCancel={canCancel}
-          onTryScoredRow={(modelId, scoringId, observationRow, datasetId) => navigateWithContext("playground", { modelId, scoringId, observationRow, datasetId })}
           onOpenResource={openResource} datasets={datasets} topics={topicCatalog.items} />}
       {actor.capabilities.includes("model.manage") && tab === "serving" && <ServingOperations onOpenResource={openResource}
         canOpenOperatorTools={canInspectStorage || canViewAudit} />}
@@ -522,7 +501,7 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
       {(tab === "jobs" || tab === "ml-jobs") && <ActivityWorkspace
         active={tab === "ml-jobs" ? "ml" : "data"}
         onChange={view => setTab(view === "ml" ? "ml-jobs" : "jobs")}
-        onNavigate={setTab} onOpenResource={openResource} datasets={datasets}
+        onOpenResource={openResource} onOpenExperiment={(modelId, playgroundJobId) => navigateWithContext("playground", { modelId, playgroundJobId })} datasets={datasets}
         topics={topicCatalog.items} canCancel={canCancel} selectedMLJobId={context.mlJobId} onSelectMLJob={id => selectContext({ mlJobId: id })}>
         {tab === "jobs" && <JobsPanel jobs={[...dataJobs.jobs, ...dataJobs.explorations].sort((a, b) =>
           b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id))}

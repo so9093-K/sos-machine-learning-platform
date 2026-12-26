@@ -1,0 +1,206 @@
+import { useId, useState } from "react";
+import { ArrowRight, Box, Braces, Columns3, Database, Play, Search } from "lucide-react";
+import type { AnalysisTopic, ModelRevision } from "./types";
+import type { MLResourceKind } from "./PlatformNavigation";
+import { algorithmLabel, explanationMethodLabel, formatDtype, formatRecordedAt, modelVersionLabel } from "./display-format";
+import { activityFeatureLabel, featureUnit } from "./feature-presentation";
+import { isTopicCompatible } from "./ModelLabTaxonomy";
+import { topicGuides, taskGuides } from "./ModelLabGuide";
+import { modelCreatedLabel, ModelCreationEvidence } from "./ModelCreationEvidence";
+import { ModelEvaluationEvidence } from "./ModelEvaluationEvidence";
+import { canApplyModel, ModelOfferingPanel, type useModelOffering } from "./ModelOffering";
+import { PublishedEvaluations } from "./PublishedEvaluations";
+import { ModelServingPanel } from "./ModelServingPanel";
+import "./model-detail.css";
+
+type DetailView = "overview" | "io" | "evaluation" | "information" | "service";
+type DetailProps = {
+  model: ModelRevision;
+  topics: readonly AnalysisTopic[] | null;
+  offeringState: ReturnType<typeof useModelOffering>;
+  datasetName: string | null;
+  canReadCreation: boolean;
+  canRun: boolean;
+  canManageModel: boolean;
+  isAdministrator: boolean;
+  onTryModel: (model: ModelRevision) => void;
+  onScoring: (modelId: string) => void;
+  onOpenResource: (kind: MLResourceKind, id: string) => void;
+  onOpenCatalog: () => void;
+  onOpenServing: () => void;
+};
+function outputLabel(type: string): string {
+  return type === "anomaly_score_v1" ? "이상 점수" : type;
+}
+
+function InputSchema({ model }: { model: ModelRevision }) {
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(0);
+  const searchId = useId();
+  const dtypes = Array.isArray(model.runtime.feature_dtypes) ? model.runtime.feature_dtypes : [];
+  const rows = model.features.map((name, index) => ({
+    name, index, description: activityFeatureLabel(name), unit: featureUnit(name),
+    dtype: typeof dtypes[index] === "string" ? formatDtype(dtypes[index]) : "미기록",
+  }));
+  const term = search.trim().toLocaleLowerCase();
+  const matched = rows.filter(row => [row.name, row.description, row.dtype].some(value => value.toLocaleLowerCase().includes(term)));
+  const size = 12;
+  const count = Math.max(1, Math.ceil(matched.length / size));
+  const current = Math.min(page, count - 1);
+  return <section className="md-surface">
+    <div className="md-section-title"><div><h3>입력 특성</h3><p>이름과 자료형을 모델 입력에 맞춰 사용합니다.</p></div>
+      <span className="md-tag">{rows.length}개</span></div>
+    <div className="md-toolbar">
+      <label className="md-search" htmlFor={searchId}><Search size={16} aria-hidden="true" /><input id={searchId} type="search"
+        aria-label="입력 특성 검색" placeholder="특성 이름 또는 자료형" value={search}
+        onChange={event => { setSearch(event.target.value); setPage(0); }} /></label>
+      <span className="muted" role="status">{matched.length.toLocaleString("ko-KR")}개 항목</span>
+    </div>
+    <div className="table-scroll md-schema-scroll" tabIndex={0} role="region" aria-label="모델 입력 특성 표">
+      <table><thead><tr><th scope="col">#</th><th scope="col">특성</th><th scope="col">입력 이름</th><th scope="col">자료형</th><th scope="col">단위</th></tr></thead>
+        <tbody>{matched.slice(current * size, (current + 1) * size).map(row => <tr key={row.name}>
+          <td>{row.index + 1}</td><td>{row.description}</td><td><code>{row.name}</code></td><td>{row.dtype}</td><td>{row.unit || "—"}</td>
+        </tr>)}</tbody></table>
+      {!matched.length && <p className="md-empty">일치하는 특성 없음</p>}
+    </div>
+    {count > 1 && <div className="md-pagination">
+      <button type="button" className="secondary" disabled={current === 0} onClick={() => setPage(current - 1)}>이전</button>
+      <span>{current + 1} / {count}</span>
+      <button type="button" className="secondary" disabled={current + 1 === count} onClick={() => setPage(current + 1)}>다음</button>
+    </div>}
+    <p className="md-caption">데이터셋 컬럼 순서는 자유 · 특성 값은 자동으로 변환하지 않음</p>
+  </section>;
+}
+
+function ModelIO({ model, matchedTopic, compact = false }: {
+  model: ModelRevision; matchedTopic: AnalysisTopic | undefined; compact?: boolean;
+}) {
+  const anomaly = model.output_type === "anomaly_score_v1";
+  return <div className="md-io">
+    <article className="md-io-card">
+      <div className="md-io-label"><Columns3 size={17} aria-hidden="true" /><span>입력</span></div>
+      <strong className="md-io-value">{model.features.length.toLocaleString("ko-KR")}<small>개 특성</small></strong>
+      <p>{matchedTopic?.name ? "관측 단위의 숫자형 특성" : "모델이 요구하는 특성 벡터"}</p>
+      {!compact && <span className="md-caption">관측 1건 × {model.features.length}개 입력 특성</span>}
+    </article>
+    <div className="md-io-arrow" aria-hidden="true"><ArrowRight size={22} /></div>
+    <article className="md-io-card">
+      <div className="md-io-label"><Braces size={17} aria-hidden="true" /><span>출력</span></div>
+      <strong className="md-io-value">{outputLabel(model.output_type)}</strong>
+      <p>{anomaly ? "관측당 점수 1개 · 높을수록 이례적" : "모델에 기록된 출력 계약"}</p>
+      {!compact && <code>{anomaly ? "anomaly_score: number" : model.output_type}</code>}
+    </article>
+  </div>;
+}
+
+export function ModelDetail({ model, topics, offeringState, datasetName, canReadCreation, canRun,
+  canManageModel, isAdministrator, onTryModel, onScoring, onOpenResource, onOpenCatalog, onOpenServing }: DetailProps) {
+  const [view, setView] = useState<DetailView>("overview");
+  const tabsId = useId();
+  const { offering, error, loading, reload, accept } = offeringState;
+  const available = offering !== null && !loading && !error && canApplyModel(offering);
+  const manage = canManageModel && (offering?.owned === true || isAdministrator);
+  const manageServing = manage && Boolean(offering) && !error && !loading;
+  const matchedTopic = topics?.find(item => isTopicCompatible(model, item));
+  const guide = matchedTopic && topicGuides[matchedTopic.id];
+  const task = matchedTopic && taskGuides[matchedTopic.task_type];
+  const anomaly = model.output_type === "anomaly_score_v1";
+  const title = algorithmLabel(model.algorithm);
+  const published = offering?.published_evaluations ?? [];
+  const tabs: ReadonlyArray<[DetailView,string]> = [
+    ["overview", "개요"], ["io", "입출력"], ["evaluation", "평가"], ["information", "모델 정보"],
+    ["service", manage ? "연동 및 관리" : "서비스 연동"],
+  ];
+  const lifecycle = model.lifecycle_state === "Deleted" ? "삭제됨" : model.lifecycle_state === "Deleting" ? "삭제 중"
+    : model.archived_at || model.group_archived_at ? "보관됨" : null;
+  return <div className="md-page">
+    <header className="md-header">
+      <div className="md-identity">
+        <span className="md-model-icon"><Box size={26} aria-hidden="true" /></span>
+        <div><div className="md-heading-line"><h2>{title}</h2><span className="md-tag">{modelVersionLabel(model)}</span></div>
+          <div className="md-meta">{matchedTopic && <span>{matchedTopic.name}</span>}<span>{modelCreatedLabel(model)} 모델</span>
+          {lifecycle && <span className="md-status-blocked">{lifecycle}</span>}
+          {offering?.offered && !lifecycle && <span className="md-status-available">제공 중</span>}</div></div>
+      </div>
+      <div className="md-actions">
+        <button type="button" disabled={!model.playground_supported || !available}
+          onClick={() => onTryModel(model)}><Play size={16} aria-hidden="true" /> Playground</button>
+        <button type="button" className="secondary" disabled={!canRun || !available}
+          onClick={() => onScoring(model.id)}><Database size={16} aria-hidden="true" /> 데이터 분석</button>
+      </div>
+    </header>
+    {(error || loading || lifecycle || !canRun || (offering && !available)) &&
+      <div className="md-status-line" role={error ? "alert" : "status"}>
+        {error ? <><span>모델 상태 조회 실패 · {error}</span><button className="secondary" type="button" onClick={reload}>다시 조회</button></>
+          : loading ? "모델 상태 조회 중"
+          : lifecycle ? "새 실행 불가 · 기존 결과 조회"
+          : offering && !available ? "이 모델의 새 실행 제한"
+          : !canRun ? "조회 전용 계정" : null}
+      </div>}
+    <nav className="md-tabs" role="tablist" aria-label="모델 상세 영역">
+      {tabs.map(([key,label], index) => <button type="button" key={key} id={tabsId+"-"+key} role="tab"
+        aria-selected={view === key} aria-controls={tabsId+"-panel"} tabIndex={view === key ? 0 : -1}
+        onClick={() => setView(key)} onKeyDown={event => {
+          const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+          const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
+            : direction ? (index + direction + tabs.length) % tabs.length : -1;
+          if (next < 0) return;
+          event.preventDefault(); setView(tabs[next][0]); document.getElementById(tabsId+"-"+tabs[next][0])?.focus();
+        }}>{label}{key === "evaluation" && published.length > 0 && <span className="md-tab-count">{published.length}</span>}</button>)}
+    </nav>
+    <div className="md-content" id={tabsId+"-panel"} role="tabpanel" aria-labelledby={tabsId+"-"+view} tabIndex={0}>
+      {view === "overview" && <>
+        <section className="md-surface">
+          <div className="md-section-title"><div><h3>모델의 입출력</h3>
+            <p>{anomaly ? "입력 관측마다 학습 패턴과 다른 정도를 점수로 계산합니다." : "등록된 모델의 입력 특성과 출력 계약"}</p></div>
+            <button type="button" className="ghost" onClick={() => setView("io")}>입출력 상세 <ArrowRight size={15} aria-hidden="true" /></button></div>
+          <ModelIO model={model} matchedTopic={matchedTopic} compact />
+        </section>
+        {matchedTopic && (guide || task) && <section className="md-surface">
+          <div className="md-section-title"><div><h3>활용 분야</h3><p>{matchedTopic.name}</p></div>
+            </div>
+          <p className="md-topic-summary">{guide?.summary ?? task?.summary}</p>
+          <div className="md-use-grid">{(guide?.uses ?? task?.uses ?? []).map((item,index) =>
+            <article key={item.title}><span className="md-use-index">{String(index+1).padStart(2,"0")}</span>
+              <strong>{item.title}</strong><p>{item.text}</p></article>)}</div>
+        </section>}
+        {offering?.description && <details className="md-disclosure" open={!matchedTopic}>
+          <summary>모델 사용 안내</summary><p className="md-description">{offering.description}</p>
+        </details>}
+      </>}
+      {view === "io" && <>
+        <section className="md-surface"><div className="md-section-title"><h3>입출력 구조</h3></div>
+          <ModelIO model={model} matchedTopic={matchedTopic} />
+          {guide && <p className="md-caption">{guide.input.summary}</p>}
+          {model.runtime.preprocessing_mode === "train_median_v1" && <p className="md-caption">결측 입력: 학습 중앙값으로 대체</p>}
+          {anomaly && <p className="md-caption">같은 모델의 점수를 비교해 검토 순서를 정합니다. 판정은 분석 결과에서 별도 기준으로 설정합니다.</p>}
+        </section>
+        <InputSchema model={model} />
+        {model.explanation_methods.length > 0 && <section className="md-surface"><h3>결과 해석</h3><ul className="md-methods">
+          {model.explanation_methods.map(method => <li key={method}>{explanationMethodLabel(method)}</li>)}</ul></section>}
+      </>}
+      {view === "evaluation" && <>
+        {published.length > 0 && <section className="md-surface">
+          <div className="md-section-title"><div><h3>공급자 평가</h3><p>각 데이터와 조건에 기록된 결과</p></div><span className="md-tag">{published.length}건</span></div>
+          <PublishedEvaluations items={published} />
+        </section>}
+        <section className="md-surface">
+          <ModelEvaluationEvidence key={model.id} modelId={model.id} onOpenResource={onOpenResource}
+            supplierEvidenceVisible={isAdministrator ? true : offering ? offering.owned : null} />
+        </section>
+      </>}
+      {view === "information" && <section className="md-surface">
+        <ModelCreationEvidence model={model} datasetName={datasetName} canReadCreation={canReadCreation} />
+      </section>}
+      {view === "service" && <>
+        <section className="md-surface">
+          <ModelServingPanel key={model.id} model={model} canManage={manageServing} onOpenServing={onOpenServing} />
+        </section>
+        <section className="md-surface">
+          <ModelOfferingPanel model={model} offering={offering} error={error} loading={loading} canManage={manage}
+            onRetry={reload} onSaved={value => { accept(value); reload(); }} onOpenCatalog={onOpenCatalog} />
+        </section>
+      </>}
+    </div>
+  </div>;
+}

@@ -15,6 +15,11 @@ try {
   const { routeAt, routeFromPath, contextPath, nextNavigationContext, resourcePath } =
     await vite.ssrLoadModule("/src/PlatformNavigation.tsx");
 
+  assert.equal(routeAt("/", "").tab, "overview");
+  assert.deepEqual(routeAt("/explanations", "?scoring=score-v1").resource, { kind: "scoring", id: "score-v1" });
+  assert.deepEqual(routeFromPath(contextPath("playground", { modelId: "m-1", playgroundJobId: "run-1" })).context,
+    { modelId: "m-1", playgroundJobId: "run-1" });
+
   const scoringId = "score-v1";
   const first = routeAt("/evaluations", "?scoring=" + scoringId);
   assert.equal(first.tab, "evaluations");

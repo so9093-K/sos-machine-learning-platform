@@ -6,6 +6,7 @@ import { formatError, request } from "./api";
 import { ScoreDistribution, ScoreMeaning, scoreText } from "./ScoreDistribution";
 import { verifiedScoreHistogram, histogramBinStart } from "./score-distribution";
 import { EvidenceFacts } from "./EvidenceFacts";
+import { activityFeatureLabel, formatFeatureValue } from "./feature-presentation";
 import { formatObservedAt } from "./display-format";
 import { ObservationInvestigation } from "./ObservationInvestigation";
 import type { MLResourceKind } from "./PlatformNavigation";
@@ -90,7 +91,10 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
 
   // 상세 분석에 넓은 공간이 필요할 때 사용자가 목록을 접는다. 자동으로 숨기지 않는다.
   const [listCollapsed, setListCollapsed] = useState(false);
+  const [interest, setInterest] = useState("");
   const loadedItems = loaded?.items ?? [];
+  const featureNames = Object.keys(loadedItems[0]?.features ?? {});
+  const interestFeature = featureNames.includes(interest) ? interest : "";
   const selectedIndex = selected ? loadedItems.findIndex(item => item.row_index === selected.row_index) : -1;
   const previousItem = selectedIndex > 0 ? loadedItems[selectedIndex - 1] : null;
   const nextItem = selectedIndex >= 0 ? loadedItems[selectedIndex + 1] ?? null : null;
@@ -219,6 +223,10 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
               <Maximize2 size={15} aria-hidden="true" /> 상세 확대</button>}
           </div>
           <p>{availableCount.toLocaleString("ko-KR")}건 · {loaded?.items.length ? `전체 순위 ${(firstRank + 1).toLocaleString("ko-KR")}–${(firstRank + loaded.items.length).toLocaleString("ko-KR")}` : loading ? "조회 중" : "조회 대상 없음"}</p>
+          {featureNames.length > 0 && <div className="scoring-scope-control"><span>관심 특성</span>
+            <WorkbenchSelect label="관심 특성" value={interestFeature}
+              options={[{value:"",label:"선택 안 함"},...featureNames.map(name=>({value:name,label:activityFeatureLabel(name)}))]} onChange={setInterest}/>
+          </div>}
           <div className="observation-table-head" aria-hidden="true"><span>순위</span><span>관측값</span><span>이상 점수</span></div>
         </div>
         {loading && <p role="status">관측값 조회 중</p>}
@@ -244,6 +252,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
                 {(item.observation_id || item.observed_at) && <small>
                   {item.observation_id ? "관측치 ID " + item.observation_id.slice(0, 8) + "… · " : ""}
                   결과 행 #{item.row_index.toLocaleString("ko-KR")}</small>}
+                {interestFeature && <small title={interestFeature}>{activityFeatureLabel(interestFeature)} · {typeof item.features[interestFeature] === "number" ? formatFeatureValue(interestFeature, item.features[interestFeature] as number) : "결측값"}</small>}
               </span>
               <span className="scoring-observation-score">
                 <strong title={String(item.anomaly_score)}>{summaryScore(item.anomaly_score)}</strong>

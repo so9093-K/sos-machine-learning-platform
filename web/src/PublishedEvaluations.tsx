@@ -5,11 +5,12 @@ import { formatRecordedAt } from "./display-format";
 import type { ModelEvaluation, ModelEvaluationPage, ModelOfferingState, PublishedEvaluation } from "./types";
 
 const percent = (value: unknown) => typeof value === "number" && Number.isFinite(value)
-  ? `${(value * 100).toLocaleString("ko-KR", { maximumFractionDigits: 1 })}%` : "—";
+  ? `${(value * 100).toLocaleString("ko-KR", Math.abs(value) > 0 && Math.abs(value) < 0.01
+    ? { maximumSignificantDigits: 3 } : { maximumFractionDigits: 2 })}%` : "—";
 const count = (value: unknown) => typeof value === "number" && Number.isFinite(value)
   ? value.toLocaleString("ko-KR") : "—";
 const decimal = (value: unknown) => typeof value === "number" && Number.isFinite(value)
-  ? value.toLocaleString("ko-KR", { maximumFractionDigits: 3 }) : "—";
+  ? value.toLocaleString("ko-KR", { maximumSignificantDigits: 6 }) : "—";
 
 /** 판정 기준을 검토량 관점의 문장으로 보인다. */
 export function policyLabel(policy: PublishedEvaluation["policy"]): string {
@@ -18,36 +19,45 @@ export function policyLabel(policy: PublishedEvaluation["policy"]): string {
     ? `점수 상위 ${percent(policy.alert_fraction)} 검토` : `점수 ${decimal(policy.threshold)} 이상 검토`;
 }
 
-/** 공급자가 공개한 기준 데이터 평가. 검토량과 실제 포착을 함께 보여 기대치를 정하게 한다.
- *
- *  공개된 근거는 그 기준 데이터의 결과다. 사용자 데이터의 성능이나 승인으로 표현하지 않는다.
- */
+/** 평가가 실제 기록한 값만 동일한 열로 비교한다. */
+export function EvaluationMetricHeaders() {
+  return <><th scope="col">검토 대상</th><th scope="col">정밀도</th><th scope="col">재현율</th>
+    <th scope="col">AP</th><th scope="col">ROC-AUC</th></>;
+}
+
+export function EvaluationMetricCells({ decision, ranking }: {
+  decision: Record<string, unknown>; ranking?: Record<string, unknown> | null;
+}) {
+  const reviewed = count(decision.predicted_anomalies);
+  const total = count(decision.score_count);
+  return <>
+    <td><strong>{reviewed === "—" ? reviewed : reviewed + "건"}</strong>
+      {total !== "—" && <small>{reviewed === "—" ? "평가 " + total + "건" : total + "건 중 " + percent(decision.alert_rate)}</small>}
+      {(count(decision.true_positives) !== "—" || count(decision.false_negatives) !== "—") &&
+       <small>정탐 {count(decision.true_positives)} · 미탐 {count(decision.false_negatives)}</small>}</td>
+    <td>{percent(decision.precision)}</td><td>{percent(decision.recall)}</td>
+    <td>{decimal(ranking?.average_precision)}</td><td>{decimal(ranking?.roc_auc)}</td>
+  </>;
+}
+
+/** 공급자 평가별 설명과 시각을 보존한다. 동일 설명은 데이터 동일성의 근거가 아니다. */
 export function PublishedEvaluations({ items }: { items: PublishedEvaluation[] }) {
-  if (!items.length) return <p className="hint">공개 평가 없음</p>;
-  return <div className="published-evaluations">
-    <p className="muted">기준 데이터셋별 평가 결과</p>
-    <div className="table-scroll" tabIndex={0} role="region" aria-label="공개 평가 비교표">
-      <table>
-        <thead><tr>
-          <th>기준 데이터</th><th>판정 기준</th><th>검토 대상</th><th>정탐</th>
-          <th>미탐</th><th>정밀도</th><th>재현율</th><th>AP</th><th>ROC-AUC</th>
-        </tr></thead>
-        <tbody>{items.map(item => {
-          const metrics = item.decision_metrics;
-          return <tr key={item.evaluation_revision_id}>
-            <td>{item.note}<small>평가 {formatRecordedAt(item.evaluated_at)}</small></td>
-            <td>{policyLabel(item.policy)}</td>
-            <td>{count(metrics.predicted_anomalies)}건<small>전체 {count(metrics.score_count)} 중 {percent(metrics.alert_rate)}</small></td>
-            <td>{count(metrics.true_positives)}건</td>
-            <td>{count(metrics.false_negatives)}건</td>
-            <td>{percent(metrics.precision)}</td>
-            <td>{percent(metrics.recall)}</td>
-            <td>{decimal(item.ranking_metrics?.average_precision)}</td>
-            <td>{decimal(item.ranking_metrics?.roc_auc)}</td>
-          </tr>;
-        })}</tbody>
+  if (!items.length) return <p className="muted">공급자 평가 없음</p>;
+  return <div className="published-evaluations md-eval-list">
+    <div className="table-scroll md-eval-scroll" tabIndex={0} role="region" aria-label="공급자 평가 비교표">
+      <table className="md-eval-table"><thead><tr>
+        <th scope="col">평가 데이터 · 조건</th><th scope="col">판정 기준</th><EvaluationMetricHeaders />
+      </tr></thead>
+        <tbody>{items.map(item => <tr key={item.evaluation_revision_id}>
+          <td className="md-eval-subject">{Array.from(item.note).length > 120
+            ? <details className="md-note-expansion"><summary><span className="md-eval-note">{item.note}</span></summary></details>
+            : <strong className="md-eval-note">{item.note}</strong>}
+            <small>{formatRecordedAt(item.evaluated_at)}{item.label_coverage === "none" ? " · 레이블 없음" : ""}</small></td>
+          <td>{policyLabel(item.policy)}</td><EvaluationMetricCells decision={item.decision_metrics} ranking={item.ranking_metrics} />
+        </tr>)}</tbody>
       </table>
     </div>
+    <p className="md-caption">— 미계산 또는 미정의 · 데이터와 판정 조건에 따른 결과</p>
   </div>;
 }
 
@@ -89,12 +99,10 @@ export function PublishedEvaluationsEditor({ modelId, offering, onSaved }: {
     finally { setSaving(false); }
   }
   if (loadError) return <p role="alert">평가 목록을 불러오지 못했습니다. {loadError}</p>;
-  if (!evaluations) return <p role="status" className="hint">이 판본의 평가를 확인하는 중입니다.</p>;
-  if (!evaluations.length) return <p className="hint">이 판본으로 만든 평가가 없습니다. 레이블이 있는 기준 데이터로 점수를 계산하고
-    판정 기준·평가를 실행하면 여기서 공개할 수 있습니다.</p>;
+  if (!evaluations) return <p role="status" className="hint">평가 목록 조회 중</p>;
+  if (!evaluations.length) return <p className="hint">이 모델의 평가 기록 없음</p>;
   return <div className="published-evaluations-editor">
-    <p className="hint">공개한 평가는 집계 수치와 아래 설명만 사용자에게 보입니다. 평가에 쓴 Dataset과 관측값은 공개하지 않습니다.
-      설명에는 기준 데이터와 조건(예: 공개 데이터 이름·기간·레이블 정의)을 적습니다.</p>
+    <p className="hint">선택한 평가의 지표와 데이터·조건 설명을 모델 이용자에게 제공합니다. 원본 데이터는 공유되지 않습니다.</p>
     <ul className="public-source-parts">{evaluations.map(item => {
       const value = draft[item.id] ?? { selected: false, note: "" };
       const metrics = item.decision_metrics as Record<string, unknown>;
@@ -116,7 +124,7 @@ export function PublishedEvaluationsEditor({ modelId, offering, onSaved }: {
     })}</ul>
     {saveError && <p role="alert">{saveError}</p>}
     <button type="button" disabled={saving || missingNote || chosen.length > 10} onClick={() => void save()}>
-      {saving ? "공개 근거 저장 중…" : `공개 평가 근거 저장 (${chosen.length}개)`}</button>
+      {saving ? "저장 중…" : `평가 공유 저장 (${chosen.length}개)`}</button>
     {missingNote && <p className="hint">공개할 평가마다 기준 데이터 설명이 필요합니다.</p>}
   </div>;
 }

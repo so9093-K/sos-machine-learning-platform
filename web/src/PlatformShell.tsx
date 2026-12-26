@@ -8,7 +8,7 @@ import { PlatformNavigation, ModelAreaNavigation, isModelsArea,
   type WorkspaceTab, type MLNavigationContext, type ResourceRoute } from "./PlatformNavigation";
 
 const pageLabels: Record<WorkspaceTab, { title: string }> = {
-  overview: { title: "Workspace" },
+  overview: { title: "홈" },
   understanding: { title: "데이터 탐색" },
   preview: { title: "데이터 탐색" },
   profile: { title: "데이터 탐색" },
@@ -18,7 +18,7 @@ const pageLabels: Record<WorkspaceTab, { title: string }> = {
   topic: { title: "분석 주제" },
   ml: { title: "모델 탐색" },
   playground: { title: "Playground" },
-  scoring: { title: "분석 및 결과" },
+  scoring: { title: "분석 결과" },
   policies: { title: "판정 기준" },
   evaluations: { title: "평가 결과" },
   explanations: { title: "점수 설명" },
@@ -62,7 +62,7 @@ export function PlatformShell({ actor, section, pageTitle, onNavigate, onSignOut
     setLocalOperatorHost(isLocalOperatorHost());
   }, []);
   const label = pageLabels[section];
-  const title = section === "overview" ? "홈" : pageTitle ?? label.title;
+  const title = pageTitle ?? label.title;
   useEffect(() => {
     document.title = `${title} · ${brandName}`;
   }, [section, title, brandName]);

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { formatError, request } from "./api";
 import { formatRecordedAt } from "./display-format";
-import { PublishedEvaluations, PublishedEvaluationsEditor } from "./PublishedEvaluations";
+import { PublishedEvaluationsEditor } from "./PublishedEvaluations";
 import type { ModelOfferingState, ModelRevision } from "./types";
 
 /** 모델 판본의 제공 상태를 조회한다. 제공한 적이 없으면 offered=false로 응답한다. */
@@ -80,24 +80,18 @@ function OfferingEditor({ model, offering, disabled, statusError, onSaved, onRet
       if (!mounted.current) return;
       setConfirmWithdrawal(false);
       onSaved(next);
-      setNotice(next.offered ? "모델 제공 상태를 저장했습니다. 제공 모델 목록에서 확인할 수 있습니다."
-        : "모델 제공이 중단됐습니다. 기존 결과는 유지됩니다.");
+      setNotice(next.offered ? "제공 상태를 저장했습니다."
+        : "제공 중단 완료 · 기존 결과 유지");
     } catch (cause) {
-      if (mounted.current) setError(`요청 확인 실패 · ${formatError(cause)} · 제공 상태를 다시 조회해 접수 여부를 확인하세요.`);
+      if (mounted.current) setError(`저장 요청 확인 실패 · ${formatError(cause)} · 제공 상태를 다시 조회해 접수 여부를 확인하세요.`);
     } finally {
       busy.current = false;
       if (mounted.current) setOperation(null);
     }
   }
   const form = <form onSubmit={event => { event.preventDefault(); void change("save"); }}>
-    <label htmlFor={fieldId}>사용 목적·적용 대상·주의사항 (필수)</label>
-    <ul id={`${fieldId}-guide`} className="hint model-offering-guide">
-      <li><strong>사용 목적</strong> · 적용 업무와 분석 목표</li>
-      <li><strong>적용 대상</strong> · 적합한 데이터와 사용 환경</li>
-      <li><strong>주의사항</strong> · 학습 데이터의 특성, 맞지 않는 데이터나 상황</li>
-    </ul>
-    <p className="hint">모델 목록 카드에는 앞부분만 표시되므로 사용 목적을 첫 줄에 적으세요.
-      Feature·자료형·평가 지표·임계값은 기존 기록으로 표시하며, 학습 Dataset과 학습 Job은 공유되지 않습니다.</p>
+    <label htmlFor={fieldId}>공급자 사용 안내</label>
+    <p id={`${fieldId}-guide`} className="md-caption">사용 목적, 적용할 데이터 및 환경, 주의사항 · 모델 이용자에게 표시</p>
     <textarea id={fieldId} value={description} rows={5} required
       aria-describedby={`${fieldId}-guide ${fieldId}-length`}
       disabled={disabled || Boolean(operation)} onChange={event => setDescription(event.target.value)} />
@@ -109,7 +103,7 @@ function OfferingEditor({ model, offering, disabled, statusError, onSaved, onRet
         {operation === "save" ? "제공 상태 저장 중…" : offering.offered ? "제공 설명 저장"
           : offering.withdrawn_at ? "모델 다시 제공" : "모델 제공"}
       </button>
-      {eligible && length < 1 && <span className="hint">설명을 입력하면 {verb}할 수 있습니다.</span>}
+      {eligible && length < 1 && <span className="md-caption">사용 안내 입력 후 {verb}</span>}
     </div>
   </form>;
   return <div className="model-offering-management">
@@ -123,13 +117,13 @@ function OfferingEditor({ model, offering, disabled, statusError, onSaved, onRet
       {confirmWithdrawal ? <div id={`${fieldId}-confirmation`} className="notice-blocked" role="group" aria-labelledby={`${fieldId}-withdraw`}>
         <h4 id={`${fieldId}-withdraw`}>모델 제공 중단 확인</h4>
         <p>대상 판본 · {model.id}</p>
-        <p>다른 사용자의 신규 모델 적용(Scoring)이 차단됩니다. 기존 결과는 유지되며, 모델은 다시 제공할 수 있습니다.</p>
+        <p>다른 사용자의 신규 모델 적용 중단 · 기존 결과 유지 · 다시 제공 가능</p>
         <button type="button" disabled={disabled || Boolean(operation)} onClick={() => void change("withdraw")}>
           {operation === "withdraw" ? "제공 중단 중…" : "제공 중단 확인"}</button>
         <button type="button" className="secondary" disabled={Boolean(operation)} onClick={() => {
           setConfirmWithdrawal(false); withdrawalTrigger.current?.focus();
         }}>취소</button>
-      </div> : <p className="hint">제공 중단은 새 적용만 차단하며 이미 만든 결과는 유지합니다.</p>}
+      </div> : null}
     </div>}
     {/* 상태 조회도 실패했으면 패널의 다시 조회 버튼 하나만 둔다. */}
     {error && <div role="alert" className="model-offering-failure"><p>{error}</p>
@@ -150,37 +144,28 @@ export function ModelOfferingPanel({ model, offering, error, loading, canManage,
   onSaved: (value: ModelOfferingState) => void;
   onOpenCatalog: () => void;
 }) {
-  if (!offering && error) return <section className="model-offering" role="alert">
-    <p>모델 제공 상태를 확인하지 못했습니다. {error}</p>
-    <button type="button" className="secondary" onClick={onRetry}>제공 상태 다시 조회</button>
+  const [evaluationEditorLoaded, setEvaluationEditorLoaded] = useState(false);
+  if (!offering && error) return <section className="md-offering" role="alert">
+    <h3>모델 제공</h3><p>제공 상태 조회 실패 · {error}</p>
+    <button type="button" className="secondary" onClick={onRetry}>다시 조회</button>
   </section>;
-  if (!offering) return <p className="hint" role="status">모델 제공 상태를 확인하는 중입니다.</p>;
-  return <section className="model-offering" aria-label="모델 제공 정보">
-    <h3>{offering.offered ? "제공 중인 모델" : offering.withdrawn_at ? "제공이 중단된 모델" : "제공되지 않은 모델"}</h3>
-    <p className="model-offering-meta">
-      {offering.offered
-        ? `제공 ${formatRecordedAt(offering.offered_at ?? "")}`
-        : offering.withdrawn_at ? `제공 중단 ${formatRecordedAt(offering.withdrawn_at)} · 기존 결과 유지`
-          : "소유자와 관리자 외의 사용자는 아직 이 판본을 볼 수 없습니다."}
-    </p>
-    {loading && <p role="status">제공 상태 확인 중…</p>}
-    {error && <p role="alert">제공 상태 조회 실패 · {error} · 표시는 마지막 확인 기록입니다.</p>}
-    <p className="hint">제공은 SOS 사용자가 이 판본을 새 분석에 적용할 수 있게 하는 것이며, 성능 승인이나 프로덕션 Serving 배포를 뜻하지 않습니다.</p>
-    {error && <button type="button" className="secondary" disabled={loading} onClick={onRetry}>
-      제공 상태 다시 조회</button>}
-    {/* 삭제는 제공 중단을 먼저 요구하고 삭제된 판본은 다시 제공할 수 없으므로 활성 판본만 관리한다. */}
-    {canManage && model.lifecycle_state === "Active" && <OfferingEditor key={model.id} model={model} offering={offering}
+  if (!offering) return <p className="muted" role="status">모델 제공 상태 조회 중</p>;
+  const editable = canManage && model.lifecycle_state === "Active";
+  return <section className="md-offering" aria-label="모델 제공 관리">
+    <div className="md-section-title"><div><h3>모델 제공</h3>
+      <p>{offering.offered ? "모델 이용자 대상 제공 중"
+        : offering.withdrawn_at ? "제공 중단 · 기존 결과 유지" : "소유자 및 관리자 전용"}</p></div>
+      <span className="md-tag">{offering.offered ? "제공 중" : offering.withdrawn_at ? "중단" : "미제공"}</span></div>
+    {offering.offered_at && offering.offered && <p className="md-caption">제공 시작 · {formatRecordedAt(offering.offered_at)}</p>}
+    {offering.withdrawn_at && !offering.offered && <p className="md-caption">제공 중단 · {formatRecordedAt(offering.withdrawn_at)}</p>}
+    {loading && <p role="status" className="muted">제공 상태 조회 중</p>}
+    {error && <div role="alert"><p>제공 상태 조회 실패 · {error}</p><button type="button" className="secondary" disabled={loading} onClick={onRetry}>다시 조회</button></div>}
+    {editable && <OfferingEditor key={model.id} model={model} offering={offering}
       disabled={loading || Boolean(error)} statusError={Boolean(error)} onSaved={onSaved} onRetry={onRetry} />}
-    <section className="model-offering-evidence" aria-label="공개 평가 근거">
-      <h4>공개 평가 근거</h4>
-      <PublishedEvaluations items={offering.published_evaluations ?? []} />
-      {canManage && model.lifecycle_state === "Active" && <details className="input-fix-more">
-        <summary>공개 평가 선택</summary>
-        <PublishedEvaluationsEditor key={model.id} modelId={model.id} offering={offering} onSaved={onSaved} />
-      </details>}
-    </section>
-    {offering.offered && !loading && !error && <div className="model-offering-destinations">
-      <button type="button" className="secondary" onClick={onOpenCatalog}>제공 모델 목록 →</button>
-    </div>}
+    {editable && <details className="md-disclosure" onToggle={event => { if (event.currentTarget.open) setEvaluationEditorLoaded(true); }}>
+      <summary>공급자 평가 공유 설정 · {offering.published_evaluations?.length ?? 0}건</summary>
+      {evaluationEditorLoaded && <PublishedEvaluationsEditor key={model.id} modelId={model.id} offering={offering} onSaved={onSaved}/>}
+    </details>}
+    {offering.offered && !loading && !error && <button type="button" className="secondary md-fit" onClick={onOpenCatalog}>모델 목록 →</button>}
   </section>;
 }

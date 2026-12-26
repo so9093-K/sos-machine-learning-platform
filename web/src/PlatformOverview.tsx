@@ -1,101 +1,41 @@
-/** 사용 가능한 활동과 최근 자원에서 이어서 시작한다. */
-import { ArrowUpRight, Database, Plus, ChartNoAxesCombined } from "lucide-react";
-import { useEffect, useState } from "react";
-import { request } from "./api";
-import { formatRecordedAt, jobStatusLabel } from "./display-format";
-import { jobModelId, useModelNames } from "./analysis-history";
-import type { AnalysisTopic, JobPage } from "./types";
+/** 서비스의 목적과 사용 흐름을 소개한다. 자원 목록이나 작업 이력을 복제하지 않는다. */
+import { ArrowRight, Boxes, Database, ChartNoAxesCombined, Workflow } from "lucide-react";
+import { topicGuides, taskGuides } from "./ModelLabGuide";
+import type { AnalysisTopic } from "./types";
 import type { WorkspaceTab } from "./PlatformNavigation";
+import "./platform-overview.css";
 
-type DatasetLink = { id: string; name: string; kind: string };
-type Props = {
-  datasets: DatasetLink[];
-  canViewModels?: boolean;
-  canViewData?: boolean;
-  canManageServing?: boolean;
-  canInspectStorage?: boolean;
-  canViewAudit?: boolean;
-  canWrite?: boolean;
-  canPrepare?: boolean;
-  onNavigate: (tab: WorkspaceTab) => void;
-  topicItems: readonly AnalysisTopic[] | null;
-  onOpenResult: (id: string) => void;
-  onOpenJob: (id: string) => void;
-  datasetsLoading: boolean;
-  datasetsError: boolean;
-  onOpenDataset: (id: string) => void;
-};
-
-const kindLabels: Record<string, string> = { file: "파일", iceberg: "Iceberg 테이블" };
-
-export function PlatformOverview({ datasets, onNavigate, topicItems,
-  onOpenResult, onOpenJob, datasetsLoading, datasetsError, onOpenDataset, canViewModels = true,
-  canViewData = true, canWrite = true, canPrepare = true }: Props) {
-  const [recent, setRecent] = useState<JobPage["items"] | "error" | null>(null);
-  useEffect(() => {
-    if (!canViewModels) return;
-    let active = true;
-    void request<JobPage>("/api/jobs?kind=ml_score&limit=3")
-      .then(page => { if (active) setRecent(page.items); })
-      .catch(() => { if (active) setRecent("error"); });
-    return () => { active = false; };
-  }, [canViewModels]);
-  const modelName = useModelNames(Array.isArray(recent) ? recent.map(jobModelId) : [], topicItems);
-  return <div className="platform-home">
-    <section className="workspace-launch">
-      <div><h2>작업 공간</h2><p>최근 데이터와 분석을 이어서 사용합니다.</p></div>
-      <div className="workspace-launch-actions">
-        {canViewData && <button className="secondary" type="button" onClick={() => onNavigate("understanding")}><Database size={16} aria-hidden="true" /> 데이터 열기</button>}
-        {canViewModels && <button type="button" onClick={() => onNavigate("scoring")}><Plus size={16} aria-hidden="true" /> 새 분석</button>}
+export function PlatformOverview({ brandName, topics, canViewModels, onNavigate, onOpenTopic }: {
+  brandName: string; topics: readonly AnalysisTopic[] | null; canViewModels: boolean;
+  onNavigate: (tab: WorkspaceTab) => void; onOpenTopic: (id: string) => void;
+}) {
+  return <div className="service-overview">
+    <section className="service-intro">
+      <div className="service-intro-content">
+        <span className="service-eyebrow"><Workflow size={16} aria-hidden="true"/> {brandName} · Machine Learning Platform</span>
+        <h2>데이터에서 패턴을 발견하고<br/>모델을 실제 분석에 활용합니다.</h2>
+        <p>데이터 탐색부터 모델 적용, 관측값 분석과 판정 기준 설정까지 하나의 작업 공간에서 연결합니다.</p>
+        <div className="service-intro-actions">
+          {canViewModels && <button type="button" onClick={()=>onNavigate("ml")}>모델 탐색 <ArrowRight size={16} aria-hidden="true"/></button>}
+          <button type="button" className="secondary" onClick={()=>onNavigate("understanding")}>데이터 탐색 <ArrowRight size={16} aria-hidden="true"/></button>
+        </div>
+      </div>
+      <div className="service-diagram" aria-label="데이터에서 모델을 거쳐 분석 결과로 연결">
+        <div><Database size={24} aria-hidden="true"/><span>데이터</span><small>탐색 · 준비</small></div>
+        <ArrowRight size={18} aria-hidden="true"/>
+        <div><Boxes size={24} aria-hidden="true"/><span>모델</span><small>입출력 · 적용</small></div>
+        <ArrowRight size={18} aria-hidden="true"/>
+        <div><ChartNoAxesCombined size={24} aria-hidden="true"/><span>분석 결과</span><small>탐색 · 해석</small></div>
       </div>
     </section>
-    <div className="workspace-recent">
-    {canViewModels && <section className="panel" aria-labelledby="recent-analysis">
-      <div className="panel-head">
-        <h2 id="recent-analysis"><ChartNoAxesCombined size={18} aria-hidden="true" /> 최근 분석</h2>
-        <button className="secondary" type="button" onClick={() => onNavigate("ml-jobs")}>작업 이력</button>
+    {canViewModels && topics && topics.length > 0 && <section className="service-topics">
+      <header><h3>분석 주제</h3><p>해결하려는 문제에 맞는 모델과 활용 방법</p></header>
+      <div className="service-topic-grid">
+        {topics.map(topic=><button type="button" className="surface-button service-topic" key={topic.id} onClick={()=>onOpenTopic(topic.id)}>
+          <div><span className="service-eyebrow">{taskGuides[topic.task_type]?.title ?? topic.task_type}</span>
+            <h4>{topic.name}</h4><p>{topicGuides[topic.id]?.summary ?? taskGuides[topic.task_type]?.summary ?? "모델의 입력과 결과를 탐색합니다."}</p></div><ArrowRight size={20} aria-hidden="true"/>
+        </button>)}
       </div>
-      {recent === null ? <p role="status">최근 분석 조회 중…</p>
-        : recent === "error" ? <p role="alert">최근 분석을 불러오지 못했습니다. 모델 작업 이력에서 다시 확인하세요.</p>
-        : !recent.length ? <p className="muted">아직 모델 분석 이력이 없습니다.</p>
-        : <div className="platform-compact-list">{recent.map(job => {
-          const result = job.result?.scoring_result_id;
-          const name = datasets.find(item => item.id === job.dataset_id)?.name ?? "데이터 분석";
-          const model = modelName(jobModelId(job));
-          return <button key={job.id} type="button" className="platform-list-link ghost"
-            onClick={() => job.status === "Succeeded" && typeof result === "string"
-              ? onOpenResult(result) : onOpenJob(job.id)}>
-            <span className="platform-analysis">
-              <span className="platform-resource-name" title={name}>{name}</span>
-              <span className="platform-analysis-meta">
-                {model && <span title={jobModelId(job) ?? undefined}>{model}</span>}
-                <time dateTime={job.created_at}>{formatRecordedAt(job.created_at)}</time>
-              </span>
-            </span>
-            <span className="home-row-action"><span className={`status ${job.status.toLowerCase()}`}>{jobStatusLabel(job.status)}</span>
-              <ArrowUpRight size={15} aria-hidden="true" /></span>
-          </button>;
-        })}</div>}
     </section>}
-    {canViewData && <section className="panel" aria-labelledby="continue-data-heading">
-      <div className="panel-head"><div>
-        <h2 id="continue-data-heading"><Database size={18} aria-hidden="true" /> 최근 데이터</h2>
-        {datasets.length > 0 && datasetsError && <p>마지막으로 확인한 목록입니다.</p>}
-      </div>{canPrepare && <button className="secondary" type="button"
-        onClick={() => onNavigate("preparation")}>데이터 준비</button>}</div>
-      {datasetsLoading && !datasets.length ? <p role="status">데이터 목록 조회 중…</p>
-        : datasetsError && !datasets.length ? null
-        : datasets.length === 0 ? <p className="muted">{canWrite
-        ? "등록된 데이터가 없습니다. 데이터 탐색에서 파일을 등록하거나 Iceberg 테이블을 연결하세요."
-        : "이 계정에서 조회할 수 있는 데이터가 없습니다."}</p> :
-        <div className="platform-compact-list">
-          {datasets.slice(0, 5).map(dataset => <button key={dataset.id} type="button"
-            className="platform-list-link ghost" onClick={() => onOpenDataset(dataset.id)}>
-            <span className="platform-resource-name" title={dataset.name}>{dataset.name}</span>
-            <span className="home-row-action"><small>{kindLabels[dataset.kind] ?? dataset.kind}</small><ArrowUpRight size={15} aria-hidden="true" /></span>
-          </button>)}
-        </div>}
-    </section>}
-    </div>
   </div>;
 }
