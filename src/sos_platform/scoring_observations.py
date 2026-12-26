@@ -52,15 +52,15 @@ def _encode_cursor(rank: int) -> str:
 
 
 def ranked_scoring_rows(
-    store: Store, scoring: dict, limit: int, cursor: str | None, *, row_index: int | None = None,
+    store: Store, scoring: dict, limit: int, cursor: str | None, *, row_index: int | None = None, start_rank: int | None = None,
 ) -> dict:
     """고정된 Scoring 결과를 점수 내림차순(동점은 결과 행 번호 오름차순)으로 탐색한다.
 
     결과마다 한 번 만든 관측값 색인 조각에서 필요한 부분만 읽는다. 페이지마다 전체를 다시 정렬하거나
     결과 파일 전체를 내려받지 않으며, 결과 원본을 수정하지 않는다.
     """
-    if row_index is not None and cursor is not None:
-        raise HTTPException(status_code=422, detail="개별 관측값 조회에는 페이지 커서를 사용할 수 없습니다.")
+    if sum(value is not None for value in (row_index, cursor, start_rank)) > 1:
+        raise HTTPException(status_code=422, detail="행 번호, 페이지 커서, 시작 순위 중 하나만 선택하세요.")
     parts = store.scoring_observation_parts(scoring["id"])
     if not parts:
         # Scoring은 결과를 게시할 때 색인을 함께 게시한다. 색인이 없으면 게시 불변식이 깨진 것이다.
@@ -70,7 +70,7 @@ def ranked_scoring_rows(
         rows = ranked_rows(store, parts, rank, 1) if rank is not None else []
         has_more = False
     else:
-        start = _cursor(cursor)
+        start = start_rank if start_rank is not None else _cursor(cursor)
         rows = ranked_rows(store, parts, start, limit)
         has_more = start + len(rows) < scoring["row_count"]
     return {
@@ -108,12 +108,13 @@ def scoring_observations_router(store: Store, access: ResourceAccess) -> APIRout
         limit: int = Query(default=25, ge=1, le=100),
         cursor: str | None = Query(default=None, max_length=160),
         row_index: int | None = Query(default=None, ge=0),
+        start_rank: int | None = Query(default=None, ge=0, description="점수 내림차순 시작 순위(0부터). cursor 및 row_index와 함께 사용할 수 없음."),
         actor: Actor = READ_JOB,
     ):
         scoring = store.get_scoring_result(result_id)
         if scoring is None:
             raise HTTPException(status_code=404, detail="점수 결과를 찾을 수 없습니다.")
         access.check_ownership(actor, scoring["owner_actor"], "scoring_result", result_id)
-        return ranked_scoring_rows(store, scoring, limit, cursor, row_index=row_index)
+        return ranked_scoring_rows(store, scoring, limit, cursor, row_index=row_index, start_rank=start_rank)
 
     return router

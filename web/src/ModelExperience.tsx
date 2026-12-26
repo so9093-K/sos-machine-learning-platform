@@ -10,6 +10,7 @@ import { canApplyModel, modelAvailableForNewWork, useModelOffering } from "./Mod
 import { isTopicCompatible } from "./ModelLabTaxonomy";
 import { topicGuides, topicTree, TaxonomyTrail, type useTopicCatalog,
   type TaxonomyLinks } from "./ModelLabGuide";
+import { modelDisplayName } from "./analysis-history";
 import { algorithmLabel, formatRecordedAt, modelVersionLabel } from "./display-format";
 import type { MLResourceKind } from "./PlatformNavigation";
 import type { Dataset, ModelRevision, ScoringObservations, ScoringResult, ServingEndpoint } from "./types";
@@ -192,7 +193,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
           <select value="" onChange={event => onSelectModel(event.target.value)}>
             <option value="">모델 선택</option>
             {models.map(item => <option key={item.model.id} value={item.model.id}>
-              {catalog.items?.find(candidate => isTopicCompatible(item.model, candidate))?.name ?? algorithmLabel(item.model.algorithm)} · {modelVersionLabel(item.model)} · {formatRecordedAt(item.offered_at)}
+              {modelDisplayName(item.model, topicId ? null : catalog.items)} · {formatRecordedAt(item.offered_at)}
             </option>)}
           </select></label> : <>
           <p>{nextCursor ? "현재 목록에 사용할 모델이 없습니다. 다음 제공 모델을 조회할 수 있습니다."
@@ -212,11 +213,11 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
               {!models.some(item => item.model.id === chosen.model.id) && <option value={chosen.model.id}>
                 {algorithmLabel(chosen.model.algorithm)} · {modelVersionLabel(chosen.model)} · 선택한 모델</option>}
               {models.map(item => <option key={item.model.id} value={item.model.id}>
-                {catalog.items?.find(candidate => isTopicCompatible(item.model, candidate))?.name ?? algorithmLabel(item.model.algorithm)} · {modelVersionLabel(item.model)} · {formatRecordedAt(item.offered_at)}</option>)}
+                {modelDisplayName(item.model, topicId ? null : catalog.items)} · {formatRecordedAt(item.offered_at)}</option>)}
             </select>
             : <strong>{algorithmLabel(chosen.model.algorithm)} · {modelVersionLabel(chosen.model)}</strong>}
           {endpoint && <span className={onlineReady ? "chip chip-ready" : "chip"}>
-            {onlineReady ? "온라인 API 사용 가능" : "온라인 API 준비 중"}</span>}
+            {onlineReady ? "온라인 추론" : "온라인 추론 준비 중"}</span>}
           <button type="button" className="ghost" onClick={() => onOpenResource("model", chosen.model.id)}>모델 상세 →</button>
           {canRun && !chosen.model.playground_supported && <button type="button" className="secondary" onClick={() => onAnalyze(chosen.model.id)}>데이터 분석 →</button>}
           {!chosen.offered && <span className="chip">{isAdministrator ? "관리자" : "소유자"} 권한</span>}
@@ -239,7 +240,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
             { id: chosen.model.id + ":" + (ownChoice?.revision ?? 0), input: ownChoice?.input, mode: ownChoice?.mode ?? "reference" }}
           sourcePicker={busy => <div className="pg-source-control">
             <button type="button" className="secondary" disabled={busy} onClick={() => setPickerOpen(value => !value)}
-              aria-expanded={pickerOpen} aria-controls="pg-sources">{pickerOpen ? "입력 선택 닫기" : "입력 선택 ▾"}</button>
+              aria-expanded={pickerOpen} aria-controls="pg-sources">{pickerOpen ? "닫기" : "입력 바꾸기"}</button>
             {pickerOpen && <div id="pg-sources"><PlaygroundSourcePicker model={chosen.model}
               datasets={datasets} selectedDatasetId={selectedDatasetId}
               hasMoreDatasets={hasMoreDatasets} onLoadMoreDatasets={onLoadMoreDatasets}

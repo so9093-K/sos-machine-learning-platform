@@ -58,6 +58,13 @@ def test_ranked_scoring_rows_page_through_the_index_in_score_order(tmp_path, mon
     assert [item["features"]["count"] for item in second["items"]] == [4.0, 1.0]
     assert second["next_cursor"] is None
 
+    # 분포 구간에서 해당 순위로 직접 이동해도 뒤 순위와 페이지 연결을 유지한다.
+    jumped = scoring_observations.ranked_scoring_rows(store, scoring, 1, None, start_rank=2)
+    assert [item["row_index"] for item in jumped["items"]] == [3]
+    assert scoring_observations.ranked_scoring_rows(store, scoring, 1, jumped["next_cursor"])["items"][0]["row_index"] == 0
+    with pytest.raises(HTTPException):
+        scoring_observations.ranked_scoring_rows(store, scoring, 1, first["next_cursor"], start_rank=2)
+
 
 def test_ranked_scoring_rows_preserves_timestamp_and_features_for_scored_rows(tmp_path, monkeypatch):
     """점수순 정렬 이후에도 원본 관측 시각은 해당 Feature·행 번호에 붙어 있어야 한다."""
@@ -134,7 +141,7 @@ def test_scoring_observation_api_respects_actor_and_ownership(tmp_path, monkeypa
 
         # 읽기 권한이 있는 다른 Actor라도 원본 점수 파일에 접근하면 안 된다.
         actor = Actor("bob", "human", frozenset({"viewer"}))
-        hidden = client.get(url)
+        hidden = client.get(url, params={"start_rank": 0})
         assert hidden.status_code == 404
         assert len(opened) == 1
 

@@ -192,8 +192,6 @@ export function AnalysisTaskPage({ id, links, catalog }: { id: string; links: Ta
       {guide && <p className="guide-lead">{guide.summary}</p>}
       {id === "anomaly_detection" && <AnomalyDiagram />}
     </section>
-    {guide && <GuideCards heading="활용 방법" items={guide.uses} />}
-    {guide?.reading && <GuideCards heading="결과 해석" items={guide.reading} />}
     <section className="guide-section" aria-labelledby="task-topics">
       <h2 id="task-topics">분석 주제</h2>
       <CatalogState error={catalog.error} loading={catalog.items === null} onRetry={catalog.reload} />
@@ -206,6 +204,8 @@ export function AnalysisTaskPage({ id, links, catalog }: { id: string; links: Ta
         <small>Playground →</small>
       </button>)}</div>
     </section>
+    {guide && <GuideCards heading="활용 방법" items={guide.uses} />}
+    {guide?.reading && <GuideCards heading="결과 해석" items={guide.reading} />}
   </div>;
 }
 
