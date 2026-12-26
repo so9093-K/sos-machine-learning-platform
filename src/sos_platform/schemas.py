@@ -844,7 +844,7 @@ class DatasetQuery(BaseModel):
 
 
 class ExplorationRequest(ExplorationSpec):
-    """대화형 탐색은 제한된 선두 샘플만 분석한다."""
+    """대화형 탐색은 전체 행에서 무작위로 고른 표본만 분석한다."""
 
 
 class ExplorationRowOut(BaseModel):
@@ -856,7 +856,9 @@ class ExplorationOut(BaseModel):
     dataset_id: str
     version: str
     scope: Literal["full", "sample"]
+    sampling_method: Literal["reservoir", "full_scan"]
     sample_limit: int | None
+    sample_seed: int | None
     column: str
     metric: str
     group_by: str | None
@@ -945,7 +947,9 @@ class ColumnProfileOut(BaseModel):
 
 class ProfileOut(BaseModel):
     sampled: bool
+    sampling_method: Literal["reservoir", "full_scan"]
     sample_limit: int | None
+    sample_seed: int | None
     row_count: int
     columns: list[ColumnProfileOut]
 

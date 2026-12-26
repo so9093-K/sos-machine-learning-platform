@@ -23,12 +23,13 @@
 - [0001 — Dataset·Job 결과 게시의 저장소 간 일관성](0001-data-publication.md) · Accepted (결과 객체 즉시 보상 삭제 조항은 [0002](0002-object-lifecycle.md)가 대체)
 - [0002 — 객체 수명주기·장기 보존과 대조 정책](0002-object-lifecycle.md) · Accepted ([0001](0001-data-publication.md)의 일부 결정 대체)
 - [0003 — Snapshot 보존과 인증·권한·감사 경계](0003-snapshot-identity-audit.md) · Accepted ([0002](0002-object-lifecycle.md)와 연관된 별도 결정)
-- [0004 — DuckDB Discovery와 Polars Feature 실행 책임](0004-duckdb-discovery.md) · Accepted
+- [0004 — DuckDB Discovery와 Polars Feature 실행 책임](0004-duckdb-discovery.md) · Accepted (빠른 분석의 선두 샘플 조항은 [0028](0028-random-sample-quick-analysis.md)이 대체)
 - [0006 — 범용 Dataset 조회와 Lazy Preview·Iceberg 배치 쓰기](0006-generic-data-execution.md) · Accepted
 - [0008 — Iceberg 테이블 쓰기 소유권과 Catalog 정체성](0008-iceberg-table-write-ownership.md) · Accepted (관리자 채택 조항은 [0014](0014-remove-iceberg-adoption.md)가 대체)
 - [0014 — Iceberg 과도기 쓰기 소유권 채택 종료](0014-remove-iceberg-adoption.md) · Accepted ([0008](0008-iceberg-table-write-ownership.md)의 관리자 채택 조항 대체)
 - [0018 — Feast Feature 관리·조회 정본 전환](0018-feast-feature-ownership.md) · Accepted
 - [0026 — 검증한 공개 데이터 가져오기](0026-public-data-import.md) · Accepted
+- [0028 — 빠른 분석의 전체 행 무작위 표본](0028-random-sample-quick-analysis.md) · Accepted ([0004](0004-duckdb-discovery.md)의 선두 샘플 조항 대체)
 
 <a name="wiki-runtime"></a>
 <a name="실행자원검증"></a>

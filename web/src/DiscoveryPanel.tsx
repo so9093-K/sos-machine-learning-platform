@@ -148,7 +148,7 @@ export function DiscoveryPanel({
           column: selectedMeasure, metric, group_by: null,
         })} disabled={!selectedMeasure}>기본 탐색 조건 적용</button>
       </div>}
-      <p className="muted">부분 데이터 집계는 정렬 기준 없이 제한 조회한 행을 대상으로 합니다. 전체 데이터를 확인하려면 별도 Job을 실행하세요.</p>
+      <p className="muted">부분 데이터 집계는 전체 행에서 무작위로 고른 표본을 대상으로 합니다. 전체 데이터를 확인하려면 별도 Job을 실행하세요.</p>
       <div className="chart-controls">
         <label>분석할 컬럼 <select aria-label="분석할 컬럼" value={selectedMeasure}
           disabled={running || candidates.length === 0}
@@ -189,15 +189,17 @@ export function DiscoveryPanel({
           summary={analysisScopeLabel(result.scope) + (result.sample_limit === null
             ? " · 전체 행 대상" : " · 최대 " + result.sample_limit.toLocaleString() + "행 대상")}
           note={result.scope === "sample"
-            ? "제한 조회한 행의 집계 결과로, 전체 데이터의 분포를 대표하지 않습니다."
+            ? "무작위 표본의 집계 결과입니다. 행 수와 NULL 수는 표본 안의 개수이며, 드문 그룹이나 전체의 최솟값·최댓값은 빠질 수 있습니다."
               + (result.truncated ? " 집계한 그룹 중 일부만 표시됩니다." : "")
             : result.truncated ? "전체 데이터를 집계했지만 표시되는 그룹은 일부입니다." : undefined}
           details={[
-            { label: "데이터 선택 방식", value: result.scope === "sample"
-              ? dataSelectionLabel("limited_rows") : dataSelectionLabel("full_scan") },
+            { label: "데이터 선택 방식", value: dataSelectionLabel(result.sampling_method) },
             { label: "실제 분석 행 수", value: "현재 결과에 제공되지 않음" },
             ...(result.sample_limit === null ? [] : [{
-              label: "조회 행 수 상한", value: result.sample_limit.toLocaleString() + "행",
+              label: "표본 크기 상한", value: result.sample_limit.toLocaleString() + "행",
+            }]),
+            ...(result.sample_seed === null ? [] : [{
+              label: "무작위 추출 Seed", value: String(result.sample_seed),
             }]),
             { label: "그룹 표시", value: result.truncated ? "일부 그룹만 표시" : "그룹 제한으로 생략된 결과 없음" },
             { label: "집계 계산", value: result.metric === "mean"

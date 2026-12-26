@@ -4,15 +4,17 @@
 """
 
 import re
-from dataclasses import replace
 
 from .discovery import (
+    SAMPLE_SEED,
     DiscoveryPolicy,
     _columns,
     _numeric_type,
     _profile_number,
     _records,
     quoted,
+    sampled_source,
+    sampling_policy,
     source_connection,
 )
 from .errors import InvalidRequestError
@@ -20,7 +22,6 @@ from .store import Store
 
 ALGORITHM_VERSION = "understanding-v2"
 SAMPLE_ROWS = 1000
-SAMPLE_SEED = 42
 
 
 def role_candidates(name: str, dtype: str, unique: int, total: int) -> list[dict]:
@@ -68,10 +69,9 @@ def build_understanding(store: Store, dataset: dict, *, scope: str = "sample") -
     """
     if scope not in ("sample", "full"):
         raise InvalidRequestError("지원하지 않는 데이터 이해 범위입니다.")
-    # 고정 시드의 재현성은 DuckDB 단일 스레드에서만 보장된다.
     policy = DiscoveryPolicy.from_env()
     if scope == "sample":
-        policy = replace(policy, threads=1)
+        policy = sampling_policy(policy)
     with source_connection(store, dataset, policy) as conn:
         schema = _columns(conn)
         if not schema:
@@ -124,16 +124,8 @@ def build_understanding(store: Store, dataset: dict, *, scope: str = "sample") -
                 )
                 for metric in ("MIN", "MAX", "AVG"):
                     expressions.append(metric + "(" + valid + ") AS " + key + "_" + metric.lower())
-        query = "SELECT " + ", ".join(expressions) + " FROM source"
-        if scope == "sample":
-            query += (
-                " USING SAMPLE reservoir("
-                + str(SAMPLE_ROWS)
-                + " ROWS) REPEATABLE ("
-                + str(SAMPLE_SEED)
-                + ")"
-            )
-        values = _records(conn.execute(query))[0]
+        source = sampled_source(SAMPLE_ROWS) if scope == "sample" else "source"
+        values = _records(conn.execute(f"SELECT {', '.join(expressions)} FROM {source}"))[0]
     count = int(values["__row_count"])
     columns: list[dict] = []
     for n, item in enumerate(schema):

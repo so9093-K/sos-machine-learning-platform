@@ -1775,6 +1775,13 @@ export interface components {
             rows: components["schemas"]["ExplorationRowOut"][];
             /** Sample Limit */
             sample_limit: number | null;
+            /** Sample Seed */
+            sample_seed: number | null;
+            /**
+             * Sampling Method
+             * @enum {string}
+             */
+            sampling_method: "reservoir" | "full_scan";
             /**
              * Scope
              * @enum {string}
@@ -1787,7 +1794,7 @@ export interface components {
         };
         /**
          * ExplorationRequest
-         * @description 대화형 탐색은 제한된 선두 샘플만 분석한다.
+         * @description 대화형 탐색은 전체 행에서 무작위로 고른 표본만 분석한다.
          */
         ExplorationRequest: {
             /** Column */
@@ -2711,8 +2718,15 @@ export interface components {
             row_count: number;
             /** Sample Limit */
             sample_limit: number | null;
+            /** Sample Seed */
+            sample_seed: number | null;
             /** Sampled */
             sampled: boolean;
+            /**
+             * Sampling Method
+             * @enum {string}
+             */
+            sampling_method: "reservoir" | "full_scan";
         };
         /** PublicImportRequest */
         PublicImportRequest: {
