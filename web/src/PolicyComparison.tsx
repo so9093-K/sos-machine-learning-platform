@@ -56,7 +56,9 @@ export function PolicyComparison({ scoring, policies, onOpenResult }: {
           return <tr key={policy.id}>
             <td>{policyConditionLabel(policy)}<small>{formatRecordedAt(policy.created_at)}</small></td>
             <td>{policy.threshold.toLocaleString("ko-KR", { maximumFractionDigits: 5 })}</td>
-            <td>{reviewedLabel(review)}</td>
+            <td><div className="policy-review-amount"><strong>{reviewedLabel(review)}</strong>
+              {typeof review.alert_rate === "number" && Number.isFinite(review.alert_rate) && review.alert_rate >= 0 && review.alert_rate <= 1 &&
+                <span className="policy-review-bar" aria-hidden="true"><i style={{ width: review.alert_rate * 100 + "%" }} /></span>}</div></td>
             {typeof metrics === "string" ? <td colSpan={2} className="policy-comparison-absent">{metrics}</td>
               : <><td>{metrics.precision}</td><td>{metrics.recall}</td></>}
             <td>{policy.scoring_result_id === scoring.id ? "이 점수"

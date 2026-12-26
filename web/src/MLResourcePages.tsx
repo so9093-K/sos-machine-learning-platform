@@ -154,6 +154,8 @@ export function MLResourceDetail({ kind, id, onNavigateResult, onOpenResource, o
   const sourceDatasetId = loaded && "dataset_id" in loaded ? loaded.dataset_id : null;
   const datasetName = useDatasetName(kind === "scoring" || (kind === "model" && canReadCreation)
     ? sourceDatasetId : null);
+  const scoringModelId = kind === "scoring" ? (current?.data as ScoringResult | null)?.model_revision_id : null;
+  const scoringModelName = useModelNames([scoringModelId ?? null], null);
   if (current?.error) return <section className="panel">
     <h2>결과 조회 실패</h2>
     <ErrorNotice title="요청한 결과를 열 수 없습니다" notice={current.error}>
@@ -166,12 +168,12 @@ export function MLResourceDetail({ kind, id, onNavigateResult, onOpenResource, o
   // 주소의 임의 쿼리 대신 조회한 결과가 참조하는 점수만 전달한다.
   const scoringId = "scoring_result_id" in data ? data.scoring_result_id : undefined;
   // 화면 제목은 셸이 보이므로 여기서는 생성 시각만 덧붙인다.
-  return <section className="panel ml-resource-detail">
+  return <section className={"panel ml-resource-detail" + (kind === "scoring" ? " scoring-detail" : "")}>
     {scoringId && (kind === "evaluation" || kind === "policy" || kind === "explanation") &&
       <ModelAreaNavigation active={kind === "evaluation" ? "evaluations" : kind === "policy" ? "policies" : "explanations"}
         resource={null} context={{ scoringId }}
         onNavigate={tab => onNavigateResult(tab, tab === "scoring" ? {} : { scoringId })} />}
-    {kind !== "model" && <p className="ml-resource-created">생성 {formatRecordedAt(data.created_at)}</p>}
+    {kind !== "model" && kind !== "scoring" && <p className="ml-resource-created">생성 {formatRecordedAt(data.created_at)}</p>}
     {kind === "model" && (() => {
       const m = data as ModelRevision;
       const creation = canReadCreation && m.creation_evidence_visible ? m : null;
@@ -241,7 +243,7 @@ export function MLResourceDetail({ kind, id, onNavigateResult, onOpenResource, o
     {kind === "scoring" && (() => {
       const r = data as ScoringResult;
       return <>
-        <dl className="ml-resource-fields"><Field label="분석 데이터">{datasetName}</Field></dl>
+        <div className="scoring-detail-context"><strong>{datasetName}</strong><span>{scoringModelName(r.model_revision_id) ?? "모델 조회 중"} · {formatRecordedAt(r.created_at)}</span></div>
         <ScoringObservationExplorer key={r.id} result={r} canRun={canRun} showHeading={false}
           canCancel={canCancel} onOpenResource={onOpenResource}
           onTryObservation={(_values, rowIndex, _score, scoringId, modelId) => {

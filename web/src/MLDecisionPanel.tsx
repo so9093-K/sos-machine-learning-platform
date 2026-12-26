@@ -8,6 +8,7 @@ import { appliedPolicyLabel, jobConditionLabel, policyConditionLabel, useEvaluat
 import { PolicyComparison, useAppliedPolicies } from "./PolicyComparison";
 import { formatRecordedAt, jobStatusLabel } from "./display-format";
 import { EvaluationSummary } from "./EvaluationSummary";
+import { PolicyRuleEditor, type PolicyMode } from "./PolicyRuleEditor";
 import { producedThreshold } from "./ModelCreationEvidence";
 
 export type DecisionView = "policy" | "evaluation" | "explanation";
@@ -32,11 +33,12 @@ export function evaluationPolicyId(selection: string, draft: string, loadedId: s
 /** Scoring Result를 변경하지 않고 정책·평가·개별 점수 설명을 재실행한다. */
 export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult }: Props) {
   // produced는 모델 생산 기록의 임계값을 고정 임계값으로 제출하는 선택이다.
-  const [mode, setMode] = useState<"fixed" | "quantile" | "produced">("quantile");
+  const [mode, setMode] = useState<PolicyMode>("quantile");
   const [produced, setProduced] = useState<ReturnType<typeof producedThreshold>>(null);
-  const [fixed, setFixed] = useState(0.5);
+  const [fixed, setFixed] = useState(typeof scoring.score_summary.score_mean === "number" ? Number(scoring.score_summary.score_mean.toPrecision(8)) : NaN);
   const [fraction, setFraction] = useState(0.05);
   const [rowIndex, setRowIndex] = useState(0);
+  const [policySubmitting, setPolicySubmitting] = useState(false);
   const [policyJob, setPolicyJob] = useState<Job | null>(null);
   const [policy, setPolicy] = useState<DecisionPolicyRevision | null>(null);
   const [selection, setSelection] = useState("");
@@ -211,7 +213,8 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
   }
 
   async function createPolicy() {
-    setError("");
+    if (!canRun || policySubmitting || (policyJob && !DONE.has(policyJob.status))) return;
+    setError(""); setPolicySubmitting(true);
     try {
       const job = await submitJob<Job>("/api/ml/policies/jobs", {
         scoring_result_id: scoring.id,
@@ -221,6 +224,7 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
       });
       setPolicyJob(job);
     } catch (e) { setError(formatError(e)); }
+    finally { setPolicySubmitting(false); }
   }
 
   const selectedPolicyId = evaluationPolicyId(selection, policyIdDraft, policy?.id, loadingPolicy);
@@ -259,29 +263,11 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
     <h3>{view === "policy" ? "판정 기준 설정" : view === "evaluation" ? "모델 평가" : "개별 이상 점수 설명"}</h3>
     {error && <p role="alert">{error}</p>}
     {view === "policy" && <>
-    <p className="hint">상위 비율을 선택하면 현재 점수로 경계를 정합니다. 같은 데이터에서 측정한 성능은 독립적인 검증 결과로 볼 수 없습니다.</p>
-    <div className="form-row">
-      <label>판정 방식
-        <select aria-label="판정 방식" value={mode}
-          onChange={e => setMode(e.target.value as typeof mode)}>
-          <option value="fixed">고정 임계값</option>
-          <option value="quantile">현재 점수 결과의 상위 분위수</option>
-          {produced && <option value="produced">모델 생산 시 정한 임계값</option>}
-        </select>
-      </label>
-      {mode === "fixed" ? <label>고정 점수 경계
-        <input type="number" step="any" aria-label="고정 점수 경계" value={fixed}
-          onChange={e => setFixed(Number(e.target.value))} />
-      </label> : mode === "quantile" && <label>상위 경보 비율
-        <input type="number" step="0.01" min="0.01" max="0.99" aria-label="상위 경보 비율"
-          value={fraction} onChange={e => setFraction(Number(e.target.value))} />
-      </label>}
-    </div>
-    {mode === "produced" && produced && <p className="hint">점수 {metric(produced.threshold)} 이상 · 모델을 만들 때 {produced.condition}로 정한 값입니다.
-      이 점수에서는 검토 비율이 다를 수 있습니다.</p>}
-    <button className="primary-action" disabled={!canRun || (policyJob !== null && !DONE.has(policyJob.status)) ||
-      (mode === "fixed" ? !Number.isFinite(fixed) : mode === "quantile" && !(fraction > 0 && fraction < 1))}
-      onClick={() => void createPolicy()}>판정 기준 생성</button>
+    <PolicyRuleEditor scoring={scoring} mode={mode} setMode={setMode} fixed={fixed} setFixed={setFixed}
+      fraction={fraction} setFraction={setFraction} produced={produced} disabled={policySubmitting || Boolean(policyJob && !DONE.has(policyJob.status))} />
+    <button className="primary-action" disabled={!canRun || policySubmitting || (policyJob !== null && !DONE.has(policyJob.status)) ||
+      (mode === "fixed" ? !Number.isFinite(fixed) : mode === "produced" ? !produced : !(fraction > 0 && fraction < 1))}
+      onClick={() => void createPolicy()}>{policySubmitting ? "저장 요청 중…" : "판정 기준 저장 · 실제 검토량 계산"}</button>
     {policyJob && <p role="status">판정 기준 생성 · {jobStatusLabel(policyJob.status)}
       {policyJob.cancel_requested && policyJob.status === "Running" && " · 취소 요청됨"}
     </p>}

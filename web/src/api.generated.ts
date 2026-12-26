@@ -5283,6 +5283,8 @@ export interface operations {
                 limit?: number;
                 cursor?: string | null;
                 row_index?: number | null;
+                /** @description 점수 내림차순 시작 순위(0부터). cursor 및 row_index와 함께 사용할 수 없음. */
+                start_rank?: number | null;
             };
             header?: never;
             path: {

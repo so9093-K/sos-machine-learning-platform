@@ -1,9 +1,8 @@
 /** 독립 Scoring 결과는 점수 분포와 실제 관측값을 한 문맥에서 탐구한다. */
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { EChartsCoreOption } from "echarts";
+import { useEffect, useRef, useState } from "react";
 import { formatError, request } from "./api";
-import { DataChart } from "./DataChart";
-import { verifiedScoreHistogram } from "./ModelScoreContext";
+import { ScoreDistribution, scoreText } from "./ScoreDistribution";
+import { verifiedScoreHistogram, histogramBinStart } from "./score-distribution";
 import { EvidenceFacts } from "./EvidenceFacts";
 import { formatObservedAt } from "./display-format";
 import { ObservationInvestigation } from "./ObservationInvestigation";
@@ -35,31 +34,6 @@ function readable(value: unknown): string {
   return number === null ? "근거 없음" : number.toLocaleString("ko-KR", { maximumFractionDigits: 6 });
 }
 
-/** 실제 결과의 검증된 전체 히스토그램만 표시한다. 추정 분포를 만들지 않는다. */
-function distributionOption(summary: Record<string, unknown>, rowCount: number,
-  selectedScore: number | null): EChartsCoreOption | null {
-  const verified = verifiedScoreHistogram(summary, rowCount);
-  if (!verified) return null;
-  const { edges, counts } = verified;
-  return {
-    aria: { enabled: true },
-    tooltip: { trigger: "item" },
-    grid: { left: 58, right: 24, top: 26, bottom: 56 },
-    xAxis: { type: "value", name: "이상 점수", min: edges[0], max: edges[edges.length - 1],
-      axisLabel: { hideOverlap: true, formatter: (value: number) => value.toPrecision(3) } },
-    yAxis: { type: "value", name: "관측 수", minInterval: 1 },
-    series: [{
-      name: "점수 구간별 관측 수", type: "bar",
-      data: counts.map((count: number, index: number) => [(edges[index] + edges[index + 1]) / 2, count]),
-      ...(selectedScore !== null ? { markLine: {
-        silent: true, symbol: "none", lineStyle: { type: "dashed" },
-        // 화면 우측 최댓값에서는 레이블이 겹치므로 선택값은 분포 상단에서 한 번만 표시한다.
-        label: { show: false }, data: [{ xAxis: selectedScore }],
-      } } : {}),
-    }],
-  };
-}
-
 /** 최초 상위 관측값의 기본 표시와 명시적 사용자 선택을 구별한다. */
 export function observationSelectionLabel(userSelected: boolean): string {
   return userSelected ? "현재 선택" : "기본 표시";
@@ -82,6 +56,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
   const [selectedRow, setSelectedRow] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [selectedBin, setSelectedBin] = useState<number | undefined>();
   const [rowLimit, setRowLimit] = useState(() =>
     observationPageSize(typeof window === "undefined" ? Infinity : window.innerWidth));
   const [error, setError] = useState("");
@@ -100,10 +75,14 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
     (selectedRow === null ? loaded?.items[0] : undefined);
   const userSelected = selectedRow !== null && selected?.row_index === selectedRow;
   const selectedScore = finiteNumber(selected?.anomaly_score);
+  const histogram = verifiedScoreHistogram(summary, result.row_count);
+  const activeBin = histogram && selectedBin !== undefined && histogram.counts[selectedBin] > 0 ? selectedBin : undefined;
+  const firstRank = histogram && activeBin !== undefined ? histogramBinStart(histogram.counts, activeBin) : 0;
+  const availableCount = histogram && activeBin !== undefined ? histogram.counts[activeBin] : result.row_count;
   const scoreOrder = selected && loaded
-    ? loaded.items.findIndex(item => item.row_index === selected.row_index) + 1 : undefined;
-  const histogram = useMemo(() => distributionOption(summary, result.row_count, selectedScore),
-    [summary, result.row_count, selectedScore]);
+    ? firstRank + loaded.items.findIndex(item => item.row_index === selected.row_index) + 1 : undefined;
+  const binLabel = histogram && activeBin !== undefined
+    ? scoreText(histogram.edges[activeBin]) + "–" + scoreText(histogram.edges[activeBin + 1]) : "";
   // 상세 분석에 넓은 공간이 필요할 때 사용자가 목록을 접는다. 자동으로 숨기지 않는다.
   const [listCollapsed, setListCollapsed] = useState(false);
   const loadedItems = loaded?.items ?? [];
@@ -116,7 +95,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
     let active = true;
     setLoaded(null); setSelectedRow(null); setLoading(true); setError("");
     void request<ScoringObservations>(
-      "/api/ml/scoring/results/" + encodeURIComponent(result.id) + "/observations?limit=" + rowLimit,
+      "/api/ml/scoring/results/" + encodeURIComponent(result.id) + "/observations?limit=" + Math.min(rowLimit, availableCount || rowLimit) + "&start_rank=" + firstRank,
     ).then(page => {
       if (!active) return;
       if (page.result_id !== result.id) throw new Error("조회 결과 판본이 일치하지 않습니다.");
@@ -124,7 +103,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
     }).catch(cause => { if (active) setError(formatError(cause)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [result.id, retry, rowLimit]);
+  }, [result.id, retry, rowLimit, firstRank, availableCount]);
 
   function showDetail() {
     window.requestAnimationFrame(() => {
@@ -157,13 +136,13 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
   }
 
   async function more() {
-    if (!loaded?.next_cursor || pendingMore.current) return;
+    if (!loaded?.next_cursor || pendingMore.current || loaded.items.length >= availableCount) return;
     const generation = pageRequest.current;
     pendingMore.current = true; setLoadingMore(true); setError("");
     try {
       const next = await request<ScoringObservations>(
         "/api/ml/scoring/results/" + encodeURIComponent(result.id) +
-        "/observations?limit=" + rowLimit + "&cursor=" + encodeURIComponent(loaded.next_cursor),
+        "/observations?limit=" + Math.min(rowLimit, availableCount - loaded.items.length) + "&cursor=" + encodeURIComponent(loaded.next_cursor),
       );
       if (next.result_id !== result.id) throw new Error("조회 결과 판본이 변경됐습니다.");
       if (generation !== pageRequest.current) return;
@@ -188,33 +167,34 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
     </div>
     <p className="scoring-result-interpretation"><small>이상 점수 순위 · 판정 기준 미적용. 점수는 사건 발생 확률을 뜻하지 않습니다.</small></p>
     <section className="scoring-distribution" aria-label="전체 이상 점수 분포">
-      <div className="scoring-distribution-heading">
-        <h4>전체 관측값의 점수 분포</h4>
-        {selected && selectedScore !== null && <span role="status">{userSelected ? "선택한 관측값" : "기본 미리보기"} <strong>{readable(selectedScore)}</strong></span>}
-      </div>
-      {histogram
-        ? <DataChart option={histogram} ariaLabel="점수화한 전체 관측값의 이상 점수 구간별 관측 수" />
-        : <p className="hint">이 결과에는 검증 가능한 전체 점수 분포가 없습니다. 실제 요약값과 관측값 목록은 확인할 수 있습니다.</p>}
-      <p className="scoring-distribution-stats">점수 범위 <strong>{readable(summary.score_min)} ~ {readable(summary.score_max)}</strong></p>
-      <p className="hint">점수가 높을수록 이 모델에서 이례적인 입력입니다.
-        {histogram && selectedScore !== null ? " 점선은 현재 표시 중인 관측값의 위치이며 판정 임계값이 아닙니다." : ""}</p>
+      {histogram ? <>
+        <ScoreDistribution histogram={histogram} label="전체 관측값의 점수 분포"
+          markers={selectedScore !== null ? [{ label: userSelected ? "선택한 관측값" : "미리보기", score: selectedScore }] : []}
+          selectedBin={activeBin} onSelect={bin => { setSelectedBin(bin); setListCollapsed(false); }} />
+        <div className="distribution-filter">
+          <label>관측값 탐색 <select aria-label="점수 구간 선택" value={activeBin ?? "all"} onChange={e => { setSelectedBin(e.target.value === "all" ? undefined : Number(e.target.value)); setListCollapsed(false); }}>
+            <option value="all">전체 · 높은 점수부터</option>
+            {histogram.counts.map((count, i) => count > 0 && <option key={i} value={i}>{scoreText(histogram.edges[i])}–{scoreText(histogram.edges[i + 1])} · {count.toLocaleString("ko-KR")}건</option>)}
+          </select></label>
+          <p>{activeBin === undefined ? "분포의 구간을 선택해 해당 관측값을 탐색할 수 있습니다." : binLabel + " · " + availableCount.toLocaleString("ko-KR") + "건"}</p>
+        </div></> : <p className="hint">점수 분포 기록이 없습니다. 관측값 목록은 탐색할 수 있습니다.</p>}
     </section>
     <div className={"scoring-observation-workspace" + (listCollapsed ? " list-collapsed" : "")}>
       {listCollapsed && selected && <div className="scoring-observation-compact-nav" role="group"
         aria-label="관측값 이동">
         <span>{observationSelectionLabel(userSelected)} · 점수순 {scoreOrder?.toLocaleString("ko-KR")}번째
-          {" "}/ 조회 {loadedItems.length.toLocaleString("ko-KR")}건 · 점수 {readable(selected.anomaly_score)}</span>
+          {" "}/ 전체 {result.row_count.toLocaleString("ko-KR")}건 · 점수 {readable(selected.anomaly_score)}</span>
         <button type="button" className="secondary" disabled={!previousItem}
           onClick={() => previousItem && chooseObservation(previousItem.row_index)}>← 이전 관측값</button>
         <button type="button" className="secondary" disabled={!nextItem}
           onClick={() => nextItem && chooseObservation(nextItem.row_index)}>다음 관측값 →</button>
         <button type="button" className="ghost" onClick={returnToList}>목록 복귀</button>
       </div>}
-      <section className="scoring-observation-list-panel" aria-label="점수가 높은 관측값 목록"
+      <section className="scoring-observation-list-panel" aria-label="점수순 관측값 목록"
         hidden={listCollapsed}>
         <div className="scoring-observation-list-heading">
           <div className="scoring-observation-list-title">
-            <h4>점수 상위 관측값</h4>
+            <h4>{activeBin === undefined ? "점수 상위 관측값" : "선택 구간 관측값"}</h4>
             <label className="observation-page-size">조회 단위
               <select aria-label="관측값 조회 단위" value={rowLimit} onChange={event => setRowLimit(Number(event.target.value))}>
                 {[10, 25, 50, 100].map(n => <option key={n} value={n}>{n}건</option>)}
@@ -223,8 +203,8 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
             {selected && <button type="button" className="ghost" onClick={() => { setListCollapsed(true); showDetail(); }}>
               상세 확대</button>}
           </div>
-          <p>점수가 높은 관측값 · 전체 {result.row_count.toLocaleString("ko-KR")}건 중
-            {loaded ? ` 상위 ${loaded.items.length.toLocaleString("ko-KR")}건 조회` : " 조회 대기"}</p>
+          <p>{activeBin === undefined ? "전체" : "선택 구간"} {availableCount.toLocaleString("ko-KR")}건 ·
+            {loaded ? ` 순위 ${(firstRank + 1).toLocaleString("ko-KR")}–${(firstRank + loaded.items.length).toLocaleString("ko-KR")}` : " 조회 중"}</p>
           {selected && <p className="scoring-observation-current" role="status">
             {observationSelectionLabel(userSelected)} · 점수순 {scoreOrder?.toLocaleString("ko-KR")}번째 ·
             결과 행 #{selected.row_index.toLocaleString("ko-KR")} · 점수 {readable(selected.anomaly_score)}
@@ -246,7 +226,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
               aria-current={selected?.row_index === item.row_index ? "true" : undefined}
               aria-pressed={userSelected && selected?.row_index === item.row_index}
               onClick={() => chooseObservation(item.row_index)}>
-              <span className="scoring-observation-rank">{index + 1}</span>
+              <span className="scoring-observation-rank">{firstRank + index + 1}</span>
               <span className="scoring-observation-identity">
                 <strong title={item.observed_at ?? undefined}>{item.observed_at
                   ? formatObservedAt(item.observed_at) : "결과 행 #" + item.row_index.toLocaleString("ko-KR")}</strong>
@@ -259,7 +239,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
                 <strong>{readable(item.anomaly_score)}</strong>
               </span>
             </button>)}
-          {loaded?.next_cursor && <button type="button" className="secondary"
+          {loaded?.next_cursor && loaded.items.length < availableCount && <button type="button" className="secondary"
             disabled={loadingMore} onClick={() => void more()}>
             {loadingMore ? "다음 관측값 불러오는 중…" : `관측값 ${rowLimit}건 추가 조회`}
           </button>}

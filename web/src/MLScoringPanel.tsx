@@ -322,40 +322,7 @@ export function MLScoringPanel({
       </div>}
     </div>}
     {(() => {
-      const form = <div className="scoring-next-analysis-body">
-    <div className="form-row">
-      <label>등록 데이터 선택
-        <select aria-label="모델에 적용할 데이터" value={datasetId}
-          disabled={submitted || uploading}
-          onChange={e => chooseDataset(e.target.value)}>
-          <option value="">분석할 데이터 선택</option>
-          {datasetId && !datasets.some(item => item.id === datasetId) && <option value={datasetId}>선택한 데이터 · 목록 외</option>}
-          {datasets.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
-        </select>
-      </label>
-      <label>정답 레이블 (선택 · 0/1 숫자형)
-        <select aria-label="정답 레이블" value={labelColumn}
-          disabled={submitted || uploading}
-          onChange={e => setLabelColumn(e.target.value)}>
-          <option value="">레이블 없음</option>
-          {/* 서버는 결측 없는 0/1 숫자형 레이블만 받는다. 문자열·시간 컬럼은 후보가 아니다. */}
-          {columns.filter(col => !model.features.includes(col.name) &&
-            /^(?:U?Int(?:8|16|32|64)|Float(?:32|64))$/.test(col.dtype)).map(col =>
-            <option key={col.name} value={col.name}>{col.name} ({formatDtype(col.dtype)})</option>)}
-        </select>
-      </label>
-      {checkedColumns && <label>관측 시각 (선택)
-        <select aria-label="관측 시각 항목" value={timeColumn}
-          disabled={submitted || uploading}
-          onChange={e => setTimeColumnChoice(e.target.value)}>
-          <option value="">관측 시각 보존 안 함</option>
-          {timeColumns.map(col => <option key={col.name} value={col.name}>
-            {col.name} ({formatDtype(col.dtype)})
-          </option>)}
-        </select>
-      </label>}
-    </div>
-    {datasets.length === 0 && canUpload && onDatasetRegistered && <details className="scoring-file-input"
+      const fileInput = canUpload && onDatasetRegistered ? (<details className="scoring-file-input"
       open={datasets.length === 0 || uploading || Boolean(uploadError) || undefined}>
       <summary>새 파일 등록·분석 (CSV·Parquet)</summary>
       <label>등록할 파일
@@ -380,7 +347,46 @@ export function MLScoringPanel({
         <p>파일 형식과 크기, 연결 상태를 확인해 주세요. 등록 여부가 불확실하면 데이터 목록에서 먼저 확인해 주세요.</p>
         <details><summary>오류 진단 정보</summary><p>{uploadError}</p></details>
       </div>}
-    </details>}
+    </details>) : null;
+      const form = <div className="scoring-next-analysis-body">
+    <div className="form-row">
+      <label>등록 데이터 선택
+        <select aria-label="모델에 적용할 데이터" value={datasetId}
+          disabled={submitted || uploading}
+          onChange={e => chooseDataset(e.target.value)}>
+          <option value="">분석할 데이터 선택</option>
+          {datasetId && !datasets.some(item => item.id === datasetId) && <option value={datasetId}>선택한 데이터 · 목록 외</option>}
+          {datasets.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
+        </select>
+      </label>
+    </div>
+    <details className="scoring-optional-settings">
+      <summary>선택 설정 · 관측 시각 및 평가용 레이블{labelColumn || timeColumn ? " · 사용 중" : ""}</summary>
+      <div className="form-row">
+      <label>정답 레이블 (선택 · 0/1 숫자형)
+        <select aria-label="정답 레이블" value={labelColumn}
+          disabled={submitted || uploading}
+          onChange={e => setLabelColumn(e.target.value)}>
+          <option value="">레이블 없음</option>
+          {/* 서버는 결측 없는 0/1 숫자형 레이블만 받는다. 문자열·시간 컬럼은 후보가 아니다. */}
+          {columns.filter(col => !model.features.includes(col.name) &&
+            /^(?:U?Int(?:8|16|32|64)|Float(?:32|64))$/.test(col.dtype)).map(col =>
+            <option key={col.name} value={col.name}>{col.name} ({formatDtype(col.dtype)})</option>)}
+        </select>
+      </label>
+      {checkedColumns && <label>관측 시각 (선택)
+        <select aria-label="관측 시각 항목" value={timeColumn}
+          disabled={submitted || uploading}
+          onChange={e => setTimeColumnChoice(e.target.value)}>
+          <option value="">관측 시각 보존 안 함</option>
+          {timeColumns.map(col => <option key={col.name} value={col.name}>
+            {col.name} ({formatDtype(col.dtype)})
+          </option>)}
+        </select>
+      </label>}
+      </div>
+    </details>
+    {datasets.length === 0 && fileInput}
     {hasMoreDatasets && onLoadMoreDatasets && <button type="button" className="secondary"
       disabled={loadingMoreDatasets} onClick={() => {
         setLoadingMoreDatasets(true);
@@ -403,32 +409,7 @@ export function MLScoringPanel({
     <button className="primary-action" disabled={!canRun || submitted || uploading || !inputReady} onClick={() => void create()}>
       {submitted ? "점수 계산 요청 중…" : "분석 실행 →"}
     </button>
-    {datasets.length > 0 && canUpload && onDatasetRegistered && <details className="scoring-file-input"
-      open={datasets.length === 0 || uploading || Boolean(uploadError) || undefined}>
-      <summary>새 파일 등록·분석 (CSV·Parquet)</summary>
-      <label>등록할 파일
-        <input type="file" accept=".csv,.parquet" disabled={uploading || submitted}
-          onChange={event => {
-            const file = event.currentTarget.files?.[0];
-            if (file) void addDataset(file);
-            event.currentTarget.value = "";
-          }} />
-      </label>
-      <p className="hint">CSV·Parquet 파일을 데이터로 등록한 뒤 입력 조건을 확인합니다.
-        등록이 끝나도 점수 계산은 자동 제출하지 않습니다. 선택 모델에 기록된 Feature 이름·자료형의 데이터가 필요합니다.</p>
-      {uploading && <div role="status" className="scoring-upload-status">
-        <p>{uploadProgress?.phase === "registering"
-          ? "파일 전송 완료 · 서버에서 검증하고 데이터를 등록하고 있습니다."
-          : `파일 전송 중 · ${uploadProgress?.total ? Math.floor(100 * uploadProgress.loaded / uploadProgress.total) : 0}%`}</p>
-        {uploadProgress?.phase === "transferring" && uploadProgress.total > 0 &&
-          <progress max={uploadProgress.total} value={uploadProgress.loaded} aria-label="파일 전송 진행률" />}
-      </div>}
-      {uploadError && <div role="alert" className="notice-blocked">
-        <strong>파일을 등록하지 못했습니다.</strong>
-        <p>파일 형식과 크기, 연결 상태를 확인해 주세요. 등록 여부가 불확실하면 데이터 목록에서 먼저 확인해 주세요.</p>
-        <details><summary>오류 진단 정보</summary><p>{uploadError}</p></details>
-      </div>}
-    </details>}
+    {datasets.length > 0 && fileInput}
     <details className="scoring-input-guidance">
       <summary>입력 조건과 결과 해석 안내</summary>
       <p className="hint">모델 학습 때의 Feature 이름·자료형이 일치해야 합니다. 실제 값은 실행 시 검증합니다.

@@ -62,7 +62,7 @@ export function PlatformShell({ actor, section, pageTitle, onNavigate, onSignOut
   useEffect(() => {
     document.title = section === "overview" ? title : `${title} · ${brandName}`;
   }, [section, title, brandName]);
-  return <div className="shell">
+  return <div className={"shell" + (section === "topic" || section === "playground" ? " experience-shell" : ["scoring", "policies", "evaluations", "explanations"].includes(section) ? " analysis-shell" : "")}>
     <aside className="sidebar">
       <div className="sidebar-top">
         <InstanceBrand canEdit={canConfigure} brandName={brandName}
@@ -104,7 +104,7 @@ export function PlatformShell({ actor, section, pageTitle, onNavigate, onSignOut
     <main className="main">
       <header className="workspace-header"><div>
         <h1 id="sos-page-heading" tabIndex={-1}>{title}</h1>
-        <p>{label.description}</p>
+        {section !== "topic" && section !== "playground" && <p>{label.description}</p>}
       </div>
         <div className="header-meta">
           <div className="auth-status">

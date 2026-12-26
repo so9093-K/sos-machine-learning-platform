@@ -79,7 +79,7 @@ export function reviewedLabel(summary: Record<string, unknown>): string {
 /** 모델에는 별도 이름이 없으므로 입력·출력 계약이 맞는 분석 주제와 버전으로 부른다. */
 export function modelDisplayName(model: ModelRevision, topics: readonly AnalysisTopic[] | null): string {
   const topic = topics?.find(item => isTopicCompatible(model, item));
-  return `${topic?.name ?? algorithmLabel(model.algorithm)} · ${modelVersionLabel(model)}`;
+  return [topic?.name, algorithmLabel(model.algorithm), modelVersionLabel(model)].filter(Boolean).join(" · ");
 }
 
 /** 작업 명세가 직접 가리키는 모델 판본. */
