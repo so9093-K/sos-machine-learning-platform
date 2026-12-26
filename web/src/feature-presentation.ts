@@ -193,6 +193,11 @@ export const topicFeatureGroups: Record<string, readonly FeatureGroup[]> = {
   activity_anomaly: activityFeatureGroups,
   network_flow_anomaly: networkFlowFeatureGroups,
 };
+/** 관측을 빠르게 이해하기 위한 표시 우선순위. 모델의 실제 특성에 포함된 항목만 사용한다. */
+export const topicOverviewFeatures: Record<string, readonly string[]> = {
+  network_flow_anomaly: ["Flow Duration", "Flow Bytes/s", "Flow Packets/s", "Packet Length Mean"],
+  activity_anomaly: ["io_bytes_per_sec", "net_bytes_per_sec", "cnt_proc_exec", "cnt_file_write"],
+};
 // 주제 없는 화면의 표시 보조. 이름이 겹쳐도 한 입력을 중복 표시하지 않는다.
 const allFeatureGroups = Object.values(topicFeatureGroups).flat();
 
@@ -224,6 +229,18 @@ export function featureUnit(feature: string | undefined): string {
   if (/^(?:Total Length of (?:Fwd Packet|Bwd Packet)|(?:Fwd |Bwd )?Packet Length (?:Min|Max|Mean|Std)|Average Packet Size|Subflow (?:Fwd|Bwd) Bytes|(?:Fwd|Bwd) Segment Size Avg|Fwd Seg Size Min|(?:Fwd|Bwd) Header Length|(?:FWD|Bwd) Init Win Bytes)$/.test(feature)) return "B";
   return "";
 }
+/** 사용자에게 익숙한 단위는 표시와 편집에만 사용하고 원본 특성값의 단위는 그대로 유지한다. */
+export type FeatureDisplayUnit = { label: string; exponent: number };
+export function featureDisplayUnits(feature: string | undefined): FeatureDisplayUnit[] {
+  const unit = featureUnit(feature);
+  if (unit === "µs") return [{label:"µs",exponent:0},{label:"ms",exponent:3},{label:"s",exponent:6}];
+  if (unit === "B" || unit === "B/s") return ["","k","M","G","T"].map((prefix,index)=>({label:prefix+unit,exponent:index*3}));
+  return [{label:unit,exponent:0}];
+}
+export function preferredFeatureUnit(feature: string | undefined, value: number): FeatureDisplayUnit {
+  const units = featureDisplayUnits(feature);
+  return units.slice().reverse().find(option=>Math.abs(value)>=10**option.exponent) ?? units[0];
+}
 function readable(value: number, significantDigits: number): string {
   const magnitude = Math.abs(value);
   if (value !== 0 && (magnitude < 0.0001 || magnitude >= 1e9)) return value.toExponential(significantDigits - 1);
@@ -232,17 +249,8 @@ function readable(value: number, significantDigits: number): string {
     ? { maximumFractionDigits: 0 } : { maximumSignificantDigits: significantDigits });
 }
 export function formatFeatureValue(feature: string | undefined, value: number, significantDigits = 4): string {
-  const unit = featureUnit(feature);
-  if (unit === "B/s" || unit === "B") {
-    const units = unit === "B/s" ? ["B/s", "kB/s", "MB/s", "GB/s", "TB/s"] : ["B", "kB", "MB", "GB", "TB"];
-    const index = Math.min(units.length - 1, Math.max(0, Math.floor(Math.log10(Math.abs(value) || 1) / 3)));
-    return readable(value / 1000 ** index, significantDigits) + "\u00a0" + units[index];
-  }
-  if (unit === "µs") {
-    const divisor = Math.abs(value) >= 1e6 ? 1e6 : Math.abs(value) >= 1e3 ? 1e3 : 1;
-    return readable(value / divisor, significantDigits) + "\u00a0" + (divisor === 1e6 ? "s" : divisor === 1e3 ? "ms" : unit);
-  }
-  return readable(value, significantDigits) + (unit ? "\u00a0" + unit : "");
+  const unit = preferredFeatureUnit(feature,value);
+  return readable(value / 10**unit.exponent, significantDigits) + (unit.label ? "\u00a0" + unit.label : "");
 }
 
 /** 서로 다른 두 실제 값이 표시 반올림으로 같아질 때만 정밀도를 늘린다. */

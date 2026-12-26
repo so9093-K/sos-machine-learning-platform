@@ -19,8 +19,33 @@ export function escapeShapTooltipText(text: string): string {
 
 const METHOD = "permutation_shap_median_v1";
 const terminal = new Set(["Succeeded", "Failed", "Cancelled"]);
-type Contribution = { feature: string; shap_value: number; actual_value: number | null;
+export type ShapContribution = { feature: string; shap_value: number; actual_value: number | null;
   reference_median: number; missing_imputed: boolean };
+
+const numeric = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+
+/** 동일한 불변 설명 출력을 조사 화면과 Playground가 같은 기준으로 읽는다. */
+export function readShapContributionData(result: ExplanationResult) {
+  const output = result.output;
+  const values = Array.isArray(output.feature_contributions) ? output.feature_contributions as ShapContribution[] : [];
+  const baseline = output.baseline_score, score = output.score;
+  const reconstructed = output.reconstructed_score, residual = output.additivity_residual;
+  const valid = values.length > 0 && values.every(item => item &&
+    typeof item.feature === "string" && item.feature.length > 0 &&
+    numeric(item.shap_value) && numeric(item.reference_median) &&
+    (item.actual_value === null || numeric(item.actual_value)));
+  const sum = valid ? values.reduce((total, item) => total + item.shap_value, 0) : NaN;
+  const tolerance = 1e-7;
+  if (!(output.method === METHOD && output.additive_attribution === true &&
+    output.model_output === "negative_sklearn_score_samples" &&
+    output.baseline_row_count === 1 && valid &&
+    numeric(baseline) && numeric(score) && numeric(reconstructed) && numeric(residual) &&
+    Math.abs(baseline + sum - score) <= tolerance &&
+    Math.abs(reconstructed - score) <= tolerance &&
+    Math.abs(residual - (score - reconstructed)) <= tolerance)) return null;
+  return { values, baseline, score, sum, reconstructed, residual };
+}
+export type ShapContributionData = NonNullable<ReturnType<typeof readShapContributionData>>;
 
 export function ShapContributionChart({ result, valueLabel = "관측값",
   headingLevel = 6 }: {
@@ -34,27 +59,11 @@ export function ShapContributionChart({ result, valueLabel = "관측값",
     resultId: string; feature: string;
   } | null>(null);
   const output = result.output;
-  const values = Array.isArray(output.feature_contributions)
-    ? output.feature_contributions as Contribution[] : [];
-  const numeric = (value: unknown): value is number =>
-    typeof value === "number" && Number.isFinite(value);
-  const baseline = output.baseline_score;
-  const score = output.score;
-  const reconstructed = output.reconstructed_score;
-  const residual = output.additivity_residual;
-  const allValid = values.length > 0 && values.every(item =>
-    typeof item.feature === "string" && item.feature.length > 0 &&
-    numeric(item.shap_value) && numeric(item.reference_median) &&
-    (item.actual_value === null || numeric(item.actual_value)));
-  const shapSum = allValid ? values.reduce((sum, item) => sum + item.shap_value, 0) : NaN;
-  const tolerance = 1e-7;
-  const isValid = output.method === METHOD && output.additive_attribution === true &&
-    output.model_output === "negative_sklearn_score_samples" &&
-    output.baseline_row_count === 1 && allValid &&
-    numeric(baseline) && numeric(score) && numeric(reconstructed) && numeric(residual) &&
-    Math.abs(baseline + shapSum - score) <= tolerance &&
-    Math.abs(reconstructed - score) <= tolerance &&
-    Math.abs(residual - (score - reconstructed)) <= tolerance;
+  const parsed = readShapContributionData(result);
+  const values = parsed?.values ?? [];
+  const baseline = parsed?.baseline, score = parsed?.score;
+  const residual = parsed?.residual, shapSum = parsed?.sum ?? NaN;
+  const isValid = parsed !== null;
   // 선택 항목만 바뀌어도 ECharts를 재초기화하지 않도록 불변 설명 출력별로 차트 데이터를 보존한다.
   const { contributions, shown, rest, restSum } = useMemo(() => {
     const contributions = [...values].sort((a, b) =>

@@ -1,54 +1,120 @@
-import { activityFeatureLabel, formatFeaturePair } from "./feature-presentation";
+import type { ReactNode } from "react";
 import { ScoreDistribution, scoreText } from "./ScoreDistribution";
-import { modelTrainingHistogram } from "./score-distribution";
+import { modelTrainingHistogram, histogramBinOfScore } from "./score-distribution";
+import { PlaygroundFeatureComparison } from "./PlaygroundFeatureComparison";
+import { usePlaygroundExplanation } from "./PlaygroundExplanations";
 import type { Experiment } from "./ModelLabPlayground";
-import type { ModelRevision } from "./types";
+import type { Job, ModelRevision } from "./types";
+import "./playground-result.css";
 
 export const formatPlaygroundScore = scoreText;
-
-/** 같은 판본에서 실제 실행한 입력만 비교한다. 점수차는 원인이나 확률이 아니다. */
-export function PlaygroundResult({ model, run, comparison, editing, onEdit }: {
-  model: ModelRevision; run: Experiment; comparison?: Experiment;
-  editing: boolean; onEdit: (feature?: string) => void;
-}) {
-  const delta = comparison ? run.score - comparison.score : null;
-  const changed = comparison ? model.features.filter(name => run.features[name] !== comparison.features[name]) : [];
-  const deltaText = delta === null ? null : delta === 0 ? "변화 없음" :
-    (delta > 0 ? "+" : "") + (Math.abs(delta) < 0.0000005 ? delta.toExponential(2) : formatPlaygroundScore(delta));
-  const summary = model.training_score_summary;
-  const count = typeof summary.score_count === "number" ? summary.score_count : 0;
-  const histogram = modelTrainingHistogram(model);
-  const low = summary.score_min, high = summary.score_max;
-  const within = typeof low === "number" && typeof high === "number" && count > 0 && model.creation_evidence_visible !== false
-    ? run.score > high ? "학습 최대 점수 초과" : run.score < low ? "학습 최소 점수 미만" : null : null;
-  return <section className="pg-result" aria-label="모델 점수">
-    <div className="pg-score" aria-live="polite">
-      <span>{comparison ? "B · " : ""}이상 점수 · {run.label}</span>
-      <strong>{formatPlaygroundScore(run.score)}</strong>
-      {run.inputLabel && run.inputLabel !== run.label && <small className="pg-result-origin">{run.inputLabel}</small>}
-      {within && <span className="pg-position">{within}</span>}
-      {comparison && <div className="pg-delta"><span>A · {comparison.label}<strong>{formatPlaygroundScore(comparison.score)}</strong></span>
-        <span>점수 변화<strong>{delta !== null && delta > 0 ? "↑ " : delta !== null && delta < 0 ? "↓ " : ""}{deltaText}</strong></span></div>}
+const finite = (value:unknown):value is number=>typeof value==="number"&&Number.isFinite(value);
+const signed = (value:number)=>(value>0?"+":value<0?"−":"")+scoreText(Math.abs(value));
+const percent = (value:number,digits=3)=>(value*100).toLocaleString("ko-KR",{maximumSignificantDigits:digits})+"%";
+function ScoreRange({ min,max,current,comparison }: {min:number;max:number;current?:number;comparison?:number}) {
+  const position=(n:number)=>max>min?Math.max(2,Math.min(98,2+96*(n-min)/(max-min))):n<min?2:n>max?98:50;
+  return <div className="pgr-range">
+    <div className="pgr-range-track" role="img" aria-label={`학습 점수 최소 ${scoreText(min)}, 최대 ${scoreText(max)}`+
+      (current!==undefined?", 현재 "+scoreText(current):"")+(comparison!==undefined?", 비교 "+scoreText(comparison):"")}>
+      <span className="pgr-range-domain"/>
+      {comparison!==undefined&&<i className="pgr-range-marker compare" style={{left:position(comparison)+"%"}}/>}
+      {current!==undefined&&<i className="pgr-range-marker current" style={{left:position(current)+"%"}}/>}
     </div>
-    {editing && <p className="pg-pending-edit" role="status">입력 변경 · 이전 계산 결과</p>}
-    {histogram && <ScoreDistribution histogram={histogram} compact label="학습 점수 분포"
-      markers={[{ label: comparison ? "B · 이번 점수" : "이번 점수", score: run.score },
-        ...(comparison ? [{ label: "A · 비교 점수", score: comparison.score, kind: "comparison" as const }] : [])]} />}
-    <p className="pg-score-interpretation">점수가 클수록 학습 패턴과 다른 관측으로 평가됩니다. 같은 모델로 계산한 관측끼리 검토 순서를 정하는 데 활용할 수 있습니다.</p>
-    {comparison && changed.length > 0 && <div className="pg-changes">
-      <h4>입력 비교 · {changed.length}개 변경</h4>
-      {changed.slice(0, 3).map(name => {
-        const [a, b] = formatFeaturePair(name, comparison.features[name], run.features[name]);
-        return <div key={name}><button type="button" className="ghost" onClick={() => onEdit(name)}>{activityFeatureLabel(name)}</button>
-          <span title={String(comparison.features[name]) + " → " + String(run.features[name])}>{a} → <strong>{b}</strong></span></div>;
-      })}
-      {changed.length > 3 && <details><summary>전체 변경 항목 · {changed.length}개</summary>
-        {changed.slice(3).map(name => {
-          const [a, b] = formatFeaturePair(name, comparison.features[name], run.features[name]);
-          return <div key={name}><button type="button" className="ghost" onClick={() => onEdit(name)}>{activityFeatureLabel(name)}</button>
-            <span title={String(comparison.features[name]) + " → " + String(run.features[name])}>{a} → <strong>{b}</strong></span></div>;
-        })}
-      </details>}
+    <div className="pgr-range-axis"><span>{scoreText(min)}</span><span>학습 점수 범위</span><span>{scoreText(max)}</span></div>
+  </div>;
+}
+
+function ScoreReference({ model, run, comparison }: {model:ModelRevision;run?:Experiment;comparison?:Experiment}) {
+  const histogram=modelTrainingHistogram(model);
+  const summary=model.training_score_summary;
+  const count=summary.score_count;
+  const validRange=model.creation_evidence_visible!==false && finite(count)&&count>0 &&
+    finite(summary.score_min)&&finite(summary.score_max)&&summary.score_min<=summary.score_max;
+  const within=run&&validRange ? run.score>(summary.score_max as number)?"학습 최대 점수 초과":
+    run.score<(summary.score_min as number)?"학습 최소 점수 미만":null : null;
+  if (!histogram) return <div className="pgr-reference">
+    {validRange ? <><ScoreRange min={summary.score_min as number} max={summary.score_max as number}
+      current={run?.score} comparison={comparison?.score}/>{within&&<p className="pgr-outside">{within}</p>}</>
+      : <div className="pgr-no-reference">학습 점수 분포 · 미제공</div>}
+  </div>;
+  const markers=run?[{label:comparison?"B · 현재":"현재 점수",score:run.score},
+    ...(comparison?[{label:"A · 비교",score:comparison.score,kind:"comparison" as const}]:[])]:[];
+  const total=histogram.counts.reduce((a,b)=>a+b,0);
+  const bin=run?histogramBinOfScore(histogram.edges,run.score):-1;
+  const below=bin>=0 ? histogram.counts.slice(0,bin).reduce((a,b)=>a+b,0)
+    : run&&run.score>histogram.edges[histogram.edges.length-1]?total:0;
+  const inBin=bin>=0?histogram.counts[bin]:0;
+  const above=total-below-inBin;
+  const groups=[{label:"낮은 점수 구간",count:below,className:"lower"},
+    {label:"현재 구간",count:inBin,className:"current"},{label:"높은 점수 구간",count:above,className:"higher"}];
+  return <div className="pgr-reference">
+    <ScoreDistribution histogram={histogram} label="학습 점수 분포" compact directMarkers={Boolean(run)}
+      showCurrentContext={false} showLegend={false} markers={markers}/>
+    {run&&<div className="pgr-bin-summary">
+      <div className="pgr-bin-track" role="img" aria-label={groups.map(group=>group.label+" "+group.count.toLocaleString("ko-KR")+"건").join(", ")}>
+        {groups.map(group=><span key={group.className} className={group.className} style={{width:group.count/total*100+"%"}}/>)}
+      </div>
+      <div className="pgr-bin-groups">{groups.map(group=><div key={group.className} className={group.className} title={group.className==="current"&&bin>=0?scoreText(histogram.edges[bin])+"–"+scoreText(histogram.edges[bin+1]):undefined}>
+        <span>{group.label}</span><strong>{group.count.toLocaleString("ko-KR")}건</strong><small>{percent(group.count/total)}</small>
+      </div>)}</div>
+      {bin<0 && <p className="pgr-outside">{within??"학습 점수 구간 밖"}</p>}
     </div>}
+  </div>;
+}
+
+export function PlaygroundEmptyResult({model,busy=false,actions}:{model:ModelRevision;busy?:boolean;actions?:ReactNode}) {
+  return <section className="pgr-result" aria-label="모델 점수">
+    <div className="pgr-score-card">
+      <div className="pgr-score-title"><h2>이상 점수</h2>{actions}</div>
+      <div className="pgr-score-header"><strong className="pgr-score-value">—</strong>
+        <small role="status">{busy?"계산 중":"입력 점수 계산 대기"}</small></div>
+      <ScoreReference model={model}/>
+    </div>
+  </section>;
+}
+
+/** 실제 계산한 점수, 학습 구간 및 관측 특성을 한 결과 문맥으로 연결한다. */
+export function PlaygroundResult({model,run,comparison,editing,onEdit,explanationSource,canRun=false,canCancel=false,
+  onExplain,explainDisabled=false,compareControl,actions}:{
+  model:ModelRevision;run:Experiment;comparison?:Experiment;
+  editing:boolean;onEdit:(feature?:string)=>void;explanationSource?:Job;canRun?:boolean;canCancel?:boolean;
+  onExplain?:()=>void;explainDisabled?:boolean;compareControl?:ReactNode;actions?:ReactNode;
+}) {
+  const explanation=usePlaygroundExplanation({source:explanationSource,modelRevisionId:model.id,score:run.score,
+    features:run.features,canRun,canCancel});
+  const delta=comparison?run.score-comparison.score:null;
+  return <section className="pgr-result" aria-label="모델 점수와 관측 특성">
+    <div className="pgr-score-card">
+      <div className="pgr-score-title"><h2>이상 점수</h2>{actions}</div>
+      <div className={"pgr-score-top"+(comparison?" comparing":"")}><div className="pgr-score-header" aria-live="polite">
+        {comparison&&<span>B · 현재</span>}
+        <strong className="pgr-score-value" title={String(run.score)}>{formatPlaygroundScore(run.score)}</strong>
+        <small>{run.label}{run.inputLabel&&run.inputLabel!==run.label?" · "+run.inputLabel:""}</small>
+        {editing&&<span className="pgr-stale" role="status">입력 수정 중 · 이전 계산 결과</span>}
+      </div>
+      {comparison&&<div className="pgr-score-comparison">
+        <div><span>A · {comparison.label}</span><strong>{formatPlaygroundScore(comparison.score)}</strong></div>
+        <div><span>점수 변화 B−A</span><strong className={delta!>0?"positive":delta!<0?"negative":""}>{signed(delta!)}</strong></div>
+      </div>}</div>
+      <ScoreReference model={model} run={run} comparison={comparison}/>
+    </div>
+    {compareControl&&<div className="pgr-compare-control">{compareControl}</div>}
+    <div className="pgr-feature-context">
+      <div className="pgr-feature-heading">
+        <h2>입력 특성과 점수</h2>
+        {onExplain&&!explanationSource&&<button type="button" className="secondary" disabled={explainDisabled} onClick={onExplain}>기여도 계산</button>}
+      </div>
+      {explanation.running&&<div className="pgr-explain-status" role="status">
+        <span>점수 기여도 계산 중</span>
+        {explanation.canCancel&&<button type="button" className="ghost" disabled={explanation.cancelling||explanation.cancelRequested}
+          onClick={()=>void explanation.cancel()}>{explanation.cancelRequested?"취소 요청됨":"계산 취소"}</button>}
+      </div>}
+      {(explanation.error||explanation.cancelled)&&<div className="pgr-explain-status" role={explanation.error?"alert":"status"}>
+        <span>{explanation.error||"기여도 계산 취소 완료"}</span>
+        <button type="button" className="secondary" onClick={explanation.retry}>다시 계산</button>
+      </div>}
+      <PlaygroundFeatureComparison key={run.id} model={model} run={run} comparison={comparison}
+        attribution={explanation.result} onEdit={onEdit}/>
+    </div>
   </section>;
 }
