@@ -112,12 +112,13 @@ export function ExplanationEvidence({ result }: { result: ExplanationResult }) {
 }
 
 /** 불변 ID로 직접 조회하므로 목록 첫 페이지나 이전 학습 화면을 요구하지 않는다. */
-export function MLResourceDetail({ kind, id, onNavigateResult, onOpenResource, onScoring, onApplyModel, canRun, canCancel,
+export function MLResourceDetail({ kind, id, onNavigateResult, onOpenResource, onScoring, onTryModel, onTryObservation, canRun, canCancel,
   canManageModel = false, isAdministrator = false, onOpenModelCatalog, onOpenServing }: {
   onNavigateResult: (tab: WorkspaceTab, context: MLNavigationContext) => void;
   kind: MLResourceKind; id: string; onOpenResource: OpenResource;
   onScoring: (modelId: string) => void;
-  onApplyModel: (model: ModelRevision) => void;
+  onTryModel: (model: ModelRevision) => void;
+  onTryObservation: (modelId: string, datasetId: string, scoringId: string, rowIndex: number) => void;
   canRun: boolean; canCancel: boolean;
   canManageModel?: boolean; isAdministrator?: boolean;
   onOpenModelCatalog: () => void;
@@ -185,9 +186,12 @@ export function MLResourceDetail({ kind, id, onNavigateResult, onOpenResource, o
             ? "모델 파일을 삭제 중입니다. 현재 새 점수화에 사용할 수 없습니다."
             : "모델 파일이 삭제됐습니다. 과거 실행 근거만 남아 있습니다."}</p>}
           <div className="ml-resource-actions">
-            <button disabled={!canRun || modelOffering.offering === null || modelOffering.loading ||
+            <button disabled={modelOffering.offering === null || modelOffering.loading ||
               Boolean(modelOffering.error) || !canApplyModel(m, modelOffering.offering, isAdministrator)}
-              onClick={() => onApplyModel(m)}>데이터에 적용 →</button>
+              onClick={() => onTryModel(m)}>Playground →</button>
+            <button className="secondary" disabled={!canRun || modelOffering.offering === null || modelOffering.loading ||
+              Boolean(modelOffering.error) || !canApplyModel(m, modelOffering.offering, isAdministrator)}
+              onClick={() => onScoring(m.id)}>데이터 분석 →</button>
           </div>
         </div>
         {!canRun && <p className="hint">조회 전용 · 점수 계산에는 작업 실행 권한이 필요합니다.</p>}
@@ -238,7 +242,10 @@ export function MLResourceDetail({ kind, id, onNavigateResult, onOpenResource, o
       return <>
         <dl className="ml-resource-fields"><Field label="분석 데이터">{datasetName}</Field></dl>
         <ScoringObservationExplorer key={r.id} result={r} canRun={canRun} showHeading={false}
-          canCancel={canCancel} onOpenResource={onOpenResource} />
+          canCancel={canCancel} onOpenResource={onOpenResource}
+          onTryObservation={(_values, rowIndex, _score, scoringId, modelId) => {
+            onTryObservation(modelId, r.dataset_id, scoringId, rowIndex); return null;
+          }} />
         <div className="ml-resource-actions">
           <button type="button" className="secondary" onClick={() => onScoring(r.model_revision_id)}>
             이 모델로 다른 입력 분석 →</button>
@@ -388,7 +395,7 @@ export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets,
     </div>}
     {!collapsed && <section className="panel">
       <h2>적용할 모델</h2>
-      <p className="hint">준비된 모델을 선택해 자신의 Dataset이나 직접 입력한 값에 적용합니다. 새 학습은 필요하지 않습니다.</p>
+      <p className="hint">데이터에 적용할 모델을 선택합니다. 기존 분석은 아래 이력에서 다시 열 수 있습니다.</p>
       {error && <p role="alert">{error}</p>}
       <label className="model-choice">제공 모델
         <select value={preferredModelId} aria-label="적용할 제공 모델 선택"

@@ -1,15 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { modelLabLabels } from "./ModelLabTaxonomy";
-import { useTopicCatalog } from "./ModelLabGuide";
 
 export type WorkspaceTab =
   | "overview" | "understanding" | "preview" | "profile" | "preparation"
-  | "learning" | "task" | "topic" | "ml" | "scoring" | "policies" | "evaluations" | "explanations"
+  | "learning" | "task" | "topic" | "ml" | "playground" | "scoring" | "policies" | "evaluations" | "explanations"
   | "jobs" | "ml-jobs" | "serving" | "storage" | "audit";
 export type MLResourceKind = "model" | "scoring" | "policy" | "evaluation" | "explanation";
 export type ResourceRoute = { kind: MLResourceKind; id: string } | null;
 export type MLNavigationContext = {
-  datasetId?: string; modelId?: string; scoringId?: string;
+  datasetId?: string; modelId?: string; scoringId?: string; observationRow?: number;
   dataJobId?: string;
   dataJobKind?: "data" | "exploration";
   /** 학습 유형·분석 과제 화면의 분류 ID. */
@@ -24,7 +22,7 @@ type WorkspaceRoute = {
   tab: WorkspaceTab; resource: ResourceRoute; context: MLNavigationContext;
 };
 
-const DATASET_CONTEXT_TABS: ReadonlyArray<WorkspaceTab> = ["ml", "topic", "scoring", "learning", "task"];
+const DATASET_CONTEXT_TABS: ReadonlyArray<WorkspaceTab> = ["ml", "topic", "playground", "scoring", "learning", "task"];
 
 const DATA_TABS: ReadonlyArray<WorkspaceTab> = ["understanding", "preparation", "preview", "profile", "jobs"];
 const TAXONOMY_TABS: ReadonlyArray<WorkspaceTab> = ["learning", "task"];
@@ -40,8 +38,15 @@ function inputDatasetContext(params: URLSearchParams): MLNavigationContext {
 function contextAt(tab: WorkspaceTab, search: string): MLNavigationContext {
   const params = new URLSearchParams(search);
   if (tab === "ml") return inputDatasetContext(params);
-  if (tab === "topic") return { ...inputDatasetContext(params),
-    ...(params.get("model") ? { modelId: params.get("model")! } : {}) };
+  if (tab === "topic" || tab === "playground") {
+    const row = params.get("row");
+    const scoringId = params.get("scoring");
+    const observationRow = row !== null && /^\d+$/.test(row) ? Number(row) : NaN;
+    return { ...inputDatasetContext(params),
+      ...(params.get("model") ? { modelId: params.get("model")! } : {}),
+      ...(tab === "playground" && scoringId && Number.isSafeInteger(observationRow)
+        ? { scoringId, observationRow } : {}) };
+  }
   if (DATA_TABS.includes(tab)) {
     return { datasetId: params.get("dataset") ?? "",
       // 모델 입력을 맞추려고 데이터 준비로 온 경우에만 적용할 모델이 남는다.
@@ -63,10 +68,14 @@ export function contextPath(tab: WorkspaceTab, context: MLNavigationContext): st
     params.set("job", context.dataJobId);
     if (context.dataJobKind === "exploration") params.set("type", "exploration");
   }
-  if ((tab === "scoring" || tab === "topic" || DATA_TABS.includes(tab)) && context.modelId) {
+  if ((tab === "scoring" || tab === "topic" || tab === "playground" || DATA_TABS.includes(tab)) && context.modelId) {
     params.set("model", context.modelId);
   }
   if (isDecisionTab(tab) && context.scoringId) params.set("scoring", context.scoringId);
+  if (tab === "playground" && context.scoringId && context.observationRow !== undefined &&
+      Number.isSafeInteger(context.observationRow) && context.observationRow >= 0) {
+    params.set("scoring", context.scoringId); params.set("row", String(context.observationRow));
+  }
   if (context.datasetId && DATASET_CONTEXT_TABS.includes(tab)) params.set("dataset", context.datasetId);
   const base = TAXONOMY_TABS.includes(tab) && context.taxonomyId
     ? `${paths[tab]}/${encodeURIComponent(context.taxonomyId)}`
@@ -79,7 +88,7 @@ const paths: Record<WorkspaceTab, string> = {
   overview: "/", understanding: "/data", preview: "/data/query",
   profile: "/data/profile", preparation: "/data/prepare",
   learning: "/learning-types", task: "/tasks",
-  topic: "/topics", ml: "/models",
+  topic: "/topics", ml: "/models", playground: "/playground",
   scoring: "/scoring", policies: "/policies",
   evaluations: "/evaluations", explanations: "/explanations",
   jobs: "/activity/jobs", "ml-jobs": "/activity/ml", serving: "/operations/serving", storage: "/operations/storage", audit: "/operations/audit",
@@ -151,10 +160,12 @@ function nextContext(previous: WorkspaceRoute, tab: WorkspaceTab): MLNavigationC
   if (previous.resource?.kind === "scoring" && isDecisionTab(tab)) {
     return { scoringId: previous.resource.id };
   }
-  if (previous.resource?.kind === "model" && tab === "scoring") {
+  if (previous.resource?.kind === "model" && (tab === "scoring" || tab === "playground")) {
     return { modelId: previous.resource.id, ...(previous.context.datasetId ? { datasetId: previous.context.datasetId } : {}) };
   }
   const { datasetId, modelId } = previous.context;
+  if (modelId && ["topic", "playground", "scoring"].includes(previous.tab) &&
+      (tab === "scoring" || tab === "playground")) return { modelId, ...(datasetId ? { datasetId } : {}) };
   if (DATA_TABS.includes(tab) && DATA_TABS.includes(previous.tab)) {
     return { ...(datasetId ? { datasetId } : {}), ...(modelId ? { modelId } : {}) };
   }
@@ -234,14 +245,15 @@ export function useWorkspaceNavigation() {
 }
 
 type NavItem = { tab: WorkspaceTab; label: string };
-// 목적별 묶음. ML 분석은 학습 유형 → 분석 과제 → 주제 트리를 먼저 보이고 모델 목록을 잇는다.
-const groups: ReadonlyArray<{ title: string; items: NavItem[]; taxonomy?: boolean }> = [
+// 실제 자원과 사용 목적을 진입점으로 삼는다. 분석 분류는 모델 탐색 안에서 제공한다.
+const groups: ReadonlyArray<{ title: string; items: NavItem[] }> = [
   { title: "", items: [{ tab: "overview", label: "홈" }] },
   { title: "데이터", items: [
     { tab: "understanding", label: "데이터 탐색" },
     { tab: "preparation", label: "데이터 준비" },
   ] },
-  { title: "ML 분석", taxonomy: true, items: [{ tab: "ml", label: "모델 활용" }] },
+  { title: "머신러닝", items: [{ tab: "ml", label: "모델 탐색" },
+    { tab: "scoring", label: "분석 및 결과" }] },
   { title: "활동", items: [{ tab: "jobs", label: "작업 이력" }] },
   { title: "운영", items: [
     { tab: "serving", label: "온라인 서빙" },
@@ -282,13 +294,10 @@ export function ModelAreaNavigation({ active, context, resource, onNavigate }: {
 }
 
 /** 영역별 진입점은 내부 결과가 없어도 언제나 탐색 가능하다. */
-export function PlatformNavigation({ active, onNavigate, onOpenTaxonomy, onOpenTopic, canInspectStorage, canViewAudit, canViewDataset = true,
+export function PlatformNavigation({ active, onNavigate, canInspectStorage, canViewAudit, canViewDataset = true,
   canPrepareData = true, canManageServing = false, context = {}, resource = null }: {
   active: WorkspaceTab;
   onNavigate: (tab: WorkspaceTab) => void;
-  onOpenTaxonomy: (tab: "learning" | "task", id: string) => void;
-  /** 분류 트리의 주제를 연다. 없으면 기본 주제 화면으로 이동한다. */
-  onOpenTopic?: (topicId: string) => void;
   canInspectStorage: boolean;
   canViewAudit: boolean;
   canViewDataset?: boolean;
@@ -297,35 +306,12 @@ export function PlatformNavigation({ active, onNavigate, onOpenTaxonomy, onOpenT
   context?: MLNavigationContext;
   resource?: ResourceRoute;
 }) {
-  // 주제 트리는 데이터 조회 권한이 있는 계정의 ML 분석 메뉴에만 있다. 운영 전용 계정은 조회하지 않는다.
-  const catalog = useTopicCatalog(canViewDataset);
-  const catalogError = Boolean(catalog.error);
-  const catalogLoading = catalog.items === null && !catalogError;
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
-  // 화면에서 모델을 적용할 수 있는 주제만 연결한다. 미구현 주제 링크를 생성하지 않는다.
-  const topics = catalog.tree;
-  const taxonomyLink = (tab: "learning" | "task", id: string, label: string, kind: string) => <a
-    href={contextPath(tab, { ...nextNavigationContext({ tab: active, resource, context }, tab), taxonomyId: id })} className="workspace-link model-lab-tree-link"
-    aria-current={active === tab && context.taxonomyId === id ? "page" : undefined}
-    onClick={event => {
-      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      onOpenTaxonomy(tab, id);
-    }}>
-    <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-      <path d="M2.5 5.5h6l2 2h7v8h-15z"/>
-    </svg>
-    <span className="model-lab-tree-name">{label}</span>
-    <small>{kind}</small>
-  </a>;
-  const isExpanded = (key: string) => !collapsed[key];
-  const toggle = (key: string) => setCollapsed(previous => ({ ...previous, [key]: !previous[key] }));
-
   const hrefFor = (tab: WorkspaceTab) => contextPath(tab,
     nextNavigationContext({ tab: active, resource, context }, tab));
   const isCurrent = (tab: WorkspaceTab) =>
     tab === "understanding" ? ["understanding", "preview", "profile"].includes(active)
-      : tab === "ml" ? isModelsArea(active)
+      : tab === "ml" ? ["ml", "playground", "topic", "learning", "task"].includes(active)
+      : tab === "scoring" ? ["scoring", "policies", "evaluations", "explanations"].includes(active)
       : tab === "jobs" ? ["jobs", "ml-jobs"].includes(active) : active === tab;
   // 실행할 수 없는 기능의 메뉴는 표시하지 않는다. 서버 권한 검사는 별도로 유지된다.
   const visible = (item: NavItem) =>
@@ -338,66 +324,6 @@ export function PlatformNavigation({ active, onNavigate, onOpenTaxonomy, onOpenT
     {groups.filter(group => group.items.some(visible))
       .map(group => <div className="platform-nav-group" key={group.title || "home"}>
       {group.title && <span className="section-title">{group.title}</span>}
-      {group.taxonomy && <div className="model-lab-tree" aria-label="등록된 분석 주제">
-        {catalogLoading && <p className="model-lab-tree-feedback" role="status">주제 목록을 불러오는 중입니다.</p>}
-        {!catalogLoading && !catalogError && topics.length === 0 &&
-          <p className="model-lab-tree-feedback">현재 사용 가능한 주제가 없습니다.</p>}
-        {catalogError && <div className="model-lab-tree-feedback" role="status">
-          <span>분석 주제 목록을 불러오지 못했습니다.</span>
-          <button type="button" className="ghost" onClick={catalog.reload}>다시 조회</button>
-        </div>}
-        {(catalogLoading || catalogError) && <a
-          href={hrefFor("topic")} className="workspace-link model-lab-topic-link"
-          aria-current={active === "topic" ? "page" : undefined}
-          onClick={event => {
-            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-            event.preventDefault();
-            onNavigate("topic");
-          }}>
-          <span className="model-lab-tree-name">활동 이상 탐지</span>
-        </a>}
-        {topics.map(learning => {
-          const learningKey = "learning:" + learning.id;
-          return <div className="model-lab-tree-group" key={learning.id}>
-            <div className="model-lab-tree-row">
-              <button type="button" className="ghost model-lab-tree-caret" aria-expanded={isExpanded(learningKey)}
-                aria-label={`${learning.label} ${isExpanded(learningKey) ? "접기" : "펼치기"}`}
-                onClick={() => toggle(learningKey)}>{isExpanded(learningKey) ? "▾" : "▸"}</button>
-              {taxonomyLink("learning", learning.id, learning.label, "학습 유형")}
-            </div>
-            {isExpanded(learningKey) && <div className="model-lab-tree-children">
-              {learning.tasks.map(task => {
-                const taskKey = learningKey + ":task:" + task.id;
-                return <div key={task.id}>
-                  <div className="model-lab-tree-row">
-                    <button type="button" className="ghost model-lab-tree-caret" aria-expanded={isExpanded(taskKey)}
-                      aria-label={`${task.label} ${isExpanded(taskKey) ? "접기" : "펼치기"}`}
-                      onClick={() => toggle(taskKey)}>{isExpanded(taskKey) ? "▾" : "▸"}</button>
-                    {taxonomyLink("task", task.id, task.label, "분석 과제")}
-                  </div>
-                  {isExpanded(taskKey) && <div className="model-lab-tree-children">
-                    {task.topics.map(topic => <a key={topic.id}
-                      className="workspace-link model-lab-topic-link" href={contextPath("topic", { ...nextNavigationContext({ tab: active, resource, context }, "topic"), topicId: topic.id })}
-                      aria-current={active === "topic" && (context.topicId ?? DEFAULT_TOPIC) === topic.id ? "page" : undefined}
-                      onClick={event => {
-                        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                        event.preventDefault();
-                        if (onOpenTopic) onOpenTopic(topic.id); else onNavigate("topic");
-                      }}>
-                      <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                        <rect x="4" y="2.5" width="12" height="15" rx="1.5"/>
-                        <path d="M7 12l2-3 2 5 2-3"/>
-                      </svg>
-                      <span className="model-lab-tree-name">{modelLabLabels(topic)[2]}</span>
-                      <small>주제</small>
-                    </a>)}
-                  </div>}
-                </div>;
-              })}
-            </div>}
-          </div>;
-        })}
-      </div>}
       {group.items.filter(visible).map(item => <a key={item.tab} href={hrefFor(item.tab)}
         className="workspace-link" aria-current={isCurrent(item.tab) ? "page" : undefined}
         onClick={event => {

@@ -20,7 +20,7 @@
 - 값 직접 입력은 소수 활동 특징의 시각적 비교·수정과 명시적 재계산을 중심으로 입력·점수를 Job에 보존한다. 전체 입력은 상세에서 편집하며 수정한 활동은 프로필에서 확인한다. 학습 P10·P90 수치와 구간 밖 차이를 표시하고, Dataset 관측값을 가져와 원래 점수와 비교하거나 복원할 수 있다. 제공 모델은 다음 페이지까지 탐색한다.
 - 판정 정책은 보정 결과와 별도로 판본 관리해 호환되는 다른 Scoring Result에 적용하고, 평가는 레이블 유무에 따라 지표를 구별한다. 화면에서 선택한 판정 기준의 조회가 끝나지 않았거나 실패했을 때는 해당 평가 제출을 차단한다. 같은 점수에 적용한 기준의 임계값·실제 검토량·정밀도·재현율을 화면과 API에서 비교하며, 다른 점수에서 만든 기준과 레이블 없음·미평가를 구별한다. 판정 기준·평가 이력은 적용한 조건으로 구별하고, 모델 상세의 평가 목록은 평가한 Dataset 이름과 판정 기준으로 구별한다(`GET /api/ml/models/{id}/evaluations`의 `dataset_name`·`policy`). 생산 Pipeline이 정한 임계값은 모델 소유자·관리자가 모델 상세에서 확인하고 판정 기준으로 바로 고른다. 목표로 정한 상위 비율과 실제 검토 비율을 따로 표시한다.
 - 모델 소유 계정이 자기 평가 중 일부를 기준 데이터 설명과 함께 공개 평가 근거로 지정하면, 사용자는 모델 상세와 주제 화면에서 검토 대상·실제 이상·놓친 이상·정밀도·재현율·순위 지표의 집계를 본다(`PUT /api/ml/models/{id}/offering/evaluations`). 평가 Dataset·관측값은 공개하지 않는다.
-- 비지도 학습 → 이상 탐지 → 분석 주제(활동 이상 탐지·네트워크 흐름 이상 탐지)로 이어지는 소개 화면과 주제 Playground(`/topics/<주제>`)에서 활용 방법과 자기 데이터로 입력을 만드는 방법을 보고, 같은 화면에서 자신의 Dataset·직접 입력에 모델을 적용해 결과 해석과 API 연동 방법까지 확인한다. Dataset Scoring 명령은 새 요청 키를 생성하고 재시도에는 같은 키를 사용하도록 안내한다.
+- 모델 탐색에서 제공 모델과 분석 주제를 직접 발견하고 Playground(/playground)에서 모델 입력·출력과 공개 평가·API 활용 방법을 확인한다. 분석 주제(/topics/<주제>)는 호환 모델을 찾는 선택적 문맥이다. Dataset 전체 분석 및 기존 결과는 별도 분석 및 결과 화면(/scoring)에서 시작하거나 이어서 이용하며, 저장된 결과의 관측값을 Playground로 가져와 같은 모델에서 다시 실험할 수 있다. Dataset Scoring 명령은 새 요청 키를 생성하고 재시도에는 같은 키를 사용하도록 안내한다.
 - 분석 주제는 입력 Feature와 출력 계약으로 정의되며(`GET /api/topics`), 알고리즘이나 모델 출처와 관계없이 계약이 맞는 모델을 적용·호출한다. 네트워크 흐름 이상 탐지 주제는 수정 CICFlowMeter가 흐름마다 출력하는 통계 76개를 헤더 이름 그대로 입력으로 쓴다.
 - 서빙 중인 모델은 `POST /api/serving/endpoints/{id}/predict`로 관측값을 바로 점수화한다. Playground는 온라인 API 사용 가능 여부를 보이고, 계산한 입력을 그대로 보내 같은 점수를 확인한다.
 
@@ -28,7 +28,7 @@
 
 - 모델 생산(학습·평가·MLflow 등록)은 Dagster의 생산 Pipeline(`anomaly_production`, Run 설정 `topic`이 입력 Feature를 정함)이 SOS DB 접근 없이 직접 실행하고, SOS는 MLflow 고정 모델 버전을 다시 학습하지 않고 Model Revision으로 연결한다(`POST /api/ml/models/imports`, 진행 조회·취소는 공통 Job API). 연결은 모델 패키지(`sos_model.json`·`estimator.skops`)의 허용 타입 복원과 검증 점수 재현을 확인한 뒤 게시하며, Model Revision은 출처(`source_kind`·`source`)를 가진다. SOS Pipeline 제출 API·화면과 Workflow 제출 기록은 제거했다.
 - 공개 CIC-IDS2017 정정판(CNS2022)을 네트워크 흐름 주제의 학습 입력(정상만 있는 월요일)과 레이블 평가 Dataset(화~금, 효과 없이 끝난 공격 시도 제외)으로 준비하는 `scripts/prepare_cic_ids2017.py`를 제공한다. 원본은 저장소·이미지에 포함하지 않고 고정한 SHA-256으로 확인하며, 출처·인용·제외 행 수를 manifest에 남긴다.
-- 학습·모델 관리·Feature 정의 변경은 `kind: service` 전용 `automation` 역할과 관리자만 할 수 있다. `scripts/supply_model.py`는 MLflow 고정 버전 연결 또는 실제 Dataset 학습으로 판본 게시·제공·선택적 온라인 서빙을 연결하고 상태 파일로 중단 후 재개한다. 모델 적용은 Dataset 선택·등록을 기본으로 하고 값 직접 입력을 선택적으로 제공한다.
+- 학습·모델 관리·Feature 정의 변경은 `kind: service` 전용 `automation` 역할과 관리자만 할 수 있다. `scripts/supply_model.py`는 MLflow 고정 버전 연결 또는 실제 Dataset 학습으로 판본 게시·제공·선택적 온라인 서빙을 연결하고 상태 파일로 중단 후 재개한다. 모델 체험과 Dataset 적용을 독립적으로 진입할 수 있다.
 - 모델 제공·설명 수정·중단을 명시적으로 관리하며, 제공 중단은 새 적용만 막고 기존 결과를 유지한다. 제공 중인 판본은 중단 후 삭제할 수 있다.
 - Isolation Forest 학습은 전체·명시적 표본 입력, UTC 시간 분할, Train 중앙값 결측 정책을 지원하고 불변 Model Revision을 남긴다.
 - MLflow가 Experiment·Run과 생산 Pipeline의 원본 Registry 정본이다. SOS는 Outbox로 기록과 SOS 판본 등록을 재시도하되, 판본의 사용 여부(수명주기·보관)와 모델 그룹은 SOS가 정하므로 MLflow 장애가 Scoring·Playground·추론·서빙·제공을 막지 않는다. 판본·그룹 보관과 영향 확인 후 영구 삭제를 지원한다.

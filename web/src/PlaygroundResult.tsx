@@ -21,12 +21,13 @@ export function playgroundScoreChange(before: number, after: number): string {
     : "변경한 입력에 모델이 더 낮은 이상 점수를 매겼습니다.";
 }
 
-export function PlaygroundResult({ model, job, comparison, matchesInput, onEdit, onRestore }: {
+export function PlaygroundResult({ model, job, comparison, matchesInput, onEdit, onRestore, onAnalyze }: {
   model: ModelRevision; job: Job;
   comparison: PlaygroundComparison | null;
   matchesInput: boolean;
   onEdit: (feature?: string) => void;
   onRestore: (fields: Record<string, number>) => void;
+  onAnalyze?: () => void;
 }) {
   const score = job.result?.anomaly_score;
   if (job.status !== "Succeeded" || typeof score !== "number" || !Number.isFinite(score) ||
@@ -62,8 +63,11 @@ export function PlaygroundResult({ model, job, comparison, matchesInput, onEdit,
           values: [formatFeatureValue(name, anchor.fields[name]), formatFeatureValue(name, fields[name])],
         }))} />}
     </div>}
-    <ModelScoreContext model={model} score={score} comparisonScore={anchor?.score} />
+    <p className="experiment-finding">높은 점수는 학습 패턴과 더 다르게 관측됐다는 의미입니다. 같은 모델의 점수로 검토할 대상의 우선순위를 정할 수 있습니다.</p>
+    {model.creation_evidence_visible !== false &&
+      <ModelScoreContext model={model} score={score} comparisonScore={anchor?.score} />}
     <div className="experiment-next-actions">
+      {onAnalyze && <button type="button" className="secondary" onClick={onAnalyze}>여러 관측 분석 →</button>}
       <button type="button" className="secondary" onClick={() => onEdit()}>수정 항목 선택</button>
       {anchor && changed.length > 0 && <button type="button" className="ghost" onClick={() => onRestore(anchor.fields)}>
         {anchor.label} 복원</button>}

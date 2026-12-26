@@ -487,27 +487,6 @@ a.platform-list-link.ghost span { color:var(--sos-muted); font-size:12px; }
   .shap-result .chart { height:370px; }
 }
 
-/* 학습 유형 → 분석 과제 → 주제. 각 단계는 소개 화면이며 펼침 버튼은 하위 목록만 접는다. */
-.model-lab-tree { display:grid; gap:3px; padding:0 2px 4px; min-width:0; }
-.model-lab-tree-group { min-width:0; }
-.model-lab-tree-children { padding-left:12px; margin-left:8px; border-left:1px solid var(--sos-border); min-width:0; }
-.model-lab-tree-row { display:flex; align-items:center; gap:2px; min-width:0; }
-button.ghost.model-lab-tree-caret { width:22px; flex-shrink:0; padding:8px 0; color:var(--sos-muted); font-size:11px; }
-.model-lab-tree-link, .model-lab-topic-link { display:flex; align-items:center; gap:6px;
-  width:100%; min-width:0; text-align:left; border-radius:8px; font-size:12px; }
-.model-lab-tree-link svg, .model-lab-topic-link svg { flex-shrink:0; }
-.model-lab-tree-name { min-width:0; overflow-wrap:anywhere; font-weight:650; }
-.model-lab-tree-link small, .model-lab-topic-link small { color:var(--sos-muted); flex-shrink:0; font-size:11px; }
-.global-nav a.workspace-link.model-lab-tree-link { flex:1; gap:7px; padding:9px 6px; }
-.global-nav a.workspace-link.model-lab-topic-link { width:100%; gap:7px; padding:10px 7px; }
-.model-lab-tree-link[aria-current="page"], .model-lab-topic-link[aria-current="page"] {
-  box-shadow:inset 3px 0 var(--sos-accent); background:var(--sos-accent-bg); }
-.model-lab-tree-feedback { display:grid; gap:5px; padding:8px; font-size:12px; color:var(--sos-muted); }
-
-/* 사이드바에서도 제목과 주제가 좁은 폭에서 구분되어 읽힌다. */
-.model-lab-tree-feedback { font-size:12px; color:var(--sos-muted); line-height:1.55; }
-@media(max-width:850px) { .model-lab-tree { width:100%; } }
-
 /* 중립적인 선택 표면은 기본 CTA 버튼과 분리해 다른 리소스 목록에도 재사용한다. */
 button.surface-button {
   background:var(--sos-raised); color:var(--sos-text); border:1px solid var(--sos-border);
@@ -1203,3 +1182,25 @@ main details > summary { cursor:pointer; font-size:13px; font-weight:600; color:
 .published-evidence-summary { flex-basis:100%; margin-top:6px; }
 .published-evidence-summary > summary { cursor:pointer; font-weight:600; font-size:13px; }
 .published-evaluations-editor input:not([type=checkbox]) { width:100%; }
+
+
+/* 데이터와 모델을 탐색하는 진입점, 모델 체험은 같은 업무 공간의 시각 체계를 공유한다. */
+.workspace-quick-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.workspace-recent { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr)); gap:16px; align-items:start; }
+.model-discovery { display:grid; gap:24px; min-width:0; }
+.model-discovery .model-version-identity .model-discovery-name { color:var(--sos-text); font-size:16px; font-weight:650; }
+.model-discovery-topics { display:grid; gap:12px; }
+.model-discovery-topics > h2 { font-size:17px; margin:0; }
+.model-discovery-topic-list { display:grid; gap:0; border-top:1px solid var(--sos-border); }
+.model-discovery-topic { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:14px 0; border-bottom:1px solid var(--sos-border); }
+.model-discovery-topic > div { flex:1 1 240px; min-width:0; }
+.model-discovery-topic h3 { margin:0 0 5px; font-size:15px; }
+.model-discovery-topic p { color:var(--sos-muted); margin:0; font-size:13px; }
+.experience-context { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+.model-experience, .model-experience .playground-try { min-width:0; }
+.model-experience .playground-try { grid-template-columns:minmax(0,1fr); }
+.experience-model { padding:10px 0; border-bottom:1px solid var(--sos-border); margin:0; min-width:0; }
+.experience-model select { flex:1 1 240px; min-width:0; width:0; max-width:100%; text-overflow:ellipsis; }
+@media(max-width:650px) { .experience-model select { flex:1 1 100%; width:100%; } }
+.experience-guide-list { display:grid; gap:10px; padding-left:20px; }
+.experience-guide-list p { margin:4px 0 0; color:var(--sos-muted); }

@@ -6,7 +6,7 @@ import { PlatformNavigation, ModelAreaNavigation, isModelsArea,
   type WorkspaceTab, type MLNavigationContext, type ResourceRoute } from "./PlatformNavigation";
 
 const pageLabels: Record<WorkspaceTab, { title: string; description: string }> = {
-  overview: { title: "Workspace", description: "데이터 탐색 · 모델 활용 · 결과 이해" },
+  overview: { title: "Workspace", description: "데이터와 모델을 탐색하고 작업을 이어갑니다." },
   understanding: { title: "데이터 탐색", description: "구조·품질 이해 · 조건 조회 · 분포 탐색" },
   preview: { title: "데이터 탐색", description: "구조·품질 이해 · 조건 조회 · 분포 탐색" },
   profile: { title: "데이터 탐색", description: "구조·품질 이해 · 조건 조회 · 분포 탐색" },
@@ -14,8 +14,9 @@ const pageLabels: Record<WorkspaceTab, { title: string; description: string }> =
   learning: { title: "학습 유형", description: "개요 · 활용 상황 · 분석 과제" },
   task: { title: "분석 과제", description: "원리 · 활용 방법 · 결과 해석 · 주제" },
   topic: { title: "분석 주제", description: "활용 방법 · 모델 적용 · 결과 해석 · 서비스 연동" },
-  ml: { title: "모델 활용", description: "모델 선택 · 입력 확인 · 적용 · 결과 이해" },
-  scoring: { title: "모델 적용", description: "데이터 분석 · 직접 입력 · 점수 결과" },
+  ml: { title: "모델 탐색", description: "이용 가능한 모델과 분석 주제" },
+  playground: { title: "Playground", description: "모델의 입력과 출력을 직접 확인합니다." },
+  scoring: { title: "분석 및 결과", description: "데이터 분석 실행과 이전 결과" },
   policies: { title: "판정 기준", description: "점수 결과 선택 · 판정 기준 · 작업 이력" },
   evaluations: { title: "평가 결과", description: "점수 결과 선택 · 평가 · 작업 이력" },
   explanations: { title: "점수 설명", description: "점수 결과 선택 · 관측값 설명 · 작업 이력" },
@@ -27,7 +28,7 @@ const pageLabels: Record<WorkspaceTab, { title: string; description: string }> =
 };
 
 /** 모든 페이지에 공통인 탐색·인증 문맥을 업무 화면에서 분리한다. */
-export function PlatformShell({ actor, section, pageTitle, onNavigate, onOpenTaxonomy, onOpenTopic, onSignOut, canConfigure,
+export function PlatformShell({ actor, section, pageTitle, onNavigate, onSignOut, canConfigure,
   brandName, brandReady, brandLoadError, onBrandChange, onBrandRetry,
   canInspectStorage, canViewAudit, modelContext, modelResource, children }: {
   actor: Identity;
@@ -37,8 +38,6 @@ export function PlatformShell({ actor, section, pageTitle, onNavigate, onOpenTax
   modelContext: MLNavigationContext;
   modelResource: ResourceRoute;
   onNavigate: (tab: WorkspaceTab) => void;
-  onOpenTaxonomy: (tab: "learning" | "task", id: string) => void;
-  onOpenTopic?: (topicId: string) => void;
   onSignOut: () => void;
   canConfigure: boolean;
   brandName: string;
@@ -75,7 +74,6 @@ export function PlatformShell({ actor, section, pageTitle, onNavigate, onOpenTax
       </div>
       <div id="sos-sidebar-menu" className={"sidebar-menu" + (menuOpen ? " open" : "")}>
       <PlatformNavigation active={section} context={modelContext} resource={modelResource} onNavigate={onNavigate}
-        onOpenTaxonomy={onOpenTaxonomy} onOpenTopic={onOpenTopic}
         canInspectStorage={canInspectStorage} canViewAudit={canViewAudit}
         canViewDataset={actor.capabilities.includes("dataset.read")}
         canPrepareData={actor.capabilities.includes("job.create")}

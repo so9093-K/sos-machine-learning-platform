@@ -107,12 +107,13 @@ export function playgroundChangedFeatures(
 
 export type PlaygroundRun = { modelRevisionId: string; features: Record<string, number | null>; score: number };
 
-export function ModelLabPlayground({ model, canRun, canCancel, observationInput, onBackToAnalysis, onLatestRun }: {
+export function ModelLabPlayground({ model, canRun, canCancel, observationInput, onBackToAnalysis, onLatestRun, onAnalyze }: {
   model: ModelRevision; canRun: boolean; canCancel: boolean;
   observationInput?: ObservationExperiment | null;
   onBackToAnalysis?: () => void;
   /** 마지막으로 점수가 확인된 실제 제출 입력. 편집 중인 값이 아니다. */
   onLatestRun?: (run: PlaygroundRun) => void;
+  onAnalyze?: () => void;
 }) {
   const reference = exampleValues(model);
   const [inputSearch, setInputSearch] = useState("");
@@ -468,7 +469,7 @@ export function ModelLabPlayground({ model, canRun, canCancel, observationInput,
     {job && showCurrentJob && job.status === "Failed" && <p role="alert">점수 계산에 실패했습니다 · {job.error ?? job.error_code ?? "실행 오류"}</p>}
     {job && showCurrentJob && job.status === "Cancelled" && <p role="status">점수 계산이 취소됐습니다.</p>}
     {job && showCurrentJob && job.status === "Succeeded" && lastScore !== null &&
-      <PlaygroundResult model={model} job={job} comparison={comparison} matchesInput={Boolean(matchesCompletedInput)}
+      <PlaygroundResult model={model} job={job} comparison={comparison} matchesInput={Boolean(matchesCompletedInput)} onAnalyze={onAnalyze}
         onEdit={editFeature} onRestore={values => {
           setFields(Object.fromEntries(model.features.map(name => [name, String(values[name])])));
           setInputSearch(""); setInputFilter("all"); setInputPage(0);

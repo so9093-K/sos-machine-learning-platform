@@ -32,6 +32,18 @@ try {
   assert.deepEqual(nextNavigationContext(first, "ml"), {});
 
   assert.equal(routeAt("/scoring", "?model=model-v1").context.modelId, "model-v1");
+  const experience = routeFromPath(contextPath("playground", { modelId: "m-1", datasetId: "d-1" }));
+  assert.equal(experience.tab, "playground");
+  assert.deepEqual(experience.context, { modelId: "m-1", datasetId: "d-1" });
+  assert.equal(contextPath("scoring", nextNavigationContext(experience, "scoring")), "/scoring?model=m-1&dataset=d-1");
+  const observation = routeFromPath(contextPath("playground", { modelId: "m-1", datasetId: "d-1", scoringId: "result-1", observationRow: 0 }));
+  assert.deepEqual(observation.context, { modelId: "m-1", datasetId: "d-1", scoringId: "result-1", observationRow: 0 });
+  assert.equal(routeAt("/playground", "?model=m-1&scoring=result-1&row=-1").context.observationRow, undefined);
+  assert.equal(contextPath("scoring", nextNavigationContext(observation, "scoring")), "/scoring?model=m-1&dataset=d-1");
+
+  assert.equal(contextPath("playground", nextNavigationContext(routeAt("/models/m-1", "?dataset=d-1"), "playground")),
+    "/playground?model=m-1&dataset=d-1");
+
   // 주제 화면 주소는 주제 ID를 하이픈으로 표기한다. 기존 활동 이상 탐지 주소와 주제 미지정 이동은 같은 화면이다.
   assert.deepEqual(routeAt("/topics/activity-anomaly", "").context, { topicId: "activity_anomaly" });
   assert.equal(contextPath("topic", {}), "/topics/activity-anomaly");
