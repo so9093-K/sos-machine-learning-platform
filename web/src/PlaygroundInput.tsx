@@ -70,7 +70,14 @@ export function PlaygroundInput({ model, topicId, fields, baseline, changed, inv
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const editor = document.getElementById(controlId(name,location));
       (editor ?? document.getElementById(controlId(name,location)+"-missing"))?.focus({ preventScroll: true });
-      document.getElementById(controlId(name,location)+"-row")?.scrollIntoView({ block: "nearest" });
+      const row = document.getElementById(controlId(name,location)+"-row");
+      const summary = row?.closest(".pg-workbench")?.querySelector<HTMLElement>(".pg-compact-summary");
+      if (row) {
+        // 좁은 화면에서는 입력만 포커스하지 않고 특성명부터 고정 점수 막대 아래에 배치한다.
+        const stickyHeight = summary?.offsetHeight ?? 0;
+        row.style.scrollMarginTop = stickyHeight ? stickyHeight+12+"px" : "";
+        row.scrollIntoView({ block: stickyHeight ? "start" : "nearest" });
+      }
     }));
   }
   useEffect(() => {

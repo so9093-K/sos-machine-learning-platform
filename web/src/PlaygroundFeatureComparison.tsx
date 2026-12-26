@@ -18,9 +18,9 @@ function referenceMedian(model: ModelRevision, name: string) {
 }
 
 /** 구간은 기록된 원본 수치만 배치한다. 범위 밖 마커는 경계에 표시하고 실제 값과 구별한다. */
-function RangePosition({ name, range, reference, current, comparison, hasComparison, comparisonLabel }: {
+function RangePosition({ name, range, reference, current, comparison, hasComparison, comparisonLabel, showBounds }: {
   name: string; range?: Range; reference: number | null;
-  current: number | null | undefined; comparison?: number | null; hasComparison: boolean; comparisonLabel: string;
+  current: number | null | undefined; comparison?: number | null; hasComparison: boolean; comparisonLabel: string; showBounds: boolean;
 }) {
   const valueLabel = (n: number) => formatFeatureValue(name,n);
   if (!range) return <div className="pgf-range-unavailable">
@@ -68,8 +68,8 @@ function RangePosition({ name, range, reference, current, comparison, hasCompari
       {hasComparison && finite(comparison) && marker(comparison,"compare")}
       {finite(current) && marker(current,"current")}
     </div>
-    <div className="pgf-domain-labels"><span>최소 <strong>{valueLabel(range.min)}</strong></span>
-      <span>최대 <strong>{valueLabel(range.max)}</strong></span></div>
+    {showBounds&&<div className="pgf-domain-labels"><span>최소 <strong>{valueLabel(range.min)}</strong></span>
+      <span>최대 <strong>{valueLabel(range.max)}</strong></span></div>}
     <div className="pgf-quantiles">
       <span>P10 <strong>{valueLabel(range.p10)}</strong></span>
       <span>P50 <strong>{valueLabel(range.p50)}</strong></span>
@@ -102,6 +102,7 @@ export function PlaygroundFeatureComparison({ model, values, comparisonValues, c
 }) {
   const [filter,setFilter]=useState<"top"|"changed"|"all">("top");
   const [search,setSearch]=useState("");
+  const [showBounds,setShowBounds]=useState(false);
   const ranges=trainingFeatureRanges(model);
   const sampled=ranges && (model.runtime.feature_training_profile as {method?:string})?.method==="sampled_linear_quantiles_v1";
   const byContribution=useMemo(()=>new Map(attribution?.values.map(item=>[item.feature,item])??[]),[attribution]);
@@ -136,15 +137,16 @@ export function PlaygroundFeatureComparison({ model, values, comparisonValues, c
           onClick={()=>{setFilter("changed");setSearch("");}}>변경 {changed.length}</button>}
         <button type="button" className="ghost" aria-pressed={activeFilter==="all"} onClick={()=>{setFilter("all");setSearch("");}}>전체 {model.features.length}</button>
       </div>
+      {ranges&&<button type="button" className="ghost pgf-details-toggle" aria-pressed={showBounds} onClick={()=>setShowBounds(value=>!value)}>범위 상세</button>}
     </div>
     {activeFilter==="all" && <input type="search" aria-label="비교 특성 검색" placeholder="특성 검색" value={search} onChange={event=>setSearch(event.target.value)}/>}
     <div className="pgf-legends">
-      {ranges ? <span><i className="pgf-legend-band"/>학습 P10–P90{sampled?" · 표본":""} · 분위수 구간</span> : <span>학습 중앙값</span>}
-      <span><i className="pgf-legend-current"/>현재 입력</span>
-      {comparisonValues && <span><i className="pgf-legend-compare"/>{comparisonLabel} 입력</span>}
+      {ranges ? <span><i className="pgf-legend-band"/>학습 중앙 80%{sampled?" (표본)":""}</span> : <span>학습 중앙값</span>}
+      <span><i className="pgf-legend-current"/>현재</span>
+      {comparisonValues && <span><i className="pgf-legend-compare"/>{comparisonLabel}</span>}
       {attribution && <span><i className="pgf-legend-negative"/>기여도 감소 <i className="pgf-legend-positive"/>증가</span>}
     </div>
-    {attribution && <p className="pgf-caption">학습 중앙값 입력 점수 기준 기여도</p>}
+
     {attribution && !significant && <div className="pgf-zero-note" role="status">전체 특성 기여도 0 · 학습 중앙값 입력 점수와 동일</div>}
     <div className={"pgf-rows"+(activeFilter!=="top"?" expanded":"")}>
       {shown.map(name=>{
@@ -165,7 +167,7 @@ export function PlaygroundFeatureComparison({ model, values, comparisonValues, c
           </div>
           <div className="pgf-row-graphics">
             <RangePosition name={name} range={range} reference={item?.reference_median??referenceMedian(model,name)}
-              current={value} comparison={prior} hasComparison={Boolean(comparisonValues)} comparisonLabel={comparisonLabel} />
+              current={value} comparison={prior} hasComparison={Boolean(comparisonValues)} comparisonLabel={comparisonLabel} showBounds={showBounds} />
             {item && <ContributionBar item={item} maximum={maximum}/>}
           </div>
         </article>;

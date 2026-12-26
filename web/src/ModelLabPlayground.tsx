@@ -366,14 +366,14 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
   return <section className="pg-workbench" aria-label="모델 Playground">
     <div className="pg-compact-summary">
       <button type="button" className="ghost pg-output-jump" aria-label="모델 출력으로 이동" onClick={showOutput}>{editing ? "이전 점수" : "이상 점수"} <strong>{current ? formatPlaygroundScore(current.score) : "—"}</strong><ArrowRight size={14} aria-hidden="true"/></button>
-      <button type="submit" form="pg-input-form" disabled={runDisabled}><Play size={14} aria-hidden="true" /> {calculating ? "계산 중" : current && !editing ? "계산 완료" : "계산"}</button>
+      <button type="button" disabled={runDisabled} onClick={()=>void execute()}><Play size={14} aria-hidden="true" /> {calculating ? "계산 중" : current && !editing ? "계산 완료" : "계산"}</button>
     </div>
     <div className="model-lab-workspace">
-      <form id="pg-input-form" className="pg-input model-lab-input-pane" onSubmit={event => { event.preventDefault(); void execute(); }}>
-        <div className="pg-pane-heading"><div><h2>입력</h2><small>단일 관측 · {model.features.length}개 특성</small></div>
+      <section className="pg-input model-lab-input-pane" aria-label="모델 입력">
+        <div className="pg-pane-heading"><div><h2>입력</h2><small>{model.features.length}개 특성</small></div>
           <div className="pg-actions pg-run-actions">
             <button type="button" className="secondary" onClick={() => setFields({ ...baseline })} disabled={!changed.length}><RotateCcw size={14} aria-hidden="true" /> 복원</button>
-            <button type="submit" disabled={runDisabled}><Play size={14} aria-hidden="true" /> {calculating ? "계산 중" : current && !editing ? "계산 완료" : "점수 계산"}</button>
+            <button type="button" className="pg-run-button" disabled={runDisabled} onClick={()=>void execute()}><Play size={14} aria-hidden="true" /> {calculating ? "계산 중" : current && !editing ? "계산 완료" : "점수 계산"}</button>
           </div>
         </div>
         {fast && <label className="pg-live-mode"><input type="checkbox" checked={liveEnabled}
@@ -387,7 +387,7 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
             disabled={!!busy} onClick={() => onBackToAnalysis(origin.scoringResultId)}>원본 분석 <ArrowRight size={14} aria-hidden="true"/></button> : undefined}
           onChange={setValue} onReplaceFields={setFields}
           focusFeature={focusFeature} selectionKey={selection.id + ":" + restoreSequence} />
-      </form>
+      </section>
       <section className="pg-output model-lab-results-pane" ref={outputRef} tabIndex={-1} aria-label="모델 출력">
         {current ? <PlaygroundResult model={model} run={current} comparison={comparison} editing={Boolean(editing)}
           onEdit={editFeature} compareControl={compareControl} actions={outputActions}

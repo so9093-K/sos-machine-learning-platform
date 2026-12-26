@@ -1169,7 +1169,7 @@ input[type="range"]::-moz-range-thumb { width:12px; height:12px; border-radius:5
   .pg-output { border-left:0; border-top:1px solid var(--sos-border); border-radius:0 0 12px 12px; }
   .pg-compact-summary { display:flex; position:sticky; top:0; z-index:5; }
   .pg-compact-summary > button { padding:6px 12px; min-height:36px; flex-shrink:0; }
-  .pg-input .pg-run-actions button[type="submit"] { display:none; }
+  .pg-input .pg-run-actions .pg-run-button { display:none; }
   .pg-workbench :where(button,input,select,summary) { scroll-margin-top:58px; }
 }
 @container workbench (max-width:380px) {

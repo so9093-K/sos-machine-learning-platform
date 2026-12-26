@@ -10,7 +10,10 @@ import "./playground-result.css";
 export const formatPlaygroundScore = scoreText;
 const finite = (value:unknown):value is number=>typeof value==="number"&&Number.isFinite(value);
 const signed = (value:number)=>(value>0?"+":value<0?"−":"")+scoreText(Math.abs(value));
-const percent = (value:number,digits=3)=>(value*100).toLocaleString("ko-KR",{maximumSignificantDigits:digits})+"%";
+const percent = (value:number)=>{
+  const rounded=(value*100).toLocaleString("ko-KR",{maximumSignificantDigits:value<0.01?2:3});
+  return value<1 && rounded==="100" ? "<100%" : rounded+"%";
+};
 function ScoreRange({ min,max,current,comparison }: {min:number;max:number;current?:number;comparison?:number}) {
   const position=(n:number)=>max>min?Math.max(2,Math.min(98,2+96*(n-min)/(max-min))):n<min?2:n>max?98:50;
   return <div className="pgr-range">
@@ -53,12 +56,15 @@ function ScoreReference({ model, run, comparison, editing=false }: {model:ModelR
     <ScoreDistribution histogram={histogram} label="학습 점수 분포" compact directMarkers={markers.length>0}
       showCurrentContext={false} showLegend={false} markers={markers}/>
     {run&&<div className="pgr-bin-summary">
-      <div className="pgr-bin-track" role="img" aria-label={groups.map(group=>group.label+" "+group.count.toLocaleString("ko-KR")+"건").join(", ")}>
-        {groups.map(group=><span key={group.className} className={group.className} style={{width:group.count/total*100+"%"}}/>)}
-      </div>
-      <div className="pgr-bin-groups">{groups.map(group=><div key={group.className} className={group.className} title={group.className==="current"&&bin>=0?scoreText(histogram.edges[bin])+"–"+scoreText(histogram.edges[bin+1]):undefined}>
-        <span>{group.label}</span><strong>{group.count.toLocaleString("ko-KR")}건</strong><small>{percent(group.count/total)}</small>
-      </div>)}</div>
+      {bin>=0&&<details className="pgr-bin-details">
+        <summary><span>{editing?"최근 계산":"현재"} 구간 이상</span>
+          <strong title={(inBin+above).toLocaleString("ko-KR")+" / "+total.toLocaleString("ko-KR")+"건"}>{percent((inBin+above)/total)}</strong>
+          <span className="pgr-bin-count">{(inBin+above).toLocaleString("ko-KR")}건</span>
+        </summary>
+        <div className="pgr-bin-groups">{groups.map(group=><div key={group.className} className={group.className} title={group.className==="current"&&bin>=0?scoreText(histogram.edges[bin])+"–"+scoreText(histogram.edges[bin+1]):undefined}>
+          <span>{group.label}</span><strong>{group.count.toLocaleString("ko-KR")}건</strong>
+        </div>)}</div>
+      </details>}
       {bin<0 && <p className="pgr-outside">{within??"학습 점수 구간 밖"}</p>}
     </div>}
   </div>;
@@ -77,8 +83,8 @@ export function PlaygroundEmptyResult({model,busy=false,actions,draftFeatures,dr
         {comparison && <span className="pgr-await-reference">기준 · {comparison.label} <strong>{formatPlaygroundScore(comparison.score)}</strong></span>}
       </div>
       <ScoreReference model={model} comparison={comparison}/>
+      {compareControl&&<div className="pgr-compare-control">{compareControl}</div>}
     </div>
-    {compareControl&&<div className="pgr-compare-control">{compareControl}</div>}
     {draftFeatures&&<div className="pgr-feature-context pgr-draft-context">
       <div className="pgr-feature-heading"><h2>입력 미리보기</h2></div>
       <PlaygroundFeatureComparison model={model} values={draftFeatures}
@@ -105,16 +111,16 @@ export function PlaygroundResult({model,run,comparison,editing,onEdit,explanatio
       <div className={"pgr-score-top"+(comparison?" comparing":"")}><div className="pgr-score-header" aria-live="polite">
         {(comparison||editing)&&<span>{editing?"최근 계산":"현재"}</span>}
         <strong className="pgr-score-value" title={String(run.score)}>{formatPlaygroundScore(run.score)}</strong>
-        <small>{run.label}{run.inputLabel&&run.inputLabel!==run.label?" · "+run.inputLabel:""}</small>
+        {editing&&<small title={run.inputLabel??run.label}>{run.label}{run.inputLabel&&run.inputLabel!==run.label?" · "+run.inputLabel:""}</small>}
         {editing&&<span className="pgr-stale" role="status">새 입력 편집 중</span>}
       </div>
       {comparison&&<div className="pgr-score-comparison">
-        <div><span>기준 · {comparison.label}</span><strong>{formatPlaygroundScore(comparison.score)}</strong></div>
-        <div><span>점수 변화 ({editing?"최근 계산":"현재"}−기준)</span><strong className={delta!>0?"positive":delta!<0?"negative":""}>{signed(delta!)}</strong></div>
+        <div><span>기준 점수</span><strong title={comparison.label}>{formatPlaygroundScore(comparison.score)}</strong></div>
+        <div><span>점수 변화</span><strong className={delta!>0?"positive":delta!<0?"negative":""}>{signed(delta!)}</strong></div>
       </div>}</div>
       <ScoreReference model={model} run={run} comparison={comparison} editing={editing}/>
+      {compareControl&&<div className="pgr-compare-control">{compareControl}</div>}
     </div>
-    {compareControl&&<div className="pgr-compare-control">{compareControl}</div>}
     <div className={"pgr-feature-context"+(previewing?" pgr-draft-context":"")}>
       <div className="pgr-feature-heading">
         <div><h2>{previewing?"입력 미리보기":"입력 특성과 점수"}</h2>
