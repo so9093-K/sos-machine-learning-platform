@@ -10,7 +10,7 @@ import os
 import time as clock
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time
 from decimal import Decimal
 from pathlib import Path
@@ -288,6 +288,27 @@ def source_connection(
                     reader.close()
 
 
+# 같은 Dataset 판본의 빠른 분석이 실행할 때마다 달라지지 않도록 고정한다.
+SAMPLE_SEED = 42
+
+
+def sampling_policy(policy: DiscoveryPolicy) -> DiscoveryPolicy:
+    """고정 시드의 재현성은 DuckDB 단일 스레드에서만 보장된다."""
+    return replace(policy, threads=1)
+
+
+def sampled_source(rows: int) -> str:
+    """원본 전체 행에서 같은 확률로 고른 최대 `rows`행을 FROM 절로 만든다.
+
+    시각·레이블 순으로 놓인 원본은 앞부분만 읽으면 뒤에 모인 값이 통째로 빠진다.
+    원본을 한 번 끝까지 읽지만 표본만 메모리에 둔다. `sampling_policy` 연결에서 사용한다.
+    """
+    return (
+        f"(SELECT * FROM source USING SAMPLE reservoir({int(rows)} ROWS) "
+        f"REPEATABLE ({SAMPLE_SEED})) AS sampled_source"
+    )
+
+
 def _columns(conn) -> list[dict]:
     return [
         {"name": row[0], "dtype": _dtype(str(row[1])), "sql_type": str(row[1])}
@@ -400,13 +421,15 @@ def query_dataset(store: Store, dataset: dict, query) -> dict:
 
 
 def profile(store: Store, dataset: dict, sample: int | None = 1000) -> dict:
+    """컬럼별 통계를 전체 행의 무작위 표본이나, `sample=None`이면 전체 행에서 계산한다."""
     policy = DiscoveryPolicy.from_env()
     if sample is not None and not 1 <= sample <= policy.max_sample:
         raise InvalidRequestError("프로파일 표본 행 수가 허용 범위를 벗어났습니다.")
+    if sample is not None:
+        policy = sampling_policy(policy)
     with source_connection(store, dataset, policy) as conn:
         schema = _columns(conn)
-        scope = "source" if sample is None else "(SELECT * FROM source LIMIT ?) AS sampled_source"
-        params = [] if sample is None else [sample]
+        scope = "source" if sample is None else sampled_source(sample)
         parts = ["COUNT(*) AS __rows"]
         for number, c in enumerate(schema):
             name = quoted(c["name"])
@@ -424,12 +447,7 @@ def profile(store: Store, dataset: dict, sample: int | None = 1000) -> dict:
                     f"MAX({name}) AS {key}max",
                     f"AVG({name}) AS {key}mean",
                 ]
-        raw = _records(
-            conn.execute(
-                f"SELECT {', '.join(parts)} FROM {scope}",
-                params,
-            )
-        )[0]
+        raw = _records(conn.execute(f"SELECT {', '.join(parts)} FROM {scope}"))[0]
     result = []
     for number, c in enumerate(schema):
         key = f"c{number}_"
@@ -452,7 +470,9 @@ def profile(store: Store, dataset: dict, sample: int | None = 1000) -> dict:
         result.append(entry)
     return {
         "sampled": sample is not None,
+        "sampling_method": "full_scan" if sample is None else "reservoir",
         "sample_limit": sample,
+        "sample_seed": None if sample is None else SAMPLE_SEED,
         "row_count": raw["__rows"],
         "columns": result,
     }
@@ -467,7 +487,7 @@ def explore(
     *,
     scope: str = "sample",
 ) -> dict:
-    """동일 집계 정의로 제한된 대화형 샘플과 전체 Worker Job을 실행한다."""
+    """동일 집계 정의로 대화형 무작위 표본과 전체 Worker Job을 실행한다."""
     if scope not in ("sample", "full"):
         raise InvalidRequestError("지원하지 않는 탐색 범위입니다.")
     policy = DiscoveryPolicy.from_env()
@@ -480,6 +500,8 @@ def explore(
     }
     if metric not in expressions:
         raise InvalidRequestError("지원하지 않는 탐색 지표입니다.")
+    if scope == "sample":
+        policy = sampling_policy(policy)
     with source_connection(store, dataset, policy) as conn:
         actual = {c["name"]: c for c in _columns(conn)}
         if column not in actual or (group_by is not None and group_by not in actual):
@@ -487,11 +509,7 @@ def explore(
         if metric in ("mean", "min", "max") and not _numeric_type(actual[column]["sql_type"]):
             raise InvalidRequestError("수치 지표는 수치형 컬럼에만 계산할 수 있습니다.")
         value = expressions[metric](quoted(column))
-        source = (
-            f"(SELECT * FROM source LIMIT {policy.max_sample}) AS sample_source"
-            if scope == "sample"
-            else "source"
-        )
+        source = sampled_source(policy.max_sample) if scope == "sample" else "source"
         # SQL에서 비유한 집계값을 먼저 NULL로 치환해 올바른 그룹 순서와 LIMIT을 얻는다.
         # AVG는 DOUBLE이고 FLOAT/DOUBLE의 MIN/MAX도 비유한 값을 낼 수 있다.
         floating_result = metric == "mean" or (
@@ -532,7 +550,9 @@ def explore(
         "dataset_id": dataset["id"],
         "version": dataset["version"],
         "scope": scope,
+        "sampling_method": "reservoir" if scope == "sample" else "full_scan",
         "sample_limit": policy.max_sample if scope == "sample" else None,
+        "sample_seed": SAMPLE_SEED if scope == "sample" else None,
         "metric": metric,
         "column": column,
         "group_by": group_by,

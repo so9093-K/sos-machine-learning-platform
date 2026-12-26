@@ -7,7 +7,7 @@ export function analysisScopeLabel(scope: string): string {
   return "분석 범위 미확인";
 }
 
-/** 제한 조회·표본 상한보다 적은 행이 반환됐다면 상한에 걸리지 않고 전체 행을 분석한 것이다. */
+/** 표본 상한보다 적은 행이 반환됐다면 상한에 걸리지 않고 전체 행을 분석한 것이다. */
 export function coversAllRows(rowCount: number, limit: number | null | undefined): boolean {
   return limit != null && rowCount < limit;
 }
@@ -16,7 +16,6 @@ export function dataSelectionLabel(method: string): string {
   switch (method) {
     case "reservoir": return "무작위 추출 (Reservoir)";
     case "full_scan": return "전체 행 대상";
-    case "limited_rows": return "제한 조회 (정렬 기준 없음)";
     case "none": return "선택 방식 없음";
     default: return "선택 방식 미확인";
   }

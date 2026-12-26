@@ -1,6 +1,6 @@
 # 0004 — DuckDB Discovery와 Polars Feature 실행 책임
 
-- 상태: Accepted
+- 상태: Accepted · 결정 3의 선두 샘플 조항은 [0028](0028-random-sample-quick-analysis.md)이 대체
 - 범위: CSV·Parquet·Iceberg의 Preview, EDA, Profile, 탐색 집계
 
 ## 배경
