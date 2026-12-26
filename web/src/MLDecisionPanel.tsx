@@ -267,12 +267,12 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
       fraction={fraction} setFraction={setFraction} produced={produced} disabled={policySubmitting || Boolean(policyJob && !DONE.has(policyJob.status))} />
     <button className="primary-action" disabled={!canRun || policySubmitting || (policyJob !== null && !DONE.has(policyJob.status)) ||
       (mode === "fixed" ? !Number.isFinite(fixed) : mode === "produced" ? !produced : !(fraction > 0 && fraction < 1))}
-      onClick={() => void createPolicy()}>{policySubmitting ? "저장 요청 중…" : "판정 기준 저장 · 실제 검토량 계산"}</button>
-    {policyJob && <p role="status">판정 기준 생성 · {jobStatusLabel(policyJob.status)}
+      onClick={() => void createPolicy()}>{policySubmitting ? "저장 요청 중…" : "판정 기준 저장"}</button>
+    {policyJob && <p role="status">판정 기준 · {jobStatusLabel(policyJob.status)}
       {policyJob.cancel_requested && policyJob.status === "Running" && " · 취소 요청됨"}
     </p>}
     {canCancel && policyJob && !DONE.has(policyJob.status) && !policyJob.cancel_requested &&
-      <button className="secondary" onClick={() => void cancelPolicy()}>기준 생성 취소 요청</button>}
+      <button className="secondary" onClick={() => void cancelPolicy()}>판정 기준 생성 취소</button>}
     {policyJob?.status === "Failed" && <p role="alert">기준 생성 실패 · {policyJob.error ?? policyJob.error_code}</p>}
     <PolicyComparison scoring={scoring} policies={appliedPolicies} onOpenResult={onOpenResult} />
     </>}
@@ -287,7 +287,7 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
           setError("");
           if (value && value !== "manual") void loadPolicyById(value);
         }}>
-        <option value="">기준 없음 · 정답 레이블이 있으면 순위 지표만 평가</option>
+        <option value="">판정 기준 미적용 · 순위 평가</option>
         {appliedPolicies.items.map(({ policy: item }) => <option key={item.id} value={item.id}>
           {appliedPolicyLabel(item, scoring.id)} · {formatRecordedAt(item.created_at)}
         </option>)}
@@ -303,14 +303,14 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
         }} />
     </label>}
     {selection && !policy && (loadingPolicy ? <p role="status">판정 기준 조회 중…</p> : <>
-      <p className="hint">판정 기준을 확인한 후 평가할 수 있습니다. 기준 없이 평가하려면 ‘기준 없음’을 선택하세요.</p>
+      <p className="hint">판정 기준 조회 필요</p>
       <button type="button" className="secondary"
         disabled={evaluationBusy || (selection === "manual" && !policyIdDraft.trim())}
         onClick={() => void loadPolicyById(selection === "manual" ? policyIdDraft.trim() : selection)}>
         판정 기준 조회
       </button>
     </>)}
-    {policy && <p className="hint">{policyConditionLabel(policy)} · 점수 경계 {metric(policy.threshold)} · 적용 가능 여부는 제출 시 확인합니다.</p>}
+    {policy && <p className="hint">{policyConditionLabel(policy)} · 점수 경계 {metric(policy.threshold)}</p>}
     <button className="primary-action" disabled={!canEvaluate}
       onClick={() => void createEvaluation()}>평가 실행</button>
     {evaluationJob && <p role="status">평가 작업 · {jobStatusLabel(evaluationJob.status)}
@@ -335,8 +335,8 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
     {evaluation && <div className="result">
       <EvaluationSummary evaluation={evaluation} />
       {(evaluation.policy_revision_id ?? null) !== selectedPolicyId &&
-        <p className="hint">이전 평가 결과입니다. 현재 선택한 판정 기준과 다를 수 있습니다.</p>}
-      <p className="hint">동일 평가 점수에서 임계값을 선택하고 평가한 지표는 독립 검증셋 성능을 보증하지 않습니다. 레이블이 없거나 정의할 수 없는 경우에는 미정의로 표시합니다.</p>
+        <p className="hint">이전 평가 결과 · 선택 기준 변경</p>}
+      <details className="score-meaning"><summary>평가 지표 정보</summary><p>순위 지표 및 판정 지표는 평가 레이블 기준입니다. 평가에 사용한 점수에서 임계값을 산정한 경우 동일 데이터 평가로 해석합니다.</p></details>
       <button type="button" className="secondary"
         onClick={() => onOpenResult("evaluation", evaluation.id)}>평가 상세 →</button>
     </div>}
@@ -380,7 +380,7 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
           <td>{metric(x.anomaly_score_delta)}</td>
         </tr>)}</tbody>
       </table>
-      <p className="hint">이 결과는 Feature 치환에 대한 모델의 국소 민감도입니다. SHAP·LIME이나 가법적 기여도, 실제 이상 발생 원인의 증명이 아닙니다.</p>
+      <p className="hint">특성 치환 민감도 · 입력 변경에 따른 점수 변화</p>
       <button type="button" className="secondary"
         onClick={() => onOpenResult("explanation", explanation.id)}>설명 결과 상세 →</button>
     </div>}

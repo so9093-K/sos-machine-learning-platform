@@ -75,11 +75,11 @@ export function FeatureProfile({ model, values }: {
   return <section className="feature-profile" aria-label="입력 특성과 학습 데이터 비교">
     <div className="feature-profile-heading"><h4>관측 특성</h4><span className="muted">{model.features.length}개</span></div>
     <div className="pg-feature-groups" role="group" aria-label="관측 특성 묶음">
-      <button type="button" className="ghost" aria-pressed={group === "overview"} onClick={() => { setGroup("overview"); setExpanded(false); }}>차이가 큰 특성</button>
+      <button type="button" className="ghost" aria-pressed={group === "overview"} onClick={() => { setGroup("overview"); setExpanded(false); }}>기준 대비 차이</button>
       {groups.map(item => <button key={item.id} type="button" className="ghost" aria-pressed={group === item.id}
         onClick={() => { setGroup(item.id); setExpanded(false); }}>{item.title}</button>)}
     </div>
-    <p className="hint">{ranges ? "학습 P10–P90 구간과 비교" + (sampled ? " · 표본 기준" : "") : "학습 중앙값과 비교"} · 모델 중요도 순위는 아닙니다.</p>
+    <p className="hint">{ranges ? "학습 기준 P10–P90" + (sampled ? " · 표본" : "") : "학습 중앙값 기준"}</p>
     <div className="feature-profile-rows">{selected.map(name => {
       const value = values[name], range = ranges?.[name], reference = referenceMedian(model, name);
       const median = range?.p50 ?? reference;
@@ -104,6 +104,6 @@ export function FeatureProfile({ model, values }: {
         </div>
       </div>;
     })}</div>
-    {names.length > 4 && <button className="ghost" type="button" onClick={() => setExpanded(value => !value)}>{expanded ? "간단히 보기" : `이 묶음의 ${names.length}개 특성 보기`}</button>}
+    {names.length > 4 && <button className="ghost" type="button" onClick={() => setExpanded(value => !value)}>{expanded ? "요약" : `그룹 전체 · ${names.length}개`}</button>}
   </section>;
 }

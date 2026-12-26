@@ -150,9 +150,9 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
       modelRevisionId: model.id, originalScore: null, fields: prepared.fields });
   }
   return <section className="experience-source-picker" aria-labelledby="experience-source-heading">
-    <h3 id="experience-source-heading">입력 출처</h3>
-    <div className="source-tabs" role="group" aria-label="입력 출처">
-      {([["manual","예시·직접 입력"],["dataset","내 데이터"],["observations","분석 관측값"],["history","이전 실험"]] as const).map(([id,label]) =>
+    <h3 id="experience-source-heading">입력 선택</h3>
+    <div className="source-tabs" role="group" aria-label="입력 선택">
+      {([["manual","예시 · 직접 입력"],["dataset","내 데이터"],["observations","분석 관측값"],["history","이전 실험"]] as const).map(([id,label]) =>
         <button key={id} type="button" className="secondary" aria-pressed={mode === id} disabled={Boolean(historyBusy)} onClick={() => setMode(id)}>{label}</button>)}
     </div>
     {mode === "observations" && <div className="source-body">
@@ -189,7 +189,7 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
         </div>}
       </>}
       {!scores.loading && !scores.error && !scores.items.length && <div className="source-empty">
-        <strong>아직 이 모델의 완료된 분석이 없습니다.</strong>
+        <strong>분석 결과 없음</strong>
         <button type="button" className="secondary" onClick={() => setMode("dataset")}>등록 데이터에서 선택 →</button>
         <button type="button" className="ghost" onClick={() => setMode("manual")}>직접 입력</button>
       </div>}
@@ -232,13 +232,13 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
           ? rowSummary(model, item.spec.features as Record<string, unknown>) : "저장된 입력"}</small></span>
         <strong>{typeof item.result?.anomaly_score === "number" ? item.result.anomaly_score.toFixed(4) : "—"}</strong><span>선택 →</span>
       </button>)}</div>
-      {!history.loading && !history.items.length && <p className="muted">이 모델로 완료한 실험이 없습니다.</p>}
+      {!history.loading && !history.items.length && <p className="muted">저장된 실험 없음</p>}
       {history.cursor && <button type="button" className="ghost" disabled={history.more} onClick={() => void history.loadMore()}>이전 실험 더 보기</button>}
     </div>}
     {mode === "manual" && <div className="source-body source-manual">
-      <button type="button" className="secondary" onClick={() => onDirect("empty")}>빈 입력 편집 →</button>
-      {exampleValues(model) && <button type="button" className="secondary" onClick={() => onDirect("reference")}>학습 중앙값 예시 →</button>}
-      <p className="muted">학습 기준값은 합성 입력입니다. 실제 관측값과 구분합니다.</p>
+      <button type="button" className="secondary" onClick={() => onDirect("empty")}>직접 입력</button>
+      {exampleValues(model) && <button type="button" className="secondary" onClick={() => onDirect("reference")}>예시 입력</button>}
+      {exampleValues(model) && <details className="score-meaning"><summary>예시 정보</summary><p>학습 중앙값 기반 입력</p></details>}
     </div>}
   </section>;
 }

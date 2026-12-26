@@ -57,7 +57,7 @@ function EvaluationEvidenceDetails({ modelId, evaluation, onOpenResource }: {
   return <div className="model-evaluation-detail">
     <h4>{scope?.partition === "test" ? "Test 평가 결과" : "점수 결과 평가"}</h4>
     <p className="model-evaluation-subject">{modelEvaluationLabel(evaluation)}</p>
-    <p className="hint">평가 {formatRecordedAt(evaluation.created_at)} · 기록된 평가이며 사용자 데이터의 성능 보장은 아닙니다.</p>
+    <p className="hint">기록 평가 · {formatRecordedAt(evaluation.created_at)}</p>
     <EvaluationSummary evaluation={evaluation} />
     <div className="ml-resource-actions">
       <button type="button" className="secondary" onClick={() => onOpenResource("evaluation", evaluation.id)}>평가 상세 →</button>
@@ -72,16 +72,15 @@ function EvaluationEvidenceDetails({ modelId, evaluation, onOpenResource }: {
       {scope ? <p>기록된 시간 구간 · {String(scope.partition ?? "미확인")} · 시간 컬럼 {String(scope.timestamp_column ?? "미확인")}
         {typeof start === "string" && ` · ${formatRecordedAt(start)} 이상`}
         {typeof end === "string" && ` · ${formatRecordedAt(end)} 미만`}</p>
-        : <p>시간 분할 근거 없음 · 별도 Test 구간이나 통계적 독립성을 가정하지 않습니다.</p>}
-      {scoring.score_summary.training_data_reused === true && <p>학습에 사용한 동일 Dataset 판본의 점수입니다. 독립 Test 평가가 아닙니다.</p>}
-      <p>정답 레이블 컬럼 · {scoring.label_column ?? "없음"}</p>
+        : <p>시간 분할 미기록</p>}
+      {scoring.score_summary.training_data_reused === true && <p>학습 데이터와 동일 판본</p>}
+      <p>평가 레이블 컬럼 · {scoring.label_column ?? "없음"}</p>
       <p>{policy ? `판정 기준 · ${policyModeLabel(policy.mode)} · 임계값 ${policy.threshold.toLocaleString("ko-KR", { maximumSignificantDigits: 6 })}`
-        : "판정 기준 없음 · 이상 여부를 확정하는 임계값은 제공하지 않습니다."}</p>
+        : "판정 기준 미적용"}</p>
       {policy && scoring.score_direction === "higher_is_more_anomalous" &&
-        <p>이상 점수가 임계값 이상이면 이상 후보로 판정합니다. 사건의 확정 판정은 아닙니다.</p>}
+        <p>판정 조건: 이상 점수 ≥ 임계값</p>}
     </details>
-    <p className="hint">이상 점수는 사건 발생 확률이 아닙니다. 레이블 없는 판정 건수·비율은 탐지 정확도가 아니며,
-      시간 구간 분리만으로 통계적 독립성이나 업무 적합성이 입증되지는 않습니다.</p>
+    <details className="score-meaning"><summary>평가 범위 정보</summary><p>검토량은 판정 기준 적용 결과이며, 탐지 성능 지표는 평가 레이블 기준입니다. 시간 구간 분리는 시간적 중복 여부를 나타냅니다.</p></details>
   </div>;
 }
 
@@ -116,9 +115,9 @@ export function ModelEvaluationEvidence({ modelId, onOpenResource, supplierEvide
     {page && <>
       {page.items.length > 0 && <p className="hint">기본 표시는 조회한 목록의 최근 평가입니다.
         모델의 대표 평가나 승인된 성능을 뜻하지 않습니다.</p>}
-      {page.items.length === 0 && <p>{cursor ? "이 페이지에서 확인된 평가 근거가 없습니다."
+      {page.items.length === 0 && <p>{cursor ? "해당 페이지 평가 결과 없음"
         : supplierEvidenceVisible === false ? "이 계정이 생성한 평가가 없습니다. 공급자의 평가 부재를 뜻하지 않습니다."
-          : "이 계정에서 확인된 평가 근거가 없습니다. 학습·Registry 등록만으로 성능을 판단할 수 없습니다."}</p>}
+          : "평가 결과 없음"}</p>}
       {page.items.length > 1 && <div className="model-evaluation-picker"><label htmlFor={selectId}>평가 선택</label>
         <select id={selectId} value={selected?.id ?? ""} onChange={event => setSelectedId(event.target.value)}>
         {page.items.map(item => <option key={item.id} value={item.id}>

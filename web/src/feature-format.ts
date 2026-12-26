@@ -10,19 +10,31 @@ export function featureUnit(feature: string | undefined): string {
   if (/^(?:Total Length of (?:Fwd Packet|Bwd Packet)|(?:Fwd |Bwd )?Packet Length (?:Min|Max|Mean|Std)|Average Packet Size|(?:Fwd|Bwd) Header Length|(?:FWD|Bwd) Init Win Bytes)$/.test(feature)) return "B";
   return "";
 }
-function readable(value: number): string {
-  return value !== 0 && Math.abs(value) < 0.0001 ? value.toExponential(3) : value.toLocaleString("ko-KR", { maximumFractionDigits: 4 });
+function readable(value: number, significantDigits: number): string {
+  const magnitude = Math.abs(value);
+  if (value !== 0 && (magnitude < 0.0001 || magnitude >= 1e9)) return value.toExponential(significantDigits - 1);
+  // 자릿수 제한은 소수에만 적용한다. 정수 자리를 반올림하면 원본과 다른 값으로 읽힌다.
+  return value.toLocaleString("ko-KR", magnitude >= 10 ** significantDigits
+    ? { maximumFractionDigits: 0 } : { maximumSignificantDigits: significantDigits });
 }
-export function formatFeatureValue(feature: string | undefined, value: number): string {
+export function formatFeatureValue(feature: string | undefined, value: number, significantDigits = 4): string {
   const unit = featureUnit(feature);
   if (unit === "B/s" || unit === "B") {
     const units = unit === "B/s" ? ["B/s", "kB/s", "MB/s", "GB/s", "TB/s"] : ["B", "kB", "MB", "GB", "TB"];
     const index = Math.min(units.length - 1, Math.max(0, Math.floor(Math.log10(Math.abs(value) || 1) / 3)));
-    return readable(value / 1000 ** index) + " " + units[index];
+    return readable(value / 1000 ** index, significantDigits) + "\u00a0" + units[index];
   }
   if (unit === "µs") {
     const divisor = Math.abs(value) >= 1e6 ? 1e6 : Math.abs(value) >= 1e3 ? 1e3 : 1;
-    return readable(value / divisor) + " " + (divisor === 1e6 ? "s" : divisor === 1e3 ? "ms" : unit);
+    return readable(value / divisor, significantDigits) + "\u00a0" + (divisor === 1e6 ? "s" : divisor === 1e3 ? "ms" : unit);
   }
-  return readable(value) + (unit ? " " + unit : "");
+  return readable(value, significantDigits) + (unit ? "\u00a0" + unit : "");
+}
+
+/** 서로 다른 두 실제 값이 표시 반올림으로 같아질 때만 정밀도를 늘린다. */
+export function formatFeaturePair(feature: string, a: number | null, b: number | null): [string, string] {
+  const pair = (digits: number): [string, string] => [a === null ? "결측값" : formatFeatureValue(feature, a, digits),
+    b === null ? "결측값" : formatFeatureValue(feature, b, digits)];
+  const short = pair(4);
+  return a !== b && short[0] === short[1] ? pair(17) : short;
 }

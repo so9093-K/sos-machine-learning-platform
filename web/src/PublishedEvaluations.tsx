@@ -13,7 +13,7 @@ const decimal = (value: unknown) => typeof value === "number" && Number.isFinite
 
 /** 판정 기준을 검토량 관점의 문장으로 보인다. */
 export function policyLabel(policy: PublishedEvaluation["policy"]): string {
-  if (!policy) return "판정 기준 없음 · 순위 지표만";
+  if (!policy) return "판정 기준 미적용 · 순위 평가";
   return policy.mode === "quantile" && typeof policy.alert_fraction === "number"
     ? `점수 상위 ${percent(policy.alert_fraction)} 검토` : `점수 ${decimal(policy.threshold)} 이상 검토`;
 }
@@ -23,16 +23,14 @@ export function policyLabel(policy: PublishedEvaluation["policy"]): string {
  *  공개된 근거는 그 기준 데이터의 결과다. 사용자 데이터의 성능이나 승인으로 표현하지 않는다.
  */
 export function PublishedEvaluations({ items }: { items: PublishedEvaluation[] }) {
-  if (!items.length) return <p className="hint">공급자가 공개한 평가 근거가 없습니다. 정답 레이블이 있는 자기 데이터로 점수를
-    계산한 뒤 판정 기준·평가를 실행해 확인할 수 있습니다.</p>;
+  if (!items.length) return <p className="hint">공개 평가 없음</p>;
   return <div className="published-evaluations">
-    <p className="hint">공급자가 공개한 기준 데이터의 결과입니다. 데이터가 다르면 결과도 다르며, 자기 데이터의 판정 기준은
-      자기 점수 분포로 정합니다. 검토 대상이 늘면 더 많이 잡지만 확인할 양도 늘어납니다.</p>
-    <div className="table-scroll" tabIndex={0} role="region" aria-label="공개 평가 근거 표">
+    <p className="muted">기준 데이터셋별 평가 결과</p>
+    <div className="table-scroll" tabIndex={0} role="region" aria-label="공개 평가 비교표">
       <table>
         <thead><tr>
-          <th>기준 데이터</th><th>판정 기준</th><th>검토 대상</th><th>그중 실제 이상</th>
-          <th>놓친 이상</th><th>정밀도</th><th>재현율</th><th>AP</th><th>ROC-AUC</th>
+          <th>기준 데이터</th><th>판정 기준</th><th>검토 대상</th><th>정탐</th>
+          <th>미탐</th><th>정밀도</th><th>재현율</th><th>AP</th><th>ROC-AUC</th>
         </tr></thead>
         <tbody>{items.map(item => {
           const metrics = item.decision_metrics;

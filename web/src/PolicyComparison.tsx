@@ -21,9 +21,9 @@ export function useAppliedPolicies(scoringId: string) {
 }
 
 const relationNotes: Record<string, string> = {
-  same_scoring_result: "독립 검증 아님",
+  same_scoring_result: "동일 데이터 평가",
   distinct_calibration_test_time_ranges: "시간 구간 겹치지 않음",
-  different_scoring_result_disjointness_unverified: "데이터 중복 여부 미확인",
+  different_scoring_result_disjointness_unverified: "데이터 중복 미확인",
 };
 
 /** 같은 점수에 적용한 판정 기준을 검토량과 포착의 관계로 비교한다.
@@ -38,14 +38,13 @@ export function PolicyComparison({ scoring, policies, onOpenResult }: {
 }) {
   const { items, loaded, error, nextCursor, refresh, loadMore } = policies;
   useEffect(() => { void refresh(); }, [scoring.id]);
-  const unevaluated = Boolean(scoring.label_column) && items.some(item => !item.evaluation);
   return <section className="policy-comparison" aria-labelledby="policy-comparison-heading">
-    <h4 id="policy-comparison-heading">이 점수에 적용한 판정 기준 비교</h4>
+    <h4 id="policy-comparison-heading">판정 기준 비교</h4>
     {error && <ErrorNotice title="판정 기준 비교를 조회하지 못했습니다" notice={error}>
       <button type="button" className="secondary" onClick={() => void refresh()}>다시 조회</button>
     </ErrorNotice>}
     {!loaded && !error && <p role="status">판정 기준 조회 중…</p>}
-    {loaded && !items.length && <p className="muted">이 점수에 적용한 판정 기준이 없습니다.</p>}
+    {loaded && !items.length && <p className="muted">저장된 판정 기준 없음</p>}
     {items.length > 0 && <>
       <div className="table-scroll" tabIndex={0} role="region" aria-label="판정 기준 비교 표"><table>
         <thead><tr><th>판정 기준</th><th>임계값</th><th>실제 검토 대상</th><th>정밀도</th><th>재현율</th>
@@ -73,9 +72,7 @@ export function PolicyComparison({ scoring, policies, onOpenResult }: {
           </tr>;
         })}</tbody>
       </table></div>
-      <p className="hint">상위 비율은 기준을 만든 점수에서 정한 목표입니다. 동점이 있거나 다른 점수에 적용하면 실제 검토 비율과 다를 수 있습니다.
-        {!scoring.label_column && " 정답 레이블이 없는 점수이므로 정밀도·재현율은 알 수 없습니다."}
-        {unevaluated && " 평가하지 않은 기준은 평가를 실행하면 정밀도·재현율이 표시됩니다."}</p>
+      <details className="score-meaning"><summary>비교 지표 정보</summary><p>상위 비율은 기준 산정 시 목표 비율이며, 실제 검토량은 적용 대상 점수에서 계산한 판정 결과입니다. 정밀도·재현율은 평가 레이블 기준입니다.</p></details>
     </>}
     {nextCursor && <button type="button" className="secondary" onClick={() => void loadMore()}>이전 판정 기준 조회</button>}
   </section>;

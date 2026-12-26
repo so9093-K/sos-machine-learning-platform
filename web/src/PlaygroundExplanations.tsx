@@ -50,17 +50,17 @@ export function PlaygroundExplanations({ source, canRun, canCancel }: {
   }
 
   return <section className="pg-explanation" aria-label="입력 특성의 점수 영향">
-    <h3>어떤 입력이 점수에 영향을 주었나요?</h3>
-    <p className="hint">학습 중앙값으로 구성한 입력과 비교한 SHAP 기여도입니다. 사건의 원인을 밝히는 것은 아닙니다.</p>
+    <h3>점수 기여도</h3>
+
     {!result && !error && job?.status !== "Failed" && job?.status !== "Cancelled" &&
-      <p role="status">영향 특성을 계산하고 있습니다…</p>}
+      <p role="status">기여도 계산 중</p>}
     {job && !terminal.has(job.status) && canCancel &&
-      <button type="button" className="ghost" disabled={cancelling || job.cancel_requested} onClick={() => void cancel()}>설명 계산 취소</button>}
-    {job?.status === "Failed" && <p role="alert">{job.error ?? "설명 계산에 실패했습니다."}</p>}
-    {job?.status === "Cancelled" && <p role="status">설명 계산이 취소되었습니다.</p>}
+      <button type="button" className="ghost" disabled={cancelling || job.cancel_requested} onClick={() => void cancel()}>계산 취소</button>}
+    {job?.status === "Failed" && <p role="alert">{job.error ?? "기여도 계산 실패"}</p>}
+    {job?.status === "Cancelled" && <p role="status">계산 취소 완료</p>}
     {error && <p role="alert">{error}</p>}
     {(error || job?.status === "Failed" || job?.status === "Cancelled") &&
       <button type="button" className="secondary" onClick={() => setAttempt(value => value + 1)}>다시 계산</button>}
-    {result && <ShapContributionChart result={result} valueLabel="실험 입력값" inputLabel="이 실험 입력" />}
+    {result && <ShapContributionChart result={result} valueLabel="실험 입력값" />}
   </section>;
 }
