@@ -1,3 +1,4 @@
+import "./data-workbench.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { needsTimeOrder } from "./feature-utils";
 import { useFeatureEditor } from "./useFeatureEditor";
@@ -281,7 +282,7 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
       : tab === "topic" ? topicCatalog.items?.find(item => item.id === topicId)?.name
       : resource ? { model: "모델 상세", scoring: "점수 결과", policy: "판정 기준",
         evaluation: "평가 결과", explanation: "설명 결과" }[resource.kind] : undefined}
-    modelResource={resource} onNavigate={setTab}
+    modelResource={resource} onNavigate={setTab} onOpenScoring={id => openResource("scoring", id)}
     taxonomy={{ tree: topicCatalog.tree, loading: !topicCatalog.items && !topicCatalog.error, error: topicCatalog.error, onRetry: topicCatalog.reload, links: taxonomyLinks }}
     onSignOut={onSignOut} canConfigure={canConfigure}
     brandName={brandName} brandReady={brandReady} brandLoadError={brandLoadError}
@@ -345,6 +346,7 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
         canWrite={canWrite} canPrepare={canRun}
         onNavigate={setTab} topicItems={topicCatalog.items}
         onOpenResult={id => openResource("scoring", id)}
+        onOpenJob={id => navigateWithContext("ml-jobs", { mlJobId: id })}
         datasetsLoading={catalog.loading} datasetsError={Boolean(catalog.readError)}
         onOpenDataset={id => chooseDataset(id, "understanding")} />}
       {tab === "learning" && <LearningTypePage id={context.taxonomyId ?? ""} links={taxonomyLinks} catalog={topicCatalog} />}
@@ -365,7 +367,8 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
         onPrepareData={canRun ? prepareModelInput : undefined}
         onOpenCatalog={() => navigateWithContext("ml", { datasetId: context.datasetId })}
         onOpenData={() => navigateWithContext("understanding", { datasetId: context.datasetId })} />}
-      {isDataArea && <DataSourceBar datasets={datasets} loading={catalog.loading} readError={Boolean(catalog.readError)} selected={selected} canWrite={canWrite} busy={busy}
+      {isDataArea && <div className="data-workbench">
+      <DataSourceBar datasets={datasets} loading={catalog.loading} readError={Boolean(catalog.readError)} selected={selected} canWrite={canWrite} busy={busy}
           uploadRef={uploadRef} uploadPolicy={uploads.policy}
           onFile={file => {
             if (uploads.choose(file) === "confirm") { setError(""); setNotice(""); }
@@ -380,13 +383,13 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
           onLoadSnapshots={() => void loadSnapshots()}
           onConnectExisting={() => void connectExisting()}
           hasMore={Boolean(catalog.nextCursor)} onLoadMore={() => void loadMoreDatasets()}
-          pendingLabel={selected && !dataset ? (requested.error ? "선택한 Dataset · 조회 실패" : "선택한 Dataset · 조회 중") : undefined}
+          pendingLabel={selected && !dataset ? (requested.error ? "선택한 데이터셋 · 조회 실패" : "선택한 데이터셋 · 조회 중") : undefined}
           onPublicImported={data => void showRegisteredDataset(data,
             "공개 데이터를 가져왔습니다. 출처는 이 Dataset을 만든 작업에 기록됩니다.",
-            "공개 데이터는 정상 등록됐습니다. 목록 갱신 결과를 확인하지 못했지만 다시 가져올 필요는 없습니다.")} />}
-      {isDataArea && selected && !dataset && <section className="panel" aria-label="선택한 Dataset 조회">
-        {requested.error ? <ErrorNoticeView title="선택한 Dataset을 열지 못했습니다" notice={requested.error}>
-          <p className="hint">다른 계정의 Dataset이거나 삭제된 Dataset은 열 수 없습니다.</p>
+            "공개 데이터는 정상 등록됐습니다. 목록 갱신 결과를 확인하지 못했지만 다시 가져올 필요는 없습니다.")} />
+      {isDataArea && selected && !dataset && <section className="panel" aria-label="선택한 데이터셋 조회">
+        {requested.error ? <ErrorNoticeView title="선택한 데이터셋 조회 실패" notice={requested.error}>
+          <p className="hint">접근 권한 또는 삭제 여부를 확인하세요.</p>
           <button type="button" className="secondary" onClick={() => setReloadRevision(value => value + 1)}>선택 데이터 다시 조회</button>
         </ErrorNoticeView>
           : <p role="status">{requested.loading ? "선택한 Dataset을 불러오는 중입니다." : "선택한 Dataset의 접근 권한을 확인하고 있습니다."}</p>}
@@ -394,47 +397,39 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
       {!selected && isDataArea && <div className="empty">
         <h2>{tab === "preparation" ? "데이터 준비 시작" : "첫 데이터 탐색"}</h2>
         <p>{!canWrite
-          ? "조회 전용 계정입니다. 이 계정 소유의 Dataset이 있으면 위의 Dataset 선택에서 골라 살펴볼 수 있습니다."
+          ? "조회 전용 계정입니다. 등록된 데이터셋을 선택할 수 있습니다."
           : tab === "preparation"
-          ? "데이터 준비는 탐색 분석 없이도 시작할 수 있습니다. 파일을 가져오거나 기존 Dataset을 선택하세요."
-          : "기존 Dataset을 선택하거나 CSV·Parquet·탭 구분 TSV/TXT 파일을 등록하세요. Iceberg 테이블도 연결할 수 있습니다."}</p>
+          ? "데이터 준비는 탐색 분석 없이도 시작할 수 있습니다. 파일을 가져오거나 기존 데이터셋을 선택하세요."
+          : "기존 데이터셋을 선택하거나 CSV·Parquet·탭 구분 TSV/TXT 파일을 등록하세요. Iceberg 테이블도 연결할 수 있습니다."}</p>
         {canWrite && <button className="secondary" onClick={() => uploadRef.current?.click()}>
           파일 선택 (CSV·Parquet·TSV·TXT)
         </button>}
       </div>}
       {dataset && isDataArea && <>
-        <div className="dataset-hero">
-          <div><h2>{dataset.name}</h2>
-            <p>{dataset.kind === "iceberg" ? `Iceberg 테이블 · Snapshot ${dataset.version}` : "파일"}</p></div>
-          <div className="hero-actions">
-            <button className="secondary" onClick={() => setReloadRevision(value => value + 1)}>
-              데이터 다시 불러오기
-            </button>
-            <button className="secondary" type="button"
-              onClick={() => setTab("ml")}>
-              모델 활용 →
-            </button>
-
-            {canRun && tab === "preparation" && <>
-              <label className="iceberg-append">적재할 Iceberg 테이블
-                <input value={importTableName} placeholder="예: sensor_data"
-                  onChange={e => setImportTableName(e.target.value)} />
-              </label>
-              <button disabled={busy || !importTableName.trim()} className="secondary"
-                onClick={() => void importIceberg()}>
-                Iceberg 테이블에 적재
-              </button>
-            </>}</div>
-        </div>
+        <header className="dw-resource-header">
+          <div className="dw-resource-identity">
+            <h2>{dataset.name}</h2>
+            <span className="muted">{dataset.kind === "iceberg" ? "Iceberg 테이블" : "파일"}
+              {dataset.kind === "iceberg" && <span title={dataset.version}> · Snapshot {dataset.version}</span>}
+              {overview && <> · {overview.column_count.toLocaleString("ko-KR")}개 컬럼 · {overview.row_count === null ? "행 수 미계산" : overview.row_count.toLocaleString("ko-KR") + "행"}</>}</span>
+          </div>
+          <div className="dw-resource-actions">
+            <button className="ghost" type="button" onClick={() => setReloadRevision(value => value + 1)}>새로고침</button>
+            {(canRun || tab === "preparation") && <button className="secondary" type="button" onClick={() => setTab(tab === "preparation" ? "understanding" : "preparation")}>
+              {tab === "preparation" ? "데이터 탐색" : "데이터 준비"}
+            </button>}
+            <button type="button" onClick={() => setTab("ml")}>모델 활용 →</button>
+          </div>
+        </header>
         {(["understanding", "preview", "profile"] as Tab[]).includes(tab) && <WorkspaceTabs active={tab as DatasetTab} onChange={setTab} />}
-        {tab === "understanding" && <section className="panel" role="tabpanel"
+        {tab === "understanding" && <section className="dw-section" role="tabpanel"
           id="sos-panel-understanding" aria-labelledby="sos-tab-understanding" tabIndex={0}>
           <UnderstandingPanel key={selected + ":" + reloadRevision} datasetId={selected}
             canCreate={canRun} onChooseCandidate={selectExplorationCandidate}
             onJobCreated={() => {
               // Job 등록은 이미 성공했다. 목록 갱신 실패를 제출 실패로 표현하지 않는다.
               void dataJobs.refreshJobs().catch(() => setNotice(current => current ||
-                "분석 Job은 접수됐습니다. 전체 Jobs에서 목록을 다시 조회할 수 있습니다."
+                "분석 Job은 접수됐습니다. 작업 이력에서 목록을 다시 조회할 수 있습니다."
               ));
             }}
             onViewJobs={jobId => openDataJob(jobId)}
@@ -444,7 +439,7 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
         {tab === "preview" && <DatasetPreviewPanel datasetId={selected} revision={reloadRevision}
           preview={preview} previewStatus={previewStatus} previewError={previewError} overview={overview}
           columnNames={columnNames} busy={busy} query={query} onRetry={() => setReloadRevision(v => v + 1)} />}
-        {tab === "profile" && <section className="panel" role="tabpanel"
+        {tab === "profile" && <section className="dw-section" role="tabpanel"
           id="sos-panel-profile" aria-labelledby="sos-tab-profile" tabIndex={0}>
           <DiscoveryPanel key={selected + ":" + reloadRevision} datasetId={selected}
             canCreate={canRun} draft={activeExplorationDraft} onDraftChange={changeExploration}
@@ -471,10 +466,20 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
             onAddSteps={editor.appendSteps} />}
           {preview && <FeaturePanel editor={editor}
             columnNames={columnNames} busy={busy} canRun={canRun}
-            onSubmit={() => void submit("transform")} />}
+            onSubmit={() => void submit("transform")} preview={preview} />}
+          {canRun && <details className="dw-disclosure">
+            <summary>Iceberg 테이블 적재</summary>
+            <div className="dw-control-row">
+              <label>테이블 이름<input value={importTableName} placeholder="예: sensor_data"
+                onChange={e => setImportTableName(e.target.value)} /></label>
+              <button disabled={busy || !importTableName.trim()} className="secondary"
+                onClick={() => void importIceberg()}>적재</button>
+            </div>
+          </details>}
         </>}
 
       </>}
+      </div>}
       {tab === "ml" && !resource && <ModelCatalog canRun={canRun}
         datasetId={context.datasetId} datasetName={datasets.find(item => item.id === context.datasetId)?.name}
         onClearDataset={() => selectContext({ ...context, datasetId: undefined })}
@@ -494,7 +499,7 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
           navigateWithContext("playground", { modelId, datasetId, scoringId, observationRow })} />}
       {tab === "scoring" && !resource && <ScoringWorkspace
         datasets={datasets} topics={topicCatalog.items} preferredModelId={context.modelId ?? ""}
-        onTryModel={tryModel} onTryScoredRow={(modelId, scoringId, observationRow, datasetId) => navigateWithContext("playground", { modelId, scoringId, observationRow, datasetId })}
+        onTryModel={tryModel}
         selectedDatasetId={context.datasetId ?? ""}
         onSelectDataset={datasetId => selectContext({ ...context, datasetId })}
         hasMoreDatasets={Boolean(catalog.nextCursor)} onLoadMoreDatasets={loadMoreDatasets}
@@ -518,7 +523,7 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
         active={tab === "ml-jobs" ? "ml" : "data"}
         onChange={view => setTab(view === "ml" ? "ml-jobs" : "jobs")}
         onNavigate={setTab} onOpenResource={openResource} datasets={datasets}
-        topics={topicCatalog.items} canCancel={canCancel}>
+        topics={topicCatalog.items} canCancel={canCancel} selectedMLJobId={context.mlJobId} onSelectMLJob={id => selectContext({ mlJobId: id })}>
         {tab === "jobs" && <JobsPanel jobs={[...dataJobs.jobs, ...dataJobs.explorations].sort((a, b) =>
           b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id))}
           datasets={datasets} busy={busy} canCancel={canCancel}

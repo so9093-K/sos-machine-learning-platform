@@ -1,9 +1,10 @@
 /** 기존 독립 설명 Job을 SHAP 방법으로 요청하고 해당 결과를 탐구한다. */
+import { activityFeatureLabel, formatFeatureValue } from "./feature-presentation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CHART_COLORS, DataChart } from "./DataChart";
 import { FeatureResultDetails } from "./FeatureResultDetails";
 import { EvidenceFacts } from "./EvidenceFacts";
-import { activityFeatureLabel } from "./ActivityFeatureLabels";
+
+
 import { formatError, request, submitJob } from "./api";
 import type { MLResourceKind } from "./PlatformNavigation";
 import type { ExplanationResult, Job, JobPage } from "./types";
@@ -55,52 +56,20 @@ export function ShapContributionChart({ result, valueLabel = "관측값",
     Math.abs(reconstructed - score) <= tolerance &&
     Math.abs(residual - (score - reconstructed)) <= tolerance;
   // 선택 항목만 바뀌어도 ECharts를 재초기화하지 않도록 불변 설명 출력별로 차트 데이터를 보존한다.
-  const { contributions, shown, rest, restSum, bars } = useMemo(() => {
+  const { contributions, shown, rest, restSum } = useMemo(() => {
     const contributions = [...values].sort((a, b) =>
       Math.abs(b.shap_value) - Math.abs(a.shap_value));
     const shown = contributions.filter(item => item.shap_value !== 0).slice(0, 5);
     const rest = contributions.slice(shown.length);
     const restSum = rest.reduce((sum, item) => sum + item.shap_value, 0);
-    const bars = [...shown].reverse().map(item => ({
-      label: activityFeatureLabel(item.feature), feature: item.feature, value: item.shap_value,
-    }));
-    return { contributions, shown, rest, restSum, bars };
+    return { contributions, shown, rest, restSum };
   }, [output]);
   const key = (value: unknown) => typeof value === "number" && Number.isFinite(value)
     ? value.toLocaleString("ko-KR", { maximumFractionDigits: 7 }) : "미정의";
   const selected = (featureSelection && featureSelection.resultId === result.id
     ? shown.find(item => item.feature === featureSelection.feature) : undefined) ?? shown[0];
-  const option = useMemo(() => ({
-    baseOption: {
-      aria: { enabled: true },
-      tooltip: { trigger: "axis", formatter: (params: Array<{ dataIndex: number }>) => {
-        const bar = bars[params[0]?.dataIndex ?? -1];
-        if (!bar) return "";
-        const name = bar.feature && bar.feature !== bar.label ? `${bar.label} (${bar.feature})` : bar.label;
-        return `${escapeShapTooltipText(name)}<br/>점수 기여 ${key(bar.value)}`;
-      } },
-      grid: { left: 240, right: 45, top: 20, bottom: 44 },
-      xAxis: { type: "value" as const, name: "점수 기여", nameGap: 24,
-        axisLabel: { formatter: (value: number) => value.toFixed(3) } },
-      yAxis: { type: "category" as const,
-        data: bars.map(bar => bar.label),
-        axisLabel: { width: 210, overflow: "truncate" as const, fontSize: 12 } },
-      series: [{ type: "bar" as const, name: "기준 점수 대비 기여",
-        data: bars.map(bar => bar.value),
-        selectedMode: "single" as const,
-        select: { label: { show: true, position: "right" as const, formatter: "●" },
-          itemStyle: { borderWidth: 2 } },
-        itemStyle: { color: (params: { value: number }) =>
-          params.value >= 0 ? CHART_COLORS.positive : CHART_COLORS.negative },
-        markLine: { silent: true, symbol: "none", label: { show: false },
-          data: [{ xAxis: 0 }] } }],
-    },
-    media: [{ query: { maxWidth: 620 }, option: {
-      grid: { left: 153, right: 20, top: 20, bottom: 52 },
-      yAxis: { axisLabel: { width: 127, overflow: "truncate" as const, fontSize: 11 } },
-    } }],
-  }), [bars]);
-  const selectedBarIndex = bars.findIndex(bar => bar.feature === selected?.feature);
+  const maxMagnitude = Math.max(...shown.map(item => Math.abs(item.shap_value)), Number.EPSILON);
+  const signed = (value: number) => (value > 0 ? "+" : value < 0 ? "−" : "") + key(Math.abs(value));
   // 학습 중앙값 기준 입력을 그대로 설명하면 유효한 SHAP 결과도 모두 0이다.
   // 설명의 근거를 숨기지 않되 값이 없는 차트를 일반 기여도 순위처럼 보여주지 않는다.
   const zeroContributions = isValid && values.every(item => item.shap_value === 0);
@@ -126,34 +95,33 @@ export function ShapContributionChart({ result, valueLabel = "관측값",
 
         </div>
       : <>
-          <p className="shap-summary">기준 점수 <strong>{key(baseline)}</strong> +
-            특성 기여도 합 <strong>{key(shapSum)}</strong> =
-            실제 이상 점수 <strong>{key(score)}</strong></p>
-          <p className="shap-legend"><span className="shap-positive">양수: 점수를 높이는 방향</span>
-            <span className="shap-negative">음수: 점수를 낮추는 방향</span></p>
-          <DataChart option={option} selectedDataIndex={selectedBarIndex}
-            ariaLabel={`실제 모델 이상 점수 기준 주요 ${shown.length}개 Feature의 개별 양수·음수 Permutation SHAP 기여도. 현재 살펴보는 Feature: ${activityFeatureLabel(selected.feature)}`}
-            onDataClick={index => {
-              const entry = bars[index];
-              if (entry) setFeatureSelection({ resultId: result.id, feature: entry.feature });
-            }} />
-          <div className="shap-feature-focus" aria-label="선택한 SHAP Feature 근거">
-            <label className="shap-feature-picker">
-              <span>특성 선택</span>
-              <select value={selected.feature} onChange={event =>
-                setFeatureSelection({ resultId: result.id, feature: event.target.value })}>
-                {shown.map(item => <option key={item.feature} value={item.feature}>
-                  {activityFeatureLabel(item.feature)}
-                </option>)}
-              </select>
-            </label>
-            <div className="shap-feature-values" aria-live="polite">
-              <div><span>{valueLabel}</span>
-                <strong>{selected.missing_imputed ? "결측 대체" : key(selected.actual_value)}</strong></div>
-              <div><span>학습 중앙값</span><strong>{key(selected.reference_median)}</strong></div>
-              <div><span>점수 기여도</span><strong>{key(selected.shap_value)}</strong></div>
-            </div>
-
+          <div className="shap-summary-line"><div><span>기준 점수</span><strong>{key(baseline)}</strong></div>
+            <span aria-hidden="true">+</span><div><span>전체 기여</span><strong>{signed(shapSum)}</strong></div>
+            <span aria-hidden="true">=</span><div><span>이상 점수</span><strong>{key(score)}</strong></div></div>
+          <div className="shap-contribution-list" role="group" aria-label="주요 특성 기여도">
+            <div className="shap-contribution-legend"><span>점수 감소</span><span>점수 증가</span></div>
+            {shown.map(item => {
+              const positive = item.shap_value > 0;
+              const extent = Math.abs(item.shap_value) / maxMagnitude * 50;
+              return <button key={item.feature} type="button" className="shap-contribution-row surface-button"
+                aria-pressed={selected.feature === item.feature} title={item.feature}
+                onClick={() => setFeatureSelection({ resultId: result.id, feature: item.feature })}>
+                <span className="shap-contribution-name">{activityFeatureLabel(item.feature)}</span>
+                <span className="shap-contribution-track" aria-hidden="true"><span className="shap-zero-line" />
+                  <span className={positive ? "shap-contribution-increase" : "shap-contribution-decrease"}
+                    style={{ left: positive ? "50%" : `${50 - extent}%`, width: `${extent}%` }} /></span>
+                <strong className={positive ? "shap-positive" : "shap-negative"}>{signed(item.shap_value)}</strong>
+              </button>;
+            })}
+          </div>
+          <div className="shap-feature-focus" aria-label="선택 특성 상세" aria-live="polite">
+            <strong title={selected.feature}>{activityFeatureLabel(selected.feature)}</strong>
+            <dl className="shap-feature-values">
+              <div><dt>{valueLabel}</dt>
+                <dd>{selected.missing_imputed ? "결측 대체" : selected.actual_value === null ? "결측" : formatFeatureValue(selected.feature, selected.actual_value)}</dd></div>
+              <div><dt>학습 중앙값</dt><dd>{formatFeatureValue(selected.feature, selected.reference_median)}</dd></div>
+              <div><dt>점수 기여</dt><dd>{signed(selected.shap_value)}</dd></div>
+            </dl>
           </div>
           {rest.length > 0 && <div className="shap-remainder">
             <span>기타 특성 {rest.length}개 · 기여도 합계</span>

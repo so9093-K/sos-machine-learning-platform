@@ -1,5 +1,7 @@
 /** 독립 Scoring 결과는 점수 분포와 실제 관측값을 한 문맥에서 탐구한다. */
 import { useEffect, useRef, useState } from "react";
+import { WorkbenchSelect } from "./WorkbenchSelect";
+import { Maximize2, ArrowLeft, ChevronRight } from "lucide-react";
 import { formatError, request } from "./api";
 import { ScoreDistribution, ScoreMeaning, scoreText } from "./ScoreDistribution";
 import { verifiedScoreHistogram, histogramBinStart } from "./score-distribution";
@@ -57,6 +59,8 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [selectedBin, setSelectedBin] = useState<number | undefined>();
+  // 순위 조회 범위는 저장된 판정과 독립적이다. 전체 결과가 점수 순위대로 조회되는 기존 계약을 활용한다.
+  const [rankPercent, setRankPercent] = useState(100);
   const [rowLimit, setRowLimit] = useState(() =>
     observationPageSize(typeof window === "undefined" ? Infinity : window.innerWidth));
   const [error, setError] = useState("");
@@ -78,7 +82,9 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
   const histogram = verifiedScoreHistogram(summary, result.row_count);
   const activeBin = histogram && selectedBin !== undefined && histogram.counts[selectedBin] > 0 ? selectedBin : undefined;
   const firstRank = histogram && activeBin !== undefined ? histogramBinStart(histogram.counts, activeBin) : 0;
-  const availableCount = histogram && activeBin !== undefined ? histogram.counts[activeBin] : result.row_count;
+  const rankCount = Math.min(result.row_count, Math.ceil(result.row_count * rankPercent / 100));
+  const binCount = histogram && activeBin !== undefined ? histogram.counts[activeBin] : result.row_count;
+  const availableCount = Math.max(0, Math.min(binCount, rankCount - firstRank));
   const scoreOrder = selected && loaded
     ? firstRank + loaded.items.findIndex(item => item.row_index === selected.row_index) + 1 : undefined;
 
@@ -92,9 +98,10 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
   useEffect(() => {
     pageRequest.current += 1;
     let active = true;
-    setLoaded(null); setSelectedRow(null); setLoading(true); setError("");
+    setLoaded(null); setSelectedRow(null); setLoading(availableCount > 0); setError("");
+    if (!availableCount) return;
     void request<ScoringObservations>(
-      "/api/ml/scoring/results/" + encodeURIComponent(result.id) + "/observations?limit=" + Math.min(rowLimit, availableCount || rowLimit) + "&start_rank=" + firstRank,
+      "/api/ml/scoring/results/" + encodeURIComponent(result.id) + "/observations?limit=" + Math.min(rowLimit, availableCount) + "&start_rank=" + firstRank,
     ).then(page => {
       if (!active) return;
       if (page.result_id !== result.id) throw new Error("조회 결과 판본이 일치하지 않습니다.");
@@ -157,26 +164,37 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
     {showHeading && <header className="scoring-workspace-heading">
       <h3>점수 결과</h3>
     </header>}
-    {partitionLabel && <p className="scoring-scope">계산 범위 · {partitionLabel} · {result.row_count.toLocaleString("ko-KR")}건</p>}
-    {summary.training_data_reused === true && <p className="hint">학습 데이터와 동일 판본</p>}
-    <div className="scoring-result-summary" aria-label="분석 결과 요약">
-      <div><span>분석 대상</span><strong>{result.row_count.toLocaleString("ko-KR")}건</strong></div>
-      <div><span>최고 이상 점수</span><strong title={readable(summary.score_max)}>{summaryScore(summary.score_max)}</strong></div>
-      <div><span>평균 이상 점수</span><strong title={readable(summary.score_mean)}>{summaryScore(summary.score_mean)}</strong></div>
+    <div className="scoring-scope-bar">
+      <div className="scoring-scope-title">
+        <strong>{result.row_count.toLocaleString("ko-KR")}건</strong><span>전체 관측값</span>
+        {partitionLabel && <span className="chip">{partitionLabel}</span>}
+        {summary.training_data_reused === true && <span className="chip">학습 데이터와 동일 판본</span>}
+      </div>
+      <div className="scoring-scope-control">
+        <span>순위 범위</span>
+        <WorkbenchSelect label="순위 조회 범위" value={String(rankPercent)}
+          options={[100, 1, 5, 10, 30].map(n => ({ value: String(n), label: n === 100 ? "전체 순위" : `상위 ${n}%` }))}
+          onChange={value => { setRankPercent(Number(value)); setListCollapsed(false); }} />
+        <span className="scoring-scope-count"><strong>{availableCount.toLocaleString("ko-KR")}건</strong> 조회 대상</span>
+      </div>
     </div>
-    <div className="scoring-result-interpretation"><span className="chip">점수 순위 · 판정 기준 미적용</span><ScoreMeaning /></div>
     <section className="scoring-distribution" aria-label="전체 이상 점수 분포">
       {histogram ? <>
         <ScoreDistribution histogram={histogram} label="이상 점수 분포"
           markers={selectedScore !== null ? [{ label: userSelected ? "선택 관측값" : "기본 선택", score: selectedScore }] : []}
-          selectedBin={activeBin} onSelect={bin => { setSelectedBin(bin); setListCollapsed(false); }} />
+          selectedBin={activeBin} onSelect={bin => { setSelectedBin(activeBin === bin ? undefined : bin); setListCollapsed(false); }} />
         <div className="distribution-filter">
-          <label>점수 구간 <select aria-label="점수 구간 선택" value={activeBin ?? "all"} onChange={e => { setSelectedBin(e.target.value === "all" ? undefined : Number(e.target.value)); setListCollapsed(false); }}>
-            <option value="all">전체 · 점수순</option>
-            {histogram.counts.map((count, i) => count > 0 && <option key={i} value={i}>{scoreText(histogram.edges[i])}–{scoreText(histogram.edges[i + 1])} · {count.toLocaleString("ko-KR")}건</option>)}
-          </select></label>
-          {activeBin === undefined && <p>{availableCount.toLocaleString("ko-KR")}건</p>}
-        </div></> : <p className="hint">점수 분포 미집계</p>}
+          <div className="scoring-scope-control"><span>점수 구간</span>
+            <WorkbenchSelect label="점수 구간 선택" value={activeBin === undefined ? "all" : String(activeBin)}
+              options={[{ value: "all", label: "전체 구간" },
+                ...histogram.counts.flatMap((count, i) => count > 0 ? [{ value: String(i),
+                  label: `${scoreText(histogram.edges[i])}–${scoreText(histogram.edges[i + 1])} · ${count.toLocaleString("ko-KR")}건` }] : [])]}
+              onChange={value => { setSelectedBin(value === "all" ? undefined : Number(value)); setListCollapsed(false); }} />
+          </div>
+          <ScoreMeaning />
+
+        </div>
+      </> : <p className="hint">점수 분포 미집계 · 순위별 탐색 가능</p>}
     </section>
     <div className={"scoring-observation-workspace" + (listCollapsed ? " list-collapsed" : "")}>
       {listCollapsed && selected && <div className="scoring-observation-compact-nav" role="group"
@@ -187,27 +205,21 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
           onClick={() => previousItem && chooseObservation(previousItem.row_index)}>← 이전 관측값</button>
         <button type="button" className="secondary" disabled={!nextItem}
           onClick={() => nextItem && chooseObservation(nextItem.row_index)}>다음 관측값 →</button>
-        <button type="button" className="ghost" onClick={returnToList}>목록 복귀</button>
+        <button type="button" className="ghost" onClick={returnToList}><ArrowLeft size={15} aria-hidden="true" /> 목록 복귀</button>
       </div>}
       <section className="scoring-observation-list-panel" aria-label="점수순 관측값 목록"
         hidden={listCollapsed}>
         <div className="scoring-observation-list-heading">
           <div className="scoring-observation-list-title">
             <h4>{activeBin === undefined ? "점수 상위 관측값" : "선택 구간 관측값"}</h4>
-            <label className="observation-page-size">조회 단위
-              <select aria-label="관측값 조회 단위" value={rowLimit} onChange={event => setRowLimit(Number(event.target.value))}>
-                {[10, 25, 50, 100].map(n => <option key={n} value={n}>{n}건</option>)}
-              </select>
-            </label>
+            <WorkbenchSelect label="관측값 조회 단위" value={String(rowLimit)}
+              options={[10,25,50,100].map(n => ({ value:String(n), label:`${n}건씩` }))}
+              onChange={value => setRowLimit(Number(value))} />
             {selected && <button type="button" className="ghost" onClick={() => { setListCollapsed(true); showDetail(); }}>
-              상세 확대</button>}
+              <Maximize2 size={15} aria-hidden="true" /> 상세 확대</button>}
           </div>
-          <p>{activeBin === undefined ? "전체" : "선택 구간"} {availableCount.toLocaleString("ko-KR")}건 ·
-            {loaded ? ` 순위 ${(firstRank + 1).toLocaleString("ko-KR")}–${(firstRank + loaded.items.length).toLocaleString("ko-KR")}` : " 조회 중"}</p>
-          {selected && <p className="scoring-observation-current" role="status">
-            {observationSelectionLabel(userSelected)} · 점수 순위 {scoreOrder?.toLocaleString("ko-KR")} ·
-            결과 행 #{selected.row_index.toLocaleString("ko-KR")} · 점수 {readable(selected.anomaly_score)}
-          </p>}
+          <p>{availableCount.toLocaleString("ko-KR")}건 · {loaded?.items.length ? `전체 순위 ${(firstRank + 1).toLocaleString("ko-KR")}–${(firstRank + loaded.items.length).toLocaleString("ko-KR")}` : loading ? "조회 중" : "조회 대상 없음"}</p>
+          <div className="observation-table-head" aria-hidden="true"><span>순위</span><span>관측값</span><span>이상 점수</span></div>
         </div>
         {loading && <p role="status">관측값 조회 중</p>}
         {error && <div role="alert" className="notice-blocked">
@@ -216,7 +228,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
           {!loaded && <button type="button" className="secondary"
             onClick={() => setRetry(n => n + 1)}>관측값 다시 조회</button>}
         </div>}
-        {loaded && loaded.items.length === 0 && <p>관측값 없음</p>}
+        {(!availableCount || loaded && loaded.items.length === 0) && <div className="scoring-empty"><p>현재 범위의 관측값 없음</p><button className="secondary" onClick={() => {setRankPercent(100);setSelectedBin(undefined);}}>전체 순위 보기</button></div>}
         <div className="scoring-observation-list">
           {loaded?.items.map((item, index) =>
             <button key={item.row_index} type="button"
@@ -234,9 +246,8 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
                   결과 행 #{item.row_index.toLocaleString("ko-KR")}</small>}
               </span>
               <span className="scoring-observation-score">
-                <small>점수</small>
-                <strong>{readable(item.anomaly_score)}</strong>
-              </span>
+                <strong title={String(item.anomaly_score)}>{summaryScore(item.anomaly_score)}</strong>
+              </span><ChevronRight size={14} className="observation-row-chevron" aria-hidden="true" />
             </button>)}
           {loaded?.next_cursor && loaded.items.length < availableCount && <button type="button" className="secondary"
             disabled={loadingMore} onClick={() => void more()}>
@@ -262,7 +273,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
       </section>
     </div>
     <details className="scoring-result-provenance">
-      <summary>결과 정보</summary>
+      <summary>분석 정보</summary>
       <EvidenceFacts compact facts={[
         { label: "데이터셋", value: shortIdentifier(result.dataset_id, 8),
           title: result.dataset_id },
@@ -273,6 +284,8 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
         { label: "결과 생성", value: new Date(result.created_at).toLocaleString("ko-KR") },
       ]} />
       <dl className="scoring-provenance-identifiers">
+          <div><dt>최고 이상 점수</dt><dd>{readable(summary.score_max)}</dd></div>
+          <div><dt>평균 이상 점수</dt><dd>{readable(summary.score_mean)}</dd></div>
           <div><dt>Dataset ID</dt><dd>{result.dataset_id}</dd></div>
           <div><dt>Dataset 판본</dt><dd>{result.dataset_version}</dd></div>
           <div><dt>Model Revision</dt><dd>{result.model_revision_id}</dd></div>

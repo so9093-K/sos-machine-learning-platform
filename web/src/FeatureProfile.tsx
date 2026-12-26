@@ -1,7 +1,9 @@
+import { WorkbenchSelect } from "./WorkbenchSelect";
 import { useState } from "react";
-import { groupFeatures } from "./FeatureGroups";
-import { activityFeatureLabel } from "./ActivityFeatureLabels";
-import { formatFeatureValue } from "./feature-format";
+import { groupFeatures, activityFeatureLabel, formatFeatureValue } from "./feature-presentation";
+
+
+
 import type { ModelRevision } from "./types";
 
 type Range = { min: number; p10: number; p50: number; p90: number; max: number };
@@ -73,11 +75,10 @@ export function FeatureProfile({ model, values }: {
   const names = groupNames ? ranked.filter(name => groupNames.includes(name)) : ranked;
   const selected = expanded ? names : names.slice(0, 4);
   return <section className="feature-profile" aria-label="입력 특성과 학습 데이터 비교">
-    <div className="feature-profile-heading"><h4>관측 특성</h4><span className="muted">{model.features.length}개</span></div>
-    <div className="pg-feature-groups" role="group" aria-label="관측 특성 묶음">
-      <button type="button" className="ghost" aria-pressed={group === "overview"} onClick={() => { setGroup("overview"); setExpanded(false); }}>기준 대비 차이</button>
-      {groups.map(item => <button key={item.id} type="button" className="ghost" aria-pressed={group === item.id}
-        onClick={() => { setGroup(item.id); setExpanded(false); }}>{item.title}</button>)}
+    <div className="feature-profile-heading"><h4>관측 특성 <small className="muted">{model.features.length}개</small></h4>
+      <WorkbenchSelect label="관측 특성 묶음" value={group}
+        options={[{value:"overview",label:"기준 대비 차이"},...groups.map(item=>({value:item.id,label:item.title}))]}
+        onChange={value=>{setGroup(value);setExpanded(false);}} />
     </div>
     <p className="hint">{ranges ? "학습 기준 P10–P90" + (sampled ? " · 표본" : "") : "학습 중앙값 기준"}</p>
     <div className="feature-profile-rows">{selected.map(name => {

@@ -1,36 +1,38 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { Popover } from "@base-ui/react/popover";
+import { PanelLeft, UserRound, ChevronDown, ExternalLink, LogOut } from "lucide-react";
 import type { Identity } from "./types";
 import { InstanceBrand } from "./InstanceBrand";
 import { dagsterUrl, feastUrl, isLocalOperatorHost, mlflowUrl, rayDashboardUrl } from "./operator-tools";
 import { PlatformNavigation, ModelAreaNavigation, isModelsArea,
   type WorkspaceTab, type MLNavigationContext, type ResourceRoute } from "./PlatformNavigation";
 
-const pageLabels: Record<WorkspaceTab, { title: string; description: string }> = {
-  overview: { title: "Workspace", description: "데이터와 모델을 탐색하고 작업을 이어갑니다." },
-  understanding: { title: "데이터 탐색", description: "구조·품질 이해 · 조건 조회 · 분포 탐색" },
-  preview: { title: "데이터 탐색", description: "구조·품질 이해 · 조건 조회 · 분포 탐색" },
-  profile: { title: "데이터 탐색", description: "구조·품질 이해 · 조건 조회 · 분포 탐색" },
-  preparation: { title: "데이터 준비", description: "원본 선택 · 변환 편집 · 변환 결과" },
-  learning: { title: "학습 유형", description: "개요 · 활용 상황 · 분석 과제" },
-  task: { title: "분석 과제", description: "원리 · 활용 방법 · 결과 해석 · 주제" },
-  topic: { title: "분석 주제", description: "활용 방법 · 모델 적용 · 결과 해석 · 서비스 연동" },
-  ml: { title: "모델 탐색", description: "이용 가능한 모델과 분석 주제" },
-  playground: { title: "Playground", description: "모델의 입력과 출력을 직접 확인합니다." },
-  scoring: { title: "분석 및 결과", description: "데이터 분석 실행과 이전 결과" },
-  policies: { title: "판정 기준", description: "점수 결과 선택 · 판정 기준 · 작업 이력" },
-  evaluations: { title: "평가 결과", description: "점수 결과 선택 · 평가 · 작업 이력" },
-  explanations: { title: "점수 설명", description: "점수 결과 선택 · 관측값 설명 · 작업 이력" },
-  jobs: { title: "작업 이력", description: "데이터·탐색 작업 · 모델 적용 작업" },
-  "ml-jobs": { title: "작업 이력", description: "데이터·탐색 작업 · 모델 적용 작업" },
-  serving: { title: "온라인 서빙", description: "Endpoint 상태 · 판본 전환 · 되돌리기" },
-  storage: { title: "저장소 상태", description: "보존 상태 · 점검 결과" },
-  audit: { title: "보안 감사", description: "접근 기록 · 감사 이벤트" },
+const pageLabels: Record<WorkspaceTab, { title: string }> = {
+  overview: { title: "Workspace" },
+  understanding: { title: "데이터 탐색" },
+  preview: { title: "데이터 탐색" },
+  profile: { title: "데이터 탐색" },
+  preparation: { title: "데이터 준비" },
+  learning: { title: "학습 유형" },
+  task: { title: "분석 과제" },
+  topic: { title: "분석 주제" },
+  ml: { title: "모델 탐색" },
+  playground: { title: "Playground" },
+  scoring: { title: "분석 및 결과" },
+  policies: { title: "판정 기준" },
+  evaluations: { title: "평가 결과" },
+  explanations: { title: "점수 설명" },
+  jobs: { title: "작업 이력" },
+  "ml-jobs": { title: "작업 이력" },
+  serving: { title: "온라인 서빙" },
+  storage: { title: "저장소 상태" },
+  audit: { title: "보안 감사" },
 };
 
 /** 모든 페이지에 공통인 탐색·인증 문맥을 업무 화면에서 분리한다. */
 export function PlatformShell({ actor, section, pageTitle, onNavigate, onSignOut, canConfigure,
   brandName, brandReady, brandLoadError, onBrandChange, onBrandRetry,
-  canInspectStorage, canViewAudit, modelContext, modelResource, taxonomy, children }: {
+  canInspectStorage, canViewAudit, modelContext, modelResource, taxonomy, onOpenScoring, children }: {
   actor: Identity;
   section: WorkspaceTab;
   /** 분류 ID처럼 화면 내용에 따라 정해지는 제목. */
@@ -39,6 +41,7 @@ export function PlatformShell({ actor, section, pageTitle, onNavigate, onSignOut
   modelResource: ResourceRoute;
   taxonomy?: React.ComponentProps<typeof PlatformNavigation>["taxonomy"];
   onNavigate: (tab: WorkspaceTab) => void;
+  onOpenScoring?: (id: string) => void;
   onSignOut: () => void;
   canConfigure: boolean;
   brandName: string;
@@ -53,24 +56,25 @@ export function PlatformShell({ actor, section, pageTitle, onNavigate, onSignOut
   const [localOperatorHost, setLocalOperatorHost] = useState(false);
   // 좁은 화면에서는 메뉴가 업무 화면을 밀어내지 않도록 접어 두고, 화면 이동 후 다시 접는다.
   const [menuOpen, setMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   useEffect(() => { setMenuOpen(false); }, [section, modelContext.datasetId, modelContext.modelId, modelContext.topicId, modelContext.taxonomyId, modelContext.dataJobId, modelResource?.id]);
   useEffect(() => {
     setLocalOperatorHost(isLocalOperatorHost());
   }, []);
   const label = pageLabels[section];
-  const title = section === "overview" ? `${brandName} Workspace` : pageTitle ?? label.title;
+  const title = section === "overview" ? "홈" : pageTitle ?? label.title;
   useEffect(() => {
-    document.title = section === "overview" ? title : `${title} · ${brandName}`;
+    document.title = `${title} · ${brandName}`;
   }, [section, title, brandName]);
-  return <div className={"shell" + (section === "topic" || section === "playground" ? " experience-shell" : ["scoring", "policies", "evaluations", "explanations"].includes(section) ? " analysis-shell" : "")}>
-    <aside className="sidebar">
+  return <div className={"shell" + (sidebarCollapsed ? " sidebar-collapsed" : "") + (section === "topic" || section === "playground" ? " experience-shell" : ["scoring", "policies", "evaluations", "explanations"].includes(section) ? " analysis-shell" : "")}>
+    <aside className="sidebar" id="workspace-sidebar">
       <div className="sidebar-top">
         <InstanceBrand canEdit={canConfigure} brandName={brandName}
           brandReady={brandReady} brandLoadError={brandLoadError} onBrandChange={onBrandChange}
           onBrandRetry={onBrandRetry} />
         <button type="button" className="secondary sidebar-menu-toggle" aria-expanded={menuOpen}
           aria-controls="sos-sidebar-menu" onClick={() => setMenuOpen(open => !open)}>
-          {menuOpen ? "메뉴 닫기" : "메뉴"}
+          <PanelLeft size={17} aria-hidden="true" /> {menuOpen ? "메뉴 닫기" : "메뉴"}
         </button>
       </div>
       <div id="sos-sidebar-menu" className={"sidebar-menu" + (menuOpen ? " open" : "")}>
@@ -80,7 +84,7 @@ export function PlatformShell({ actor, section, pageTitle, onNavigate, onSignOut
         canPrepareData={actor.capabilities.includes("job.create")}
         canManageServing={actor.capabilities.includes("model.manage")} />
       {localOperatorHost && (canInspectStorage || canViewAudit) && <div className="operator-tools">
-        <span className="eyebrow">로컬 운영 도구</span>
+        <details className="operator-tool-menu"><summary>로컬 운영 도구</summary>
         <a href={dagsterUrl()} target="_blank" rel="noopener noreferrer">
           Dagster · 모델 생산 Run/실행 로그 ↗
         </a>
@@ -94,30 +98,50 @@ export function PlatformShell({ actor, section, pageTitle, onNavigate, onSignOut
           Ray · 온라인 서빙 복제본/로그 ↗
         </a>
         <small>운영자용 별도 관리 UI입니다. 같은 PC에서만 접속할 수 있으며
-          SOS 로그인 권한이 이 도구에 적용되는 것은 아닙니다.</small>
+          SOS 로그인 권한이 이 도구에 적용되는 것은 아닙니다.</small></details>
       </div>}
       </div>
       <div className="sidebar-bottom">
-        <a href="/docs" target="_blank" rel="noreferrer">↗ Scalar API Reference</a>
+        <a href="/docs" target="_blank" rel="noreferrer"><ExternalLink size={13} aria-hidden="true" /> API 문서</a>
       </div>
     </aside>
     <main className="main">
-      <header className="workspace-header"><div>
-        <h1 id="sos-page-heading" tabIndex={-1}>{title}</h1>
-        {section !== "topic" && section !== "playground" && <p>{label.description}</p>}
-      </div>
-        <div className="header-meta">
-          <div className="auth-status">
-            <details><summary>계정 정보</summary>
-              <span>{actor.mode === "development" ? "로컬 인증" : "토큰 인증"} · {actor.actor_id} · {actor.roles.map(role => ({ administrator: "관리자", researcher: "분석 사용자", viewer: "조회 사용자", operator: "운영자" }[role] ?? role)).join(" · ")}</span>
-            </details>
-            {actor.mode !== "development" &&
-              <button type="button" className="ghost" onClick={onSignOut}>로그아웃</button>}
+      <header className="workspace-header">
+        <div className="workspace-heading">
+          <button type="button" className="ghost desktop-sidebar-toggle" aria-controls="workspace-sidebar"
+            aria-label={sidebarCollapsed ? "탐색 메뉴 펼치기" : "탐색 메뉴 접기"}
+            aria-expanded={!sidebarCollapsed} onClick={() => setSidebarCollapsed(value => !value)}>
+            <PanelLeft size={19} aria-hidden="true" />
+          </button>
+          <div>
+            <h1 id="sos-page-heading" tabIndex={-1}>{title}</h1>
           </div>
+        </div>
+        <div className="header-meta">
+          <Popover.Root>
+            <Popover.Trigger className="secondary account-menu-trigger" aria-label="계정 정보">
+              <UserRound size={16} aria-hidden="true" /><span>계정</span><ChevronDown size={14} aria-hidden="true" />
+            </Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Positioner className="wb-popup-positioner" align="end" sideOffset={8}>
+                <Popover.Popup className="wb-popup account-popup">
+                  <Popover.Title className="account-popup-title">계정 정보</Popover.Title>
+                  <dl>
+                    <div><dt>사용자</dt><dd>{actor.actor_id}</dd></div>
+                    <div><dt>역할</dt><dd>{actor.roles.map(role => ({ administrator: "관리자", researcher: "분석 사용자", viewer: "조회 사용자", operator: "운영자" }[role] ?? role)).join(" · ")}</dd></div>
+                    <div><dt>인증</dt><dd>{actor.mode === "development" ? "로컬 인증" : "토큰 인증"}</dd></div>
+                  </dl>
+                  {actor.mode !== "development" && <button type="button" className="secondary" onClick={onSignOut}>
+                    <LogOut size={15} aria-hidden="true" /> 로그아웃
+                  </button>}
+                </Popover.Popup>
+              </Popover.Positioner>
+            </Popover.Portal>
+          </Popover.Root>
         </div>
       </header>
       {isModelsArea(section) && (!modelResource || modelResource.kind === "scoring") && <ModelAreaNavigation active={section}
-        context={modelContext} resource={modelResource} onNavigate={onNavigate} />}
+        context={modelContext} resource={modelResource} onNavigate={onNavigate} onOpenScoring={onOpenScoring} />}
       {children}
     </main>
   </div>;

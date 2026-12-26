@@ -1,4 +1,5 @@
 /** 사용 가능한 활동과 최근 자원에서 이어서 시작한다. */
+import { ArrowUpRight, Database, Plus, ChartNoAxesCombined } from "lucide-react";
 import { useEffect, useState } from "react";
 import { request } from "./api";
 import { formatRecordedAt, jobStatusLabel } from "./display-format";
@@ -19,6 +20,7 @@ type Props = {
   onNavigate: (tab: WorkspaceTab) => void;
   topicItems: readonly AnalysisTopic[] | null;
   onOpenResult: (id: string) => void;
+  onOpenJob: (id: string) => void;
   datasetsLoading: boolean;
   datasetsError: boolean;
   onOpenDataset: (id: string) => void;
@@ -27,9 +29,8 @@ type Props = {
 const kindLabels: Record<string, string> = { file: "파일", iceberg: "Iceberg 테이블" };
 
 export function PlatformOverview({ datasets, onNavigate, topicItems,
-  onOpenResult, datasetsLoading, datasetsError, onOpenDataset, canViewModels = true,
-  canViewData = true, canManageServing = false, canInspectStorage = false, canViewAudit = false,
-  canWrite = true, canPrepare = true }: Props) {
+  onOpenResult, onOpenJob, datasetsLoading, datasetsError, onOpenDataset, canViewModels = true,
+  canViewData = true, canWrite = true, canPrepare = true }: Props) {
   const [recent, setRecent] = useState<JobPage["items"] | "error" | null>(null);
   useEffect(() => {
     if (!canViewModels) return;
@@ -41,19 +42,18 @@ export function PlatformOverview({ datasets, onNavigate, topicItems,
   }, [canViewModels]);
   const modelName = useModelNames(Array.isArray(recent) ? recent.map(jobModelId) : [], topicItems);
   return <div className="platform-home">
-    <div className="workspace-quick-actions" aria-label="작업 시작">
-      {canViewData && <button className="secondary" type="button" onClick={() => onNavigate("understanding")}>데이터 탐색 →</button>}
-      {canViewModels && <button className="secondary" type="button" onClick={() => onNavigate("ml")}>모델 탐색 →</button>}
-      {canViewModels && <button className="secondary" type="button" onClick={() => onNavigate("scoring")}>분석 및 결과 →</button>}
-      {canManageServing && <button className="secondary" type="button" onClick={() => onNavigate("serving")}>온라인 서빙 →</button>}
-      {canInspectStorage && <button className="secondary" type="button" onClick={() => onNavigate("storage")}>저장소 상태 →</button>}
-      {canViewAudit && <button className="secondary" type="button" onClick={() => onNavigate("audit")}>보안 감사 →</button>}
-    </div>
+    <section className="workspace-launch">
+      <div><h2>작업 공간</h2><p>최근 데이터와 분석을 이어서 사용합니다.</p></div>
+      <div className="workspace-launch-actions">
+        {canViewData && <button className="secondary" type="button" onClick={() => onNavigate("understanding")}><Database size={16} aria-hidden="true" /> 데이터 열기</button>}
+        {canViewModels && <button type="button" onClick={() => onNavigate("scoring")}><Plus size={16} aria-hidden="true" /> 새 분석</button>}
+      </div>
+    </section>
     <div className="workspace-recent">
     {canViewModels && <section className="panel" aria-labelledby="recent-analysis">
       <div className="panel-head">
-        <h2 id="recent-analysis">최근 모델 분석</h2>
-        <button className="secondary" type="button" onClick={() => onNavigate("ml-jobs")}>모델 작업 이력 →</button>
+        <h2 id="recent-analysis"><ChartNoAxesCombined size={18} aria-hidden="true" /> 최근 분석</h2>
+        <button className="secondary" type="button" onClick={() => onNavigate("ml-jobs")}>작업 이력</button>
       </div>
       {recent === null ? <p role="status">최근 분석 조회 중…</p>
         : recent === "error" ? <p role="alert">최근 분석을 불러오지 못했습니다. 모델 작업 이력에서 다시 확인하세요.</p>
@@ -64,7 +64,7 @@ export function PlatformOverview({ datasets, onNavigate, topicItems,
           const model = modelName(jobModelId(job));
           return <button key={job.id} type="button" className="platform-list-link ghost"
             onClick={() => job.status === "Succeeded" && typeof result === "string"
-              ? onOpenResult(result) : onNavigate("ml-jobs")}>
+              ? onOpenResult(result) : onOpenJob(job.id)}>
             <span className="platform-analysis">
               <span className="platform-resource-name" title={name}>{name}</span>
               <span className="platform-analysis-meta">
@@ -72,16 +72,17 @@ export function PlatformOverview({ datasets, onNavigate, topicItems,
                 <time dateTime={job.created_at}>{formatRecordedAt(job.created_at)}</time>
               </span>
             </span>
-            <small>{jobStatusLabel(job.status)} · {job.status === "Succeeded" && typeof result === "string" ? "결과" : "작업 이력"} →</small>
+            <span className="home-row-action"><span className={`status ${job.status.toLowerCase()}`}>{jobStatusLabel(job.status)}</span>
+              <ArrowUpRight size={15} aria-hidden="true" /></span>
           </button>;
         })}</div>}
     </section>}
     {canViewData && <section className="panel" aria-labelledby="continue-data-heading">
       <div className="panel-head"><div>
-        <h2 id="continue-data-heading">최근 데이터</h2>
+        <h2 id="continue-data-heading"><Database size={18} aria-hidden="true" /> 최근 데이터</h2>
         {datasets.length > 0 && datasetsError && <p>마지막으로 확인한 목록입니다.</p>}
       </div>{canPrepare && <button className="secondary" type="button"
-        onClick={() => onNavigate("preparation")}>데이터 준비 →</button>}</div>
+        onClick={() => onNavigate("preparation")}>데이터 준비</button>}</div>
       {datasetsLoading && !datasets.length ? <p role="status">데이터 목록 조회 중…</p>
         : datasetsError && !datasets.length ? null
         : datasets.length === 0 ? <p className="muted">{canWrite
@@ -91,7 +92,7 @@ export function PlatformOverview({ datasets, onNavigate, topicItems,
           {datasets.slice(0, 5).map(dataset => <button key={dataset.id} type="button"
             className="platform-list-link ghost" onClick={() => onOpenDataset(dataset.id)}>
             <span className="platform-resource-name" title={dataset.name}>{dataset.name}</span>
-            <small>{kindLabels[dataset.kind] ?? dataset.kind} · 탐색 →</small>
+            <span className="home-row-action"><small>{kindLabels[dataset.kind] ?? dataset.kind}</small><ArrowUpRight size={15} aria-hidden="true" /></span>
           </button>)}
         </div>}
     </section>}

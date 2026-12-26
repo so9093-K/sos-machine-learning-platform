@@ -3,9 +3,9 @@ import { useRef } from "react";
 export type DatasetTab = "understanding" | "preview" | "profile";
 
 const tabs: ReadonlyArray<{ id: DatasetTab; label: string }> = [
-  { id: "understanding", label: "데이터 이해" },
-  { id: "preview", label: "데이터 조회" },
-  { id: "profile", label: "탐색" },
+  { id: "understanding", label: "개요 · 품질" },
+  { id: "preview", label: "행 조회" },
+  { id: "profile", label: "시각 탐색" },
 ];
 
 /** 페이지 내 Dataset 작업만 담당한다. 전역 Jobs/Storage는 별도 메뉴다. */

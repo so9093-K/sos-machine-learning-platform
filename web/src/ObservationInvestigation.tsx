@@ -6,7 +6,7 @@ import type { MLResourceKind } from "./PlatformNavigation";
 import type { ModelRevision, ScoringObservations } from "./types";
 import { ShapExplanation } from "./ShapExplanation";
 import { FeatureProfile } from "./FeatureProfile";
-import { featureUnit } from "./feature-format";
+import { featureUnit } from "./feature-presentation";
 import { formatObservedAt } from "./display-format";
 
 type Observation = ScoringObservations["items"][number];
@@ -78,25 +78,25 @@ export function ObservationInvestigation({
   return <section className="observation-inspection"
     aria-label={isDefaultObservation ? "기본 표시 관측값 분석" : "선택한 관측값 분석"}>
     <div className="observation-title">
-      <h5 id="observation-detail-heading" tabIndex={-1}>{isDefaultObservation ? "기본 선택" : "관측값 상세"}</h5>
-      {typeof scoreOrder === "number" && <span>점수 순위 {scoreOrder.toLocaleString("ko-KR")}</span>}
+      <h5 id="observation-detail-heading" tabIndex={-1}>관측값 상세</h5>
+      {typeof scoreOrder === "number" && <span>순위 #{scoreOrder.toLocaleString("ko-KR")}</span>}
     </div>
     <div className="observation-score"><span>이상 점수</span><strong>{format(candidate.anomaly_score)}</strong></div>
     {!candidate.observed_at && !candidate.observation_id
       ? <p className="observation-meta"><span>결과 행 <strong>#{candidate.row_index.toLocaleString("ko-KR")}</strong></span>
-          <span title="관측 시각·원본 관측치 ID 미기록">원본 식별정보 미기록</span></p>
+          </p>
       : <p className="observation-meta">
             {candidate.observed_at && <span title={candidate.observed_at}>
               관측 시각 <strong>{formatObservedAt(candidate.observed_at)}</strong></span>}
             {candidate.observation_id && <span>원본 관측치 ID <strong>{candidate.observation_id}</strong></span>}
             <span>결과 행 #{candidate.row_index.toLocaleString("ko-KR")}</span>
-            {!candidate.observation_id && <span>원본 ID 미기록</span>}
+
           </p>}
     {onTryObservation && canRun && <div className="observation-try-experiment">
       <button type="button" className="secondary" onClick={() => {
         setExperimentError(onTryObservation(candidate.features, candidate.row_index,
           candidate.anomaly_score) ?? "");
-      }}>Playground 입력 →</button>
+      }}>Playground에서 열기</button>
       {experimentError && <p role="alert">{experimentError}</p>}
     </div>}
     <section className="observation-features" aria-label="관측된 입력 특성">
@@ -104,7 +104,7 @@ export function ObservationInvestigation({
       {missing.length > 0 && <p className="hint">결측·비유효 입력 · {missing.length}개</p>}
       {!modelRevisionId && <p className="hint">모델 판본 미기록</p>}
       {modelRevisionId && !model && !modelError &&
-        <p role="status">학습 기준값 조회 중</p>}
+        <p role="status">학습 기준 조회 중</p>}
       {modelError && <div className="notice-blocked" role="alert">
         <p>학습 중앙값 조회 실패: {modelError}</p>
         <button type="button" className="secondary" onClick={() => setModelReload(n => n + 1)}>
@@ -122,7 +122,7 @@ export function ObservationInvestigation({
     {model?.explanation_methods.includes("permutation_shap_median_v1") && <details className="observation-secondary-analysis" onToggle={event => {
       if (event.currentTarget.open) setShapVisited(true);
     }}>
-      <summary>점수 기여도 · SHAP</summary>
+      <summary>특성 기여도</summary>
       {shapVisited && <ShapExplanation candidate={candidate} scoringResultId={scoringResultId}
         modelRevisionId={modelRevisionId} canRun={canRun} canCancel={canCancel}
         onOpenResource={onOpenResource} />}

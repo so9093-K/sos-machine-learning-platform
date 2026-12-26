@@ -1,4 +1,5 @@
-import { useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { ChevronDown, Database, FileUp, Globe } from "lucide-react";
 import { PublicDataImport } from "./PublicDataImport";
 import type { Dataset, UploadPolicy } from "./types";
 
@@ -41,64 +42,73 @@ export function DataSourceBar(props: Props) {
     onLoadSnapshots, onConnectExisting, hasMore, onLoadMore, pendingLabel, onPublicImported,
   } = props;
   // 펼쳤을 때만 공개 데이터 목록을 조회한다.
-  const [publicOpen, setPublicOpen] = useState(false);
-  return <div className="data-source-bar">
-    {loading && datasets.length === 0 && <p className="muted" role="status">데이터 조회 중…</p>}
-    {!loading && !readError && datasets.length === 0 && <p className="muted">등록된 데이터가 없습니다.</p>}
-    {datasets.length > 0 && <label className="data-source-select">데이터
-      <select aria-label="현재 데이터" value={selected} onChange={event => onChoose(event.target.value)}>
-        <option value="">데이터 선택</option>
-        {pendingLabel && <option value={selected}>{pendingLabel}</option>}
-        {datasets.map(item => <option key={item.id} value={item.id}>
-          {item.name}{item.kind === "iceberg" ? " · Iceberg" : ""}</option>)}
-      </select>
-    </label>}
-    {hasMore && <button type="button" className="secondary" disabled={busy} onClick={onLoadMore}>데이터 추가 조회</button>}
-    {canWrite && <details className="data-import-controls">
-      <summary>데이터 추가·연결</summary>
-      <div className="data-import-actions">
-        <label className="upload" role="button" tabIndex={0}
-          aria-label="CSV·Parquet·TSV·TXT 파일 업로드" aria-disabled={busy}
-          onKeyDown={event => {
-            if (busy || !["Enter", " "].includes(event.key)) return;
-            event.preventDefault(); uploadRef.current?.click();
-          }}>
-          + 파일 등록 (CSV·Parquet·TSV·TXT)
-          {uploadPolicy && <small>최대 {mebibytes(uploadPolicy.max_size_bytes)} MiB</small>}
-          <input ref={uploadRef} type="file"
-            accept={uploadPolicy?.supported_extensions.join(",") ?? ".csv,.parquet,.tsv,.txt"}
-            disabled={busy}
-            onChange={event => {
-              const file = event.target.files?.[0];
-              if (file) onFile(file);
-              event.target.value = "";
-            }} />
-        </label>
-        <div className="connect-existing">
-          <label>기존 Iceberg 테이블
-            <input aria-label="Iceberg 테이블 이름" value={existingTableName}
-              onChange={event => onChangeExistingName(event.target.value)} placeholder="sensor_data" />
-          </label>
-          <button className="secondary" disabled={busy || snapshotsLoading || !existingTableName.trim()}
-            onClick={onLoadSnapshots}>{snapshotsLoading ? "조회 중" : "Snapshot 조회"}</button>
-          {snapshots.length > 0 && <label>사용할 Snapshot
-            <select aria-label="Iceberg Snapshot 선택" value={snapshotId}
-              onChange={event => onSnapshotId(event.target.value)}>
-              {snapshots.map(item => <option key={item.snapshot_id} value={item.snapshot_id}>
-                {item.snapshot_id} · {new Date(item.timestamp_ms).toLocaleString("ko-KR")}
-              </option>)}
-            </select>
-          </label>}
-          <button className="secondary" disabled={busy || !existingTableName.trim()}
-            onClick={onConnectExisting}>
-            {snapshotId ? "선택한 Snapshot 연결" : "최신 Snapshot 연결"}
-          </button>
-        </div>
-        <details className="public-data-entry" onToggle={event => setPublicOpen(event.currentTarget.open)}>
-          <summary>공개 데이터 등록</summary>
-          {publicOpen && <PublicDataImport onImported={onPublicImported} />}
-        </details>
+  const [importMode, setImportMode] = useState<"file" | "iceberg" | "public" | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const visible = datasets.filter(item => item.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
+  const selectedDataset = datasets.find(item => item.id === selected);
+  const picker = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!pickerOpen) return;
+    searchRef.current?.focus();
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Node && !picker.current?.contains(event.target)) setPickerOpen(false);
+    };
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  },[pickerOpen]);
+  function closePicker() { setPickerOpen(false); setSearch(""); trigger.current?.focus(); }
+  return <div className="dw-source">
+    <div className="dw-source-toolbar">
+      <div className="dw-picker" ref={picker} onKeyDown={event=> { if(event.key === "Escape") closePicker(); }}>
+        <button ref={trigger} className="secondary dw-picker-trigger" type="button" aria-expanded={pickerOpen}
+          aria-controls="dw-dataset-picker" onClick={() => setPickerOpen(open => !open)}>
+          <span className="muted">데이터셋</span><strong>{selectedDataset?.name ?? pendingLabel ?? "데이터 선택"}</strong><ChevronDown size={16} aria-hidden="true"/>
+        </button>
+        {pickerOpen && <div id="dw-dataset-picker" className="dw-picker-menu">
+          <label className="dw-search-label">데이터셋 검색<input ref={searchRef} type="search" value={search} onChange={event => setSearch(event.target.value)} /></label>
+          <div className="dw-picker-list" role="group" aria-label="데이터셋 선택">
+            {visible.map(item => <button key={item.id} type="button" className="ghost dw-picker-item" aria-current={item.id === selected ? "true" : undefined}
+              onClick={() => { onChoose(item.id); closePicker(); }}>
+              <strong>{item.name}</strong><small>{item.kind === "iceberg" ? "Iceberg" : "파일"}</small></button>)}
+            {!visible.length && <p className="muted">{loading ? "데이터 조회 중" : readError ? "데이터 목록 조회 실패" : "검색 결과 없음"}</p>}
+          </div>
+          {hasMore && <button type="button" className="secondary" disabled={busy} onClick={onLoadMore}>더 보기</button>}
+          {selected && <button type="button" className="ghost" onClick={() => { onChoose(""); closePicker(); }}>선택 해제</button>}
+        </div>}
       </div>
-    </details>}
+      {canWrite && <div className="dw-source-actions" aria-label="데이터 추가">
+        <button type="button" className={importMode === "file" ? "secondary active" : "secondary"} aria-expanded={importMode === "file"} onClick={() => setImportMode(value => value === "file" ? null : "file")}><FileUp size={16} aria-hidden="true"/>파일 등록</button>
+        <button type="button" className={importMode === "public" ? "secondary active" : "secondary"} aria-expanded={importMode === "public"} onClick={() => setImportMode(value => value === "public" ? null : "public")}><Globe size={16} aria-hidden="true"/>공개 데이터</button>
+        <button type="button" className={importMode === "iceberg" ? "secondary active" : "secondary"} aria-expanded={importMode === "iceberg"} onClick={() => setImportMode(value => value === "iceberg" ? null : "iceberg")}><Database size={16} aria-hidden="true"/>Iceberg 연결</button>
+      </div>}
+      {canWrite && <input hidden ref={uploadRef} type="file"
+        accept={uploadPolicy?.supported_extensions.join(",") ?? ".csv,.parquet,.tsv,.txt"}
+        disabled={busy} onChange={event => {
+          const file = event.target.files?.[0]; if (file) onFile(file); event.target.value = "";
+        }} />}
+    </div>
+    {canWrite && importMode && <section className="dw-import" aria-label="데이터 추가 방식">
+      <div className="dw-section-head"><h3>{importMode === "file" ? "파일 등록" : importMode === "public" ? "공개 데이터" : "Iceberg 연결"}</h3>
+        <button className="ghost" type="button" onClick={() => setImportMode(null)}>닫기</button></div>
+      {importMode === "file" && <div className="dw-control-row">
+        <button type="button" className="secondary" disabled={busy} onClick={() => uploadRef.current?.click()}>파일 선택</button>
+        <span className="muted">CSV · Parquet · TSV · TXT{uploadPolicy && " · 최대 " + mebibytes(uploadPolicy.max_size_bytes) + " MiB"}</span>
+      </div>}
+      {importMode === "public" && <PublicDataImport onImported={data => { onPublicImported(data); setImportMode(null); }} />}
+      {importMode === "iceberg" && <div className="dw-control-row">
+          <label>테이블 이름<input aria-label="Iceberg 테이블 이름" value={existingTableName}
+            onChange={event => onChangeExistingName(event.target.value)} placeholder="sensor_data" /></label>
+          <button type="button" className="secondary" disabled={busy || snapshotsLoading || !existingTableName.trim()}
+            onClick={onLoadSnapshots}>{snapshotsLoading ? "조회 중" : "Snapshot 조회"}</button>
+          {snapshots.length > 0 && <label>Snapshot<select aria-label="Iceberg Snapshot 선택" value={snapshotId}
+            onChange={event => onSnapshotId(event.target.value)}>
+            {snapshots.map(item => <option key={item.snapshot_id} value={item.snapshot_id}>{item.snapshot_id} · {new Date(item.timestamp_ms).toLocaleString("ko-KR")}</option>)}
+          </select></label>}
+          <button type="button" disabled={busy || !existingTableName.trim()} onClick={onConnectExisting}>{snapshotId ? "선택한 Snapshot 연결" : "최신 Snapshot 연결"}</button>
+        </div>}
+    </section>}
   </div>;
 }

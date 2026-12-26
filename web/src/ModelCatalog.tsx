@@ -1,4 +1,7 @@
 import { useEffect, useId, useState } from "react";
+import { Search, RefreshCw, ArrowRight, Box, Database, X } from "lucide-react";
+import { WorkbenchSelect } from "./WorkbenchSelect";
+import "./model-workbench.css";
 import { formatError, request } from "./api";
 import type { AnalysisTopic, DatasetColumns, ModelRevision } from "./types";
 import { checkModelDatasetInput, ModelDatasetCompatibility } from "./ModelDatasetCompatibility";
@@ -34,6 +37,8 @@ export function ModelCatalog({ onOpenModel, onScoreModel, onTryModel, canRun = f
   const { nextCursor: cursor, loading, loadingMore, error, loadMore } = offered;
   const items = offered.items ?? [];
   const [revision, setRevision] = useState(0);
+  const [search, setSearch] = useState("");
+  const [topicFilter, setTopicFilter] = useState("");
   const [schema, setSchema] = useState<{ id: string; columns: DatasetColumns["columns"] | null; error: string } | null>(null);
   useEffect(() => {
     if (!datasetId) { setSchema(null); return; }
@@ -45,56 +50,79 @@ export function ModelCatalog({ onOpenModel, onScoreModel, onTryModel, canRun = f
     return () => { active = false; };
   }, [datasetId, revision]);
   const currentSchema = schema?.id === datasetId ? schema : null;
-  const shown = accepts ? items.filter(item => accepts(item.model)) : items;
+  const available = accepts ? items.filter(item => accepts(item.model)) : items;
+  const topicFor = (model: ModelRevision) => topics?.find(topic => isTopicCompatible(model, topic));
+  const term = search.trim().toLocaleLowerCase();
+  const shown = available.filter(item =>
+    (!topicFilter || topicFor(item.model)?.id === topicFilter) &&
+    [topicFor(item.model)?.name, algorithmLabel(item.model.algorithm), modelVersionLabel(item.model), item.description, item.model.id]
+      .some(value => value?.toLocaleLowerCase().includes(term)));
+  const loadedTopics = topics?.filter(topic => available.some(item => isTopicCompatible(item.model, topic))) ?? [];
   return <div className="model-discovery">
-    <section className="panel model-version-panel" aria-labelledby="offered-models-heading">
-    <div className="panel-head"><div><h2 id="offered-models-heading">{title}</h2>
-      <p>모델의 활용 목적을 확인하고 직접 체험하거나 데이터에 적용합니다.</p></div>
-      <div className="actions">
-        <button type="button" className="secondary" onClick={() => { setRevision(x => x + 1); void offered.refresh(); }}>새로고침</button>
+    <section className="model-version-panel" aria-labelledby="offered-models-heading">
+      <div className="model-catalog-heading">
+        <div><h2 id="offered-models-heading">{title}</h2>
+          <p>모델을 찾아 직접 체험하거나 데이터에 적용합니다.</p></div>
+        <button type="button" className="secondary" onClick={() => { setRevision(x => x + 1); void offered.refresh(); }}>
+          <RefreshCw size={15} aria-hidden="true" /> 새로고침
+        </button>
       </div>
-    </div>
-    {!canRun && <p className="hint">조회 전용 · 모델 설명과 입력 조건을 확인할 수 있습니다. 데이터 적용에는 작업 실행 권한이 필요합니다.</p>}
-    {datasetId && <div className="model-dataset-context">
-      <strong>선택 데이터 · {datasetName || "선택한 데이터"}</strong>
-      <p className="hint">입력 항목의 이름과 자료형을 비교합니다. 성능과 업무 적합성은 별도 확인이 필요합니다.</p>
-      {onClearDataset && <>
-        <button type="button" className="secondary" onClick={onClearDataset}>데이터 선택 해제</button>
-        <p className="hint">선택 해제 후 다른 데이터로 분석할 수 있습니다.</p>
-      </>}
-      {!currentSchema?.columns && !currentSchema?.error && <p role="status">데이터 구조 확인 중…</p>}
-      {currentSchema?.error && <p role="alert">데이터 구조 조회 실패 · {currentSchema.error}</p>}
-    </div>}
-    {loading && <p role="status">사용할 수 있는 모델을 조회하고 있습니다.</p>}
-    {error && <p role="alert">{error}</p>}
-    {!loading && !error && shown.length === 0 &&
-      <p className="muted">{cursor ? "현재 불러온 목록에 해당 모델이 없습니다. 모델을 더 불러와 확인하세요."
-        : emptyMessage ?? "아직 준비된 모델이 없습니다. 모델이 제공되면 이곳에서 선택해 데이터에 적용할 수 있습니다."}</p>}
-    <div className="model-version-list">
-      {shown.map(item => <article className="model-version-row" key={item.model.id}
-        aria-labelledby={`${headingPrefix}-${item.model.id}`} aria-describedby={`${headingPrefix}-${item.model.id}-purpose`}>
-        <div className="model-version-identity">
-          <h3 id={`${headingPrefix}-${item.model.id}`} className="model-discovery-name">
-            {topics?.find(topic => isTopicCompatible(item.model, topic))?.name ?? algorithmLabel(item.model.algorithm)}
-          </h3>
-          <p id={`${headingPrefix}-${item.model.id}-purpose`} className="model-offering-description model-offering-purpose">{item.description}</p>
-          <small>{algorithmLabel(item.model.algorithm)} · {modelVersionLabel(item.model)} · 제공 {formatRecordedAt(item.offered_at)}</small>
-          {datasetId && currentSchema?.columns && <ModelDatasetCompatibility compact model={item.model} columns={currentSchema.columns} />}
-        </div>
-        <div className="model-index-actions">
-          {onTryModel && item.model.playground_supported && <button type="button" onClick={() => onTryModel(item.model)}>Playground →</button>}
-          <button className="secondary" type="button" disabled={!canRun || Boolean(datasetId &&
-            (!currentSchema?.columns || !checkModelDatasetInput(item.model, currentSchema.columns).ready))}
-            onClick={() => onScoreModel(item.model)}>{datasetId ? "선택 데이터에 적용 →" : "데이터에 적용 →"}</button>
-          <button type="button" className="secondary" onClick={() => onOpenModel(item.model.id)}>모델 상세</button>
-        </div>
-      </article>)}
-    </div>
-    {cursor && <button type="button" className="secondary" disabled={loadingMore}
-      onClick={() => void loadMore()}>모델 추가 조회</button>}
+      {!canRun && <p className="hint">조회 전용 · 모델 정보와 입력 조건을 확인할 수 있습니다.</p>}
+      {datasetId && <div className="catalog-dataset-context">
+        <Database size={19} aria-hidden="true" />
+        <div><strong>{datasetName || "선택한 데이터"}</strong><small>선택 데이터의 입력 항목 이름·자료형을 대조합니다.</small>
+          {!currentSchema?.columns && !currentSchema?.error && <small role="status">데이터 구조 확인 중…</small>}
+          {currentSchema?.error && <small role="alert">데이터 구조 조회 실패 · {currentSchema.error}</small>}</div>
+        {onClearDataset && <button type="button" className="ghost" onClick={onClearDataset}>선택 해제 <X size={14} aria-hidden="true" /></button>}
+      </div>}
+      <div className="model-catalog-tools">
+        <label className="model-catalog-search"><Search size={16} aria-hidden="true" />
+          <input type="search" aria-label="모델 검색" placeholder="주제, 알고리즘, 버전 또는 모델 설명" value={search}
+            onChange={e => setSearch(e.target.value)} /></label>
+        {loadedTopics.length > 0 && <WorkbenchSelect label="분석 주제로 필터" value={topicFilter} onChange={setTopicFilter}
+          options={[{value:"",label:"모든 주제"}, ...loadedTopics.map(t => ({value:t.id,label:t.name}))]} />}
+        <span className="muted" role="status">{loading ? "조회 중" : `불러온 ${available.length}개 중 ${shown.length}개`}</span>
+      </div>
+      {loading && <p role="status">사용할 수 있는 모델을 조회하고 있습니다.</p>}
+      {error && <p role="alert">{error}</p>}
+      {!loading && !error && shown.length === 0 && <div className="model-selection-empty">
+        <p>{search || topicFilter ? "조건에 맞는 모델이 현재 목록에 없습니다."
+          : cursor ? "현재 불러온 목록에 해당 모델이 없습니다."
+          : emptyMessage ?? "아직 준비된 모델이 없습니다."}</p>
+        {(search || topicFilter) && <button className="ghost" type="button" onClick={() => { setSearch(""); setTopicFilter(""); }}>검색 조건 초기화</button>}
+      </div>}
+      <div className="model-version-list">
+        {shown.map(item => {
+          const topic = topicFor(item.model);
+          const blocked = Boolean(datasetId && (!currentSchema?.columns || !checkModelDatasetInput(item.model, currentSchema.columns).ready));
+          return <article className="model-version-row catalog-model-row" key={item.model.id}
+            aria-labelledby={`${headingPrefix}-${item.model.id}`} aria-describedby={`${headingPrefix}-${item.model.id}-purpose`}>
+            <span className="catalog-model-icon"><Box size={20} aria-hidden="true" /></span>
+            <div className="model-version-identity">
+              <div className="catalog-model-title">
+                <h3 id={`${headingPrefix}-${item.model.id}`} className="model-discovery-name">{topic?.name ?? algorithmLabel(item.model.algorithm)}</h3>
+                <span className="chip">{modelVersionLabel(item.model)}</span>
+              </div>
+              <p id={`${headingPrefix}-${item.model.id}-purpose`} className="model-offering-description model-offering-purpose">{item.description}</p>
+              <div className="catalog-model-metadata"><span>{algorithmLabel(item.model.algorithm)}</span>
+                <span>{item.model.features.length}개 입력 특성</span><span>{formatRecordedAt(item.offered_at)} 제공</span></div>
+              {datasetId && currentSchema?.columns && <ModelDatasetCompatibility compact model={item.model} columns={currentSchema.columns} />}
+            </div>
+            <div className="model-index-actions">
+              {onTryModel && item.model.playground_supported && <button type="button" className="secondary" onClick={() => onTryModel(item.model)}>
+                {canRun ? "Playground" : "Playground 정보"} <ArrowRight size={14} aria-hidden="true" /></button>}
+              <button className={canRun && !blocked ? "" : "secondary"} type="button" disabled={!canRun || blocked}
+                onClick={() => onScoreModel(item.model)}>{datasetId ? "선택 데이터에 적용" : "데이터에 적용"} <ArrowRight size={14} aria-hidden="true" /></button>
+              <button type="button" className="ghost" onClick={() => onOpenModel(item.model.id)}>상세</button>
+            </div>
+          </article>;
+        })}
+      </div>
+      {cursor && <button type="button" className="secondary" disabled={loadingMore}
+        onClick={() => void loadMore()}>모델 추가 조회</button>}
     </section>
     {onOpenTopic && <section className="model-discovery-topics" aria-labelledby="discovery-topic-heading">
-      <h2 id="discovery-topic-heading">분석 주제</h2>
+      <div className="model-catalog-heading"><div><h2 id="discovery-topic-heading">분석 주제</h2><p>목적이나 분석 과제에서 모델을 찾습니다.</p></div></div>
       {topicsError ? <p role="alert">분석 주제 조회 실패. <button type="button" className="ghost" onClick={onRetryTopics}>다시 조회</button></p>
         : topics === null ? <p role="status">분석 주제 확인 중…</p>
         : !topics.length ? <p className="muted">등록된 분석 주제가 없습니다.</p>
@@ -105,7 +133,7 @@ export function ModelCatalog({ onOpenModel, onScoreModel, onTryModel, canRun = f
               {onOpenTask && taskGuides[topic.task_type] && <button type="button" className="ghost"
                 onClick={() => onOpenTask(topic.task_type)}>{taskGuides[topic.task_type].title} ↗</button>}
             </div>
-            <button type="button" className="secondary" onClick={() => onOpenTopic(topic.id)}>주제 탐색 →</button>
+            <button type="button" className="secondary" onClick={() => onOpenTopic(topic.id)}>주제 탐색 <ArrowRight size={14} aria-hidden="true" /></button>
           </article>)}</div>}
     </section>}
   </div>;
