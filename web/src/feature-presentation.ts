@@ -2,6 +2,9 @@
  * 표시명은 Feature 이름의 직역이며, 집계 정의의 정본은 원본 Feature 생성 로직이다.
  */
 const labels: Record<string, string> = {
+  "Flow ID": "흐름 ID", "Src IP": "출발지 IP", "Dst IP": "목적지 IP",
+  "Src Port": "출발지 포트", "Dst Port": "목적지 포트", "Protocol": "프로토콜",
+  sos_observation_id: "관측 ID", ts: "관측 시각",
   "Flow Duration": "흐름 지속 시간", "Total TCP Flow Time": "전체 TCP 흐름 시간",
   "Total Fwd Packet": "순방향 패킷 수", "Total Bwd packets": "역방향 패킷 수",
   "Total Length of Fwd Packet": "순방향 전송량", "Total Length of Bwd Packet": "역방향 전송량",

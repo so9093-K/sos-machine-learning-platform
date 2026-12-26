@@ -19,9 +19,13 @@ import polars as pl
 
 from .analysis_topics import NETWORK_FLOW_FEATURES
 from .errors import PlatformError
+from .observation_preparation import materialize_observation_ids
 
 NOT_ATTEMPTED = -1
 _CHUNK = 1_048_576
+# CICFlowMeter의 조사 문맥은 모델 특성에서 제외하지만 준비 Dataset에는 보존한다.
+_FLOW_CONTEXT = ("Flow ID", "Src IP", "Src Port", "Dst IP", "Dst Port", "Protocol")
+_OBSERVATION_ID = "sos_observation_id"
 
 
 @dataclass(frozen=True)
@@ -67,7 +71,7 @@ _CIC = PublicSource(
     terms="연구 목적으로 공개되며 사용 시 아래 논문 인용을 요구한다. 재배포 조건은 명시되지 않았으므로 SOS는 "
           "원본을 포함하지 않고 원본 위치에서 받는다. 업무·상업 목적 사용은 원본 제공처의 조건을 따로 확인한다.",
     terms_version="2026-11-20",
-    recipe_version="1",
+    recipe_version="2",
     citations=(
         "Sharafaldin, Habibi Lashkari, Ghorbani. Toward Generating a New Intrusion Detection Dataset and "
         "Intrusion Traffic Characterization. ICISSP 2018.",
@@ -168,6 +172,7 @@ def prepare_part(source: Path, role: str, output: Path) -> dict:
     - 효과 없이 끝난 공격 시도(Attempted Category != -1)는 정상·공격 어느 쪽으로도 단정할 수 없어 뺀다.
     - 흐름 통계의 무한값(지속 시간 0인 흐름의 초당 비율 등)은 임의의 수로 바꾸지 않고 결측으로 둔다.
     - `train`은 정상만 허용한다. `evaluation`은 `label`(공격 1·정상 0)과 원본 레이블 `attack`을 남긴다.
+    - 제공 원본에 있는 연결 문맥과 판본에 고정된 UUID를 보존한다. 모델 입력 Feature는 그대로 유지한다.
 
     Returns:
         행 수·공격 유형별 수·제외한 시도·결측으로 둔 무한값 수. Job 결과와 manifest에 남긴다.
@@ -195,9 +200,13 @@ def prepare_part(source: Path, role: str, output: Path) -> dict:
     labels = [] if role == "train" else [
         (pl.col("attack") != "BENIGN").cast(pl.Int8).alias("label"), pl.col("attack"),
     ]
-    kept.select(pl.col("ts"), *labels, *finite).sink_parquet(output)
+    context = [name for name in _FLOW_CONTEXT if name in schema]
+    prepared = kept.select(pl.col("ts"), *labels, *finite, *context)
+    identity = materialize_observation_ids(prepared, output, column=_OBSERVATION_ID)
     return {
         "rows": sum(attacks.values()),
+        "observation_context_columns": context,
+        **identity,
         "attacks": attacks,
         "excluded_attempted": excluded,
         "nonfinite_to_missing": {name: stats[name] for name in floats if stats[name]},

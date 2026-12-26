@@ -1,9 +1,10 @@
 import type { useFeatureEditor } from "./useFeatureEditor";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DataPreviewGrid } from "./DataPreviewGrid";
 import { WorkbenchSelect } from "./WorkbenchSelect";
 import type { Preview } from "./types";
 import { MAX_TRANSFORM_STEPS } from "./feature-utils";
+import { DEFAULT_OBSERVATION_ID_COLUMN } from "./observation-source";
 
 const opLabels: Record<string, string> = {
   select: "컬럼 선택", filter_not_null: "결측 행 제외", fill_null: "결측값 대체",
@@ -128,4 +129,32 @@ export function FeaturePanel({
           </div>
         </section>
   );
+}
+
+
+/** 관측 ID 생성은 일반 변환 단계와 별개의 작업이며 현재 Dataset의 모든 컬럼을 보존한다. */
+export function ObservationIdPreparation({ columnNames, busy, onCreate, focus=false }: {
+  columnNames: string[]; busy:boolean; onCreate:(column:string)=>void; focus?:boolean;
+}) {
+  const [name,setName]=useState(DEFAULT_OBSERVATION_ID_COLUMN);
+  const detail=useRef<HTMLDetailsElement>(null);
+  const input=useRef<HTMLInputElement>(null);
+  useEffect(()=>{
+    if(!focus||!detail.current)return;
+    detail.current.open=true;
+    detail.current.scrollIntoView({block:"nearest"});
+    input.current?.focus({preventScroll:true});
+  },[focus]);
+  const column=name.trim();
+  const collision=columnNames.includes(column);
+  return <details className="dw-disclosure" ref={detail}>
+    <summary>관측 ID 생성</summary>
+    <p className="hint">분석한 관측을 원본 데이터에서 찾을 수 있도록 행마다 고유 ID를 추가한 새 데이터셋을 만듭니다.</p>
+    <div className="dw-control-row">
+      <label>관측 ID 컬럼명<input ref={input} value={name} maxLength={256} onChange={event=>setName(event.target.value)} disabled={busy}/></label>
+      <button type="button" className="secondary" disabled={busy||!column||collision}
+        onClick={()=>onCreate(column)}>관측 ID 생성</button>
+    </div>
+    {collision&&<p className="muted">이미 있는 컬럼입니다. 분석 설정에서 선택하거나 다른 이름을 지정할 수 있습니다.</p>}
+  </details>;
 }

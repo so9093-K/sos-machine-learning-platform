@@ -42,7 +42,7 @@ export function observationSelectionLabel(userSelected: boolean): string {
   return userSelected ? "선택 관측값" : "기본 선택";
 }
 
-export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenResource, onTryObservation,
+export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenResource, onTryObservation, onOpenDataset,
   showHeading = true }: {
   result: ScoringResult;
   /** 화면 제목이 이미 점수 결과일 때는 같은 제목을 반복하지 않는다. */
@@ -50,6 +50,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
   canRun: boolean;
   canCancel: boolean;
   onOpenResource: (kind: MLResourceKind, id: string) => void;
+  onOpenDataset?: (datasetId: string)=>void;
   onTryObservation?: (
     features: Record<string, number | null>, rowIndex: number, score: number,
     scoringResultId: string, modelRevisionId: string, datasetId: string,
@@ -250,7 +251,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
                 <strong title={item.observed_at ?? undefined}>{item.observed_at
                   ? formatObservedAt(item.observed_at) : "결과 행 #" + item.row_index.toLocaleString("ko-KR")}</strong>
                 {(item.observation_id || item.observed_at) && <small>
-                  {item.observation_id ? "관측치 ID " + item.observation_id.slice(0, 8) + "… · " : ""}
+                  {item.observation_id ? "관측 ID " + item.observation_id.slice(0, 8) + "… · " : ""}
                   결과 행 #{item.row_index.toLocaleString("ko-KR")}</small>}
                 {interestFeature && <small title={interestFeature}>{activityFeatureLabel(interestFeature)} · {typeof item.features[interestFeature] === "number" ? formatFeatureValue(interestFeature, item.features[interestFeature] as number) : "결측값"}</small>}
               </span>
@@ -271,9 +272,8 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
         {selected
           ? <ObservationInvestigation
               key={result.id + ":" + selected.row_index}
-              candidate={selected} scoreOrder={scoreOrder} scoringResultId={result.id}
+              candidate={selected} result={result} onOpenDataset={onOpenDataset} scoreOrder={scoreOrder}
               isDefaultObservation={!userSelected}
-              modelRevisionId={result.model_revision_id}
               canRun={canRun} canCancel={canCancel} onOpenResource={onOpenResource}
               onTryObservation={onTryObservation ? (features, rowIndex, score) =>
                 onTryObservation(features, rowIndex, score, result.id, result.model_revision_id, result.dataset_id) : undefined} />

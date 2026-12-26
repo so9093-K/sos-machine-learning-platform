@@ -5,6 +5,8 @@ import { usePagedJobs } from "./usePagedJobs";
 import { CheckCircle2 } from "lucide-react";
 import type { Dataset, DatasetColumns, Job, ModelRevision, ScoringResult } from "./types";
 import { formatDtype, formatRecordedAt, jobStatusLabel } from "./display-format";
+import { DEFAULT_OBSERVATION_ID_COLUMN } from "./observation-source";
+import { WorkbenchSelect } from "./WorkbenchSelect";
 
 type Props = {
   selectedDatasetId?: string;
@@ -22,7 +24,7 @@ type Props = {
   /** 선택한 데이터의 입력 구조가 모델과 일치하는지 확인될 때마다 알린다. */
   onInputReadyChange?: (datasetId: string, ready: boolean) => void;
   /** 선택한 Dataset을 이 모델의 입력 조건에 맞추도록 데이터 준비로 이동한다. */
-  onPrepareInput?: (datasetId: string) => void;
+  onPrepareInput?: (datasetId: string, focus?: "observation") => void;
 };
 
 const TERMINAL = new Set(["Succeeded", "Failed", "Cancelled"]);
@@ -42,6 +44,8 @@ export function MLScoringPanel({
   const [loadingMoreDatasets, setLoadingMoreDatasets] = useState(false);
   const [columns, setColumns] = useState<DatasetColumns["columns"]>([]);
   const [labelColumn, setLabelColumn] = useState("");
+  // null은 준비 과정의 표준 관측 ID 컬럼 제안, 빈 문자열은 원본 연결을 선택하지 않음.
+  const [identityColumnChoice, setIdentityColumnChoice] = useState<string | null>(null);
   // null은 검증 가능한 시간 컬럼 'ts' 기본 제안, 빈 문자열은 사용자가 보존하지 않음을 뜻한다.
   const [timeColumnChoice, setTimeColumnChoice] = useState<string | null>(null);
   const [columnStatus, setColumnStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
@@ -71,6 +75,7 @@ export function MLScoringPanel({
     setColumns([]);
     setColumnsDatasetId("");
     setLabelColumn("");
+    setIdentityColumnChoice(null);
     setTimeColumnChoice(null);
     setColumnError("");
     setColumnStatus(datasetId ? "loading" : "idle");
@@ -133,9 +138,15 @@ export function MLScoringPanel({
 
   const checkedColumns = columnStatus === "ready" && columnsDatasetId === datasetId;
   const inputCheck = checkedColumns ? checkModelDatasetInput(model, columns) : null;
+  const identityColumns = checkedColumns ? columns.filter(col =>
+    !model.features.includes(col.name) && col.name !== timeColumnChoice && col.name !== labelColumn &&
+    /^(String|Utf8)$/i.test(col.dtype)) : [];
+  const identityColumn = identityColumnChoice === null
+    ? identityColumns.find(col=>col.name===DEFAULT_OBSERVATION_ID_COLUMN)?.name ?? ""
+    : identityColumns.some(col=>col.name===identityColumnChoice) ? identityColumnChoice : "";
   const timeColumns = checkedColumns
     ? columns.filter(col => !model.features.includes(col.name) &&
-        col.name !== labelColumn && /^(String|Utf8|Datetime)/i.test(col.dtype)) : [];
+        col.name !== labelColumn && col.name !== identityColumn && /^(String|Utf8|Datetime)/i.test(col.dtype)) : [];
   const timeColumn = timeColumnChoice === null
     ? timeColumns.find(col => col.name === "ts")?.name ?? ""
     : timeColumns.some(col => col.name === timeColumnChoice) ? timeColumnChoice : "";
@@ -152,6 +163,7 @@ export function MLScoringPanel({
     setColumnsDatasetId("");
     setColumns([]);
     setLabelColumn("");
+    setIdentityColumnChoice(null);
     setTimeColumnChoice(null);
     // 완료된 결과를 조사하는 동안 다른 Dataset을 준비하더라도 기존 근거는 유지한다.
     // 새 Job을 명시적으로 제출하거나 진행 중인 Job에서 전환할 때만 기존 선택을 해제한다.
@@ -188,6 +200,7 @@ export function MLScoringPanel({
         model_revision_id: model.id,
         dataset_id: datasetId,
         label_column: labelColumn || null,
+        observation_id_column: identityColumn || null,
         observation_time_column: timeColumn || null,
       });
       // 선택한 Job/Result가 같으면 기존 결과를 유지한다. 새로운 판본은 위의 일치 검사로 격리한다.
@@ -355,7 +368,16 @@ export function MLScoringPanel({
       </label>
     </div>
     <details className="scoring-optional-settings">
-      <summary>선택 설정 · 관측 시각 및 평가용 레이블{labelColumn || timeColumn ? " · 사용 중" : ""}</summary>
+      <summary>관측 정보 및 평가 설정{identityColumn ? " · 원본 연결" : ""}{labelColumn ? " · 평가 레이블" : ""}</summary>
+      {checkedColumns&&<div className="scoring-observation-options">
+        <label>원본 관측 연결
+          <WorkbenchSelect label="원본 관측 ID" value={identityColumn} disabled={submitted || uploading}
+            onChange={setIdentityColumnChoice} options={[{value:"",label:"연결 없음"},
+              ...identityColumns.map(col=>({value:col.name,label:col.name}))]}/>
+        </label>
+        <p className="hint">원본 데이터의 UUID 관측 ID를 사용하면 결과에서 해당 관측을 조회할 수 있습니다.</p>
+        {!identityColumn&&onPrepareInput&&<button type="button" className="ghost" onClick={()=>onPrepareInput(datasetId,"observation")}>관측 ID 준비 →</button>}
+      </div>}
       <div className="form-row">
       <label>평가 레이블 (선택 · 0/1 숫자형)
         <select aria-label="평가 레이블" value={labelColumn}
