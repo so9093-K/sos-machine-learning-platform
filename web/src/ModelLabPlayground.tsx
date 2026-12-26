@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { RotateCcw, ArrowRight, Play, History, Check } from "lucide-react";
 import "./model-workbench.css";
 import { WorkbenchSelect } from "./WorkbenchSelect";
-import { ApiError, formatError, jsonPost, request, submitJob } from "./api";
+import { ApiError, formatError, request, submitJob } from "./api";
 import { PlaygroundInput } from "./PlaygroundInput";
 import { PlaygroundEmptyResult, PlaygroundResult, formatPlaygroundScore } from "./PlaygroundResult";
 import type { Job, ModelRevision, Prediction, ServingEndpoint } from "./types";
@@ -129,14 +129,15 @@ const asFields = (values: Record<string, number | null>) =>
   Object.fromEntries(Object.entries(values).map(([name, value]) => [name, fieldText(value)]));
 const asValues = (fields: Record<string, string>) =>
   Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, fieldValue(value)]));
-type Purpose = "run" | "save" | "explain";
+type Purpose = "run" | "live" | "save" | "explain";
+type SourceKind = "observation" | "reference" | "manual";
 
 export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoint, onRecheckEndpoint,
   selection, sourcePicker, onBackToAnalysis, onLatestRun, onAnalyze, onBusyChange, topicId }: {
   model: ModelRevision; canRun: boolean; canCancel: boolean; canInfer: boolean;
   endpoint: ServingEndpoint | null; onRecheckEndpoint: () => void;
   selection: { id: string; input?: ObservationExperiment | null; mode: "empty" | "reference" };
-  sourcePicker: (busy: boolean, inputLabel: string) => ReactNode;
+  sourcePicker: (busy: boolean, inputLabel: string, sourceKind: SourceKind) => ReactNode;
   onBackToAnalysis: (id: string) => void;
   onLatestRun: (run: PlaygroundRun | null) => void;
   onAnalyze: (datasetId?: string) => void;
@@ -157,7 +158,9 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
   const outputRef = useRef<HTMLElement>(null);
   const [experiments, setExperiments] = useState<Experiment[]>([]);
   const [currentId, setCurrentId] = useState("");
-  const [compareId, setCompareId] = useState("");
+  // undefined: 첫 결과를 기준으로 설정. null: 사용자가 비교를 해제함.
+  const [referenceId, setReferenceId] = useState<string | null>();
+  const [liveEnabled, setLiveEnabled] = useState(false);
   const [busy, setBusy] = useState<Purpose | null>(null);
   const [pendingJob, setPendingJob] = useState<Job | null>(null);
   const [error, setError] = useState("");
@@ -167,7 +170,8 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
   const controller = useRef<AbortController | null>(null);
   const nextRun = useRef(0);
   const current = experiments.find(item => item.id === currentId);
-  const comparison = experiments.find(item => item.id === compareId && item.id !== currentId);
+  const referenceRun = experiments.find(item => item.id === referenceId);
+  const comparison = referenceRun?.id !== currentId ? referenceRun : undefined;
   const source = selection.input;
   const label = source ? sourceLabel(source) : selection.mode === "reference" && reference ? "학습 중앙값" : "직접 입력";
 
@@ -178,21 +182,22 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
     setBusy(null); setPendingJob(null);
     setFields(initial); setBaseline(initial); setInputName(label); setOrigin(source ?? null);
     setFocusFeature(undefined); setError(""); setNotice(""); setExplainId("");
-    if (source?.originalScore != null) {
-      const entry: Experiment = { id: "source:" + source.id, label,
-        modelRevisionId: model.id, features: asValues(source.fields), score: source.originalScore,
-        job: "job" in source ? source.job : undefined, origin: source, inputLabel: label };
-      const existing = experiments.find(item => item.id === entry.id || (entry.job && item.job?.id === entry.job.id));
-      if (existing) {
-        if (currentId !== existing.id) setCompareId(currentId || compareId);
-        setCurrentId(existing.id);
-      } else {
-        setExperiments(previous => [...previous.filter(item => item.id !== entry.id && (!entry.job || item.job?.id !== entry.job.id)), entry]);
-        setCompareId(currentId || compareId); setCurrentId(entry.id);
-      }
-    } else {
-      setCompareId(currentId); setCurrentId("");
-    }
+    const saved = source?.originalScore != null ? {
+      id: "source:" + source.id, label,
+      modelRevisionId: model.id, features: asValues(source.fields), score: source.originalScore,
+      job: "job" in source ? source.job : undefined, origin: source, inputLabel: label,
+    } satisfies Experiment : undefined;
+    // 동일 출처·동일 입력으로 실제 계산했던 결과를 다시 사용한다. 집계 점수를 기준값으로 대체하지 않는다.
+    const existing = experiments.find(item => (
+      saved && (item.id === saved.id || (saved.job && item.job?.id === saved.job.id))
+    ) || ((source ? item.origin?.id === source.id : !item.origin && selection.mode === "reference")
+      && playgroundInputMatchesResult(initial, item.features, model.features)));
+    const entry = existing ?? saved;
+    if (entry) {
+      if (!existing) setExperiments(previous => [...previous.filter(item => item.id !== entry.id && (!entry.job || item.job?.id !== entry.job.id)), entry]);
+      setReferenceId(previous => previous === undefined ? entry.id : previous);
+      setCurrentId(entry.id);
+    } else setCurrentId("");
     // selection.id는 동일 모델에서 명시적으로 다른 입력을 선택했을 때만 바뀐다.
   }, [selection.id]);
   useEffect(() => { onLatestRun(current ?? null); }, [current]);
@@ -201,15 +206,29 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
 
   const invalid = model.features.filter((name, index) => !playgroundFieldValid(fields[name] ?? "", dtypes[index] ?? ""));
   const changed = playgroundChangedFeatures(fields, baseline, model.features);
-  const fast = canInfer && endpoint?.ready && endpoint.active_model_revision_id === model.id;
+  const fast = Boolean(canInfer && endpoint?.ready && endpoint.active_model_revision_id === model.id);
   const explanationAvailable = model.explanation_methods.includes("permutation_shap_median_v1");
   const editing = current && !playgroundInputMatchesResult(fields, current.features, model.features);
   const referenceInput = !origin && !!reference && playgroundChangedFeatures(baseline, reference, model.features).length === 0;
-  const runDisabled = !!busy || invalid.length > 0 || !canRun;
+  const sourceKind: SourceKind = origin ? "observation" : referenceInput ? "reference" : "manual";
+  const draftFeatures = Object.fromEntries(model.features.map(name => [name,
+    invalid.includes(name) ? undefined : fieldValue(fields[name])]));
+  const draftChanges = current ? playgroundChangedFeatures(fields,asFields(current.features),model.features) : changed;
+  const runDisabled = !!busy || invalid.length > 0 || !canRun || Boolean(current && !editing);
+  const calculating = busy === "run" || busy === "live";
+
+  // 사용자가 선택한 경우에만 준비된 온라인 추론으로 편집 결과를 갱신한다.
+  // 작업 제출은 자동 계산의 대체 경로가 아니다.
+  useEffect(() => {
+    if (!fast && liveEnabled) setLiveEnabled(false);
+    if (!liveEnabled || !fast || !canRun || busy || invalid.length || (current && !editing)) return;
+    const timeout = window.setTimeout(() => void execute("live"), 450);
+    return () => window.clearTimeout(timeout);
+  }, [liveEnabled, fast, canRun, busy, invalid.length, fields, currentId, selection.id]);
 
   function record(entry: Experiment) {
     setExperiments(previous => [...previous.filter(item => item.id !== entry.id), entry]);
-    setCompareId(compareId && compareId !== currentId ? compareId : currentId || compareId);
+    setReferenceId(previous => previous === undefined ? entry.id : previous);
     setCurrentId(entry.id);
     setExplainId("");
   }
@@ -241,29 +260,35 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
   }
 
   async function execute(purpose: Purpose = "run") {
-    if (controller.current || !canRun || (purpose === "run" && invalid.length) ||
-        (purpose !== "run" && !current)) return;
-    const target = purpose === "run" ? undefined : current;
+    const inference = purpose === "run" || purpose === "live";
+    if (controller.current || !canRun || (inference && (invalid.length || (current && !editing))) ||
+        (!inference && !current) || (purpose === "live" && !fast)) return;
+    const target = inference ? undefined : current;
     const features = target?.features ?? asValues(fields);
     const abort = new AbortController();
     controller.current = abort;
     setBusy(purpose); setError(""); setNotice("");
     try {
       let score: number | undefined, job: Job | undefined;
-      if (purpose === "run" && fast && endpoint) {
+      if (inference && fast && endpoint) {
         try {
-          const result = await jsonPost<Prediction>(
-            "/api/serving/endpoints/" + encodeURIComponent(endpoint.id) + "/predict",
-            { expected_model_revision_id: model.id, inputs: [features] });
+          const result = await request<Prediction>(
+            "/api/serving/endpoints/" + encodeURIComponent(endpoint.id) + "/predict", {
+              method:"POST", headers:{"Content-Type":"application/json"}, signal:abort.signal,
+              body:JSON.stringify({ expected_model_revision_id:model.id, inputs:[features] }),
+            });
           if (result.model_revision_id !== model.id || !Number.isFinite(result.outputs[0]?.anomaly_score))
             throw new Error("선택한 모델의 출력값을 받지 못했습니다.");
           score = result.outputs[0].anomaly_score;
         } catch (cause) {
           if (!(cause instanceof ApiError) || !["SOS-SERVING-NOT-READY", "SOS-SERVING-UNAVAILABLE"].includes(cause.code ?? "")) throw cause;
-          if (!abort.signal.aborted) { onRecheckEndpoint(); setNotice("모델 작업으로 이어서 계산합니다."); }
+          if (!abort.signal.aborted) onRecheckEndpoint();
+          if (purpose === "live") throw cause;
+          if (!abort.signal.aborted) setNotice("모델 작업으로 이어서 계산합니다.");
         }
       }
       if (abort.signal.aborted) return;
+      if (purpose === "live" && score === undefined) throw new Error("온라인 추론 준비 필요");
       if (target?.job) {
         job = target.job; score = target.score;
       } else if (score === undefined) {
@@ -286,7 +311,10 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
           features, score: score!, job, origin, inputLabel: inputName + (changed.length ? " · " + changed.length + "개 수정" : "") });
       }
     } catch (cause) {
-      if (!abort.signal.aborted) setError(formatError(cause));
+      if (!abort.signal.aborted) {
+        if (purpose === "live") { setLiveEnabled(false); setNotice("즉시 계산 중단 · 수동 계산 가능"); }
+        setError(formatError(cause));
+      }
     } finally {
       if (!abort.signal.aborted) { setBusy(null); setPendingJob(null); }
       if (controller.current === abort) controller.current = null;
@@ -308,7 +336,7 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
   }
   function restore(run: Experiment) {
     setFields(asFields(run.features)); setBaseline(asFields(run.features)); setInputName(run.inputLabel ?? run.label); setOrigin(run.origin ?? null);
-    setCompareId(currentId === run.id ? compareId : currentId); setCurrentId(run.id); setExplainId(""); setNotice(""); setError("");
+    setCurrentId(run.id); setExplainId(""); setNotice(""); setError("");
     setFocusFeature(undefined); setRestoreSequence(value => value + 1);
   }
   function setValue(name: string, value: string) {
@@ -318,18 +346,18 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
     outputRef.current?.focus({preventScroll:true});
     outputRef.current?.scrollIntoView({block:"start",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
   }
-  const compareControl = experiments.length > 1 ? <div className="pg-compare">
-    <div className="pg-compare-select"><WorkbenchSelect label="비교 기준" value={comparison?.id ?? ""}
-      onChange={setCompareId} disabled={!!busy} options={[
-        {value:"",label:"비교 기준 선택"},
-        ...experiments.filter(item => item.id !== currentId).slice().reverse().map(item =>
-          ({value:item.id,label:item.label + " · " + formatPlaygroundScore(item.score)})),
+  const compareControl = (experiments.length > 1 || (!current && referenceRun) || (referenceId === null && current)) ? <div className="pg-compare">
+    <div className="pg-compare-select"><span>비교 기준</span><WorkbenchSelect label="비교 기준" value={referenceRun?.id ?? ""}
+      onChange={value=>setReferenceId(value || null)} disabled={!!busy} options={[
+        {value:"",label:"비교 없음"},
+        ...experiments.slice().reverse().map(item =>
+          ({value:item.id,label:(item.id===currentId?"현재 결과":item.label) + " · " + formatPlaygroundScore(item.score)})),
       ]}/></div>
-    {comparison && <button type="button" className="ghost" disabled={!!busy} onClick={()=>restore(comparison)}>비교 입력 복원</button>}
+    {comparison && <button type="button" className="ghost" disabled={!!busy} onClick={()=>restore(comparison)}>기준 입력 복원</button>}
   </div> : undefined;
 
   const outputActions = <div className="pg-actions">
-    {busy && <span role="status" className="chip">{busy === "run" ? "계산 중" : "저장 중"}</span>}
+    {busy && <span role="status" className="chip">{calculating ? "계산 중" : "저장 중"}</span>}
     <button type="button" className="ghost pg-analysis-link" disabled={!!busy} onClick={() => {
       const resultOrigin = current?.origin ?? origin;
       onAnalyze(resultOrigin && "datasetId" in resultOrigin ? resultOrigin.datasetId : undefined);
@@ -338,34 +366,37 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
   return <section className="pg-workbench" aria-label="모델 Playground">
     <div className="pg-compact-summary">
       <button type="button" className="ghost pg-output-jump" aria-label="모델 출력으로 이동" onClick={showOutput}>{editing ? "이전 점수" : "이상 점수"} <strong>{current ? formatPlaygroundScore(current.score) : "—"}</strong><ArrowRight size={14} aria-hidden="true"/></button>
-      <button type="submit" form="pg-input-form" disabled={runDisabled}><Play size={14} aria-hidden="true" /> {busy === "run" ? "계산 중" : "계산"}</button>
+      <button type="submit" form="pg-input-form" disabled={runDisabled}><Play size={14} aria-hidden="true" /> {calculating ? "계산 중" : current && !editing ? "계산 완료" : "계산"}</button>
     </div>
     <div className="model-lab-workspace">
       <form id="pg-input-form" className="pg-input model-lab-input-pane" onSubmit={event => { event.preventDefault(); void execute(); }}>
         <div className="pg-pane-heading"><div><h2>입력</h2><small>단일 관측 · {model.features.length}개 특성</small></div>
           <div className="pg-actions pg-run-actions">
-            <button type="button" className="secondary" onClick={() => setFields({ ...baseline })} disabled={!!busy || !changed.length}><RotateCcw size={14} aria-hidden="true" /> 복원</button>
-            <button type="submit" disabled={runDisabled}><Play size={14} aria-hidden="true" /> {busy === "run" ? "계산 중" : "점수 계산"}</button>
+            <button type="button" className="secondary" onClick={() => setFields({ ...baseline })} disabled={!changed.length}><RotateCcw size={14} aria-hidden="true" /> 복원</button>
+            <button type="submit" disabled={runDisabled}><Play size={14} aria-hidden="true" /> {calculating ? "계산 중" : current && !editing ? "계산 완료" : "점수 계산"}</button>
           </div>
         </div>
+        {fast && <label className="pg-live-mode"><input type="checkbox" checked={liveEnabled}
+          onChange={event=>setLiveEnabled(event.target.checked)}/> 즉시 계산</label>}
         <PlaygroundInput model={model} topicId={topicId} fields={fields} baseline={baseline}
-          changed={changed} invalid={invalid} reference={reference} busy={!!busy}
-          sourceKind={origin ? "observation" : referenceInput ? "reference" : "manual"}
+          changed={changed} invalid={invalid} reference={reference}
+          sourceKind={sourceKind}
           sourceLabel={inputName || label}
-          sourceControl={sourcePicker(busy !== null, inputName || label)}
+          sourceControl={sourcePicker(busy !== null, inputName || label, sourceKind)}
           sourceActions={origin && "scoringResultId" in origin ? <button type="button" className="ghost pg-origin-link"
             disabled={!!busy} onClick={() => onBackToAnalysis(origin.scoringResultId)}>원본 분석 <ArrowRight size={14} aria-hidden="true"/></button> : undefined}
           onChange={setValue} onReplaceFields={setFields}
           focusFeature={focusFeature} selectionKey={selection.id + ":" + restoreSequence} />
-        <div className="pg-input-status"><span>{changed.length ? `변경 ${changed.length}개` : "변경 없음"}</span><span>{fast ? "온라인 추론 · 선택 저장" : "실험 자동 저장"}</span></div>
       </form>
       <section className="pg-output model-lab-results-pane" ref={outputRef} tabIndex={-1} aria-label="모델 출력">
         {current ? <PlaygroundResult model={model} run={current} comparison={comparison} editing={Boolean(editing)}
           onEdit={editFeature} compareControl={compareControl} actions={outputActions}
+          draftFeatures={draftFeatures} draftChanges={draftChanges}
           explanationSource={current.job && explainId === current.id ? current.job : undefined}
-          canRun={canRun} canCancel={canCancel} explainDisabled={!!busy}
+          canRun={canRun} canCancel={canCancel} explainDisabled={!!busy || Boolean(editing)}
           onExplain={explanationAvailable ? () => current.job ? setExplainId(current.id) : void execute("explain") : undefined} /> :
-          <PlaygroundEmptyResult model={model} busy={busy === "run"} actions={outputActions}/>}
+          <PlaygroundEmptyResult model={model} busy={calculating} actions={outputActions}
+            draftFeatures={draftFeatures} draftChanges={draftChanges} onEdit={editFeature} comparison={comparison} compareControl={compareControl}/>}
         {current && <div className="pg-actions pg-result-actions">
           {!current.job && <button type="button" className="secondary" disabled={!!busy} title="실험 입력 및 결과 저장" onClick={() => void execute("save")}>실험 저장</button>}
           {current.job && <span className="muted pg-saved"><Check size={14} aria-hidden="true" /> 저장됨</span>}

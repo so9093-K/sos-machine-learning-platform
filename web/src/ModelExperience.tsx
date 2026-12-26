@@ -104,7 +104,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
     modelId: string; input: ObservationExperiment | null; mode: "empty" | "reference"; revision: number
   } | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [pickerMode, setPickerMode] = useState<"dataset" | "observations" | "history" | "manual">("dataset");
+  const [pickerMode, setPickerMode] = useState<"dataset" | "observations" | "history">("dataset");
   const [experimentBusy, setExperimentBusy] = useState(false);
   const ownChoice = inputChoice?.modelId === chosenId ? inputChoice : null;
   useEffect(() => { if (experimentBusy) setPickerOpen(false); }, [experimentBusy]);
@@ -259,11 +259,13 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
           onRecheckEndpoint={() => setServingCheck(value => value + 1)}
           selection={sourceState?.value ? { id: sourceKey!, input: sourceState.value, mode: "reference" } :
             { id: chosen.model.id + ":" + (ownChoice?.revision ?? 0), input: ownChoice?.input, mode: ownChoice?.mode ?? "reference" }}
-          sourcePicker={(busy, inputLabel) => <div className="pg-source-control pg-source-actions-row">
+          sourcePicker={(busy, inputLabel, sourceKind) => <div className="pg-source-control pg-source-modes" role="group" aria-label="입력 방식">
+            {exampleValues(chosen.model) && <button type="button" className="secondary pg-mode-choice" disabled={busy}
+              title="특성별 학습 중앙값" aria-pressed={sourceKind === "reference"} onClick={()=>{if(sourceKind !== "reference") chooseInput(null,"reference");}}>학습 기준</button>}
             <Dialog.Root open={pickerOpen && !busy} onOpenChange={open => setPickerOpen(open)}>
-              <Dialog.Trigger className="secondary pg-source-trigger" disabled={busy} type="button"
+              <Dialog.Trigger className="secondary pg-mode-choice pg-source-trigger" disabled={busy} type="button" aria-pressed={sourceKind === "observation"}
                 onClick={()=>setPickerMode(datasets.length ? "dataset" : "observations")} aria-label={"관측값 선택 · " + inputLabel}>
-                <Database size={16} aria-hidden="true" /><span>관측값 선택</span><ChevronDown size={14} aria-hidden="true" />
+                <Database size={16} aria-hidden="true" /><span>관측값</span><ChevronDown size={14} aria-hidden="true" />
               </Dialog.Trigger>
               <Dialog.Portal>
                 <Dialog.Backdrop className="pg-picker-backdrop" />
@@ -280,8 +282,8 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
                 </Dialog.Popup>
               </Dialog.Portal>
             </Dialog.Root>
-            {exampleValues(chosen.model) && <button type="button" className="secondary" disabled={busy} onClick={()=>chooseInput(null,"reference")}>학습 기준</button>}
-            <button type="button" className="secondary" disabled={busy} onClick={()=>chooseInput(null,"empty")}><PencilLine size={15} aria-hidden="true"/>직접 입력</button>
+            <button type="button" className="secondary pg-mode-choice" disabled={busy}
+              aria-pressed={sourceKind === "manual"} onClick={()=>{if(sourceKind !== "manual") chooseInput(null,"empty");}}><PencilLine size={15} aria-hidden="true"/>직접 입력</button>
           </div>}
           onLatestRun={setLastRun} onBusyChange={setExperimentBusy} onBackToAnalysis={onBackToResult}
           onAnalyze={datasetId => onAnalyze(chosen.model.id, datasetId ?? selectedDatasetId)} />}

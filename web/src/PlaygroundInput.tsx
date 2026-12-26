@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Dialog } from "@base-ui/react/dialog";
-import { ArrowRight, Braces, Check, ChevronDown, Pin, Plus, RotateCcw, Search, X } from "lucide-react";
+import { ArrowRight, Braces, ChevronDown, Pin, Plus, RotateCcw, Search, X, PencilLine } from "lucide-react";
 import { activityFeatureLabel, featureUnit, formatFeatureValue, groupFeatures } from "./feature-presentation";
 import { trainingFeatureRanges } from "./FeatureProfile";
 import { FeatureReferenceControl } from "./FeatureControl";
@@ -8,6 +8,7 @@ import { WorkbenchSelect } from "./WorkbenchSelect";
 import { playgroundFieldValid } from "./ModelLabPlayground";
 import { PlaygroundNumericInput } from "./PlaygroundNumericInput";
 import type { ModelRevision } from "./types";
+import { playgroundSummaryNames } from "./playground-presentation";
 import "./playground-input.css";
 
 type InputValues = Record<string, string>;
@@ -18,7 +19,7 @@ type Props = {
   sourceLabel: string; sourceActions?: ReactNode;
   onChange: (name: string, value: string) => void;
   onReplaceFields: (values: InputValues) => void;
-  focusFeature?: { name?: string; sequence: number }; selectionKey: string; busy?: boolean;
+  focusFeature?: { name?: string; sequence: number }; selectionKey: string;
 };
 
 function rawText(value?: string): string {
@@ -29,13 +30,13 @@ function valueText(name: string, value?: string): string {
     ? formatFeatureValue(name, Number(value)) : rawText(value);
 }
 
-import { playgroundSummaryNames } from "./playground-presentation";
-
 export function PlaygroundInput({ model, topicId, fields, baseline, changed, invalid, reference,
-  sourceControl, sourceKind, sourceLabel, sourceActions, onChange, onReplaceFields, focusFeature, selectionKey, busy }: Props) {
+  sourceControl, sourceKind, sourceLabel, sourceActions, onChange, onReplaceFields, focusFeature, selectionKey }: Props) {
   const suggested = playgroundSummaryNames(model, topicId);
   const [pins, setPins] = useState(suggested);
-  const [selected, setSelected] = useState("");
+  const [selected, setSelected] = useState<{name:string; location:"interest"|"all"} | null>(null);
+  const [interestOpen, setInterestOpen] = useState(false);
+  const [interestSearch, setInterestSearch] = useState("");
   const [allOpen, setAllOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [group, setGroup] = useState("");
@@ -56,29 +57,31 @@ export function PlaygroundInput({ model, topicId, fields, baseline, changed, inv
     (scope === "all" || scope === "changed" && changed.includes(name) || scope === "invalid" && invalid.includes(name) ||
       scope === "pinned" && pins.includes(name)));
 
-  useEffect(() => { setPins(suggested); setSelected(""); }, [model.id, topicId]);
+  useEffect(() => { setPins(suggested); setSelected(null); }, [model.id, topicId]);
   useEffect(() => {
-    setSelected(""); setSearch(""); setGroup(""); setScope("all"); setNotice("");
+    setSelected(null); setSearch(""); setGroup(""); setScope("all"); setNotice("");
     setAllOpen(sourceKind === "manual");
   }, [selectionKey, sourceKind]);
 
-  function select(name: string) {
-    setSelected(name);
+  const controlId = (name:string, location:"interest"|"all") => "pg-" + location + "-value-" + encodeURIComponent(name);
+  function select(name: string, location: "interest"|"all" = pins.includes(name) ? "interest" : "all", reveal = true) {
+    if (location === "all" && reveal) { setAllOpen(true); setSearch(""); setGroup(""); setScope("all"); }
+    setSelected({name,location});
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      const editor = document.getElementById("pg-interest-value");
-      (editor ?? document.getElementById("pg-interest-missing"))?.focus({ preventScroll: true });
-      document.getElementById("pg-interest-editor")?.scrollIntoView({ block: "nearest" });
+      const editor = document.getElementById(controlId(name,location));
+      (editor ?? document.getElementById(controlId(name,location)+"-missing"))?.focus({ preventScroll: true });
+      document.getElementById(controlId(name,location)+"-row")?.scrollIntoView({ block: "nearest" });
     }));
   }
   useEffect(() => {
     if (!focusFeature) return;
     if (focusFeature.name && model.features.includes(focusFeature.name)) select(focusFeature.name);
-    else { setAllOpen(true); setSearch(""); setScope("all"); setGroup("");
-      requestAnimationFrame(() => document.getElementById("pg-all-feature-search")?.focus()); }
+    else openAll();
   }, [focusFeature?.sequence]);
 
   function togglePin(name: string) {
     setPins(previous => previous.includes(name) ? previous.filter(item => item !== name) : [...previous, name]);
+    if (selected?.location==="interest" && selected.name===name && pins.includes(name)) setSelected(null);
   }
   function openAll(nextScope: typeof scope = "all") {
     setAllOpen(true); setSearch(""); setGroup(""); setScope(nextScope);
@@ -111,60 +114,78 @@ export function PlaygroundInput({ model, topicId, fields, baseline, changed, inv
     }
   }
 
-  const selectedValue = fields[selected] ?? "";
-  return <fieldset disabled={busy} className="pg-input-experience">
-    <section className="pg-input-source" aria-label="관측값 선택">
-      <div className="pg-input-section-title"><h3>입력 출처</h3>{sourceActions}</div>
-      <div className="pg-observation-context">
-        <div><strong title={sourceLabel}>{sourceLabel || "입력 선택"}</strong>
-          {sourceKind === "reference" && <small>학습 기준 입력</small>}
-          {sourceKind === "observation" && <small>선택 관측값</small>}
-        </div>
-        <span className="pg-input-readiness">{invalid.length ? <>{model.features.length - invalid.length}/{model.features.length}개 입력</> : <><Check size={13} aria-hidden="true" /> {model.features.length}개 입력</>}</span>
+  const interestTerm=interestSearch.trim().toLocaleLowerCase();
+  const interestMatches=orderedNames.filter(name=>!interestTerm || [name,activityFeatureLabel(name),labels[name]].some(value=>value?.toLocaleLowerCase().includes(interestTerm)));
+  function editor(name:string, location:"interest"|"all", expanded:boolean) {
+    const value=fields[name] ?? "";
+    const id=controlId(name,location);
+    const restore=()=>onChange(name,baseline[name]??"");
+    const toggleMissing=()=>onChange(name,value==="null" ? (baseline[name]!=="null" ? baseline[name] || reference?.[name] || "" : reference?.[name] || "") : "null");
+    return <>
+      <div className="pg-inline-value">
+        {value==="null" ? <button type="button" id={id+"-missing"} className="secondary pg-inline-missing" onClick={toggleMissing} aria-label={activityFeatureLabel(name)+" 결측값 해제"}>결측값 <PencilLine size={13} aria-hidden="true"/></button>
+          : <PlaygroundNumericInput key={name+":"+selectionKey} id={id} name={name} value={value} invalid={invalid.includes(name)} onChange={raw=>onChange(name,raw)}/>}
       </div>
+      {expanded && <div className="pg-inline-detail">
+        <div className="pg-inline-meta"><span title={name}>{name} · {dtype(name)}{featureUnit(name) ? " · "+featureUnit(name) : ""}</span>
+          <span>원본값 <strong title={rawText(baseline[name])}>{valueText(name,baseline[name])}</strong></span></div>
+        <div className="pg-interest-edit-actions">
+          <button type="button" className="ghost" aria-pressed={value==="null"} onClick={toggleMissing}>결측값</button>
+          <button type="button" className="ghost" disabled={!changed.includes(name)} onClick={restore}><RotateCcw size={13} aria-hidden="true"/> 복원</button>
+          <button type="button" className="ghost" aria-pressed={pins.includes(name)} onClick={()=>togglePin(name)}><Pin size={13} aria-hidden="true"/> {pins.includes(name)?"관심 해제":"관심 추가"}</button>
+          {sourceKind==="manual" && invalid.some(item=>item!==name) && <button type="button" className="ghost" onClick={()=>{
+            const next=invalid.find(item=>item!==name);
+            if(next)select(next);
+          }}>다음 입력 <ArrowRight size={13} aria-hidden="true"/></button>}
+        </div>
+        {(ranges?.[name] || reference?.[name]!==undefined) && <FeatureReferenceControl name={name} value={value} dtype={dtype(name)}
+          range={ranges?.[name]} reference={reference?.[name]} showIdentity={false} onChange={raw=>onChange(name,raw)}/>}
+        {invalid.includes(name) && <small className="pg-input-invalid">입력값 또는 자료형 확인</small>}
+      </div>}
+    </>;
+  }
+
+  return <div className="pg-input-experience">
+    <section className="pg-input-source" aria-label="입력 출처">
       <div className="pg-input-source-actions">{sourceControl}</div>
+      {(sourceKind==="observation" || sourceActions || invalid.length>0) && <div className="pg-source-context-line">
+        {sourceKind==="observation" && <strong title={sourceLabel}>{sourceLabel}</strong>}
+        {sourceActions}
+        {invalid.length>0 && <span className="pg-input-readiness">{model.features.length-invalid.length}/{model.features.length}개 입력</span>}
+      </div>}
     </section>
     <section className="pg-interest-section" aria-label="관심 특성">
-      <div className="pg-input-section-title"><div><h3>관심 특성</h3><small>값 선택 · 편집</small></div>
-        <button type="button" className="ghost pg-interest-add" onClick={() => openAll()}><Plus size={15} aria-hidden="true"/> 특성 선택</button></div>
-      <div className="pg-interest-grid">
-        {pins.map(name => <div key={name} className="pg-interest-item" data-selected={selected === name || undefined}>
-          <button type="button" className="ghost pg-interest-value" aria-pressed={selected === name}
-            onClick={() => select(name)} aria-label={activityFeatureLabel(name) + " · " + valueText(name, fields[name]) + " · 값 편집"}>
-            <small>{activityFeatureLabel(name)}</small>
-            <strong title={rawText(fields[name]) + (featureUnit(name) ? " " + featureUnit(name) : "")}>{valueText(name, fields[name])}</strong>
-            {changed.includes(name) && <span className="pg-interest-modified">변경</span>}
-          </button>
-          <button type="button" className="ghost pg-interest-pin" aria-label={activityFeatureLabel(name) + " 관심 특성에서 제거"}
-            aria-pressed="true" title="관심 특성 제거" onClick={() => togglePin(name)}><Pin size={13} aria-hidden="true" /></button>
-        </div>)}
-        {!pins.length && <div className="pg-interest-none">선택한 관심 특성 없음 <button type="button" className="ghost" onClick={() => setPins(suggested)}>추천 특성 복원</button></div>}
+      <div className="pg-input-section-title"><h3>관심 특성</h3>
+        <Dialog.Root open={interestOpen} onOpenChange={open=>{setInterestOpen(open);if(open)setInterestSearch("");}}>
+          <Dialog.Trigger type="button" className="ghost pg-interest-add"><Plus size={15} aria-hidden="true"/> 관심 특성 추가</Dialog.Trigger>
+          <Dialog.Portal><Dialog.Backdrop className="pg-picker-backdrop"/>
+            <Dialog.Popup className="pg-picker-dialog pg-interest-dialog">
+              <div className="pg-picker-heading"><div><Dialog.Title>관심 특성 관리</Dialog.Title>
+                <Dialog.Description>자주 편집할 특성을 선택합니다.</Dialog.Description></div>
+                <Dialog.Close className="ghost pg-picker-close" aria-label="관심 특성 닫기"><X size={18} aria-hidden="true"/></Dialog.Close></div>
+              <label className="pg-feature-search"><Search size={15} aria-hidden="true"/><input type="search" aria-label="관심 특성 검색" placeholder="특성 이름 또는 그룹" value={interestSearch} onChange={e=>setInterestSearch(e.target.value)}/></label>
+              <div className="pg-interest-options">{interestMatches.map(name=><button type="button" key={name} className="ghost pg-interest-option" aria-pressed={pins.includes(name)} onClick={()=>togglePin(name)}>
+                <span><strong>{activityFeatureLabel(name)}</strong><small>{labels[name]}</small></span><span>{valueText(name,fields[name])}</span><Pin size={15} aria-hidden="true"/></button>)}
+                {!interestMatches.length&&<p className="pg-interest-none">해당하는 특성 없음</p>}</div>
+              <div className="pg-interest-dialog-footer"><small>{pins.length}개 선택</small><button type="button" className="ghost" onClick={()=>setPins(suggested)}>추천 특성 복원</button><Dialog.Close>완료</Dialog.Close></div>
+            </Dialog.Popup>
+          </Dialog.Portal>
+        </Dialog.Root>
       </div>
-      {selected && <section id="pg-interest-editor" className="pg-interest-editor" aria-label={activityFeatureLabel(selected) + " 값 편집"}>
-        <div className="pg-input-section-title"><div><h4>{activityFeatureLabel(selected)}</h4><small>{selected} · {dtype(selected)}{featureUnit(selected) ? " · " + featureUnit(selected) : ""}</small></div>
-          <button type="button" className="ghost" aria-label="특성 편집 닫기" onClick={() => setSelected("")}><X size={16} aria-hidden="true" /></button>
-        </div>
-        <div className="pg-interest-edit-values">
-          <div><span>원본값</span><strong title={rawText(baseline[selected])}>{valueText(selected,baseline[selected])}</strong></div>
-          <div><span>현재 입력</span>
-            {selectedValue === "null" ? <strong className="pg-interest-null">결측값</strong> :
-              <PlaygroundNumericInput key={selected + ":" + selectionKey} name={selected} value={selectedValue}
-                invalid={invalid.includes(selected)} onChange={raw=>onChange(selected,raw)}/>}</div>
-        </div>
-        <div className="pg-interest-edit-actions">
-          <button type="button" id="pg-interest-missing" className="secondary" aria-pressed={selectedValue === "null"}
-            onClick={() => onChange(selected, selectedValue === "null" ? (baseline[selected] !== "null" ? baseline[selected] || reference?.[selected] || "" : reference?.[selected] || "") : "null")}>결측값</button>
-          <button type="button" className="ghost" disabled={!changed.includes(selected)} onClick={() => onChange(selected, baseline[selected] ?? "")}><RotateCcw size={14} aria-hidden="true" /> 원본값 복원</button>
-          <button type="button" className="ghost" aria-pressed={pins.includes(selected)} onClick={() => togglePin(selected)}><Pin size={14} aria-hidden="true" /> {pins.includes(selected) ? "관심 해제" : "관심 추가"}</button>
-          {invalid.some(name => name !== selected) && <button type="button" className="ghost" onClick={() => {
-            const next = invalid.find(name => name !== selected);
-            if (next) select(next);
-          }}>다음 입력 확인 <ArrowRight size={14} aria-hidden="true" /></button>}
-        </div>
-        {(ranges?.[selected] || reference?.[selected] !== undefined) && <FeatureReferenceControl name={selected} value={selectedValue} dtype={dtype(selected)}
-          range={ranges?.[selected]} reference={reference?.[selected]} showIdentity={false} onChange={value => onChange(selected, value)} />}
-        {invalid.includes(selected) && <p role="status" className="pg-input-invalid">입력값 또는 자료형 확인</p>}
-      </section>}
+      <div className="pg-interest-grid">
+        {pins.map(name=>{
+          const expanded=selected?.name===name&&selected.location==="interest";
+          const id=controlId(name,"interest");
+          return <div key={name} id={id+"-row"} className="pg-interest-item" data-selected={expanded||undefined} data-changed={changed.includes(name)||undefined}>
+            <div className="pg-inline-heading"><label htmlFor={fields[name]==="null"?id+"-missing":id}>{activityFeatureLabel(name)}</label>
+              <button type="button" className="ghost pg-inline-expand" aria-expanded={expanded} aria-label={activityFeatureLabel(name)+" 학습 참고 및 편집 옵션"}
+                onClick={()=>setSelected(expanded?null:{name,location:"interest"})}><ChevronDown size={15} aria-hidden="true" className={expanded?"":"collapsed"}/></button>
+            </div>
+            {editor(name,"interest",expanded)}
+          </div>;
+        })}
+        {!pins.length && <div className="pg-interest-none">관심 특성 없음 <button type="button" className="ghost" onClick={()=>setPins(suggested)}>추천 특성 복원</button></div>}
+      </div>
     </section>
     <section className="pg-all-features" aria-label="전체 특성 탐색">
       <div className="pg-input-section-title">
@@ -212,19 +233,27 @@ export function PlaygroundInput({ model, topicId, fields, baseline, changed, inv
           ]}/>
         </div>
         <div className="pg-all-list" role="list" aria-label="모델 입력 특성">
-          {displayed.map(name => <div key={name} role="listitem" className="pg-all-row" data-selected={selected === name || undefined}>
-            <button type="button" className="ghost pg-all-name" onClick={() => select(name)}>
-              <span><strong>{activityFeatureLabel(name)}</strong><small>{labels[name]} · {featureUnit(name) || dtype(name)}</small></span>
-              <span title={rawText(fields[name])}>{valueText(name, fields[name])}{changed.includes(name) && <i aria-label="변경됨" />}</span>
-              <ChevronDown size={13} aria-hidden="true" className="collapsed"/>
-            </button>
-            <button type="button" className="ghost pg-all-pin" title="관심 특성" aria-label={activityFeatureLabel(name) + " 관심 특성"}
-              aria-pressed={pins.includes(name)} onClick={() => togglePin(name)}><Pin size={14} aria-hidden="true" /></button>
-          </div>)}
+          {displayed.map(name=>{
+            const expanded=selected?.name===name&&selected.location==="all";
+            const id=controlId(name,"all");
+            return <div key={name} id={id+"-row"} role="listitem" className="pg-all-row" data-selected={expanded||undefined} data-changed={changed.includes(name)||undefined}>
+              <div className="pg-all-row-main">
+                <button type="button" className="ghost pg-all-name" aria-expanded={expanded}
+                  onClick={()=>expanded?setSelected(null):select(name,"all",false)}>
+                  <span><strong>{activityFeatureLabel(name)}</strong><small>{labels[name]} · {featureUnit(name)||dtype(name)}</small></span>
+                  {!expanded&&<span title={rawText(fields[name])}>{valueText(name,fields[name])}<PencilLine size={13} aria-hidden="true"/></span>}
+                  <ChevronDown size={13} aria-hidden="true" className={expanded?"":"collapsed"}/>
+                </button>
+                <button type="button" className="ghost pg-all-pin" title="관심 특성" aria-label={activityFeatureLabel(name)+" 관심 특성"}
+                  aria-pressed={pins.includes(name)} onClick={()=>togglePin(name)}><Pin size={14} aria-hidden="true"/></button>
+              </div>
+              {expanded&&<div className="pg-all-inline">{editor(name,"all",true)}</div>}
+            </div>;
+          })}
           {!displayed.length && <p className="pg-interest-none">해당하는 특성 없음</p>}
         </div>
-        <small className="pg-all-count">{displayed.length} / {model.features.length}개 · 선택 시 값 편집, 핀으로 관심 특성 추가</small>
+        <small className="pg-all-count">{displayed.length} / {model.features.length}개 · 값 선택 시 편집</small>
       </div>}
     </section>
-  </fieldset>;
+  </div>;
 }
