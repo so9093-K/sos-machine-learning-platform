@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { ScoreDistribution, scoreText } from "./ScoreDistribution";
 import { modelTrainingHistogram, histogramBinOfScore } from "./score-distribution";
-import { PlaygroundFeatureComparison, type DraftFeatureValues } from "./PlaygroundFeatureComparison";
+import { ObservationFeatureComparison, type FeatureValues } from "./ObservationFeatureComparison";
 import { usePlaygroundExplanation } from "./PlaygroundExplanations";
 import type { Experiment } from "./ModelLabPlayground";
 import type { Job, ModelRevision } from "./types";
@@ -72,7 +72,7 @@ function ScoreReference({ model, run, comparison, editing=false }: {model:ModelR
 
 export function PlaygroundEmptyResult({model,busy=false,actions,draftFeatures,draftChanges,onEdit,comparison,compareControl}: {
   model:ModelRevision;busy?:boolean;actions?:ReactNode;
-  draftFeatures?:DraftFeatureValues;draftChanges?:readonly string[];onEdit?:(feature?:string)=>void;
+  draftFeatures?:FeatureValues;draftChanges?:readonly string[];onEdit?:(feature?:string)=>void;
   comparison?:Experiment;compareControl?:ReactNode;
 }) {
   return <section className="pgr-result" aria-label="모델 점수와 입력 미리보기">
@@ -87,7 +87,7 @@ export function PlaygroundEmptyResult({model,busy=false,actions,draftFeatures,dr
     </div>
     {draftFeatures&&<div className="pgr-feature-context pgr-draft-context">
       <div className="pgr-feature-heading"><h2>입력 미리보기</h2></div>
-      <PlaygroundFeatureComparison model={model} values={draftFeatures}
+      <ObservationFeatureComparison model={model} values={draftFeatures}
         comparisonValues={comparison?.features} draftChanges={draftChanges} onEdit={onEdit}/>
     </div>}
   </section>;
@@ -99,7 +99,7 @@ export function PlaygroundResult({model,run,comparison,editing,onEdit,explanatio
   model:ModelRevision;run:Experiment;comparison?:Experiment;
   editing:boolean;onEdit:(feature?:string)=>void;explanationSource?:Job;canRun?:boolean;canCancel?:boolean;
   onExplain?:()=>void;explainDisabled?:boolean;compareControl?:ReactNode;actions?:ReactNode;
-  draftFeatures?:DraftFeatureValues;draftChanges?:readonly string[];
+  draftFeatures?:FeatureValues;draftChanges?:readonly string[];
 }) {
   const explanation=usePlaygroundExplanation({source:explanationSource,modelRevisionId:model.id,score:run.score,
     features:run.features,canRun,canCancel});
@@ -136,7 +136,7 @@ export function PlaygroundResult({model,run,comparison,editing,onEdit,explanatio
         <span>{previewing?"최근 계산 · ":""}{explanation.error||"기여도 계산 취소 완료"}</span>
         {!editing&&<button type="button" className="secondary" onClick={explanation.retry}>다시 계산</button>}
       </div>}
-      <PlaygroundFeatureComparison key={run.id} model={model}
+      <ObservationFeatureComparison key={run.id} model={model}
         values={previewing?draftFeatures!:run.features}
         comparisonValues={previewing?run.features:comparison?.features}
         comparisonLabel={previewing?"최근 계산":"기준"}

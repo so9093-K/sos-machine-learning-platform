@@ -1,6 +1,6 @@
 /** 기존 독립 설명 Job을 SHAP 방법으로 요청하고 해당 결과를 탐구한다. */
 import { activityFeatureLabel, formatFeatureValue } from "./feature-presentation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FeatureResultDetails } from "./FeatureResultDetails";
 import { EvidenceFacts } from "./EvidenceFacts";
 
@@ -170,163 +170,114 @@ export function ShapContributionChart({ result, valueLabel = "관측값",
   </section>;
 }
 
-export function ShapExplanation({
-  candidate, scoringResultId, modelRevisionId, canRun, canCancel, onOpenResource,
+/** 관측의 기존 설명을 우선 재사용하고, 명시적으로 요청한 때에만 새 계산을 접수한다. */
+export function ScoringFeatureExplanation({
+  candidate, scoringResultId, modelRevisionId, canRun, canCancel, onOpenResource, children,
 }: {
-  candidate: { row_index: number; anomaly_score: number };
-  scoringResultId: string; modelRevisionId: string | null;
+  candidate: { row_index: number; anomaly_score: number; features: Record<string, number | null> };
+  scoringResultId: string; modelRevisionId: string;
   canRun: boolean; canCancel: boolean;
   onOpenResource: (kind: MLResourceKind, id: string) => void;
+  children: (attribution: ShapContributionData | null) => ReactNode;
 }) {
-  const [job, setJob] = useState<Job | null>(null);
-  const [result, setResult] = useState<ExplanationResult | null>(null);
-  const [lookup, setLookup] = useState<"loading" | "ready" | "error">("loading");
-  const [lookupRetry, setLookupRetry] = useState(0);
-  const [olderJobsExist, setOlderJobsExist] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [retry, setRetry] = useState(0);
-  const [resultLoading, setResultLoading] = useState(false);
-  const submitted = useRef(false);
+  const [job,setJob]=useState<Job|null>(null);
+  const [result,setResult]=useState<{id:string; data:ShapContributionData}|null>(null);
+  const [busy,setBusy]=useState(false);
+  const [searched,setSearched]=useState(false);
+  const [error,setError]=useState("");
+  const [retry,setRetry]=useState(0);
+  const mounted=useRef(true);
+  const inFlight=useRef(false);
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
 
-  useEffect(() => {
-    let active = true;
-    setLookup("loading");
-    void request<JobPage>("/api/jobs?kind=ml_explain&limit=100")
-      .then(page => {
-        if (!active || submitted.current) return;
-        const prior = page.items.filter(item =>
-          item.spec.scoring_result_id === scoringResultId &&
-          item.spec.row_index === candidate.row_index &&
-          item.spec.method === METHOD
-        ).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
-        if (!prior) { setOlderJobsExist(Boolean(page.next_cursor)); setLookup("ready"); return; }
-        setOlderJobsExist(false);
-        return request<Job>("/api/jobs/" + encodeURIComponent(prior.id))
-          .then(next => {
-            if (!active || submitted.current) return;
-            if (next.spec.scoring_result_id !== scoringResultId ||
-                next.spec.row_index !== candidate.row_index || next.spec.method !== METHOD) {
-              throw new Error("기존 SHAP 작업과 선택한 후보가 일치하지 않습니다.");
-            }
-            setJob(next);
-            setLookup("ready");
-          });
-      }).catch(() => { if (active && !submitted.current) setLookup("error"); });
-    return () => { active = false; };
-  }, [scoringResultId, candidate.row_index, lookupRetry]);
-
-  useEffect(() => {
-    if (!job || terminal.has(job.status) || error) return;
-    let active = true;
-    const interval = setInterval(() => {
-      void request<Job>("/api/jobs/" + encodeURIComponent(job.id))
-        .then(next => { if (active) setJob(next); })
-        .catch(reason => { if (active) setError(formatError(reason)); });
-    }, 2000);
-    return () => { active = false; clearInterval(interval); };
-  }, [job?.id, job?.status, error, retry]);
-
-  useEffect(() => {
-    if (job?.status !== "Succeeded") return;
-    const id = job.result?.explanation_result_id;
-    if (typeof id !== "string") { setError("완료된 SHAP 설명 결과를 찾지 못했습니다."); return; }
-    let active = true;
-    setResultLoading(true);
-    void request<ExplanationResult>("/api/ml/explanations/" + encodeURIComponent(id))
-      .then(next => {
-        if (!active) return;
-        const explainedScore = next.output.score;
-        if (next.scoring_result_id !== scoringResultId ||
-            next.row_index !== candidate.row_index || next.method !== METHOD ||
-            (modelRevisionId !== null && next.model_revision_id !== modelRevisionId) ||
-            typeof explainedScore !== "number" || !Number.isFinite(explainedScore) ||
-            Math.abs(explainedScore - candidate.anomaly_score) >
-              1e-10 + 1e-9 * Math.abs(candidate.anomaly_score)) {
-          setResult(null);
-          setError("SHAP 설명 버전의 모델·관측치·이상 점수가 현재 후보와 일치하지 않습니다.");
-        } else { setResult(next); setError(""); }
-      }).catch(reason => { if (active) setError(formatError(reason)); })
-      .finally(() => { if (active) setResultLoading(false); });
-    return () => { active = false; };
-  }, [job?.id, job?.status, job?.result?.explanation_result_id,
-    scoringResultId, candidate.row_index, candidate.anomaly_score, modelRevisionId, retry]);
-
-  async function submit() {
-    if (!canRun || busy || lookup !== "ready" || (job && !terminal.has(job.status))) return;
-    submitted.current = true;
-    setBusy(true); setJob(null); setResult(null); setError("");
+  async function start(recalculate=false) {
+    if(inFlight.current || job && !terminal.has(job.status))return;
+    inFlight.current=true;setBusy(true);setError("");
     try {
-      setJob(await submitJob<Job>("/api/ml/explanations/jobs", {
-        scoring_result_id: scoringResultId, row_index: candidate.row_index, method: METHOD,
-      }));
-    } catch (e) {
-      submitted.current = false;
-      setError("SHAP 계산 요청에 실패했습니다: " + formatError(e));
-    }
-    finally { setBusy(false); }
+      if(!recalculate) {
+        const page=await request<JobPage>("/api/jobs?kind=ml_explain&limit=100");
+        if(!mounted.current)return;
+        const prior=page.items.find(item=>item.spec.scoring_result_id===scoringResultId&&
+          item.spec.row_index===candidate.row_index&&item.spec.method===METHOD);
+        setSearched(true);
+        if(prior && !["Failed","Cancelled"].includes(prior.status)) {
+          const existing=await request<Job>("/api/jobs/"+encodeURIComponent(prior.id));
+          if(!mounted.current)return;
+          if(existing.spec.scoring_result_id!==scoringResultId||existing.spec.row_index!==candidate.row_index||
+            existing.spec.method!==METHOD)throw new Error("선택한 관측과 설명 작업이 일치하지 않습니다.");
+          setJob(existing);return;
+        }
+      }
+      if(!canRun||!mounted.current)return;
+      setJob(null);setResult(null);
+      const next=await submitJob<Job>("/api/ml/explanations/jobs",{
+        scoring_result_id:scoringResultId,row_index:candidate.row_index,method:METHOD,
+      });
+      if(mounted.current)setJob(next);
+    }catch(cause){if(mounted.current)setError(formatError(cause));}
+    finally{inFlight.current=false;if(mounted.current)setBusy(false);}
   }
-
-  async function cancel() {
-    if (!job || terminal.has(job.status) || job.cancel_requested || busy || !canCancel) return;
-    setBusy(true); setError("");
-    const id = job.id;
-    try {
-      const next = await request<Job>(
-        "/api/jobs/" + encodeURIComponent(id) + "/cancel", { method: "POST" });
-      setJob(previous => previous?.id === id ? next : previous);
-    } catch (e) { setError(formatError(e)); }
-    finally { setBusy(false); }
+  useEffect(()=>{
+    if(!job||terminal.has(job.status)||error)return;
+    let active=true;
+    const timer=setTimeout(()=>{
+      void request<Job>("/api/jobs/"+encodeURIComponent(job.id)).then(next=>{if(active)setJob(next);})
+        .catch(cause=>{if(active)setError(formatError(cause));});
+    },1000);
+    return()=>{active=false;clearTimeout(timer);};
+  },[job,error,retry]);
+  useEffect(()=>{
+    if(job?.status!=="Succeeded")return;
+    const id=job.result?.explanation_result_id;
+    if(typeof id!=="string"){setError("기여도 결과를 찾지 못했습니다.");return;}
+    let active=true;
+    void request<ExplanationResult>("/api/ml/explanations/"+encodeURIComponent(id)).then(next=>{
+      if(!active)return;
+      const parsed=readShapContributionData(next);
+      if(next.id!==id||next.scoring_result_id!==scoringResultId||next.row_index!==candidate.row_index||
+         next.model_revision_id!==modelRevisionId||next.method!==METHOD||
+         next.output.scoring_result_id!==scoringResultId||next.output.row_index!==candidate.row_index||
+         next.output.model_revision_id!==modelRevisionId||next.playground_job_id!=null||
+         !parsed||Math.abs(parsed.score-candidate.anomaly_score)>1e-10+1e-9*Math.abs(candidate.anomaly_score)||
+         parsed.values.length!==Object.keys(candidate.features).length||
+         new Set(parsed.values.map(item=>item.feature)).size!==parsed.values.length||
+         parsed.values.some(item=>!Object.prototype.hasOwnProperty.call(candidate.features,item.feature)||candidate.features[item.feature]!==item.actual_value)){
+        throw new Error("선택한 관측과 다른 기여도 결과입니다.");
+      }
+      setResult({id,data:parsed});setError("");
+    }).catch(cause=>{if(active)setError(formatError(cause));});
+    return()=>{active=false;};
+  },[job?.id,job?.status,job?.result?.explanation_result_id,retry,scoringResultId,candidate.row_index,candidate.anomaly_score,modelRevisionId]);
+  async function cancel(){
+    if(!job||terminal.has(job.status)||job.cancel_requested||busy||!canCancel)return;
+    setBusy(true);setError("");
+    try{
+      const next=await request<Job>("/api/jobs/"+encodeURIComponent(job.id)+"/cancel",{method:"POST"});
+      if(mounted.current)setJob(next);
+    }catch(cause){if(mounted.current)setError(formatError(cause));}
+    finally{if(mounted.current)setBusy(false);}
   }
-
-  return <div className="shap-explanation">
-    <h6>점수 기여도 <small>SHAP</small></h6>
-
-    {!result && <p className="explanation-baseline">학습 중앙값 기준</p>}
-    {lookup === "loading" && <p role="status">기여도 결과 조회 중</p>}
-    {lookup === "error" && <div role="alert">
-      <p>이전 SHAP 작업을 확인하지 못했습니다.</p>
-      <button type="button" className="secondary" onClick={() => setLookupRetry(n => n + 1)}>
-        작업 이력 다시 조회</button>
+  const running=Boolean(job&&!terminal.has(job.status));
+  return <div className="observation-feature-explanation">
+    <div className="observation-feature-heading">
+      <h5>특성과 점수</h5>
+      <div className="observation-feature-actions">
+        {result?<button type="button" className="ghost" onClick={()=>onOpenResource("explanation",result.id)}>기여도 상세 →</button>:
+          !running&&<button type="button" className="secondary" disabled={busy||job?.status==="Succeeded"}
+            onClick={()=>void start(false)}>{busy?"기여도 조회 중":canRun?"기여도 계산":"기여도 조회"}</button>}
+        {running&&canCancel&&<button type="button" className="secondary" disabled={busy||job?.cancel_requested}
+          onClick={()=>void cancel()}>{job?.cancel_requested?"취소 요청됨":"계산 취소"}</button>}
+      </div>
+    </div>
+    {running&&<p className="muted" role="status">{job?.status==="Queued"?"기여도 계산 대기 중":"기여도 계산 중"}</p>}
+    {job?.status==="Succeeded"&&!result&&!error&&<p role="status">기여도 결과 조회 중</p>}
+    {job?.status==="Failed"&&!error&&<p role="alert">{job.error??"기여도 계산 실패"}</p>}
+    {job?.status==="Cancelled"&&<p role="status">기여도 계산 취소</p>}
+    {searched&&!canRun&&!job&&!busy&&!error&&<p className="muted">저장된 최근 기여도 결과 없음</p>}
+    {error&&<div role="alert" className="observation-explain-error"><p>{error}</p>
+      {job&&<button type="button" className="secondary" onClick={()=>{setError("");setRetry(n=>n+1);}}>다시 조회</button>}
     </div>}
-    {canRun && !result && (!job || terminal.has(job.status)) &&
-      <button type="button" disabled={busy || lookup !== "ready"} onClick={() => void submit()}>
-        {busy ? "기여도 계산 요청 중" :
-          job ? "기여도 재계산" : "기여도 계산"}
-      </button>}
-    {!job && lookup === "ready" && olderJobsExist && <p className="hint">
-      최근 100건에 기존 SHAP 작업이 없습니다. 오래된 결과는 독립 설명 작업 이력에서 확인하세요.
-    </p>}
-    {!canRun && <p className="hint">조회 전용 · 기여도 계산 권한 필요</p>}
-    {job && <p role="status" className="shap-job-status">
-      {job.status === "Succeeded" ? "SHAP 분석 완료" :
-        job.status === "Running" ? "SHAP 분석 중" :
-        job.status === "Queued" ? "SHAP 분석 대기 중" :
-        job.status === "Cancelled" ? "SHAP 분석 취소됨" : "SHAP 분석 실패"}
-      {job.cancel_requested ? " · 취소 요청됨" : ""}
-      {job.error_code ? " · 오류 " + job.error_code : ""}
-    </p>}
-    {job && !terminal.has(job.status) && canCancel && <button type="button"
-      className="secondary" disabled={busy || job.cancel_requested} onClick={() => void cancel()}>
-      {job.cancel_requested ? "취소 처리 중" : "SHAP 계산 취소 요청"}
-    </button>}
-    {job?.status === "Succeeded" && !result && !error && resultLoading &&
-      <p role="status">SHAP 계산이 완료됐습니다. 결과 버전을 불러오는 중입니다.</p>}
-    {error && <div role="alert">
-      <p>{error}</p>
-      {job && <button type="button" className="secondary"
-        onClick={() => { setError(""); setRetry(n => n + 1); }}>설명 결과 다시 조회</button>}
-      {!job && <p className="hint">위의 ‘SHAP 기여도 계산’으로 다시 요청할 수 있습니다.</p>}
-    </div>}
-    {job?.status === "Failed" && <p role="alert">SHAP 계산이 실패했습니다. 작업 이력에서 오류를 확인하세요.</p>}
-    {job?.status === "Cancelled" && <p>SHAP 계산이 취소됐습니다.</p>}
-    {result && <><ShapContributionChart result={result} />
-      <button type="button" className="secondary"
-        onClick={() => onOpenResource("explanation", result.id)}>SHAP 결과 상세 →</button>
-      {canRun && <button type="button" className="secondary shap-recalculate"
-        disabled={busy || lookup !== "ready"} onClick={() => void submit()}>
-        {busy ? "기여도 계산 요청 중" : "SHAP 다시 계산"}
-      </button>}
-    </>}
+    {children(result?.data??null)}
+    {result&&canRun&&<button type="button" className="ghost observation-recompute" disabled={busy} onClick={()=>void start(true)}>기여도 재계산</button>}
   </div>;
 }

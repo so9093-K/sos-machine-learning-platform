@@ -382,10 +382,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,su
 .observation-inspection .table-scroll { max-height: 320px; }
 
 /* 후보를 선택하면 전체 폭을 관측치 근거·설명에 돌려준다. */
-.shap-explanation { display:grid; gap:12px; min-width:0; padding-top:14px; border-top:1px solid var(--sos-border); }
-.shap-explanation > button { justify-self:start; }
-.shap-recalculate { margin-top:4px; }
-.shap-job-status { color:var(--sos-muted); }
 .shap-result { display:grid; gap:12px; min-width:0; }
 .shap-technical { min-width:0; }
 .shap-technical > summary { cursor:pointer; }
@@ -414,12 +410,8 @@ button.surface-button[aria-pressed="true"] {
   box-shadow:inset 0 -3px var(--sos-accent); border-color:var(--sos-accent); }
 .observation-title { display:flex; align-items:baseline; flex-wrap:wrap; gap:8px 16px; }
 .observation-title > span { font-size:13px; color:var(--sos-muted); }
-.observation-score { display:flex; align-items:baseline; gap:14px; }
-.observation-score > span { font-size:13px; color:var(--sos-muted); }
-.observation-score > strong { font-size:26px; font-variant-numeric:tabular-nums; }
-.observation-secondary-analysis { padding-top:14px; border-top:1px solid var(--sos-border); min-width:0; }
 
-.observation-secondary-analysis[open] > summary { margin-bottom:12px; }
+
 /* SHAP에서 선택한 개별 Feature를 실제 관측값·참조 중앙값·점수 기여에 연결한다. */
 .shap-feature-focus { display:grid; gap:12px; min-width:0; padding:14px;
   border:1px solid var(--sos-border); border-radius:9px; background:var(--sos-raised); }
@@ -592,9 +584,7 @@ button.scoring-observation-choice { display:flex; gap:10px; justify-content:spac
 .scoring-input-guidance .hint { margin:10px 0 0; line-height:1.65; }
 
 /* 모델 적용: 데이터 선택은 하나의 시작 경험, 관측값 실험은 같은 분석의 다음 행동이다. */
-.observation-try-experiment { display:grid; justify-items:start; gap:8px; margin:4px 0; }
-.observation-try-experiment p { margin:0; color:var(--sos-muted); font-size:13px; line-height:1.6; }
-.observation-try-experiment p[role="alert"] { color:var(--sos-danger); }
+
 
 /* Dataset 분석: 실행 중인 Job과 새 분석 설정을 구분한다. */
 .scoring-result-preview { margin:0; padding:10px 12px; border-left:3px solid var(--sos-accent);
@@ -615,6 +605,24 @@ button.scoring-observation-choice { display:flex; gap:10px; justify-content:spac
 /* 관측값 메타데이터는 점수보다 낮은 강조로 한 줄에 둔다. */
 .observation-meta { display:flex; flex-wrap:wrap; gap:4px 14px; margin:0; font-size:13px; color:var(--sos-muted); }
 .observation-meta strong { color:var(--sos-text); font-weight:600; }
+
+.observation-metrics { display:flex; flex-wrap:wrap; align-items:flex-start; gap:12px 20px; }
+.observation-metrics span { font-size:var(--sos-caption-size); color:var(--sos-muted); }
+.observation-score-primary { display:grid; gap:3px; flex:1; min-width:120px; }
+.observation-score-primary strong { font-size:clamp(30px,3.4vw,40px); line-height:1.15; font-weight:650; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.observation-score-compare { display:grid; gap:4px; grid-template-columns:minmax(0,1fr) auto; border-left:1px solid var(--sos-border); padding-left:14px; align-items:baseline; min-width:0; }
+.observation-score-compare strong { font-size:var(--sos-value-size); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.observation-score-compare .positive { color:var(--sos-chart-positive); }
+.observation-score-compare .negative { color:var(--sos-chart-negative); }
+.observation-actions,.observation-feature-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.observation-actions button { display:inline-flex; align-items:center; gap:5px; font-size:var(--sos-label-size); }
+.observation-actions [aria-pressed="true"] { color:var(--sos-chart-third); }
+.observation-feature-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
+.observation-feature-explanation { display:grid; min-width:0; gap:12px; }
+.observation-feature-heading h5 { font-size:var(--sos-heading-size); }
+.observation-explain-error { display:grid; gap:8px; justify-items:start; color:var(--sos-danger); }
+.observation-recompute { justify-self:start; }
+
 .observation-source { min-width:0; border:1px solid var(--sos-border); border-radius:8px; padding:12px; }
 .observation-source > summary { display:flex; gap:8px; align-items:center; font-size:var(--sos-label-size); font-weight:600; cursor:pointer; }
 .observation-source > summary::after { content:"›"; margin-left:auto; color:var(--sos-muted); font-size:18px; }
@@ -634,9 +642,6 @@ button.observation-dataset-link.ghost { display:inline-flex; align-items:center;
 
 
 /* 설명 방법은 사용자의 질문을 제목으로 두고 방법 이름은 보조로 표시한다. */
-.shap-explanation > h6 { margin:0; font-size:16px; line-height:1.4; }
-.shap-explanation > h6 small { margin-left:6px; font-size:12px;
-  font-weight:500; color:var(--sos-muted); }
 .shap-result > :is(h3,h4,h5,h6) { margin:0; font-size:14px; }
 .ml-scoring-panel > .scoring-next-analysis-body { margin-top:0; }
 .scoring-input-ready { margin:0; font-size:13px; color:var(--sos-success); }
@@ -671,7 +676,6 @@ button.observation-dataset-link.ghost { display:inline-flex; align-items:center;
 }
 .explanation-baseline { padding:12px 14px; margin:12px 0; border-left:3px solid var(--sos-accent);
   background:var(--sos-raised); font-size:13px; line-height:1.7; }
-.shap-explanation { margin-top:22px; padding-top:20px; border-top:1px solid var(--sos-border); }
 .observation-page-size { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--sos-muted); }
 .observation-page-size select { padding:6px 9px; }
 .window-transform-settings { padding:14px; margin:16px 0; background:var(--sos-raised); border-radius:10px; }
@@ -908,32 +912,6 @@ main details > summary { cursor:pointer; font-size:13px; font-weight:600; color:
 .serving-actions, .serving-confirm { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
 .serving-confirm span { font-size:13px; color:var(--sos-danger); }
 
-/* 항목별 실제 학습 분위 범위. 원시 수치를 서로 다른 단위의 축에서 비교하지 않는다. */
-.feature-profile { min-width:0; }
-.feature-profile-heading,.feature-profile-feature { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 14px; }
-.feature-profile-heading h4 { margin:0; font-size:16px; }
-.feature-profile-legend { display:flex; flex-wrap:wrap; gap:8px 16px; color:var(--sos-muted); font-size:11px; margin:12px 0; }
-.feature-profile-rows { display:grid; gap:0; }
-.feature-profile-row { padding:14px 0; border-bottom:1px solid var(--sos-border); min-width:0; }
-.feature-profile-feature > strong { font-size:var(--sos-label-size); overflow-wrap:anywhere; }
-.feature-profile-value { font-size:var(--sos-value-size)!important; font-variant-numeric:tabular-nums; white-space:nowrap; }
-.feature-profile-scale { position:relative; height:24px; margin:8px 7px; }
-.feature-profile-scale::before { content:""; position:absolute; inset:11px 0 auto; height:2px; background:var(--sos-border); }
-.feature-profile-band { position:absolute; top:7px; height:10px; min-width:2px; border-radius:5px; background:var(--sos-accent); opacity:.25; }
-.feature-profile-median { position:absolute; top:4px; width:2px; height:16px; background:var(--sos-muted); }
-.feature-profile-dot { position:absolute; top:6px; width:12px; height:12px; border-radius:50%; transform:translateX(-50%); background:var(--sos-accent); border:2px solid var(--sos-panel); box-sizing:border-box; }
-.feature-profile-dot.outside-low,.feature-profile-dot.outside-high { width:14px; height:14px; top:5px;
-  border:0; border-radius:0; background:var(--sos-warning); }
-.feature-profile-dot.outside-high { clip-path:polygon(0 0,100% 50%,0 100%); }
-.feature-profile-dot.outside-low { clip-path:polygon(100% 0,0 50%,100% 100%); }
-.feature-profile-quantiles { display:flex; flex-wrap:wrap; justify-content:space-between; gap:5px 12px;
-  font-size:var(--sos-caption-size); color:var(--sos-muted); font-variant-numeric:tabular-nums; }
-.feature-profile-quantiles strong { color:var(--sos-text); font-weight:500; }
-.feature-profile-excess { display:flex; flex-wrap:wrap; gap:5px 12px; margin-top:7px;
-  font-size:11px; line-height:1.6; color:var(--sos-warning); font-variant-numeric:tabular-nums; }
-@media(max-width:520px) {
-  .feature-profile-feature { align-items:flex-start; flex-direction:column; }
-}
 
 /* 실행 근거는 실제 행 수·판본을 먼저 요약하고, 기술 상세는 펼쳐 확인한다. */
 .execution-facts { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr)); gap:12px; }
@@ -1133,13 +1111,19 @@ input[type="range"]::-moz-range-thumb { width:12px; height:12px; border-radius:5
 .score-distribution.compact .score-distribution-chart { height:86px; }
 .score-distribution-chart :is(div.score-bin,button.score-bin:not(.tab):not(.ghost):not(.surface-button)) { position:absolute; bottom:0; height:100%; padding:0; border:0; border-radius:0; background:transparent; display:flex; align-items:end; justify-content:center; color:var(--sos-text); overflow:visible; }
 .score-distribution-chart .score-bin:not(:disabled):hover { background:var(--sos-raised); }
-.score-bin-bar { display:block; width:calc(100% - 2px); min-width:1px; background:var(--sos-chart-grid-strong); opacity:.8; border-radius:3px 3px 0 0; }
+.score-bin-bar { position:relative; display:block; width:calc(100% - 2px); min-width:1px; background:var(--sos-chart-grid-strong); opacity:.8; border-radius:3px 3px 0 0; }
 .score-bin[aria-pressed="true"] .score-bin-bar,.score-bin-bar.is-current-bin { opacity:1; background:var(--sos-accent); }
 .score-bin.is-tail .score-bin-bar { background:var(--sos-chart-threshold); opacity:.85; }
 .score-bin.is-highlighted .score-bin-bar { background:var(--sos-chart-threshold); opacity:.5; }
 .score-marker { position:absolute; top:0; bottom:0; width:2px; background:var(--sos-accent); z-index:2; pointer-events:none; }
 .score-marker.comparison { background:repeating-linear-gradient(to bottom,var(--sos-chart-third) 0 4px,transparent 4px 7px); }
 .score-marker.threshold { background:var(--sos-chart-threshold); }
+.score-distribution.with-direct-markers .score-direct-marker-band { position:absolute; z-index:3; inset:0 0 auto; height:0; pointer-events:none; margin:0; }
+.score-direct-marker { position:absolute; z-index:1; transform:translateX(-50%); color:var(--sos-sidebar); background:var(--sos-accent); font-size:var(--sos-caption-size); font-weight:700; line-height:1; padding:3px 5px; border-radius:5px; white-space:nowrap; }
+.score-direct-marker.comparison { background:var(--sos-chart-third); }
+.score-bin-scope { position:absolute; inset:auto 0 0; background:var(--sos-accent); border-radius:2px 2px 0 0; }
+.score-distribution.with-rank-scope .score-bin[aria-pressed="true"] .score-bin-bar { background:var(--sos-chart-grid-strong); box-shadow:inset 0 0 0 1px var(--sos-accent); }
+
 .score-distribution-axis { color:var(--sos-muted); display:flex; gap:6px; justify-content:space-between; font-size:var(--sos-caption-size); font-variant-numeric:tabular-nums; }
 .score-distribution-markers { display:flex; gap:6px 14px; flex-wrap:wrap; color:var(--sos-muted); font-size:var(--sos-caption-size); }
 .score-distribution-markers span { display:flex; gap:5px; align-items:center; flex-wrap:wrap; }
@@ -1264,10 +1248,16 @@ input[type="range"]::-moz-range-thumb { width:12px; height:12px; border-radius:5
 .scoring-scope-title { font-size:14px; color:var(--sos-muted); }
 .scoring-scope-title>strong { font-size:21px; color:var(--sos-text); font-variant-numeric:tabular-nums; }
 .scoring-scope-control { font-size:14px; }
-.scoring-scope-count { color:var(--sos-muted); }
-.scoring-scope-count strong { color:var(--sos-text); font-variant-numeric:tabular-nums; }
+.scoring-scope-count { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; color:var(--sos-muted); font-size:var(--sos-label-size); }
+.scoring-scope-count strong { font-size:21px; color:var(--sos-text); font-variant-numeric:tabular-nums; }
 .scoring-distribution { border:0; border-bottom:1px solid var(--sos-border); border-radius:0; padding:8px 0 12px; background:transparent; }
-.scoring-distribution .score-distribution-chart { height:104px; }
+.scoring-distribution .score-distribution-chart { height:116px; }
+.scoring-rank-controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; font-size:var(--sos-label-size); }
+.scoring-rank-custom { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.scoring-rank-custom input { width:110px; min-width:0; font-variant-numeric:tabular-nums; }
+.scoring-rank-current { color:var(--sos-muted); font-size:var(--sos-caption-size); }
+.scoring-scope-legend { display:inline-flex; align-items:center; gap:6px; color:var(--sos-muted); font-size:var(--sos-caption-size); }
+.scoring-scope-legend i { width:12px; height:8px; background:var(--sos-accent); border-radius:2px; }
 .scoring-observation-workspace { border:1px solid var(--sos-border); border-radius:8px; overflow:clip; gap:0;
   grid-template-columns:minmax(280px,.85fr) minmax(0,1.15fr); align-items:start; }
 .scoring-observation-list-panel { padding:0; border:0; border-radius:0; position:static; background:transparent; max-height:none; min-width:0; }
@@ -1283,6 +1273,7 @@ button.scoring-observation-choice[aria-pressed="true"],button.scoring-observatio
 .scoring-observation-choice:hover { background:var(--sos-raised); }
 .scoring-observation-identity { gap:3px; }
 .scoring-observation-score strong { font-variant-numeric:tabular-nums; }
+.scoring-reference-pill { color:var(--sos-chart-third); font-size:var(--sos-caption-size); }
 .observation-row-chevron { color:var(--sos-muted); }
 .scoring-observation-list > button.secondary { margin:12px; }
 .scoring-observation-detail { border:0; border-radius:0; background:var(--sos-panel); border-left:1px solid var(--sos-border); padding:18px; min-height:100%; }
@@ -1295,12 +1286,17 @@ button.scoring-observation-choice[aria-pressed="true"],button.scoring-observatio
 .analysis-complete-summary > div { flex:1 1 220px; }
 .analysis-complete-summary strong { font-size:18px; }
 .analysis-complete-summary p { color:var(--sos-muted); margin-top:4px; }
-@media(max-width:1000px) { .scoring-observation-workspace { grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); } }
-@media(max-width:720px) {
+.scoring-observation-explorer { container:scoring-investigation / inline-size; }
+@container scoring-investigation (min-width:781px) {
+  .scoring-observation-list-panel { position:sticky; top:12px; }
+  .scoring-observation-list { max-height:min(620px,calc(100dvh - 212px)); }
+}
+@container scoring-investigation (max-width:780px) {
   .scoring-observation-workspace { grid-template-columns:minmax(0,1fr); }
   .scoring-observation-detail { border-left:0; border-top:1px solid var(--sos-border); padding:15px; }
   .scoring-observation-list { max-height:360px; }
   .scoring-scope-control,.distribution-filter { gap:8px; }
+  .observation-return { display:inline-flex; margin-bottom:14px; }
 }
 
 /* 좁은 패널에서도 축 라벨이 겹치지 않는 양방향 기여도와 선택 특성 상세. */

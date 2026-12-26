@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { ArrowRight, Braces, ChevronDown, Pin, Plus, RotateCcw, Search, X, PencilLine } from "lucide-react";
 import { activityFeatureLabel, featureUnit, formatFeatureValue, groupFeatures } from "./feature-presentation";
-import { trainingFeatureRanges } from "./FeatureProfile";
+import { trainingFeatureRanges } from "./feature-reference";
 import { FeatureReferenceControl } from "./FeatureControl";
 import { WorkbenchSelect } from "./WorkbenchSelect";
 import { playgroundFieldValid } from "./ModelLabPlayground";

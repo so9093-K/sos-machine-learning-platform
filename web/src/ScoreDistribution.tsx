@@ -15,9 +15,10 @@ type Histogram = { edges: number[]; counts: number[] };
 type Marker = { label: string; shortLabel?: string; score: number; kind?: "current" | "comparison" | "threshold" };
 
 /** 동일 구간의 실제 집계와 선택 점수 위치. 마우스·키보드 모두 같은 구간을 선택한다. */
-export function ScoreDistribution({ histogram, markers = [], selectedBin, onSelect, highlightAbove, label = "점수 분포", compact = false, directMarkers = false, showCurrentContext = true, showLegend = true }: {
+export function ScoreDistribution({ histogram, markers = [], selectedBin, onSelect, highlightAbove, label = "점수 분포", compact = false, directMarkers = false, showCurrentContext = true, showLegend = true, rankRange }: {
   histogram: Histogram; markers?: Marker[]; selectedBin?: number; highlightAbove?: number; onSelect?: (bin: number) => void;
   label?: string; compact?: boolean; directMarkers?: boolean; showCurrentContext?: boolean; showLegend?: boolean;
+  rankRange?: {start:number;count:number};
 }) {
   const id = useId();
   const { edges, counts } = histogram;
@@ -28,7 +29,7 @@ export function ScoreDistribution({ histogram, markers = [], selectedBin, onSele
   const position = (score: number) => (score - min) / (max - min) * 100;
   const current = markers.find(mark => !mark.kind || mark.kind === "current");
   const currentBin = current ? histogramBinOfScore(edges, current.score) : -1;
-  return <figure className={"score-distribution" + (compact ? " compact" : "") + (directMarkers ? " with-direct-markers" : "")} aria-labelledby={id}>
+  return <figure className={"score-distribution" + (compact ? " compact" : "") + (directMarkers ? " with-direct-markers" : "") + (rankRange?" with-rank-scope":"")} aria-labelledby={id}>
     <figcaption id={id}><strong>{label}</strong><small>{counts.reduce((sum, count) => sum + count, 0).toLocaleString("ko-KR")}건</small></figcaption>
     <div className="score-distribution-chart" aria-label={label}>
     {directMarkers && markers.length > 0 && <div className="score-direct-marker-band" data-count={markers.length} aria-hidden="true">
@@ -39,9 +40,14 @@ export function ScoreDistribution({ histogram, markers = [], selectedBin, onSele
     </div>}
       {counts.map((count, i) => {
         const style = { left: position(edges[i]) + "%", width: (position(edges[i + 1]) - position(edges[i])) + "%" };
+        const binStart=histogramBinStart(counts,i);
+        const inRange=rankRange?Math.max(0,Math.min(binStart+count,rankRange.start+rankRange.count)-Math.max(binStart,rankRange.start)):0;
         const title = scoreText(edges[i]) + "–" + scoreText(edges[i + 1]) + " · " + count.toLocaleString("ko-KR") + "건" +
-          (count && onSelect ? " · 순위 " + (histogramBinStart(counts, i) + 1).toLocaleString("ko-KR") + "부터" : "");
-        const bar = <span className={"score-bin-bar" + (currentBin === i ? " is-current-bin" : "")} style={{ height: count / maxCount * 100 + "%" }} />;
+          (count && onSelect ? " · 순위 " + (binStart + 1).toLocaleString("ko-KR") + "부터" : "")+
+          (rankRange?" · 탐색 "+inRange.toLocaleString("ko-KR")+"건":"");
+        const bar = <span className={"score-bin-bar" + (!rankRange&&currentBin===i?" is-current-bin":"")} style={{ height: count / maxCount * 100 + "%" }}>
+          {count>0&&inRange>0&&<i className="score-bin-scope" style={{height:inRange/count*100+"%"}}/>}
+        </span>;
         return onSelect ? <button key={i} type="button" className="score-bin" style={style} title={title}
           aria-label={title} aria-pressed={selectedBin === i} disabled={!count} onClick={() => onSelect(i)}>{bar}</button>
           : <div key={i} className={"score-bin" + (selectedBin === i ? " is-highlighted" : highlightAbove !== undefined && edges[i] >= highlightAbove ? " is-tail" : "")} style={style} title={title}>{bar}</div>;
