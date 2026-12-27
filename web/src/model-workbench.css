@@ -117,7 +117,7 @@ button.model-selection-row+button.model-selection-row { border-top:1px solid var
   .model-selection-row .model-selection-meta { display:none; }
   .model-discovery .catalog-model-row { padding:12px; gap:8px; }
   .model-index-actions button { font-size:var(--sos-caption-size); }
-  .model-catalog-tools .wb-select-trigger { flex:1; min-width:0; }
+  .model-catalog-tools .wb-select-trigger { flex:1 1 180px; min-width:0; }
   .model-discovery .catalog-model-row .model-index-actions { grid-column:1/-1; }
 }
 .pg-compare-select { display:flex; align-items:center; gap:8px; min-width:0; flex:1; }

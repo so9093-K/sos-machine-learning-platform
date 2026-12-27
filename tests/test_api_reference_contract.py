@@ -408,6 +408,12 @@ def test_model_training_evidence_is_private_in_detail_and_offering_list(tmp_path
     assert detail["usage_description"] is None  # 비공개 그룹 설명으로 대체하지 않는다.
     page = client.get("/api/ml/offered-models", headers=headers).json()
     assert page["items"][0]["model"]["display_name"] == "제공 이름"
+    # 이전 기본 제목으로 저장된 기본 그룹도 소유자에게 모델 이름으로 표시하지 않는다.
+    model.update(registry_key="default", group_title="기본 활동 이상 탐지")
+    owner_headers = {"Authorization": "Bearer owner-token-with-at-least-32-characters"}
+    assert client.get("/api/ml/models/model", headers=owner_headers).json()["display_name"] == "제공 이름"
+    model["offering_title"] = None
+    assert client.get("/api/ml/models/model", headers=owner_headers).json()["display_name"] is None
     offering["withdrawn_at"] = model["created_at"]
     token = next(token for token, actor in actors.items() if actor.id == "consumer")
     assert client.get("/api/ml/models/model", headers={"Authorization": f"Bearer {token}"}).json()["creation_evidence_visible"] is False

@@ -38,7 +38,7 @@ function Candidates({scoringId,scope,search,selectedId,onSelect}:{
     {!loaded&&busy&&<p role="status">판정 기준 조회 중</p>}
     {error&&<div role="alert"><p>{error}</p><button type="button" className="secondary" onClick={()=>void load(list.refresh)}>다시 조회</button></div>}
     {loaded&&!list.items.length&&!error&&<p className="muted">조건에 맞는 판정 기준 없음</p>}
-    {list.items.map(item=><button type="button" key={item.policy.id} className="reuse-candidate" aria-pressed={item.policy.id===selectedId}
+    {list.items.map(item=><button type="button" key={item.policy.id} className="surface-button reuse-candidate" aria-pressed={item.policy.id===selectedId}
       onClick={()=>onSelect(item)} title={item.source.dataset_name??undefined}>
       <span className="reuse-candidate-context">
         <strong>{policySourceName(item.source)}</strong>
