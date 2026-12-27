@@ -1,4 +1,4 @@
-"""검증한 공개 데이터 원본을 가져와 분석 주제의 일반 Dataset으로 준비한다.
+"""검증한 공개 데이터 원본을 가져와 원본별 준비 규칙으로 일반 Dataset을 만든다.
 
 임의 URL은 받지 않는다. 카탈로그에 올린 원본만 고정 URL·SHA-256·이용 조건 판본으로 가져오며, 가져오기는
 사용자가 이용 조건을 확인하고 명시적으로 요청한 Job이다. 결과는 출처를 Job에 남긴 일반 Dataset이고 예제
@@ -11,21 +11,15 @@ import os
 import urllib.error
 import urllib.request
 import zipfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 
-import polars as pl
-
-from .analysis_topics import NETWORK_FLOW_FEATURES
+from .cic_ids2017 import CIC_RECIPE_VERSION, CIC_SOURCE_ID, prepare_cic_part
 from .errors import PlatformError
-from .observation_preparation import materialize_observation_ids
 
-NOT_ATTEMPTED = -1
 _CHUNK = 1_048_576
-# CICFlowMeter의 조사 문맥은 모델 특성에서 제외하지만 준비 Dataset에는 보존한다.
-_FLOW_CONTEXT = ("Flow ID", "Src IP", "Src Port", "Dst IP", "Dst Port", "Protocol")
-_OBSERVATION_ID = "sos_observation_id"
 
 
 @dataclass(frozen=True)
@@ -54,13 +48,14 @@ class PublicSource:
     recipe_version: str
     citations: tuple[str, ...]
     parts: tuple[PublicPart, ...]
+    prepare: Callable[[Path, str, Path], dict]
 
     def part(self, part_id: str) -> PublicPart | None:
         return next((item for item in self.parts if item.id == part_id), None)
 
 
 _CIC = PublicSource(
-    id="cic-ids2017-cns2022",
+    id=CIC_SOURCE_ID,
     title="CIC-IDS2017 정정판 (CNS2022)",
     summary="연구용 망에서 5일간 수집한 네트워크 흐름. 월요일은 정상 트래픽만, 화~금은 요일별 공격이 섞여 있다. "
             "원본 CICFlowMeter 추출·레이블 오류를 바로잡은 판본이다.",
@@ -71,7 +66,8 @@ _CIC = PublicSource(
     terms="연구 목적으로 공개되며 사용 시 아래 논문 인용을 요구한다. 재배포 조건은 명시되지 않았으므로 SOS는 "
           "원본을 포함하지 않고 원본 위치에서 받는다. 업무·상업 목적 사용은 원본 제공처의 조건을 따로 확인한다.",
     terms_version="2026-11-20",
-    recipe_version="2",
+    recipe_version=CIC_RECIPE_VERSION,
+    prepare=prepare_cic_part,
     citations=(
         "Sharafaldin, Habibi Lashkari, Ghorbani. Toward Generating a New Intrusion Detection Dataset and "
         "Intrusion Traffic Characterization. ICISSP 2018.",
@@ -152,67 +148,6 @@ def fetch_archive(source: PublicSource, cache_dir: Path, *, timeout: float = 60)
     return target
 
 
-def _flows(path: Path) -> pl.LazyFrame:
-    """원본 흐름 CSV. 관측 시각은 문서상 UTC이며 시간대 표기가 없어 UTC로 명시한다."""
-    frame = pl.scan_csv(path, infer_schema_length=None)
-    schema = frame.collect_schema()
-    missing = [name for name in (*NETWORK_FLOW_FEATURES, "Timestamp", "Label", "Attempted Category")
-               if name not in schema]
-    if missing:
-        raise ValueError(f"{path.name}: 필수 컬럼 없음 · {', '.join(missing[:8])}")
-    return frame.with_columns(
-        pl.col("Timestamp").str.to_datetime("%Y-%m-%d %H:%M:%S%.f", time_zone="UTC", strict=True).alias("ts"),
-        pl.col("Label").alias("attack"),
-    )
-
-
-def prepare_part(source: Path, role: str, output: Path) -> dict:
-    """원본 흐름 CSV 하나를 주제 입력 Dataset으로 바꾼다. 입력 크기와 관계없이 스트리밍으로 처리한다.
-
-    - 효과 없이 끝난 공격 시도(Attempted Category != -1)는 정상·공격 어느 쪽으로도 단정할 수 없어 뺀다.
-    - 흐름 통계의 무한값(지속 시간 0인 흐름의 초당 비율 등)은 임의의 수로 바꾸지 않고 결측으로 둔다.
-    - `train`은 정상만 허용한다. `evaluation`은 `label`(공격 1·정상 0)과 원본 레이블 `attack`을 남긴다.
-    - 제공 원본에 있는 연결 문맥과 판본에 고정된 UUID를 보존한다. 모델 입력 Feature는 그대로 유지한다.
-
-    Returns:
-        행 수·공격 유형별 수·제외한 시도·결측으로 둔 무한값 수. Job 결과와 manifest에 남긴다.
-    """
-    flows = _flows(source)
-    schema = flows.collect_schema()
-    floats = [name for name in NETWORK_FLOW_FEATURES if schema[name].is_float()]
-    attempted = pl.col("Attempted Category") != NOT_ATTEMPTED
-    stats = flows.select(
-        pl.len().alias("rows"),
-        attempted.sum().alias("excluded"),
-        *[(~pl.col(name).is_finite()).fill_null(False).sum().alias(name) for name in floats],
-    ).collect(engine="streaming").row(0, named=True)
-    kept = flows.filter(~attempted)
-    attacks = dict(kept.group_by("attack").len().sort("attack").collect(engine="streaming").iter_rows())
-    excluded = dict(flows.filter(attempted).group_by("attack").len().sort("attack")
-                    .collect(engine="streaming").iter_rows())
-    if role == "train" and (set(attacks) - {"BENIGN"} or excluded):
-        raise ValueError("학습 입력에 정상(BENIGN)이 아닌 흐름이 있습니다.")
-    finite = [
-        (pl.when(pl.col(name).is_finite()).then(pl.col(name)).otherwise(None) if name in floats
-         else pl.col(name)).alias(name)
-        for name in NETWORK_FLOW_FEATURES
-    ]
-    labels = [] if role == "train" else [
-        (pl.col("attack") != "BENIGN").cast(pl.Int8).alias("label"), pl.col("attack"),
-    ]
-    context = [name for name in _FLOW_CONTEXT if name in schema]
-    prepared = kept.select(pl.col("ts"), *labels, *finite, *context)
-    identity = materialize_observation_ids(prepared, output, column=_OBSERVATION_ID)
-    return {
-        "rows": sum(attacks.values()),
-        "observation_context_columns": context,
-        **identity,
-        "attacks": attacks,
-        "excluded_attempted": excluded,
-        "nonfinite_to_missing": {name: stats[name] for name in floats if stats[name]},
-    }
-
-
 def import_part(cache_dir: Path, spec: dict, output: Path) -> dict:
     """가져오기 Job 하나: 원본 확인 → 부분 추출 → 준비. 접수 후 카탈로그가 바뀌었으면 실행하지 않는다."""
     source = SOURCES.get(spec.get("source_id", ""))
@@ -226,7 +161,7 @@ def import_part(cache_dir: Path, spec: dict, output: Path) -> dict:
         if part.member not in bundle.namelist():
             raise PlatformError("SOS-PUBLIC-DATA-MISMATCH")
         extracted = Path(bundle.extract(part.member, directory))
-        record = prepare_part(extracted, part.role, output)
+        record = source.prepare(extracted, part.role, output)
     return {
         "dataset_name": f"{source.id}-{part.id}.parquet",
         "public_source": {

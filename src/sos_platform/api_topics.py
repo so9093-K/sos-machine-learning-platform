@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from .analysis_topics import topics
+from .production_presets import default_production
 from .security import require
 
 READ_JOB = Depends(require("job.read"))
@@ -14,8 +15,8 @@ class AnalysisTopicOut(BaseModel):
     name: str
     learning_type: str
     task_type: str
-    starter_features: list[str] = Field(description="기본 모델 생산 예시의 입력 Feature. 주제 소속 조건이 아니다")
-    starter_output_type: str = Field(description="기본 모델 생산 예시의 출력 종류. 실제 판본의 출력은 모델 조회에서 확인")
+    starter_features: list[str] = Field(description="기본 모델 생산 입력 Feature. 예시가 없으면 빈 목록")
+    starter_output_type: str | None = Field(description="기본 모델 생산 출력 종류. 예시가 없으면 null이며 실제 판본 출력과 독립적")
 
 
 def topic_router() -> APIRouter:
@@ -29,6 +30,14 @@ def topic_router() -> APIRouter:
         response_model=list[AnalysisTopicOut],
     )
     def list_topics(actor=READ_JOB):
-        return topics()
+        items = []
+        for item in topics():
+            preset = default_production(item["id"])
+            items.append({
+                **item,
+                "starter_features": list(preset.features) if preset is not None else [],
+                "starter_output_type": preset.output_type if preset is not None else None,
+            })
+        return items
 
     return router

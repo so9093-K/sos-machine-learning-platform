@@ -25,6 +25,7 @@ from urllib.parse import urlencode
 import httpx
 
 from sos_platform.ml_if_config import IsolationForestConfig
+from sos_platform.ml_outputs import ISOLATION_FOREST_OUTPUT
 
 TERMINAL = {"Succeeded", "Failed", "Cancelled"}
 PARAMS = asdict(IsolationForestConfig())
@@ -177,12 +178,23 @@ def supply(client: httpx.Client, args: argparse.Namespace, description: str) -> 
 
 def train_from_dataset(client: httpx.Client, args: argparse.Namespace, state: dict,
                        path: Path) -> str:
-    """Dataset을 등록·고정하고 주제의 입력 Feature로 SOS 학습을 요청한다."""
+    """Dataset을 등록·고정하고 지정하거나 기본 예시로 선택한 Feature로 SOS 학습을 요청한다."""
+    if not state.get("dataset_id") and "file" in state["source"] and state.get("upload_started"):
+        fail("파일 등록 응답이 확인되지 않았습니다. GET /api/datasets로 등록 상태를 확인한 뒤 "
+             "같은 --state-file과 --dataset-id로 재개하세요. 파일은 다시 전송하지 않습니다.")
+    # 기본 입력 예시가 없으면 파일을 등록하기 전에 직접 선택을 안내한다.
+    if not state.get("training_request"):
+        features = state.get("features")
+        if features is None:
+            topic = next((item for item in checked(client.get("/api/topics"))
+                          if item["id"] == state.get("topic")), None)
+            if topic is None:
+                fail(f"분석 주제를 찾을 수 없습니다: {state.get('topic')}")
+            features = topic["starter_features"]
+            if not features or topic["starter_output_type"] != ISOLATION_FOREST_OUTPUT.output_type:
+                fail("이 주제의 기본 생산 입력 예시가 없습니다. 새 --state-file과 --feature로 입력을 직접 지정하세요.")
     if not state.get("dataset_id"):
         if "file" in state["source"]:
-            if state.get("upload_started"):
-                fail("파일 등록 응답이 확인되지 않았습니다. GET /api/datasets로 등록 상태를 확인한 뒤 "
-                     "같은 --state-file과 --dataset-id로 재개하세요. 파일은 다시 전송하지 않습니다.")
             source_file = Path(state["source"]["file"])
             with source_file.open("rb") as handle:
                 state["upload_started"] = True
@@ -196,13 +208,6 @@ def train_from_dataset(client: httpx.Client, args: argparse.Namespace, state: di
     print(f"학습 Dataset · {state['dataset_id']}", flush=True)
 
     if not state.get("training_request"):
-        features = state.get("features")
-        if features is None:
-            topic = next((item for item in checked(client.get("/api/topics"))
-                          if item["id"] == state.get("topic")), None)
-            if topic is None:
-                fail(f"분석 주제를 찾을 수 없습니다: {state.get('topic')}")
-            features = topic["starter_features"]
         state["training_request"] = {
             "dataset_id": state["dataset_id"], "features": features,
             **({"topic_id": state["topic"]} if state.get("topic") else {}),

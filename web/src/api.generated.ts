@@ -1440,14 +1440,14 @@ export interface components {
             name: string;
             /**
              * Starter Features
-             * @description 기본 모델 생산 예시의 입력 Feature. 주제 소속 조건이 아니다
+             * @description 기본 모델 생산 입력 Feature. 예시가 없으면 빈 목록
              */
             starter_features: string[];
             /**
              * Starter Output Type
-             * @description 기본 모델 생산 예시의 출력 종류. 실제 판본의 출력은 모델 조회에서 확인
+             * @description 기본 모델 생산 출력 종류. 예시가 없으면 null이며 실제 판본 출력과 독립적
              */
-            starter_output_type: string;
+            starter_output_type: string | null;
             /** Task Type */
             task_type: string;
         };
