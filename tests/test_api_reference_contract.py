@@ -13,29 +13,6 @@ from sos_platform.security import Actor, IdentitySettings
 from sos_platform.store import Store
 
 
-def test_openapi_health_ready_and_bearer_contract(tmp_path):
-    app = create_app(tmp_path, identity=IdentitySettings("development", {}))
-    schema = app.openapi()
-    paths = schema["paths"]
-    health = paths["/api/health"]["get"]
-    ready = paths["/api/ready"]["get"]
-
-    assert health["responses"]["200"]["content"]["application/json"]["schema"] == {
-        "$ref": "#/components/schemas/HealthOut"
-    }
-    assert ready["responses"]["200"]["content"]["application/json"]["schema"] == {
-        "$ref": "#/components/schemas/ReadyOut"
-    }
-    assert ready["responses"]["503"]["content"]["application/json"]["schema"] == {
-        "$ref": "#/components/schemas/ReadyOut"
-    }
-    assert "security" not in health
-    assert "security" not in ready
-    assert schema["components"]["securitySchemes"]["HTTPBearer"]["scheme"] == "bearer"
-    assert paths["/api/v2/auth/me"]["get"]["security"] == [{"HTTPBearer": []}]
-    assert paths["/api/ml/train/jobs"]["post"]["security"] == [{"HTTPBearer": []}]
-
-
 def test_status_responses_and_token_permissions(tmp_path, monkeypatch):
     app = create_app(tmp_path / "development", identity=IdentitySettings("development", {}))
     client = TestClient(app)

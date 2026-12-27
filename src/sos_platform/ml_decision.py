@@ -191,9 +191,6 @@ def evaluate_scoring_policy(store, spec: dict, stage_owner: Path) -> dict:
             else "distinct_calibration_test_time_ranges" if temporal_nonoverlap
             else "different_scoring_result_disjointness_unverified"
         )
-        summary["temporal_nonoverlap_confirmed"] = temporal_nonoverlap
-        # 시간 구간 비중복은 통계적 독립성이나 공격 탐지 성능의 증명이 아니다.
-        summary["independent_validation_confirmed"] = False
     return {
         "scoring_result_id": source["id"],
         "policy_revision_id": policy_id,

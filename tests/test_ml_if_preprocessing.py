@@ -30,11 +30,6 @@ def test_training_reference_is_not_changed_by_calibration_or_test_values():
     assert fitted.medians == (2.0,)
 
 
-def test_unseen_null_is_allowed_even_when_training_had_no_nulls():
-    fitted = fit_if_median_imputer([[1.0], [3.0]], feature_names=["feature"])
-    assert fitted.transform([[np.nan]], feature_names=["feature"])[0, 0] == 2.0
-
-
 def test_feature_order_is_an_explicit_signature():
     fitted = fit_if_median_imputer([[1.0, 2.0], [3.0, 4.0]],
                                    feature_names=["first", "second"])

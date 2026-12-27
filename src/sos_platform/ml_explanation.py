@@ -190,7 +190,6 @@ def _permutation_shap_result(
     reconstructed_score = float(baseline_score + math.fsum(contributions.tolist()))
     if not np.isfinite(contributions).all() or not math.isfinite(baseline_score):
         raise ValueError("Non-finite Permutation SHAP explanation")
-    residual = saved_score - reconstructed_score
     if not math.isclose(saved_score, reconstructed_score, abs_tol=1e-7, rel_tol=1e-7):
         raise ValueError("Permutation SHAP does not reconstruct SOS anomaly score")
     return {
@@ -200,8 +199,6 @@ def _permutation_shap_result(
         "method": ExplanationMethod.SHAP.value,
         "score": saved_score,
         "baseline_score": baseline_score,
-        "reconstructed_score": reconstructed_score,
-        "additivity_residual": residual,
         "model_output": require_output_contract(model, produces=ANOMALY_SCORE_V1).score_scale,
         "baseline_source": "model_training_feature_medians_single_synthetic_row",
         "baseline_row_count": 1,

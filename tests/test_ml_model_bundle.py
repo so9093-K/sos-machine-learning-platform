@@ -207,3 +207,30 @@ def _stage_owner(store):
     results = Path(store.home) / "results"
     results.mkdir(exist_ok=True)
     return results / "job.attempt.pending.parquet"
+
+
+def test_external_model_package_without_training_statistics_can_score(monkeypatch, trained_bundle, tmp_path):
+    from sos_platform import ml_import
+    from sos_platform.ml_model_package import package_isolation_forest
+
+    store, revision, _, _, _ = trained_bundle
+    model = ml_runtime.load_model_revision(revision, store.home)
+    files = package_isolation_forest(model, feature_dtypes=revision["runtime"]["feature_dtypes"])
+
+    class Registry:
+        def get(self, endpoint, params):
+            return {"model_version": {"name": "external", "version": "1", "status": "READY"}}
+
+        def model_version_artifact(self, name, version, filename, destination, *, limit):
+            destination.write(files[filename])
+
+    monkeypatch.setattr(ml_import.MLflowSettings, "from_env", lambda: object())
+    monkeypatch.setattr(ml_import, "MLflowClient", lambda settings: Registry())
+    artifact = tmp_path / "external.skops"
+    imported = ml_import.import_registered_model({"mlflow_model": "external", "mlflow_version": "1"}, artifact)
+    assert imported["training_score_summary"] == {}
+    assert "feature_training_profile" not in imported["runtime"]
+    from sos_platform.ml_if_runtime import restore_model
+    restored = restore_model(imported, artifact)
+    values = [[np.nan, 17.0], [20.0, 1.0]]
+    np.testing.assert_array_equal(restored.score_anomalies(values), model.score_anomalies(values))

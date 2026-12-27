@@ -19,11 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
-      - name: Prepare Python
-        run: uv python install 3.12
-      - name: Install development dependencies
-        run: uv sync --locked --group dev
-      - name: Run configured product validation
+      - name: Run Python tests
         run: uv run --locked pytest -q tests
 
   web-build:
@@ -38,7 +34,7 @@ jobs:
       - name: Install web dependencies
         working-directory: web
         run: npm ci --no-audit
-      - name: Check web context and input contracts
+      - name: Check web navigation and input behavior
         working-directory: web
         run: npm run test:navigation
       - name: Build web TypeScript and Vite

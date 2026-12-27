@@ -108,7 +108,6 @@ def test_calibration_quantile_applied_unchanged_to_distinct_test(scoring_context
     assert metrics["policy_reference_relation"] == (
         "different_scoring_result_disjointness_unverified"
     )
-    assert metrics["independent_validation_confirmed"] is False
     assert "precision" not in metrics
     # Test 값 변경은 이미 생성된 정책의 임계값을 다시 산정하지 않는다.
     assert policies["policy-1"]["threshold"] == pytest.approx(0.525)
@@ -161,7 +160,6 @@ def test_same_scoring_policy_marks_reference_relation_not_independent(scoring_co
     }, _stage_owner(store))
     metrics = result["decision_metrics"]
     assert metrics["policy_reference_relation"] == "same_scoring_result"
-    assert metrics["independent_validation_confirmed"] is False
 
 
 def test_policy_is_optional_for_unlabeled_evaluation(scoring_context):
@@ -268,8 +266,6 @@ def test_pinned_temporal_calibration_and_test_are_disjoint_not_statistically_ind
     }, _stage_owner(store))
     metrics = applied["decision_metrics"]
     assert metrics["policy_reference_relation"] == "distinct_calibration_test_time_ranges"
-    assert metrics["temporal_nonoverlap_confirmed"] is True
-    assert metrics["independent_validation_confirmed"] is False
 
     test["score_summary"]["temporal_scope"]["calibration_end"] = (
         "2026-01-02T07:00:00+00:00"
@@ -279,7 +275,6 @@ def test_pinned_temporal_calibration_and_test_are_disjoint_not_statistically_ind
         "source_owner_actor": "owner-a",
         "policy_revision_id": "policy-1",
     }, _stage_owner(store))
-    assert changed["decision_metrics"]["temporal_nonoverlap_confirmed"] is False
 
 
 def _stage_owner(store):

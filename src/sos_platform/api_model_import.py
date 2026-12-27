@@ -19,8 +19,7 @@ def model_import_router(store: Store, access: ResourceAccess) -> APIRouter:
         summary="MLflow 모델 버전 연결",
         description=(
             "MLflow에 등록된 고정 모델 버전을 다시 학습하지 않고 SOS Model Revision으로 연결합니다. "
-            "Worker가 모델 패키지(sos_model.json·estimator.skops)를 검증하고 SOS Runtime에서 검증 "
-            "점수를 재현한 뒤 게시합니다. 202 Accepted는 연결 완료를 의미하지 않습니다. 진행은 "
+            "Worker가 모델 패키지(sos_model.json·estimator.skops)와 Runtime 호환성을 확인한 뒤 게시합니다. 202 Accepted는 연결 완료를 의미하지 않습니다. 진행은 "
             "`GET /api/jobs/{job_id}`로 조회하며, 성공하면 `result.model_revision_id`가 게시된 Model "
             "Revision입니다."
         ),
