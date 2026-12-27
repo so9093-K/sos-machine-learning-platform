@@ -460,6 +460,16 @@ class PolicyReviewOut(BaseModel):
     alert_rate: float
 
 
+class PolicyCalibrationSourceOut(BaseModel):
+    """기준을 산정한 분석의 데이터 문맥. 이름은 Dataset 열람 권한에 따른다."""
+
+    dataset_id: str
+    dataset_name: str | None
+    dataset_version: str
+    created_at: str
+    row_count: int
+
+
 class AppliedPolicyOut(BaseModel):
     """한 점수 결과에 적용한 판정 기준.
 
@@ -469,12 +479,27 @@ class AppliedPolicyOut(BaseModel):
     """
 
     policy: DecisionPolicyRevisionOut
+    source: PolicyCalibrationSourceOut | None = None
     review: PolicyReviewOut
     evaluation: EvaluationRevisionOut | None
 
 
 class AppliedPolicyPageOut(BaseModel):
     items: list[AppliedPolicyOut]
+    next_cursor: str | None = None
+
+
+class ReusablePolicyOut(BaseModel):
+    """현재 분석에 적용 가능한 기준. 과거 산정량과 현재 적용 결과를 섞지 않는다."""
+
+    policy: DecisionPolicyRevisionOut
+    source: PolicyCalibrationSourceOut
+    target_review: PolicyReviewOut | None
+    evaluation_id: str | None
+
+
+class ReusablePolicyPageOut(BaseModel):
+    items: list[ReusablePolicyOut]
     next_cursor: str | None = None
 
 

@@ -100,14 +100,11 @@ try {
     "/topics/network-flow-anomaly?dataset=data+one");
 
   const { evaluationPolicyId } = await vite.ssrLoadModule("/src/MLDecisionPanel.tsx");
-  assert.equal(evaluationPolicyId("", "", undefined, false), null);
-  assert.equal(evaluationPolicyId("manual", "", undefined, false), undefined);
-  assert.equal(evaluationPolicyId("manual", "a", undefined, false), undefined);
-  assert.equal(evaluationPolicyId("manual", "a", "b", false), undefined);
-  assert.equal(evaluationPolicyId("manual", " a ", "a", false), "a");
-  assert.equal(evaluationPolicyId("a", "", "a", true), undefined);
-  assert.equal(evaluationPolicyId("a", "", undefined, false), undefined);
-  assert.equal(evaluationPolicyId("a", "", "a", false), "a");
+  assert.equal(evaluationPolicyId("", undefined, false), null);
+  assert.equal(evaluationPolicyId("a", "a", true), undefined);
+  assert.equal(evaluationPolicyId("a", undefined, false), undefined);
+  assert.equal(evaluationPolicyId("a", "b", false), undefined);
+  assert.equal(evaluationPolicyId("a", "a", false), "a");
 
   const modelsPath = contextPath("ml", nextNavigationContext(sourceData, "ml"));
   assert.equal(modelsPath, "/models?dataset=data+one");

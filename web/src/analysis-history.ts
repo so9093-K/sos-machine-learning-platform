@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { request } from "./api";
 import { modelDisplayName, policyModeLabel } from "./display-format";
 import type {
-  DecisionPolicyRevision, EvaluationRevision, JobSummary, ModelEvaluation, ModelRevision, ScoringResult,
+  DecisionPolicyRevision, EvaluationRevision, JobSummary, ModelEvaluation, ModelRevision, ReusablePolicy, ScoringResult,
 } from "./types";
 
 type PolicyCondition = { mode?: unknown; alert_fraction?: unknown; threshold?: unknown };
@@ -16,6 +16,11 @@ type HistoryJob = Pick<JobSummary, "kind" | "spec">;
 /** 설정한 비율은 입력한 자릿수를 보존하고, 계산된 비율은 1% 미만도 0%로 보이지 않게 줄인다. */
 function percent(value: number, format: Intl.NumberFormatOptions = { maximumSignificantDigits: 6 }): string {
   return `${(value * 100).toLocaleString("ko-KR", format)}%`;
+}
+
+/** 산정 Dataset 이름은 권한 범위의 조회 값만 사용한다. */
+export function policySourceName(source?: Pick<ReusablePolicy["source"],"dataset_name">|null):string {
+  return source?.dataset_name || "산정 분석";
 }
 
 /** 판정 기준의 설정값. 상위 비율은 목표이며 동점이 있으면 실제 검토 비율과 다르다. */

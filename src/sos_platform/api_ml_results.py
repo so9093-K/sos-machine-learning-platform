@@ -1,6 +1,7 @@
 """모델 적용(Scoring·단일 입력)과 판정 정책·평가·설명 API."""
 
 import math
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 
@@ -22,6 +23,7 @@ from .schemas import (
     MLPolicyRequest,
     MLScoringRequest,
     ModelEvaluationPageOut,
+    ReusablePolicyPageOut,
     ScoringResultOut,
 )
 from .security import Actor, require
@@ -380,6 +382,29 @@ def ml_results_router(store: Store, access: ResourceAccess) -> APIRouter:
         rows = store.list_applied_policies(
             result_id, owner_actor=None if actor.privileged else actor.id,
             limit=limit + 1, before=decode_cursor(cursor, "판정 기준"),
+        )
+        return page_from_rows(rows, limit)
+
+    @router.get(
+        "/api/ml/scoring/results/{result_id}/reusable-policies",
+        tags=["Decision Policies"],
+        summary="재사용 가능한 판정 기준 조회",
+        description="현재 모델 판본과 점수 계약을 공유하는 열람 가능한 기준을 산정 데이터와 함께 조회합니다.",
+        response_model=ReusablePolicyPageOut,
+    )
+    def reusable_policies(
+        result_id: str, limit: int = Query(default=20, ge=1, le=50),
+        cursor: str | None = Query(default=None, max_length=512),
+        scope: Literal["all", "current", "other"] = "all",
+        search: str = Query(default="", max_length=160),
+        policy_id: str | None = Query(default=None, min_length=1, max_length=36),
+        actor: Actor = READ_JOB_DEP,
+    ):
+        target = required_scoring_result(result_id, actor)
+        rows = store.list_reusable_policies(
+            target, owner_actor=None if actor.privileged else actor.id,
+            limit=limit + 1, before=decode_cursor(cursor, "재사용 판정 기준"),
+            scope=scope, search=search, policy_id=policy_id,
         )
         return page_from_rows(rows, limit)
 

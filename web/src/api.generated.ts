@@ -993,6 +993,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ml/scoring/results/{result_id}/reusable-policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 재사용 가능한 판정 기준 조회
+         * @description 현재 모델 판본과 점수 계약을 공유하는 열람 가능한 기준을 산정 데이터와 함께 조회합니다.
+         */
+        get: operations["reusable_policies_api_ml_scoring_results__result_id__reusable_policies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ml/tracking/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -1443,6 +1463,7 @@ export interface components {
             evaluation: components["schemas"]["EvaluationRevisionOut"] | null;
             policy: components["schemas"]["DecisionPolicyRevisionOut"];
             review: components["schemas"]["PolicyReviewOut"];
+            source?: components["schemas"]["PolicyCalibrationSourceOut"] | null;
         };
         /** AppliedPolicyPageOut */
         AppliedPolicyPageOut: {
@@ -2714,6 +2735,22 @@ export interface components {
             topic_id: string | null;
         };
         /**
+         * PolicyCalibrationSourceOut
+         * @description 기준을 산정한 분석의 데이터 문맥. 이름은 Dataset 열람 권한에 따른다.
+         */
+        PolicyCalibrationSourceOut: {
+            /** Created At */
+            created_at: string;
+            /** Dataset Id */
+            dataset_id: string;
+            /** Dataset Name */
+            dataset_name: string | null;
+            /** Dataset Version */
+            dataset_version: string;
+            /** Row Count */
+            row_count: number;
+        };
+        /**
          * PolicyReviewOut
          * @description 조회한 점수 결과에 기준을 적용했을 때의 실제 검토량.
          */
@@ -3079,6 +3116,24 @@ export interface components {
              * @enum {string}
              */
             storage: "ready" | "unavailable";
+        };
+        /**
+         * ReusablePolicyOut
+         * @description 현재 분석에 적용 가능한 기준. 과거 산정량과 현재 적용 결과를 섞지 않는다.
+         */
+        ReusablePolicyOut: {
+            /** Evaluation Id */
+            evaluation_id: string | null;
+            policy: components["schemas"]["DecisionPolicyRevisionOut"];
+            source: components["schemas"]["PolicyCalibrationSourceOut"];
+            target_review: components["schemas"]["PolicyReviewOut"] | null;
+        };
+        /** ReusablePolicyPageOut */
+        ReusablePolicyPageOut: {
+            /** Items */
+            items: components["schemas"]["ReusablePolicyOut"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
         };
         /** ScoringObservationOut */
         ScoringObservationOut: {
@@ -5451,6 +5506,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AppliedPolicyPageOut"];
+                };
+            };
+            /** @description Structured API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemOut"];
+                };
+            };
+        };
+    };
+    reusable_policies_api_ml_scoring_results__result_id__reusable_policies_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+                scope?: "all" | "current" | "other";
+                search?: string;
+                policy_id?: string | null;
+            };
+            header?: never;
+            path: {
+                result_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReusablePolicyPageOut"];
                 };
             };
             /** @description Structured API error */

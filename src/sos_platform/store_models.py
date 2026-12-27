@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from sqlalchemy import bindparam, text
 
 from .errors import ERRORS, InvalidRequestError
+from .ml_policy_contract import require_matching_score_contract
 from .model_use import GROUP_ARCHIVED, GROUP_JOIN, USABLE_SQL, locked_model, use_blocked
 from .store_administration import now
 
@@ -15,6 +16,27 @@ MODEL_DISPLAY_FIELDS = (
     "g.title AS group_title, g.description AS group_description, "
     "o.title AS offering_title, o.description AS offering_description"
 )
+
+
+POLICY_SOURCE_FIELDS = (
+    "s.dataset_id AS ref_dataset_id, s.dataset_version AS ref_dataset_version, "
+    "s.created_at AS ref_created_at, s.row_count AS ref_row_count, d.name AS ref_dataset_name"
+)
+
+
+def _policy_source(row: Mapping) -> dict | None:
+    """보정 결과를 읽을 수 있을 때만 산정 문맥을 표시한다."""
+    if row.get("ref_dataset_id") is None:
+        return None
+    return {"dataset_id": row["ref_dataset_id"], "dataset_name": row["ref_dataset_name"],
+            "dataset_version": row["ref_dataset_version"], "created_at": row["ref_created_at"],
+            "row_count": row["ref_row_count"]}
+
+
+def _policy_item(row: Mapping) -> dict:
+    item = {key: value for key, value in row.items() if not key.startswith("ref_")}
+    item["decision_summary"] = json.loads(item["decision_summary"])
+    return item
 
 
 class ModelOfferingUnavailable(Exception):
@@ -27,6 +49,23 @@ def _evaluation_item(row) -> dict:
         if item[field] is not None:
             item[field] = json.loads(item[field])
     return item
+
+
+def _latest_policy_evaluations(db, scoring_result_id: str, policy_ids: list[str], owner_actor: str | None) -> dict:
+    """현재 평가 대상의 기준별 최신 평가. 산정 Dataset의 다른 평가를 가져오지 않는다."""
+    if not policy_ids:
+        return {}
+    owned = "" if owner_actor is None else " AND owner_actor=:owner"
+    rows = db.execute(text(
+        "SELECT * FROM (SELECT e.*,ROW_NUMBER() OVER (PARTITION BY policy_revision_id "
+        "ORDER BY created_at DESC,id DESC) AS recency FROM evaluation_revisions e "
+        "WHERE scoring_result_id=:scoring AND policy_revision_id IN :policies" + owned
+        + ") latest WHERE recency=1"
+    ).bindparams(bindparam("policies", expanding=True)), {
+        "scoring": scoring_result_id, "policies": policy_ids,
+        **({} if owner_actor is None else {"owner": owner_actor}),
+    }).mappings().all()
+    return {row["policy_revision_id"]: _evaluation_item(row) for row in rows}
 
 
 def _model_evaluation_item(row) -> dict:
@@ -350,33 +389,97 @@ class ModelStoreMixin:
             older = " AND (created_at,id) < (:created_at,:id)"
             params.update(before)
         with self.connection() as db:
+            source_owned = "" if owner_actor is None else " AND s.owner_actor=:owner"
+            dataset_owned = "" if owner_actor is None else " AND d.owner_actor=:owner"
             policies = db.execute(text(
+                f"SELECT p.*, {POLICY_SOURCE_FIELDS} FROM ("
                 "SELECT * FROM decision_policy_revisions WHERE id IN ("
                 "SELECT id FROM decision_policy_revisions WHERE scoring_result_id=:scoring "
                 "UNION SELECT policy_revision_id FROM evaluation_revisions "
                 "WHERE scoring_result_id=:scoring AND policy_revision_id IS NOT NULL" + owned + ")"
-                + owned + older + " ORDER BY created_at DESC,id DESC LIMIT :limit"
+                + owned + older + " ORDER BY created_at DESC,id DESC LIMIT :limit) p "
+                "LEFT JOIN scoring_results s ON s.id=p.scoring_result_id" + source_owned
+                + " LEFT JOIN datasets d ON d.id=s.dataset_id" + dataset_owned
+                + " ORDER BY p.created_at DESC,p.id DESC"
             ), params).mappings().all()
-            evaluations = db.execute(text(
-                "SELECT * FROM (SELECT e.*,ROW_NUMBER() OVER (PARTITION BY policy_revision_id "
-                "ORDER BY created_at DESC,id DESC) AS recency FROM evaluation_revisions e "
-                "WHERE scoring_result_id=:scoring AND policy_revision_id IN :policies" + owned
-                + ") latest WHERE recency=1"
-            ).bindparams(bindparam("policies", expanding=True)), {
-                "scoring": scoring_result_id, "policies": [row["id"] for row in policies],
-                **({} if owner_actor is None else {"owner": owner_actor}),
-            }).mappings().all() if policies else []
-        latest = {row["policy_revision_id"]: _evaluation_item(row) for row in evaluations}
+            latest = _latest_policy_evaluations(db, scoring_result_id, [row["id"] for row in policies], owner_actor)
         items = []
         for row in policies:
-            policy = {**row, "decision_summary": json.loads(row["decision_summary"])}
+            policy = _policy_item(row)
             evaluation = latest.get(policy["id"])
             items.append({
                 "id": policy["id"], "created_at": policy["created_at"],
-                "policy": policy, "evaluation": evaluation,
+                "policy": policy, "evaluation": evaluation, "source": _policy_source(row),
                 "review": evaluation["decision_metrics"] if evaluation else policy["decision_summary"],
             })
         return items
+
+    def list_reusable_policies(
+        self, target: dict, *, owner_actor: str | None, limit: int, before: dict | None = None,
+        scope: str = "all", search: str = "", policy_id: str | None = None,
+    ) -> list[dict]:
+        """조회 가능한 보정 결과와 기준 중 현재 점수 계약에 맞는 항목을 반환한다.
+
+        모델 ID는 후보의 조회 범위를 줄이는 조건이다. 실제 적합성은 평가 접수·실행의 동일 함수로
+        판정하고, 적합한 항목을 채운 뒤 페이지를 자른다. Dataset 이름은 원본 열람 권한이 있을 때만 제공한다.
+        """
+        filters = ["s.model_revision_id=:model"]
+        params = {"model": target["model_revision_id"]}
+        dataset_join = "LEFT JOIN datasets d ON d.id=s.dataset_id"
+        if owner_actor is not None:
+            filters.extend(["p.owner_actor=:owner", "s.owner_actor=:owner"])
+            dataset_join += " AND d.owner_actor=:owner"
+            params["owner"] = owner_actor
+        if scope != "all":
+            filters.append("s.id = :target" if scope == "current" else "s.id <> :target")
+            params["target"] = target["id"]
+        if policy_id:
+            filters.append("p.id=:policy")
+            params["policy"] = policy_id
+        if search.strip():
+            filters.append("LOWER(d.name) LIKE :search ESCAPE '!'")
+            escaped = search.strip().lower().replace("!", "!!").replace("%", "!%").replace("_", "!_")
+            params["search"] = "%" + escaped + "%"
+        rows = []
+        cursor = before
+        batch = max(limit, 50)
+        with self.connection() as db:
+            while len(rows) < limit:
+                page_filters = filters + (["(p.created_at,p.id) < (:created_at,:id)"] if cursor else [])
+                candidates = db.execute(text(
+                    "SELECT p.*, s.model_revision_id AS ref_model, s.score_direction AS ref_direction, "
+                    "s.feature_names AS ref_features, s.score_summary AS ref_summary, "
+                    f"{POLICY_SOURCE_FIELDS} "
+                    "FROM decision_policy_revisions p JOIN scoring_results s ON s.id=p.scoring_result_id "
+                    + dataset_join + " WHERE " + " AND ".join(page_filters)
+                    + " ORDER BY p.created_at DESC,p.id DESC LIMIT :batch"
+                ), {**params, **(cursor or {}), "batch": batch}).mappings().all()
+                for row in candidates:
+                    reference = {"model_revision_id": row["ref_model"], "score_direction": row["ref_direction"],
+                                 "feature_names": json.loads(row["ref_features"]),
+                                 "score_summary": json.loads(row["ref_summary"])}
+                    try:
+                        require_matching_score_contract(reference, target)
+                    except ValueError:
+                        continue
+                    policy = _policy_item(row)
+                    rows.append({
+                        "id": policy["id"], "created_at": policy["created_at"], "policy": policy,
+                        "source": _policy_source(row),
+                    })
+                    if len(rows) == limit:
+                        break
+                if len(candidates) < batch or len(rows) == limit:
+                    break
+                cursor = {"id": candidates[-1]["id"], "created_at": candidates[-1]["created_at"]}
+            latest = _latest_policy_evaluations(db, target["id"], [item["id"] for item in rows], owner_actor)
+        for item in rows:
+            evaluation = latest.get(item["id"])
+            same = item["policy"]["scoring_result_id"] == target["id"]
+            item["target_review"] = (evaluation["decision_metrics"] if evaluation
+                                     else item["policy"]["decision_summary"] if same else None)
+            item["evaluation_id"] = evaluation["id"] if evaluation else None
+        return rows
 
     def get_evaluation_revision(self, revision_id: str) -> dict | None:
         """평가 조건·레이블 커버리지·지표의 불변 근거."""

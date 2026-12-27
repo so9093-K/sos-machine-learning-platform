@@ -37,6 +37,12 @@ def validate_policy_for_scoring(
         raise ValueError("Decision Policy calibration source is unavailable")
     if expected_reference_owner is not None and reference["owner_actor"] != expected_reference_owner:
         raise ValueError("Decision Policy calibration owner changed")
+    require_matching_score_contract(reference, target)
+    return reference
+
+
+def require_matching_score_contract(reference: dict, target: dict) -> None:
+    """조회·접수·실행에서 동일 판본과 점수 계약을 판정하는 정본."""
     if reference["model_revision_id"] != target["model_revision_id"]:
         raise ValueError("Decision Policy requires the same Model Revision")
     if reference["score_direction"] != target["score_direction"]:
@@ -45,4 +51,3 @@ def validate_policy_for_scoring(
         raise ValueError("Decision Policy feature signature differs from target")
     if reference["score_summary"].get("score_scale") != target["score_summary"].get("score_scale"):
         raise ValueError("Decision Policy score scale differs from target")
-    return reference

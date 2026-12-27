@@ -406,7 +406,7 @@ export function DecisionWorkspace({ view, preferredScoringId, preferredFraction,
   onOpenResource, onScoringSelected, onNavigate, onEvaluatePolicy, datasets = [] }: {
   view: Exclude<DecisionView, "explanation">; preferredScoringId: string; datasets?: Dataset[];
   preferredFraction?: number; preferredPolicyId?: string;
-  onEvaluatePolicy: (scoringId:string,policyId:string)=>void;
+  onEvaluatePolicy: (scoringId:string,policyId?:string)=>void;
   canRun: boolean; canCancel: boolean; onOpenResource: OpenResource;
   onScoringSelected: (id: string) => void;
   onNavigate: (tab: "scoring") => void;
@@ -456,11 +456,13 @@ export function DecisionWorkspace({ view, preferredScoringId, preferredFraction,
   })();
   const config = resultConfig[view];
   const currentScoring = scoring?.id === preferredScoringId ? scoring : null;
+  const listedDatasetName=datasets.find(d=>d.id===currentScoring?.dataset_id)?.name;
+  const selectedDatasetName=useDatasetName(listedDatasetName?null:currentScoring?.dataset_id);
   const relevantHistory = preferredScoringId ? history.items.filter(job => job.spec.scoring_result_id === preferredScoringId) : history.items;
   return <div className="ml-resource-workspace">
     <section className="panel result-context">
       {currentScoring ? <div className="result-context-head">
-        <div><h2>{datasets.find(d => d.id === currentScoring.dataset_id)?.name ?? "선택한 분석 결과"}</h2>
+        <div><h2>{listedDatasetName || selectedDatasetName || "선택한 분석 결과"}</h2>
           <p className="muted">{modelName(currentScoring.model_revision_id)} · {currentScoring.row_count.toLocaleString("ko-KR")}건 · {formatRecordedAt(currentScoring.created_at)}</p></div>
         <div className="actions"><button className="ghost" onClick={() => onOpenResource("scoring", currentScoring.id)}>분석 결과 →</button>
           <button className="secondary" aria-expanded={showSelection} onClick={() => setShowSelection(value => !value)}>{showSelection ? "선택 닫기" : "다른 결과 선택"}</button></div>
