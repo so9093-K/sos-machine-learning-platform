@@ -147,8 +147,7 @@ export function MLResourceDetail({ kind, id, onNavigateResult, onOpenResource, o
   const current = state?.key === key ? state : null;
   const loaded = current?.data as Partial<ModelRevision> | null | undefined;
   const modelOffering = useModelOffering(kind === "model" ? id : null);
-  const modelOwned = modelOffering.offering?.owned ?? false;
-  const canReadCreation = modelOwned || isAdministrator;
+  const canReadCreation = loaded?.creation_evidence_visible === true;
   // 제공받은 모델의 학습 Dataset은 소유자 전용이므로 조회하지 않는다.
   const sourceDatasetId = loaded && "dataset_id" in loaded ? loaded.dataset_id : null;
   const datasetName = useDatasetName(kind === "scoring" || (kind === "model" && canReadCreation)
@@ -177,7 +176,7 @@ export function MLResourceDetail({ kind, id, onNavigateResult, onOpenResource, o
     {kind === "model" && <ModelDetail key={id} model={data as ModelRevision} topics={topics}
       offeringState={modelOffering} datasetName={canReadCreation ? datasetName || null : null}
       onModelUpdated={model => setState(previous => previous?.key === key ? { ...previous, data: model } : previous)}
-      canReadCreation={canReadCreation} canRun={canRun} canManageModel={canManageModel} isAdministrator={isAdministrator}
+      canRun={canRun} canManageModel={canManageModel} isAdministrator={isAdministrator}
       onTryModel={onTryModel} onScoring={onScoring} onOpenResource={onOpenResource}
       onOpenCatalog={onOpenModelCatalog} onOpenServing={onOpenServing} />}
     {kind === "scoring" && (() => {

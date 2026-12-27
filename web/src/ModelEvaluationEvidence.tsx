@@ -86,9 +86,9 @@ function EvaluationEvidenceDetails({ modelId, evaluation, onOpenResource }: {
 }
 
 /** 목록 진입·새로고침에서도 모델의 기존 평가를 소유권 범위 안에서 조회한다. */
-export function ModelEvaluationEvidence({ modelId, onOpenResource, supplierEvidenceVisible }: {
+export function ModelEvaluationEvidence({ modelId, onOpenResource, isAdministrator }: {
   modelId: string; onOpenResource: (kind: MLResourceKind, id: string) => void;
-  supplierEvidenceVisible: boolean | null;
+  isAdministrator: boolean;
 }) {
   const [cursor, setCursor] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
@@ -108,7 +108,7 @@ export function ModelEvaluationEvidence({ modelId, onOpenResource, supplierEvide
   const selected = page?.items.find(item => item.id === selectedId);
   return <section className="md-model-evaluations" aria-label="모델 평가 이력">
     <div className="md-section-title"><div><h3>평가 이력</h3>
-      <p>{supplierEvidenceVisible === false ? "내 평가 기록" : "접근 가능한 평가 기록"}</p></div></div>
+      <p>{isAdministrator ? "전체 평가 기록" : "내 평가 기록"}</p></div></div>
     {!current && <p role="status" className="muted">평가 목록 조회 중</p>}
     {current?.error && <EvidenceFailure error={current.error} onRetry={() => setRevision(value => value + 1)} />}
     {page && <>

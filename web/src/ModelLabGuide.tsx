@@ -6,6 +6,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { formatError, request } from "./api";
 import { modelLabTree, type ModelLabTree } from "./ModelLabTaxonomy";
+import { learningTypeLabel, taskTypeLabel } from "./display-format";
 import type { AnalysisTopic } from "./types";
 import { ArrowRight } from "lucide-react";
 import "./model-workbench.css";
@@ -13,7 +14,6 @@ import "./model-workbench.css";
 type Point = readonly [number, number];
 type GuideItem = { title: string; text: string };
 type Guide = {
-  title: string;
   summary: string;
   uses: GuideItem[];
   reading?: GuideItem[];
@@ -26,9 +26,8 @@ type TopicInput = {
   steps?: GuideItem[];
 };
 
-export const learningTypeGuides: Record<string, Guide> = {
+const learningTypeGuides: Record<string, Guide> = {
   unsupervised: {
-    title: "비지도 학습",
     summary: "데이터의 반복 패턴, 유사 관측 그룹 및 이례적인 관측 탐색",
     uses: [
       { title: "비레이블 데이터", text: "레이블 수집이 제한적인 데이터의 구조 및 변화 탐색." },
@@ -38,26 +37,25 @@ export const learningTypeGuides: Record<string, Guide> = {
   },
 };
 
-export const taskGuides: Record<string, Guide> = {
+const taskGuides: Record<string, Guide> = {
   anomaly_detection: {
-    title: "이상 탐지",
-    summary: "평소 데이터의 패턴을 학습하고, 그 패턴에서 벗어난 관측일수록 높은 점수를 줍니다.",
+    summary: "평소와 다른 관측이나 변화를 탐색하고 조사 대상을 선별하는 분석 과제",
     uses: [
-      { title: "검토 우선순위", text: "점수가 높은 관측부터 확인해 한정된 검토 시간을 집중합니다." },
-      { title: "변화 모니터링", text: "같은 모델로 주기적으로 점수를 계산해 높은 점수가 늘어나는지 지켜봅니다." },
-      { title: "판정 기준 운영", text: "점수 분포를 보고 검토 대상으로 삼을 기준을 정해 같은 기준으로 반복 적용합니다." },
+      { title: "검토 우선순위", text: "이상 점수 기반 모델의 경우 높은 점수의 관측부터 확인해 검토 시간을 집중합니다." },
+      { title: "변화 모니터링", text: "동일 모델에서 주기적으로 계산한 결과의 변화 추이를 비교합니다." },
+      { title: "판정 기준 운영", text: "모델 출력에 맞는 기준을 정해 반복 적용하고 검토량을 조절합니다." },
     ],
     reading: [
       { title: "상대적 순위", text: "동일 모델의 이상 점수에 따른 상대적 이례성 순위. 판정 기준 적용 시 검토 대상 선별." },
-      { title: "높은 점수의 입력 특성", text: "높은 점수의 관측에서 어떤 값이 학습 기준과 달랐는지 비교하고 기여도를 계산합니다." },
+      { title: "높은 점수의 입력 특성", text: "이상 점수와 입력의 참고 분포를 비교합니다. 기여도는 해당 모델이 지원하는 경우 계산합니다." },
       { title: "새로운 정상 변화", text: "학습 데이터에 없던 정상적인 변화도 평소와 다르면 높은 점수를 받습니다." },
     ],
   },
 };
 
-export const topicGuides: Record<string, Omit<Guide, "title"> & { input: TopicInput;
+export const topicGuides: Record<string, Guide & { input: TopicInput;
   /** 이 주제의 데이터 분석 활용 예시. */
-  publicData?: string }> = {
+  analysisExample?: string }> = {
   activity_anomaly: {
     summary: "사용자·호스트의 활동 집계에서 평소와 다른 패턴을 찾아 먼저 살펴볼 대상을 좁힙니다.",
     uses: [
@@ -66,19 +64,19 @@ export const topicGuides: Record<string, Omit<Guide, "title"> & { input: TopicIn
       { title: "운영 연동", text: "같은 입력을 API로 보내 정기 점검이나 알림 우선순위에 점수를 활용합니다." },
     ],
     input: {
-      summary: "입력: 사용자·호스트 단위 숫자형 활동 집계. 각 모델의 특성 이름과 자료형을 사용합니다. 컬럼 순서 자유, 관측 시각 선택. 원시 로그의 활동 집계는 입력 준비 단계에 해당합니다.",
+      summary: "기본 예시: 사용자·호스트 단위 숫자형 활동 집계. 각 모델의 특성 이름과 자료형을 사용합니다. 컬럼 순서 자유, 관측 시각 선택. 원시 로그의 활동 집계는 입력 준비 단계에 해당합니다.",
     },
   },
   network_flow_anomaly: {
     summary: "연결 단위 흐름 통계에서 평소 트래픽과 다른 흐름을 찾아 먼저 검토할 연결을 좁힙니다.",
-    publicData: "흐름 데이터의 이상 점수 분포, 검토 우선순위 및 레이블 기반 평가",
+    analysisExample: "흐름 데이터의 이상 점수 분포, 검토 우선순위 및 레이블 기반 평가",
     uses: [
       { title: "검토 대상 선별", text: "하루 수십만 개의 흐름 중 평소 트래픽과 가장 다른 흐름부터 확인합니다." },
       { title: "평소와의 차이 확인", text: "패킷 길이·도착 간격·TCP 플래그 중 어떤 값이 학습 기준과 달랐는지 흐름별로 비교합니다." },
       { title: "검토 기준 설정", text: "현재 네트워크에서 감당할 수 있는 검토량에 맞춰 점수가 높은 연결부터 확인합니다." },
     ],
     input: {
-      summary: "입력: 흐름 추출 도구의 연결별 숫자형 통계 특성. 원본 헤더 이름 사용. 흐름 ID·IP·포트·프로토콜·관측 시각은 부가 정보입니다. PCAP의 흐름 추출은 입력 준비 단계에 해당합니다.",
+      summary: "기본 예시: 흐름 추출 도구의 연결별 숫자형 통계 특성. 원본 헤더 이름 사용. 흐름 ID·IP·포트·프로토콜·관측 시각은 부가 정보입니다. PCAP의 흐름 추출은 입력 준비 단계에 해당합니다.",
       steps: [
         { title: "1. 흐름 통계 생성", text: "PCAP을 연결 단위 통계로 변환합니다. 선택한 모델의 상세에서 학습 데이터에 사용된 흐름 추출 도구와 설정을 확인하고 같은 의미의 특성을 만듭니다." },
         { title: "2. 데이터 등록 및 확인", text: "CSV를 등록하면 입력 조건과 이름·자료형을 대조합니다. 이름·자료형만 다르면 데이터 준비에서 맞출 수 있습니다." },
@@ -89,7 +87,17 @@ export const topicGuides: Record<string, Omit<Guide, "title"> & { input: TopicIn
   },
 };
 
-/** 분석 주제 카탈로그. 제공 분류와 주제의 입력·출력 계약을 함께 확인한다.
+/** 주제 자체의 활용 안내. 모델 판본의 설명이나 입출력 계약으로 사용하지 않는다. */
+export function analysisTopicGuide(topic: Pick<AnalysisTopic, "id" | "task_type">): Guide | undefined {
+  return Object.hasOwn(topicGuides, topic.id) ? topicGuides[topic.id]
+    : Object.hasOwn(taskGuides, topic.task_type) ? taskGuides[topic.task_type] : undefined;
+}
+
+export function analysisTopicSummary(topic: Pick<AnalysisTopic, "id" | "task_type">): string {
+  return analysisTopicGuide(topic)?.summary ?? "분석 목적에 맞는 모델과 활용 방법";
+}
+
+/** 분석 주제 카탈로그. 제공 분류와 기본 생산 예시를 함께 확인한다.
  *
  *  enabled가 거짓이면(주제를 쓰지 않는 계정) 요청하지 않아 불필요한 접근 거부를 만들지 않는다.
  */
@@ -120,9 +128,9 @@ export function TaxonomyTrail({ learningType, task, links, currentPage = true }:
   learningType?: string; task?: string; links: TaxonomyLinks; currentPage?: boolean;
 }) {
   const steps: Array<{ key: string; label: string; open?: () => void }> = [];
-  if (learningType) steps.push({ key: "learning", label: learningTypeGuides[learningType]?.title ?? learningType,
+  if (learningType) steps.push({ key: "learning", label: learningTypeLabel(learningType),
     open: () => links.onOpenLearningType(learningType) });
-  if (task) steps.push({ key: "task", label: taskGuides[task]?.title ?? task, open: () => links.onOpenTask(task) });
+  if (task) steps.push({ key: "task", label: taskTypeLabel(task), open: () => links.onOpenTask(task) });
   return <nav className="taxonomy-trail" aria-label="분류 경로">
     <ol>{steps.map((step, index) => <li key={step.key}>
       {(index < steps.length - 1 || !currentPage) && step.open
@@ -150,9 +158,10 @@ function CatalogState({ error, loading, onRetry }: { error: string; loading: boo
 
 /** 학습 유형 소개. 개요·도식과 SOS가 지원하는 분석 과제를 보여준다. */
 export function LearningTypePage({ id, links, catalog }: { id: string; links: TaxonomyLinks; catalog: ReturnType<typeof useTopicCatalog> }) {
-  const guide = learningTypeGuides[id];
-  const tasks = catalog.tree.find(item => item.id === id)?.tasks ?? [];
-  if (catalog.items && !tasks.length && !guide) return <section className="panel"><h2>알 수 없는 학습 유형</h2>
+  const learning = catalog.tree.find(item => item.id === id);
+  const guide = learning ? learningTypeGuides[id] : undefined;
+  const tasks = learning?.tasks ?? [];
+  if (catalog.items && !learning) return <section className="panel"><h2>알 수 없는 학습 유형</h2>
     <p className="muted">요청한 학습 유형을 찾을 수 없습니다. 왼쪽 메뉴에서 다시 선택하세요.</p></section>;
   return <div className="guide-page">
     {guide && <p className="guide-lead">{guide.summary}</p>}
@@ -162,7 +171,7 @@ export function LearningTypePage({ id, links, catalog }: { id: string; links: Ta
       {catalog.items && tasks.length === 0 && <p className="muted">지원하는 분석 과제가 없습니다.</p>}
       <div className="guide-choices">{tasks.map(task => <button key={task.id} type="button"
         className="surface-button guide-choice" onClick={() => links.onOpenTask(task.id)}>
-        <span><strong>{taskGuides[task.id]?.title ?? task.label}</strong><small>{taskGuides[task.id]?.summary}</small>
+        <span><strong>{task.label}</strong><small>{taskGuides[task.id]?.summary}</small>
           <small>{task.topics.map(topic => topic.name).join(" · ")}</small></span><ArrowRight size={18} aria-hidden="true" />
       </button>)}</div>
     </section>
@@ -174,10 +183,11 @@ export function LearningTypePage({ id, links, catalog }: { id: string; links: Ta
 
 /** 분석 과제 소개. 원리 도식·활용·결과 해석과 모델을 적용할 주제로 연결한다. */
 export function AnalysisTaskPage({ id, links, catalog }: { id: string; links: TaxonomyLinks; catalog: ReturnType<typeof useTopicCatalog> }) {
-  const guide = taskGuides[id];
   const learning = catalog.tree.find(item => item.tasks.some(task => task.id === id));
-  const topics = learning?.tasks.find(task => task.id === id)?.topics ?? [];
-  if (catalog.items && !topics.length && !guide) return <section className="panel"><h2>알 수 없는 분석 과제</h2>
+  const task = learning?.tasks.find(item => item.id === id);
+  const guide = task ? taskGuides[id] : undefined;
+  const topics = task?.topics ?? [];
+  if (catalog.items && !task) return <section className="panel"><h2>알 수 없는 분석 과제</h2>
     <p className="muted">요청한 분석 과제를 찾을 수 없습니다. 왼쪽 메뉴에서 다시 선택하세요.</p></section>;
   return <div className="guide-page">
     {learning && <TaxonomyTrail learningType={learning.id} task={id} links={links} />}
@@ -188,14 +198,14 @@ export function AnalysisTaskPage({ id, links, catalog }: { id: string; links: Ta
       {catalog.items && topics.length === 0 && <p className="muted">지원하는 분석 주제가 없습니다.</p>}
       <div className="guide-choices">{topics.map(topic => <button key={topic.id} type="button"
         className="surface-button guide-choice" onClick={() => links.onOpenTopic(topic.id)}>
-        <span><strong>{topic.name}</strong><small>{topicGuides[topic.id]?.summary}</small><small>Playground</small></span>
+        <span><strong>{topic.name}</strong><small>{analysisTopicSummary(topic)}</small><small>Playground</small></span>
         <ArrowRight size={18} aria-hidden="true" />
       </button>)}</div>
     </section>
     {guide && <details className="guide-reference"><summary>분석 원리 및 활용 방법</summary>
       {id === "anomaly_detection" && <AnomalyDiagram />}
       <GuideCards heading="활용 방법" items={guide.uses} />
-      {guide.reading && <GuideCards heading="결과 해석" items={guide.reading} />}
+      {guide.reading && <GuideCards heading="이상 점수 기반 결과 해석 예시" items={guide.reading} />}
     </details>}
   </div>;
 }

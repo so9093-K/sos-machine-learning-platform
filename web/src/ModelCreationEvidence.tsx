@@ -1,4 +1,4 @@
-import { algorithmLabel, formatRecordedAt, modelVersionLabel } from "./display-format";
+import { algorithmLabel, modelLifecycleLabel, formatRecordedAt, modelVersionLabel } from "./display-format";
 import type { ModelRevision } from "./types";
 
 function recordedRows(value: unknown): string {
@@ -82,12 +82,11 @@ function ModelTrainingInput({ model }: { model: ModelRevision }) {
 }
 
 /** 모델의 공개 메타데이터와 권한이 있는 학습 기록을 분리한다. */
-export function ModelCreationEvidence({ model, datasetName, canReadCreation = model.creation_evidence_visible }: {
+export function ModelCreationEvidence({ model, datasetName }: {
   model: ModelRevision;
   datasetName: string | null;
-  canReadCreation?: boolean;
 }) {
-  const creation = canReadCreation && model.creation_evidence_visible ? model : null;
+  const creation = model.creation_evidence_visible ? model : null;
   const imported = creation ? modelImportSource(creation) : null;
   const runtime = model.runtime;
   const libraries = Object.entries(runtime).filter(([key,value]) =>
@@ -101,7 +100,7 @@ export function ModelCreationEvidence({ model, datasetName, canReadCreation = mo
       <div><dt>생성 시각</dt><dd>{formatRecordedAt(model.created_at)}</dd></div>
       <div><dt>생산 방식</dt><dd>{model.source_kind==="mlflow_registry" ? "외부 모델 연결" : "SOS 학습"}</dd></div>
       <div><dt>모델 등록 버전</dt><dd>{model.registry_version ? "v"+model.registry_version : "미등록"}</dd></div>
-      <div><dt>모델 상태</dt><dd>{model.lifecycle_state==="Deleted" ? "삭제됨" : model.lifecycle_state==="Deleting" ? "삭제 중" : model.archived_at || model.group_archived_at ? "보관됨" : "활성"}</dd></div>
+      <div><dt>모델 상태</dt><dd>{modelLifecycleLabel(model)}</dd></div>
     </dl>
     {creation && <>
       <section className="md-record-section">

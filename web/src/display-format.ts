@@ -1,4 +1,5 @@
 /** API 식별자·엔진 표기를 사용자 화면 표기와 분리한다. 원본 값은 title 등 기술 근거로 남긴다. */
+import type { ModelRevision } from "./types";
 
 const jobStatusLabels: Record<string, string> = {
   Queued: "대기 중", Running: "진행 중", Succeeded: "완료", Failed: "실패", Cancelled: "취소됨",
@@ -44,6 +45,48 @@ export function roleCandidateLabel(role: string, basis: string): string {
 export function formatRecordedAt(value: string): string {
   const time = Date.parse(value);
   return Number.isNaN(time) ? value : new Date(time).toLocaleString("ko-KR");
+}
+
+const learningTypeLabels: Record<string, string> = { unsupervised: "비지도 학습" };
+const taskTypeLabels: Record<string, string> = { anomaly_detection: "이상 탐지" };
+const ANOMALY_SCORE_OUTPUT = "anomaly_score_v1";
+const outputTypeLabels: Record<string, string> = { [ANOMALY_SCORE_OUTPUT]: "관측별 이상 점수" };
+
+export function learningTypeLabel(id: string): string {
+  return Object.hasOwn(learningTypeLabels, id) ? learningTypeLabels[id] : id;
+}
+export function taskTypeLabel(id: string): string {
+  return Object.hasOwn(taskTypeLabels, id) ? taskTypeLabels[id] : id;
+}
+
+/** 출력 표현은 주제의 기본 예시가 아니라 선택한 모델 판본의 출력 계약을 따른다. */
+export function isAnomalyScoreOutput(outputType: string): boolean {
+  return outputType === ANOMALY_SCORE_OUTPUT;
+}
+export function modelOutputLabel(outputType: string): string {
+  return Object.hasOwn(outputTypeLabels, outputType) ? outputTypeLabels[outputType] : outputType;
+}
+
+type ModelOutput = Pick<ModelRevision, "output_type" | "runtime">;
+export function modelOutputSummary(model: ModelOutput): string {
+  if (!isAnomalyScoreOutput(model.output_type)) return "출력 형식 · " + modelOutputLabel(model.output_type);
+  const output = model.runtime.output;
+  const direction = output && typeof output === "object" && "score_direction" in output
+    ? output.score_direction : null;
+  const directionLabel = typeof direction === "string" && Object.hasOwn(scoreDirectionLabels, direction)
+    ? scoreDirectionLabels[direction] : undefined;
+  return "관측당 이상 점수 1개" + (directionLabel ? " · " + directionLabel : "");
+}
+
+/** 활용 목적 미지정 판본은 주제의 활용 안내로 대체하지 않고 실제 출력만 소개한다. */
+export function modelUsageSummary(model: ModelOutput & Pick<ModelRevision, "usage_description">): string {
+  return model.usage_description?.trim() || modelOutputSummary(model);
+}
+
+export function modelLifecycleLabel(model: Pick<ModelRevision, "lifecycle_state" | "archived_at" | "group_archived_at">): string {
+  if (model.lifecycle_state === "Deleted") return "삭제됨";
+  if (model.lifecycle_state === "Deleting") return "삭제 중";
+  return model.archived_at || model.group_archived_at ? "보관됨" : "활성";
 }
 
 const algorithmLabels: Record<string, string> = { isolation_forest: "Isolation Forest" };

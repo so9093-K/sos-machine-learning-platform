@@ -283,12 +283,20 @@ try {
   assert.equal(playgroundInputMatchesResult({ a: "null", b: "3" }, { a: null, b: 3 }, ["a","b"]), true);
 
   // 주제 소속과 입력 호환성은 별개다. 서로 다른 모델 계약도 같은 주제에서 탐색할 수 있다.
-  const { belongsToTopic } = await vite.ssrLoadModule("/src/ModelLabTaxonomy.ts");
+  const { belongsToTopic, modelLabTree } = await vite.ssrLoadModule("/src/ModelLabTaxonomy.ts");
   const topic = { id: "network_flow_anomaly", starter_features: ["a", "b"], starter_output_type: "anomaly_score_v1" };
   assert.equal(belongsToTopic({ topic_id: topic.id, features: ["a", "b"], output_type: "anomaly_score_v1" }, topic), true);
   assert.equal(belongsToTopic({ topic_id: topic.id, features: ["c"], output_type: "anomaly_score_v1" }, topic), true);
   assert.equal(belongsToTopic({ topic_id: null, features: ["a", "b"], output_type: "anomaly_score_v1" }, topic), false);
   assert.equal(belongsToTopic({ topic_id: "activity_anomaly", features: ["a", "b"] }, topic), false);
+  // 새 주제의 이름과 소속은 서버 카탈로그에서 오며, 모델 설명이 없는 판본에 주제의 예시를 대입하지 않는다.
+  const newTopic = { id: "new_topic", name: "서버의 주제 이름", learning_type: "new_learning", task_type: "new_task" };
+  assert.deepEqual(modelLabTree([newTopic])[0].tasks[0].topics, [newTopic]);
+  const { modelUsageSummary, modelOutputSummary } = await vite.ssrLoadModule("/src/display-format.ts");
+  const unnamedPurpose = { topic_id: topic.id, algorithm: "isolation_forest", output_type: "new_output", runtime: {}, usage_description: null };
+  assert.equal(modelUsageSummary(unnamedPurpose), modelOutputSummary(unnamedPurpose));
+  assert.ok(modelUsageSummary(unnamedPurpose).includes("new_output"));
+  assert.equal(modelUsageSummary({ ...unnamedPurpose, usage_description: "모델 공급자의 활용 설명" }), "모델 공급자의 활용 설명");
   // 다른 점수에서 산정한 기준과 실제 검토량을 구별한다.
   const { jobConditionLabel, policyMetrics, reviewedLabel } = await vite.ssrLoadModule("/src/analysis-history.ts");
   const policies = { "policy-a": { scoring_result_id: "score-a", mode: "quantile", alert_fraction: 0.05, threshold: 0.7 } };
