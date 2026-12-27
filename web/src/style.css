@@ -631,7 +631,6 @@ button.observation-dataset-link.ghost { display:inline-flex; align-items:center;
 .scoring-input-ready { margin:0; font-size:13px; color:var(--sos-success); }
 
 /* 사용자 작업에 필요한 선택·결과를 먼저 배치한다. */
-.resource-id-lookup > summary { cursor:pointer; }
 .model-version-list { display:grid; }
 .model-version-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:18px;
   padding:20px 0; border-bottom:1px solid var(--sos-border); align-items:start; }
@@ -649,8 +648,6 @@ button.observation-dataset-link.ghost { display:inline-flex; align-items:center;
 .window-transform-settings { padding:14px; margin:16px 0; background:var(--sos-raised); border-radius:10px; }
 .window-transform-settings > p { margin:0 0 12px; }
 .window-transform-settings fieldset.column-picks { flex:1 1 100%; }
-.resource-id-lookup { font-size:13px; color:var(--sos-muted); }
-.resource-id-lookup label { display:grid; gap:6px; margin-top:10px; }
 @media(max-width:760px) {
   .model-version-row { grid-template-columns:1fr; }
   .model-version-row > .model-index-actions { justify-content:flex-start; }

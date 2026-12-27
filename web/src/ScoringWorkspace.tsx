@@ -1,0 +1,139 @@
+import { useOfferedModels } from "./useOfferedModels";
+import { useEffect, useState } from "react";
+import { formatError, request } from "./api";
+import { usePagedJobs } from "./usePagedJobs";
+import { MLScoringPanel } from "./MLScoringPanel";
+import type { Dataset, ModelRevision } from "./types";
+import { formatRecordedAt, modelDisplayName } from "./display-format";
+import { modelCreatedLabel } from "./ModelCreationEvidence";
+import { canApplyModel, modelAvailableForNewWork, useModelOffering } from "./ModelOffering";
+import { jobModelId, useModelNames } from "./analysis-history";
+import { revisionId, shortId, JobRowSummary, type OpenResource } from "./analysis-resource-ui";
+
+/** 특정 학습 화면을 거치지 않고 Model Revision과 Dataset으로 Scoring한다. */
+export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets, preferredModelId, canRun, canCancel,
+  onOpenResource, onModelSelected, onNavigate, onTryModel,
+  hasMoreDatasets = false, onLoadMoreDatasets, canUpload = false, onDatasetRegistered, onPrepareInput }: {
+  selectedDatasetId?: string; onSelectDataset?: (id: string) => void;
+  datasets: Dataset[]; preferredModelId: string; canRun: boolean; canCancel: boolean;
+  onOpenResource: OpenResource; onModelSelected: (id: string) => void;
+  onNavigate: (tab: "ml" | "scoring") => void;
+  onTryModel: (model: ModelRevision) => void;
+  hasMoreDatasets?: boolean; onLoadMoreDatasets?: () => Promise<void>;
+  canUpload?: boolean; onDatasetRegistered?: (dataset: Dataset) => void;
+  onPrepareInput?: (datasetId: string, modelId: string, focus?: "observation") => void;
+}) {
+  const offeredModels = useOfferedModels();
+  const offered = offeredModels.items ?? [];
+  const offeredCursor = offeredModels.nextCursor;
+  const scores = usePagedJobs("ml_score");
+  const modelName = useModelNames(scores.items.map(jobModelId));
+  const [model, setModel] = useState<ModelRevision | null>(null);
+  const [error, setError] = useState("");
+  const [resultFocused, setResultFocused] = useState(false);
+  const [showSetup, setShowSetup] = useState(false);
+  const offering = useModelOffering(preferredModelId || null);
+  useEffect(() => {
+    let active = true;
+    void scores.refresh().catch(e => { if (active) setError(formatError(e)); });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    let active = true;
+    setModel(null); setResultFocused(false); setShowSetup(false);
+    if (preferredModelId) {
+      // 첫 목록 페이지 밖의 판본도 직접 연다. 적용 가능 여부는 제공 상태와 서버 검사를 따른다.
+      void request<ModelRevision>(`/api/ml/models/${encodeURIComponent(preferredModelId)}`)
+        .then(value => { if (active) { setModel(value); setError(""); } })
+        .catch(e => { if (active) setError(formatError(e)); });
+    }
+    return () => { active = false; };
+  }, [preferredModelId]);
+  const current = model && model.id === preferredModelId ? model : null;
+  const state = offering.offering;
+  const usable = current !== null && state !== null && canApplyModel(state);
+  const description = state?.description ?? offered.find(item => item.model.id === preferredModelId)?.description;
+  const listed = offered.some(item => item.model.id === preferredModelId);
+  const collapsed = resultFocused && !showSetup;
+  return <div className="ml-resource-workspace">
+    {resultFocused && current && <div className="model-lab-result-toolbar">
+      <span>{modelDisplayName(current)} · 데이터셋 분석 결과</span>
+      <button type="button" className="secondary" aria-expanded={showSetup}
+        onClick={() => setShowSetup(value => !value)}>
+        {showSetup ? "모델 선택 닫기" : "모델 선택 변경"}</button>
+    </div>}
+    {!collapsed && <section className="panel">
+      <h2>적용할 모델</h2>
+      <p className="hint">데이터에 적용할 모델을 선택합니다. 기존 분석은 아래 이력에서 다시 열 수 있습니다.</p>
+      {(error || offeredModels.error) && <p role="alert">{error || offeredModels.error}</p>}
+      <label className="model-choice">제공 모델
+        <select value={preferredModelId} aria-label="적용할 제공 모델 선택"
+          onChange={event => onModelSelected(event.target.value)}>
+          <option value="">모델 선택</option>
+          {preferredModelId && !listed && <option value={preferredModelId}>{current
+            ? `${modelDisplayName(current)} · ${state && !state.offered
+              ? "제공되지 않은 버전" : "목록 밖 버전"}` : "선택한 모델"}</option>}
+          {offered.map(item => <option key={item.model.id} value={item.model.id}>
+            {modelDisplayName(item.model)} · 제공 {formatRecordedAt(item.offered_at)}
+          </option>)}
+        </select>
+      </label>
+      {offeredCursor && <button type="button" className="secondary" disabled={offeredModels.loadingMore} onClick={() => void offeredModels.loadMore()}>
+        모델 추가 조회</button>}
+      {current && <div className="model-choice-summary">
+        <p>{modelDisplayName(current)} · {modelCreatedLabel(current)} {formatRecordedAt(current.created_at)}
+          · 입력 특성 {current.features.length}개
+          {" "}<button type="button" className="ghost" onClick={() => onOpenResource("model", current.id)}>모델 상세 →</button></p>
+        {description && <details><summary>모델 제공 설명</summary><p className="model-offering-description">{description}</p></details>}
+        {usable && current.playground_supported && <button className="secondary" onClick={() => onTryModel(current)}>Playground →</button>}
+        {usable && state && !state.offered && <p className="hint">{state.owned
+          ? "모델 공유 제한 · 소유자 권한으로 사용"
+          : "모델 공유 제한 · 관리자 권한으로 사용"}</p>}
+      </div>}
+      {preferredModelId && offering.loading && !state && <p role="status">모델 제공 상태 확인 중…</p>}
+      {offering.error && <p role="alert">모델 제공 상태 확인 실패 · {offering.error}
+        <button type="button" className="secondary" onClick={offering.reload}>다시 조회</button></p>}
+      {current && state && !usable && <div className="notice-blocked" role="status">
+        <p>{!modelAvailableForNewWork(current)
+          ? "이 버전은 보관됐거나 삭제 중이라 새 계산에 사용할 수 없습니다."
+          : "제공이 중단된 모델입니다. 이미 만든 결과는 확인할 수 있지만 새 적용은 할 수 없습니다."}</p>
+        <button type="button" className="secondary" onClick={() => onNavigate("ml")}>제공 모델 목록 →</button>
+      </div>}
+      {!preferredModelId && <div className="steps">
+        <p className="hint">{offered.length
+          ? "점수를 계산하려면 제공 모델을 선택하세요. 모델 목적과 입력 조건은 모델 활용에서 확인할 수 있습니다."
+          : "아직 준비된 모델이 없습니다. 모델이 제공되면 이곳에서 선택할 수 있습니다."}</p>
+        <button className="secondary" type="button" onClick={() => onNavigate("ml")}>모델 활용 →</button>
+      </div>}
+    </section>}
+    {current && usable &&
+      <MLScoringPanel selectedDatasetId={selectedDatasetId} onSelectDataset={onSelectDataset} key={current.id} model={current} datasets={datasets}
+      hasMoreDatasets={hasMoreDatasets} onLoadMoreDatasets={onLoadMoreDatasets}
+      canUpload={canUpload} onDatasetRegistered={onDatasetRegistered}
+      canRun={canRun} canCancel={canCancel}
+      onOpenResult={id => onOpenResource("scoring", id)}
+      onResultViewChange={setResultFocused}
+      onPrepareInput={onPrepareInput ? (datasetId, focus) => onPrepareInput(datasetId, current.id, focus) : undefined} />}
+    {!collapsed && <section className="panel">
+      <div className="panel-head"><div><h2>전체 점수 계산 이력</h2>
+        <p>이 화면에서 실행하지 않은 기존 점수 계산도 찾을 수 있습니다. 현재 조회된 목록 기준입니다.</p></div>
+        <button className="secondary" onClick={() => void scores.refresh().catch(e => setError(formatError(e)))}>새로고침</button>
+      </div>
+      <div className="ml-resource-list">
+        {scores.items.map(j => <div key={j.id} className="ml-resource-row">
+          <JobRowSummary job={j} subject={datasets.find(d => d.id === j.dataset_id)?.name ??
+            (j.dataset_id ? shortId(j.dataset_id) : "데이터셋 정보 없음")} detail={modelName(jobModelId(j))} />
+          {revisionId(j,"scoring_result_id") &&
+            <button className="secondary"
+              onClick={() => onOpenResource("scoring", revisionId(j,"scoring_result_id")!)}>
+              점수 결과 상세 →
+            </button>}
+        </div>)}
+        {scores.items.length === 0 && <p className="muted">조회된 점수 계산이 없습니다.</p>}
+      </div>
+      {scores.nextCursor && <button className="secondary"
+        onClick={() => void scores.loadMore().catch(e => setError(formatError(e)))}>이전 작업 조회</button>}
+    </section>}
+  </div>;
+}
+
