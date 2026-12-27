@@ -5,6 +5,8 @@ import "./model-workbench.css";
 import { WorkbenchSelect } from "./WorkbenchSelect";
 import { ApiError, formatError, request, submitJob } from "./api";
 import { PlaygroundInput } from "./PlaygroundInput";
+import { playgroundSummaryNames } from "./playground-presentation";
+import { profileFeatureNames } from "./feature-reference";
 import { PlaygroundEmptyResult, PlaygroundResult, formatPlaygroundScore } from "./PlaygroundResult";
 import type { Job, ModelRevision, Prediction, ServingEndpoint } from "./types";
 
@@ -149,6 +151,10 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
   const defaultFields = () => selection.input?.fields ??
     (selection.mode === "reference" ? reference : null) ??
     Object.fromEntries(model.features.map(name => [name, ""]));
+  const suggestedInterests=playgroundSummaryNames(model,topicId);
+  const [interests,setInterests]=useState(suggestedInterests);
+  const [profileFocus,setProfileFocus]=useState<string>();
+  useEffect(()=>{setInterests(suggestedInterests);setProfileFocus(undefined);},[model.id,topicId]);
   const [fields, setFields] = useState(defaultFields);
   const [baseline, setBaseline] = useState(defaultFields);
   const [inputName, setInputName] = useState("");
@@ -216,6 +222,9 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
   const draftFeatures = Object.fromEntries(model.features.map(name => [name,
     invalid.includes(name) ? undefined : fieldValue(fields[name])]));
   const draftChanges = current ? playgroundChangedFeatures(fields,asFields(current.features),model.features) : changed;
+  // 축 순서는 그대로 두고, 사용자가 특성을 고르기 전에는 학습 기준과 차이나는 관심 특성으로 상세를 시작한다.
+  const rankedInterests=profileFeatureNames(model,Object.fromEntries(model.features.map(name=>[name,draftFeatures[name]??null])),model.features.length);
+  const activeInterest=profileFocus&&interests.includes(profileFocus)?profileFocus:rankedInterests.find(name=>interests.includes(name));
   const runDisabled = !!busy || invalid.length > 0 || !canRun || Boolean(current && !editing);
   const calculating = busy === "run" || busy === "live";
 
@@ -342,6 +351,7 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
     setFocusFeature(undefined); setRestoreSequence(value => value + 1);
   }
   function setValue(name: string, value: string) {
+    if(interests.includes(name))setProfileFocus(name);
     setFields(previous => ({ ...previous, [name]: value }));
   }
   function showOutput() {
@@ -382,6 +392,7 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
           onChange={event=>setLiveEnabled(event.target.checked)}/> 즉시 계산</label>}
         <PlaygroundInput model={model} topicId={topicId} fields={fields} baseline={baseline}
           changed={changed} invalid={invalid} reference={reference}
+          pins={interests} setPins={setInterests} suggested={suggestedInterests} activeInterest={activeInterest}
           sourceKind={sourceKind}
           sourceLabel={inputName || label}
           sourceControl={sourcePicker(busy !== null, inputName || label, sourceKind)}
@@ -394,11 +405,12 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
         {current ? <PlaygroundResult model={model} run={current} comparison={comparison} editing={Boolean(editing)}
           onEdit={editFeature} compareControl={compareControl} actions={outputActions}
           draftFeatures={draftFeatures} draftChanges={draftChanges}
+          interests={interests} activeInterest={activeInterest} onInterestFocus={setProfileFocus}
           explanationSource={current.job && explainId === current.id ? current.job : undefined}
           canRun={canRun} canCancel={canCancel} explainDisabled={!!busy || Boolean(editing)}
           onExplain={explanationAvailable ? () => current.job ? setExplainId(current.id) : void execute("explain") : undefined} /> :
           <PlaygroundEmptyResult model={model} busy={calculating} actions={outputActions}
-            draftFeatures={draftFeatures} draftChanges={draftChanges} onEdit={editFeature} comparison={comparison} compareControl={compareControl}/>}
+            draftFeatures={draftFeatures} draftChanges={draftChanges} interests={interests} activeInterest={activeInterest} onInterestFocus={setProfileFocus} onEdit={editFeature} comparison={comparison} compareControl={compareControl}/>}
         {current && <div className="pg-actions pg-result-actions">
           {!current.job && <button type="button" className="secondary" disabled={!!busy} title="실험 입력 및 결과 저장" onClick={() => void execute("save")}>실험 저장</button>}
           {current.job && <span className="muted pg-saved"><Check size={14} aria-hidden="true" /> 저장됨</span>}

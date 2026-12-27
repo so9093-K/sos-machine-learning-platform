@@ -1,12 +1,12 @@
 import type { ModelRevision } from "./types";
 
-type Range = { min: number; p10: number; p50: number; p90: number; max: number };
+export type TrainingFeatureRange = { min: number; p10: number; p50: number; p90: number; max: number };
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
 /** 실제 학습 때 기록한 분위수만 쓴다. 중앙값만 있는 판본에서 분포를 추정하지 않는다. */
-export function trainingFeatureRanges(model: ModelRevision): Record<string, Range> | null {
+export function trainingFeatureRanges(model: ModelRevision): Record<string, TrainingFeatureRange> | null {
   const profile = model.runtime.feature_training_profile as {
-    method?: unknown; input_space?: unknown; row_count?: unknown; sample_rows?: unknown; features?: Record<string, Range>;
+    method?: unknown; input_space?: unknown; row_count?: unknown; sample_rows?: unknown; features?: Record<string, TrainingFeatureRange>;
   } | undefined;
   const quantitiesVisible = model.creation_evidence_visible !== false;
   if (!profile || !["linear_quantiles_v1", "sampled_linear_quantiles_v1"].includes(String(profile.method)) || profile.input_space !== "model_input_after_preprocessing" || !profile.features) return null;
@@ -22,10 +22,41 @@ export function trainingFeatureRanges(model: ModelRevision): Record<string, Rang
   return profile.features;
 }
 
-function referenceMedian(model: ModelRevision, name: string): number | null {
+export function referenceMedian(model: ModelRevision, name: string): number | null {
   const values = model.runtime.feature_reference_medians;
   const value = Array.isArray(values) ? values[model.features.indexOf(name)] : null;
   return finite(value) ? value : null;
+}
+
+/** 학습 기록의 구간별 표시 좌표. 실제 백분위수나 선형 축이 아니다.
+ * 같은 값의 분위수는 한 위치로 합치고, 관측 범위 밖의 값은 가장자리로 제한한다.
+ */
+export function featureRangePosition(range: TrainingFeatureRange, value: number): number {
+  const anchors = [
+    {value:range.min,position:2},{value:range.p10,position:18},{value:range.p50,position:50},
+    {value:range.p90,position:82},{value:range.max,position:98},
+  ];
+  const knots = anchors.reduce<Array<{value:number;positions:number[]}>>((all,anchor)=>{
+    const previous=all[all.length-1];
+    if(previous?.value===anchor.value) previous.positions.push(anchor.position);
+    else all.push({value:anchor.value,positions:[anchor.position]});
+    return all;
+  },[]).map(k=>({value:k.value,position:k.positions.reduce((sum,p)=>sum+p,0)/k.positions.length}));
+  if(value<range.min)return 2;
+  if(value>range.max)return 98;
+  const exact=knots.find(k=>k.value===value);
+  if(exact)return exact.position;
+  const index=knots.findIndex(k=>k.value>value);
+  if(index<=0)return 50;
+  const low=knots[index-1],high=knots[index];
+  const span=high.value-low.value;
+  const ratio=Number.isFinite(span)?(value-low.value)/span:(value/2-low.value/2)/(high.value/2-low.value/2);
+  return low.position+(high.position-low.position)*Math.max(0,Math.min(1,ratio));
+}
+
+export function featureRangeRelation(range:TrainingFeatureRange,value:number):string {
+  return value<range.min?"최솟값 미만":value>range.max?"최댓값 초과":
+    value<range.p10?"P10 미만":value>range.p90?"P90 초과":"P10–P90 구간";
 }
 
 /** 구간 밖 여부와 학습 기준 대비 차이로 고른다. 관측값 자체로 차이를 나누지 않는다. */

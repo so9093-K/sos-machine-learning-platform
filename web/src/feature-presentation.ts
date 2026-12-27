@@ -198,8 +198,8 @@ export const topicFeatureGroups: Record<string, readonly FeatureGroup[]> = {
 };
 /** 관측을 빠르게 이해하기 위한 표시 우선순위. 모델의 실제 특성에 포함된 항목만 사용한다. */
 export const topicOverviewFeatures: Record<string, readonly string[]> = {
-  network_flow_anomaly: ["Flow Duration", "Flow Bytes/s", "Flow Packets/s", "Packet Length Mean"],
-  activity_anomaly: ["io_bytes_per_sec", "net_bytes_per_sec", "cnt_proc_exec", "cnt_file_write"],
+  network_flow_anomaly: ["Flow Duration", "Flow Bytes/s", "Flow Packets/s", "Packet Length Mean", "Flow IAT Mean", "Down/Up Ratio"],
+  activity_anomaly: ["io_bytes_per_sec", "net_bytes_per_sec", "cnt_proc_exec", "cnt_file_write", "uniq_dest_ip", "ratio_offhour_activity"],
 };
 // 주제 없는 화면의 표시 보조. 이름이 겹쳐도 한 입력을 중복 표시하지 않는다.
 const allFeatureGroups = Object.values(topicFeatureGroups).flat();

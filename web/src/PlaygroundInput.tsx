@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode, type Dispatch, type SetStateAction } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { ArrowRight, Braces, ChevronDown, Pin, Plus, RotateCcw, Search, X, PencilLine } from "lucide-react";
 import { activityFeatureLabel, featureUnit, formatFeatureValue, groupFeatures } from "./feature-presentation";
@@ -8,7 +8,6 @@ import { WorkbenchSelect } from "./WorkbenchSelect";
 import { playgroundFieldValid } from "./ModelLabPlayground";
 import { PlaygroundNumericInput } from "./PlaygroundNumericInput";
 import type { ModelRevision } from "./types";
-import { playgroundSummaryNames } from "./playground-presentation";
 import "./playground-input.css";
 
 type InputValues = Record<string, string>;
@@ -20,6 +19,7 @@ type Props = {
   onChange: (name: string, value: string) => void;
   onReplaceFields: (values: InputValues) => void;
   focusFeature?: { name?: string; sequence: number }; selectionKey: string;
+  pins:string[]; setPins:Dispatch<SetStateAction<string[]>>; suggested:string[]; activeInterest?:string;
 };
 
 function rawText(value?: string): string {
@@ -31,9 +31,7 @@ function valueText(name: string, value?: string): string {
 }
 
 export function PlaygroundInput({ model, topicId, fields, baseline, changed, invalid, reference,
-  sourceControl, sourceKind, sourceLabel, sourceActions, onChange, onReplaceFields, focusFeature, selectionKey }: Props) {
-  const suggested = playgroundSummaryNames(model, topicId);
-  const [pins, setPins] = useState(suggested);
+  sourceControl, sourceKind, sourceLabel, sourceActions, onChange, onReplaceFields, focusFeature, selectionKey, pins, setPins, suggested, activeInterest }: Props) {
   const [selected, setSelected] = useState<{name:string; location:"interest"|"all"} | null>(null);
   const [interestOpen, setInterestOpen] = useState(false);
   const [interestSearch, setInterestSearch] = useState("");
@@ -57,7 +55,7 @@ export function PlaygroundInput({ model, topicId, fields, baseline, changed, inv
     (scope === "all" || scope === "changed" && changed.includes(name) || scope === "invalid" && invalid.includes(name) ||
       scope === "pinned" && pins.includes(name)));
 
-  useEffect(() => { setPins(suggested); setSelected(null); }, [model.id, topicId]);
+  useEffect(() => { setSelected(null); }, [model.id, topicId]);
   useEffect(() => {
     setSelected(null); setSearch(""); setGroup(""); setScope("all"); setNotice("");
     setAllOpen(sourceKind === "manual");
@@ -168,7 +166,7 @@ export function PlaygroundInput({ model, topicId, fields, baseline, changed, inv
           <Dialog.Portal><Dialog.Backdrop className="pg-picker-backdrop"/>
             <Dialog.Popup className="pg-picker-dialog pg-interest-dialog">
               <div className="pg-picker-heading"><div><Dialog.Title>관심 특성 관리</Dialog.Title>
-                <Dialog.Description>자주 편집할 특성을 선택합니다.</Dialog.Description></div>
+                <Dialog.Description>특성 프로필에서 비교하고 편집할 항목을 선택합니다.</Dialog.Description></div>
                 <Dialog.Close className="ghost pg-picker-close" aria-label="관심 특성 닫기"><X size={18} aria-hidden="true"/></Dialog.Close></div>
               <label className="pg-feature-search"><Search size={15} aria-hidden="true"/><input type="search" aria-label="관심 특성 검색" placeholder="특성 이름 또는 그룹" value={interestSearch} onChange={e=>setInterestSearch(e.target.value)}/></label>
               <div className="pg-interest-options">{interestMatches.map(name=><button type="button" key={name} className="ghost pg-interest-option" aria-pressed={pins.includes(name)} onClick={()=>togglePin(name)}>
@@ -183,7 +181,7 @@ export function PlaygroundInput({ model, topicId, fields, baseline, changed, inv
         {pins.map(name=>{
           const expanded=selected?.name===name&&selected.location==="interest";
           const id=controlId(name,"interest");
-          return <div key={name} id={id+"-row"} className="pg-interest-item" data-selected={expanded||undefined} data-changed={changed.includes(name)||undefined}>
+          return <div key={name} id={id+"-row"} className="pg-interest-item" data-profile-focus={activeInterest===name||undefined} data-selected={expanded||undefined} data-changed={changed.includes(name)||undefined}>
             <div className="pg-inline-heading"><label htmlFor={fields[name]==="null"?id+"-missing":id}>{activityFeatureLabel(name)}</label>
               <button type="button" className="ghost pg-inline-expand" aria-expanded={expanded} aria-label={activityFeatureLabel(name)+" 학습 참고 및 편집 옵션"}
                 onClick={()=>setSelected(expanded?null:{name,location:"interest"})}><ChevronDown size={15} aria-hidden="true" className={expanded?"":"collapsed"}/></button>
