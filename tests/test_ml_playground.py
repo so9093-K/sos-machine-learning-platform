@@ -151,3 +151,21 @@ def test_model_filtered_history_runs_filter_before_pagination():
     assert statement.index("model_revision_id") < statement.index("LIMIT")
     assert params["model_revision_id"] == "model-1"
     assert params["actor_id"] == "actor-1"
+    # 설명 대상의 최신 유효 Job만 조회하므로 다른 관측의 최근 이력에 밀리지 않는다.
+    assert Store.jobs(
+        fake, actor_id="actor-1", kinds=["ml_explain"], scoring_result_id="score-1",
+        row_index=0, explanation_method="permutation_shap_median_v1",
+        statuses=["Queued", "Running", "Succeeded"], limit=2,
+    ) == []
+    statement, params = executed[-1]
+    for criterion in ("owner_actor=:actor_id", "kind = ANY(:kinds)", "kind='ml_explain'",
+                      "spec::jsonb ->> 'scoring_result_id'", "spec::jsonb ->> 'row_index'",
+                      "spec::jsonb ->> 'method'", "status = ANY(:statuses)"):
+        assert statement.index(criterion) < statement.index("LIMIT")
+    assert params["row_index"] == "0"
+    assert params["statuses"] == ["Queued", "Running", "Succeeded"]
+    assert Store.jobs(fake, actor_id="actor-1", playground_job_id="input-1",
+                      explanation_method="permutation_shap_median_v1", limit=2) == []
+    statement, params = executed[-1]
+    assert statement.index("spec::jsonb ->> 'playground_job_id'") < statement.index("LIMIT")
+    assert params["playground_job_id"] == "input-1"

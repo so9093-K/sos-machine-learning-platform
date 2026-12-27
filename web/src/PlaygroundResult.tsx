@@ -3,7 +3,8 @@ import { ScoreDistribution, scoreText } from "./ScoreDistribution";
 import { histogramBinOfScore } from "./score-distribution";
 import type { FeatureValues } from "./ObservationFeatureComparison";
 import { PlaygroundFeatureProfile } from "./PlaygroundFeatureProfile";
-import { usePlaygroundExplanation } from "./PlaygroundExplanations";
+import { useShapExplanation } from "./useShapExplanation";
+import { modelScoreScale } from "./explanation-contract";
 import type { Experiment } from "./playground-input-contract";
 import type { PlaygroundScoreReference } from "./usePlaygroundScoreReference";
 import type { Job, ModelRevision } from "./types";
@@ -111,8 +112,9 @@ export function PlaygroundResult({model,topicId,scoreReference,run,comparison,ed
   draftFeatures?:FeatureValues;draftChanges?:readonly string[];
   interests:readonly string[];activeInterest?:string;onInterestFocus:(name:string)=>void;
 }) {
-  const explanation=usePlaygroundExplanation({source:explanationSource,modelRevisionId:model.id,score:run.score,
-    features:run.features,canRun,canCancel});
+  const explanation=useShapExplanation(explanationSource ? {
+    source: { playground_job_id: explanationSource.id }, modelRevisionId:model.id,scoreScale:modelScoreScale(model),score:run.score,features:run.features,
+  } : null,{canRun,canCancel,autoStart:Boolean(explanationSource)});
   const delta=comparison?run.score-comparison.score:null;
   const previewing=editing&&Boolean(draftFeatures);
   const featureComparison=previewing?(comparison?.features??run.features):comparison?.features;
@@ -138,14 +140,14 @@ export function PlaygroundResult({model,topicId,scoreReference,run,comparison,ed
           {previewing&&<small className="pgr-draft-label">현재 입력 편집 중</small>}</div>
         {!editing&&canRun&&onExplain&&!explanationSource&&<button type="button" className="secondary" disabled={explainDisabled} onClick={onExplain}>기여도 계산</button>}
       </div>
-      {explanation.running&&<div className="pgr-explain-status" role="status">
-        <span>{previewing?"최근 계산의 기여도 계산 중":"점수 기여도 계산 중"}</span>
+      {(explanation.running||explanation.resultLoading)&&!explanation.error&&<div className="pgr-explain-status" role="status">
+        <span>{previewing?"최근 계산의 기여도 확인 중":explanation.loading?"기여도 준비 중":explanation.resultLoading?"기여도 조회 중":"점수 기여도 계산 중"}</span>
         {explanation.canCancel&&<button type="button" className="ghost" disabled={explanation.cancelling||explanation.cancelRequested}
           onClick={()=>void explanation.cancel()}>{explanation.cancelRequested?"취소 요청됨":"계산 취소"}</button>}
       </div>}
       {(explanation.error||explanation.cancelled)&&<div className="pgr-explain-status" role={explanation.error?"alert":"status"}>
         <span>{previewing?"최근 계산 · ":""}{explanation.error||"기여도 계산 취소 완료"}</span>
-        {!editing&&<button type="button" className="secondary" onClick={explanation.retry}>다시 계산</button>}
+        {!editing&&explanation.canRetry&&<button type="button" className="secondary" onClick={explanation.retry}>{explanation.retryLabel}</button>}
       </div>}
       <PlaygroundFeatureProfile model={model} topicId={topicId}
         values={previewing?draftFeatures!:run.features}
@@ -154,7 +156,7 @@ export function PlaygroundResult({model,topicId,scoreReference,run,comparison,ed
         currentLabel={previewing?"현재 입력":"현재"}
         comparisonLabel={previewing&&!comparison?"최근 계산":"기준"}
         draftChanges={previewing?draftChanges:undefined}
-        attribution={previewing?null:explanation.result} onEdit={onEdit}/>
+        attribution={previewing?null:explanation.result?.data} onEdit={onEdit}/>
     </div>
   </section>;
 }

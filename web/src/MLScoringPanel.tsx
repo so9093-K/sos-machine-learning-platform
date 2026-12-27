@@ -1,3 +1,4 @@
+import { isTerminalJobStatus, readJob, cancelJob } from "./job-client";
 import { useEffect, useRef, useState } from "react";
 import { formatError, request, submitJob, uploadFile } from "./api";
 import { checkModelDatasetInput, ModelDatasetCompatibility } from "./ModelDatasetCompatibility";
@@ -27,7 +28,6 @@ type Props = {
   onPrepareInput?: (datasetId: string, focus?: "observation") => void;
 };
 
-const TERMINAL = new Set(["Succeeded", "Failed", "Cancelled"]);
 
 /** 학습된 모델을 다른 Dataset에 적용하는 독립 Scoring 경험. */
 export function MLScoringPanel({
@@ -94,18 +94,16 @@ export function MLScoringPanel({
   }, [datasetId, columnsRetry]);
 
   useEffect(() => {
-    if (!selectedJob || TERMINAL.has(selectedJob.status)) return;
+    if (!selectedJob || isTerminalJobStatus(selectedJob.status)) return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const poll = async () => {
       try {
-        const next = await request<Job>(
-          `/api/jobs/${encodeURIComponent(selectedJob.id)}`,
-        );
+        const next = await readJob(selectedJob.id);
         if (alive) {
           setSelectedJob(next);
           setError("");
-          if (TERMINAL.has(next.status)) {
+          if (isTerminalJobStatus(next.status)) {
             if (historyOpen) void refresh().catch(e => { if (alive) setHistoryError(formatError(e)); });
           }
         }
@@ -157,7 +155,7 @@ export function MLScoringPanel({
   function chooseDataset(id: string) {
     historySelectionRequest.current += 1;
     setLoadingHistoryId(null);
-    if (selectedJob && !TERMINAL.has(selectedJob.status)) setPreviousJobNotice(true);
+    if (selectedJob && !isTerminalJobStatus(selectedJob.status)) setPreviousJobNotice(true);
     setDatasetId(id);
     setColumnStatus("idle");
     setColumnsDatasetId("");
@@ -219,12 +217,10 @@ export function MLScoringPanel({
     setLoadingHistoryId(id);
     setHistoryError("");
     try {
-      const restored = await request<Job>(
-        `/api/jobs/${encodeURIComponent(id)}`,
-      );
+      const restored = await readJob(id);
       if (requestNumber !== historySelectionRequest.current) return;
-      if (restored.id !== id || restored.spec.model_revision_id !== model.id)
-        throw new Error("현재 모델 또는 선택한 실행 기록과 조회 결과가 다릅니다.");
+      if (restored.spec.model_revision_id !== model.id)
+        throw new Error("현재 모델과 선택한 실행 기록이 다릅니다.");
       setSelectedJob(restored);
       setError("");
     } catch (e) {
@@ -237,10 +233,7 @@ export function MLScoringPanel({
   async function cancel() {
     if (!selectedJob || !canCancel) return;
     try {
-      const updated = await request<Job>(
-        `/api/jobs/${encodeURIComponent(selectedJob.id)}/cancel`,
-        { method: "POST" },
-      );
+      const updated = await cancelJob(selectedJob.id);
       setSelectedJob(current => current?.id === updated.id ? updated : current);
     } catch (e) {
       setError(formatError(e));
@@ -278,7 +271,7 @@ export function MLScoringPanel({
       {!visibleResult && <h4>데이터 분석 · {jobStatusLabel(selectedJob.status)}</h4>}
       {!visibleResult && <p className="hint">분석 대상 · <strong>{
         datasets.find(d => d.id === selectedJob.dataset_id)?.name ?? "현재 목록에 없는 데이터"}</strong></p>}
-      {!TERMINAL.has(selectedJob.status) && <p className="scoring-result-preview">
+      {!isTerminalJobStatus(selectedJob.status) && <p className="scoring-result-preview">
         완료 후 분석 결과를 열어 점수 분포와 관측값을 탐색할 수 있습니다.</p>}
       {canCancel && ["Queued", "Running"].includes(selectedJob.status) &&
         !selectedJob.cancel_requested &&

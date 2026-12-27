@@ -441,4 +441,30 @@ def test_result_scoped_job_list_keeps_owner_and_kind_filters(tmp_path, monkeypat
         "kinds": ["ml_evaluate"],
         "model_revision_id": None,
         "scoring_result_id": scoring_id,
+        "row_index": None,
+        "playground_job_id": None,
+        "explanation_method": None,
+        "statuses": None,
     }]
+    headers = {"Authorization": f"Bearer {token}"}
+    method = "permutation_shap_median_v1"
+    response = client.get("/api/jobs", params={
+        "kind": "ml_explain", "scoring_result_id": scoring_id, "row_index": 0,
+        "explanation_method": method, "status": ["Running", "Succeeded"], "limit": 1,
+    }, headers=headers)
+    assert response.status_code == 200
+    assert calls[-1]["actor_id"] == actor.id
+    assert calls[-1]["row_index"] == 0
+    assert calls[-1]["explanation_method"] == method
+    assert calls[-1]["statuses"] == ["Running", "Succeeded"]
+    assert calls[-1]["limit"] == 2
+    response = client.get("/api/jobs", params={
+        "kind": "ml_explain", "playground_job_id": scoring_id, "explanation_method": method,
+    }, headers=headers)
+    assert response.status_code == 200
+    assert calls[-1]["playground_job_id"] == scoring_id
+    assert calls[-1]["scoring_result_id"] is None
+    assert client.get("/api/jobs", params={"row_index": 0}, headers=headers).status_code == 422
+    assert client.get("/api/jobs", params={
+        "scoring_result_id": scoring_id, "playground_job_id": scoring_id,
+    }, headers=headers).status_code == 422

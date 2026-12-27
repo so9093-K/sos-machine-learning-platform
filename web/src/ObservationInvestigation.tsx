@@ -4,7 +4,8 @@ import { Pin, X } from "lucide-react";
 import { FeatureResultDetails } from "./FeatureResultDetails";
 import type { MLResourceKind } from "./PlatformNavigation";
 import type { ModelRevision, ScoringObservations, ScoringResult } from "./types";
-import { ScoringFeatureExplanation } from "./ShapExplanation";
+import { ScoringFeatureExplanation } from "./ScoringFeatureExplanation";
+import { modelScoreScale, SHAP_METHOD } from "./explanation-contract";
 import { ObservationFeatureComparison } from "./ObservationFeatureComparison";
 import { formatFeatureValue } from "./feature-presentation";
 import { formatObservedAt } from "./display-format";
@@ -67,8 +68,8 @@ export function ObservationInvestigation({
       {!sameModel&&!modelError&&<p role="status">학습 기준 조회 중</p>}
       {modelError&&<div className="notice-blocked" role="alert"><p>학습 기준 조회 실패 · {modelError}</p>
         <button type="button" className="secondary" onClick={modelRetry}>다시 조회</button></div>}
-      {sameModel ? sameModel.explanation_methods.includes("permutation_shap_median_v1") ?
-        <ScoringFeatureExplanation candidate={candidate} scoringResultId={result.id} modelRevisionId={result.model_revision_id}
+      {sameModel ? sameModel.explanation_methods.includes(SHAP_METHOD) ?
+        <ScoringFeatureExplanation candidate={candidate} scoringResultId={result.id} modelRevisionId={result.model_revision_id} scoreScale={modelScoreScale(sameModel)}
           canRun={canRun} canCancel={canCancel} onOpenResource={onOpenResource}>
           {attribution=><ObservationFeatureComparison model={sameModel} values={candidate.features}
             comparisonValues={comparisonValues} comparisonLabel="기준 관측" attribution={attribution}/>}

@@ -450,7 +450,7 @@ export interface paths {
         };
         /**
          * 작업 목록 조회
-         * @description 모든 종류의 Job을 최신순으로 조회합니다. `kind`를 반복 지정하면 그 종류만, `model_revision_id`를 지정하면 제출 명세에 그 모델 판본 ID를 직접 지정한 Job(Scoring·단일 입력 점수 계산)만 조회합니다. 다른 결과를 거쳐 모델을 간접 참조하는 Job은 포함하지 않습니다. `scoring_result_id`는 제출 명세가 직접 참조하는 점수 결과의 Job만 조회합니다.
+         * @description 모든 종류의 Job을 최신순으로 조회합니다. `kind`를 반복 지정하면 그 종류만, `model_revision_id`를 지정하면 제출 명세에 그 모델 판본 ID를 직접 지정한 Job(Scoring·단일 입력 점수 계산)만 조회합니다. 다른 결과를 거쳐 모델을 간접 참조하는 Job은 포함하지 않습니다. `scoring_result_id`는 제출 명세가 직접 참조하는 점수 결과의 Job만 조회합니다. `row_index`·`playground_job_id`·`explanation_method`는 설명 Job의 대상 및 방법을 조회하며, `status`를 반복 지정하면 해당 상태의 Job만 반환합니다.
          */
         get: operations["list_jobs_api_jobs_get"];
         put?: never;
@@ -4380,6 +4380,10 @@ export interface operations {
                 kind?: ("profile" | "transform" | "iceberg_import" | "exploration" | "feature_register" | "feature_retrieve" | "feature_retire" | "ml_train" | "ml_import" | "ml_score" | "ml_playground" | "ml_policy" | "ml_evaluate" | "ml_explain" | "public_import")[] | null;
                 model_revision_id?: string | null;
                 scoring_result_id?: string | null;
+                row_index?: number | null;
+                playground_job_id?: string | null;
+                explanation_method?: string | null;
+                status?: ("Queued" | "Running" | "Succeeded" | "Failed" | "Cancelled")[] | null;
             };
             header?: never;
             path?: never;

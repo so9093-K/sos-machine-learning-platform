@@ -1,6 +1,7 @@
+import { isTerminalJobStatus, readJob, cancelJob } from "./job-client";
 import { WorkbenchSelect } from "./WorkbenchSelect";
 import { useEffect, useState } from "react";
-import { formatError, request } from "./api";
+import { formatError } from "./api";
 import { usePagedJobs } from "./usePagedJobs";
 import type { MLResourceKind } from "./PlatformNavigation";
 import type { Dataset, Job, JobSummary } from "./types";
@@ -30,22 +31,12 @@ function toActivity(job: JobSummary | Job, kind: Kind, policies: ReturnType<type
     cancelRequested: job.cancel_requested === true };
 }
 
-type JobDetail = {
-  status: string;
-  cancel_requested?: boolean;
-  error?: string | null;
-  error_code?: string | null;
-  spec?: unknown;
-  attempts?: unknown;
-  updated_at?: string;
-  result?: Record<string, unknown> | null;
-};
 function ActivityJobDetails({ job, canCancel, onChanged }: {
   job: Activity;
   canCancel: boolean;
   onChanged: () => void;
 }) {
-  const [detail, setDetail] = useState<JobDetail | null>(null);
+  const [detail, setDetail] = useState<Job | null>(null);
   const [loading, setLoading] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState("");
@@ -55,22 +46,18 @@ function ActivityJobDetails({ job, canCancel, onChanged }: {
     setLoading(true);
     setError("");
     try {
-      const result = await request<JobDetail>(
-        `/api/jobs/${encodeURIComponent(job.id)}`);
+      const result = await readJob(job.id);
       setDetail(result);
     } catch (e) { setError(formatError(e)); }
     finally { setLoading(false); }
   }
   async function cancel() {
-    if (!canCancel || !detail || !["Queued", "Running"].includes(detail.status) ||
+    if (!canCancel || !detail || isTerminalJobStatus(detail.status) ||
       detail.cancel_requested || cancelling) return;
     setCancelling(true);
     setError("");
     try {
-      const updated = await request<JobDetail>(
-        `/api/jobs/${encodeURIComponent(job.id)}/cancel`,
-        { method: "POST" },
-      );
+      const updated = await cancelJob(job.id);
       setDetail(updated);
       setNotice("취소 요청이 접수됐습니다. 실제 종료 상태는 다시 조회해 확인하세요.");
       onChanged();
@@ -96,7 +83,7 @@ function ActivityJobDetails({ job, canCancel, onChanged }: {
       <details className="activity-technical"><summary>실행 매개변수 및 로그 정보</summary>
         <pre>{JSON.stringify({ spec: detail.spec, attempts: detail.attempts }, null, 2)}</pre></details>
       <div className="ml-activity-actions">
-        {canCancel && ["Queued", "Running"].includes(detail.status) &&
+        {canCancel && !isTerminalJobStatus(detail.status) &&
           !detail.cancel_requested && <button className="secondary"
             disabled={cancelling || loading} onClick={() => void cancel()}>
             {cancelling ? "취소 요청 중…" : "작업 취소 요청"}
@@ -139,9 +126,9 @@ export function MLActivityPanel({ canCancel = false, datasets = [], onOpenExperi
     let active = true;
     setDirectJob(null); setDirectError("");
     if (!selectedJobId || selectedInPage) return;
-    void request<Job>(`/api/jobs/${encodeURIComponent(selectedJobId)}`).then(job => {
+    void readJob(selectedJobId).then(job => {
       if (!active) return;
-      if (job.id !== selectedJobId || !kindByJob[job.kind]) throw new Error("모델 작업을 찾을 수 없습니다.");
+      if (!kindByJob[job.kind]) throw new Error("모델 작업을 찾을 수 없습니다.");
       setDirectJob(job);
     }).catch(e => { if (active) setDirectError(formatError(e)); });
     return () => { active = false; };
