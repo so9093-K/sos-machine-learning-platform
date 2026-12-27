@@ -323,7 +323,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,su
 .ml-activity-actions button { font-size:12px!important; padding:7px 10px!important; }
 .platform-activity { display:grid; gap:18px; }
 .activity-scope-nav { display:flex; flex-direction:row; flex-wrap:wrap; gap:8px; padding:0; }
-.activity-scope-nav [aria-current="page"] { box-shadow:0 2px 0 var(--sos-accent); }
+.activity-scope-nav :is([aria-current="page"],[aria-pressed="true"]) { box-shadow:0 2px 0 var(--sos-accent); }
+.ml-activity .activity-scope-nav { margin-bottom:12px; }
 
 /* 모델 리소스는 ID 입력 폼보다 이해·근거·다음 행동을 우선한다. */
 .model-index-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
