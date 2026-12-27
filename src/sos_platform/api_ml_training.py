@@ -53,6 +53,7 @@ def training_router(store: Store, access: ResourceAccess) -> APIRouter:
             spec={
                 "algorithm": "isolation_forest",
                 "registry_key": body.registry_key,
+                **({"topic_id": body.topic_id} if body.topic_id is not None else {}),
                 "experiment_title": body.experiment_title.strip(),
                 "dataset_version": dataset["version"],
                 "features": body.features,
@@ -110,11 +111,14 @@ def training_router(store: Store, access: ResourceAccess) -> APIRouter:
             IsolationForestConfig(**params)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="모델 매개변수가 올바르지 않습니다.") from exc
+        # 기존 Job 명세를 복제한다. 수정 가능한 현재 분류나 데이터 Shape로 재추론하지 않는다.
+        topic_id = body.topic_id if "topic_id" in body.model_fields_set else source["spec"].get("topic_id")
         return store.create_job(
             kind="ml_train",
             dataset_id=dataset["id"],
             spec={
                 "algorithm": source["spec"]["algorithm"],
+                **({"topic_id": topic_id} if topic_id is not None else {}),
                 "registry_key": body.registry_key or source["spec"]["registry_key"],
                 "experiment_title": source["spec"]["experiment_title"],
                 "dataset_version": source["spec"]["dataset_version"],

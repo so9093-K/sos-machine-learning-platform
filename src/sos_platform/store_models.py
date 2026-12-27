@@ -92,6 +92,28 @@ class ModelStoreMixin:
             ), {"id": revision_id}).mappings().first()
         return None if row is None else _model_item(row)
 
+    def update_model_topic(
+        self, revision_id: str, *, topic_id: str | None, actor_id: str, actor_type: str,
+        owner_actor: str | None,
+    ) -> None:
+        """소유권을 같은 트랜잭션에서 확인하고 조회용 분석 목적만 바꾼다."""
+        with self.connection() as db:
+            row = db.execute(text(
+                "SELECT owner_actor,lifecycle_state,topic_id FROM model_revisions WHERE id=:id FOR UPDATE"
+            ), {"id": revision_id}).mappings().first()
+            if row is None or (owner_actor is not None and row["owner_actor"] != owner_actor):
+                raise LookupError(revision_id)
+            if row["lifecycle_state"] != "Active":
+                raise ValueError("삭제 중이거나 삭제된 모델의 주제는 변경할 수 없습니다.")
+            if row["topic_id"] == topic_id:
+                return
+            db.execute(text("UPDATE model_revisions SET topic_id=:topic WHERE id=:id"),
+                       {"topic": topic_id, "id": revision_id})
+            self._audit(
+                db, actor_id=actor_id, actor_type=actor_type, action="model.topic",
+                resource_type="model", resource_id=revision_id,
+            )
+
     def get_model_offering(self, revision_id: str) -> dict | None:
         """제공 중이거나 제공이 중단된 판본의 기록. 제공한 적이 없으면 None이다."""
         with self.connection() as db:

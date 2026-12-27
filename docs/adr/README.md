@@ -52,10 +52,11 @@
 - [0015 — MLflow 모델·실험 관리 정본 전환](0015-mlflow-management-ownership.md) · Accepted ([0012](0012-ml-experiment-boundaries.md)의 관리 책임 제안 대체 · 등록 전 사용 금지와 모델 그룹 정본은 [0025](0025-sos-owned-model-use-decision.md)가 대체)
 - [0016 — Dagster OSS Workflow 단일 정본 전환](0016-dagster-orchestration.md) · Accepted (자체 Pipeline 실행기 대체 · SOS 제출·단계 Job 조합은 [0024](0024-model-production-realignment.md)가 대체)
 - [0017 — 모델 자산 그룹·보관·영구 삭제 계약](0017-model-lifecycle.md) · Accepted (ADR [0015](0015-mlflow-management-ownership.md)의 단일 모델 그룹 기준 확장 · 그룹·보관 정본과 등록 미완료 삭제 거부는 [0025](0025-sos-owned-model-use-decision.md)가 대체)
-- [0021 — 분석 주제와 등록 Pipeline의 분리](0021-analysis-topic-contract.md) · Accepted (등록 Pipeline 조항은 [0024](0024-model-production-realignment.md)가 대체)
+- [0021 — 분석 주제와 등록 Pipeline의 분리](0021-analysis-topic-contract.md) · Accepted (등록 Pipeline 조항은 [0024](0024-model-production-realignment.md), 주제 소속 계약은 [0029](0029-explicit-model-topic.md)가 대체)
 - [0024 — 모델 생산과 SOS 모델 연결의 책임 분리](0024-model-production-realignment.md) · Accepted ([0016](0016-dagster-orchestration.md)의 SOS 제출·단계 Job 조합, [0021](0021-analysis-topic-contract.md)의 등록 Pipeline 조항 대체)
 - [0025 — 모델 사용 판정과 모델 그룹의 SOS 정본화](0025-sos-owned-model-use-decision.md) · Accepted ([0015](0015-mlflow-management-ownership.md)의 등록 전 사용 금지·모델 그룹 정본, [0017](0017-model-lifecycle.md)의 그룹·보관 정본과 등록 미완료 삭제 거부 대체)
 - [0027 — 제공 모델의 공개 평가 근거](0027-published-evaluation-evidence.md) · Accepted
+- [0029 — 분석 목적과 모델 계약의 분리](0029-explicit-model-topic.md) · Accepted (0021 결정 1·3 대체)
 
 <a name="wiki-serving"></a>
 <a name="온라인-서빙"></a>

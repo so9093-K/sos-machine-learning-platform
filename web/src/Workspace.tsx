@@ -24,7 +24,7 @@ import { AnalysisTaskPage, LearningTypePage, learningTypeGuides, taskGuides,
   topicGuides, useTopicCatalog, type TaxonomyLinks } from "./ModelLabGuide";
 import { DataSourceBar } from "./DataSourceBar";
 import { ModelCatalog } from "./ModelCatalog";
-import { isTopicCompatible } from "./ModelLabTaxonomy";
+import { belongsToTopic } from "./ModelLabTaxonomy";
 import { MLResourceDetail, ScoringWorkspace, DecisionWorkspace } from "./MLResourcePages";
 import { draftForDataset, type ExplorationDraft } from "./ExplorationDraft";
 import { useDatasetOverview } from "./useDatasetOverview";
@@ -95,7 +95,7 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
   // 모델 체험과 데이터 분석은 다른 목적이다. 주제 유무로 모델을 쓸 화면을 결정하지 않는다.
   function tryModel(model: ModelRevision) {
     navigateWithContext("playground", { modelId: model.id, datasetId: context.datasetId,
-      topicId: topicCatalog.items?.find(topic => isTopicCompatible(model, topic))?.id });
+      topicId: topicCatalog.items?.find(topic => belongsToTopic(model, topic))?.id });
   }
   function startScoring(modelId: string, datasetId = context.datasetId) {
     navigateWithContext("scoring", { modelId, datasetId });

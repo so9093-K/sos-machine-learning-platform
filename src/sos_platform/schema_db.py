@@ -190,6 +190,7 @@ model_revisions = Table(
     Column("dataset_id", String(36), ForeignKey("datasets.id")),
     Column("dataset_version", Text),
     Column("algorithm", String(64), nullable=False),
+    Column("topic_id", String(64)),
     Column("source_kind", String(32), nullable=False),
     Column("source", Text),
     Column("location", Text, nullable=False),

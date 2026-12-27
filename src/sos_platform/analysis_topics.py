@@ -1,7 +1,7 @@
-"""사용자가 이해하고 활용하는 분석 주제의 입력 의미와 출력 계약.
+"""사용자가 이해하고 활용하는 분석 목적과 기본 생산 예시.
 
-주제는 특정 알고리즘이나 모델 출처(SOS 학습·생산 Pipeline 연결)에 묶이지 않는다. 입력 Feature와
-출력 종류가 맞는 모델은 알고리즘과 관계없이 그 주제에서 적용·호출할 수 있다.
+주제 소속은 명시적으로 지정하며, 각 판본의 입력·출력 계약과 독립적이다.
+starter 항목은 기본 Isolation Forest 생산 경로의 입력 예시일 뿐 모델 등록 조건이 아니다.
 """
 
 from .ml_outputs import ANOMALY_SCORE_V1
@@ -21,16 +21,16 @@ _TOPICS = (
         "name": "활동 이상 탐지",
         "learning_type": "unsupervised",
         "task_type": "anomaly_detection",
-        "required_features": ACTIVITY_FEATURES,
-        "output_type": ANOMALY_SCORE_V1,
+        "starter_features": ACTIVITY_FEATURES,
+        "starter_output_type": ANOMALY_SCORE_V1,
     },
     {
         "id": "network_flow_anomaly",
         "name": "네트워크 흐름 이상 탐지",
         "learning_type": "unsupervised",
         "task_type": "anomaly_detection",
-        "required_features": NETWORK_FLOW_FEATURES,
-        "output_type": ANOMALY_SCORE_V1,
+        "starter_features": NETWORK_FLOW_FEATURES,
+        "starter_output_type": ANOMALY_SCORE_V1,
     },
 )
 
@@ -42,4 +42,4 @@ def topic(topic_id: str) -> dict | None:
 
 def topics() -> list[dict]:
     """제공하는 분석 주제. 학습 유형·분석 과제는 주제의 분류 속성이다."""
-    return [{**item, "required_features": list(item["required_features"])} for item in _TOPICS]
+    return [{**item, "starter_features": list(item["starter_features"])} for item in _TOPICS]

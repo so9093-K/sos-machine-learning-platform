@@ -24,6 +24,9 @@
 .md-disclosure:not([open]) { padding:14px 16px; }
 .md-disclosure[open] > summary { margin-bottom:10px; }
 .md-disclosure > summary { cursor:pointer; font-weight:600; }
+.md-topic-editor { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.md-topic-editor .wb-select-trigger { min-width: min(100%, 220px); }
+.md-topic-editor [role="alert"] { flex-basis:100%; }
 .md-description { max-width:76ch; overflow-wrap:anywhere; white-space:pre-wrap; font-size:14px; line-height:1.8; color:var(--sos-text); margin:0; }
 .md-section-title { justify-content:space-between; }
 .md-section-title h3,.md-surface h3 { font-size:17px; line-height:1.4; }

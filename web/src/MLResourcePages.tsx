@@ -176,6 +176,7 @@ export function MLResourceDetail({ kind, id, onNavigateResult, onOpenResource, o
     {kind !== "model" && kind !== "scoring" && <p className="ml-resource-created">생성 {formatRecordedAt(data.created_at)}</p>}
     {kind === "model" && <ModelDetail key={id} model={data as ModelRevision} topics={topics}
       offeringState={modelOffering} datasetName={canReadCreation ? datasetName || null : null}
+      onModelUpdated={model => setState(previous => previous?.key === key ? { ...previous, data: model } : previous)}
       canReadCreation={canReadCreation} canRun={canRun} canManageModel={canManageModel} isAdministrator={isAdministrator}
       onTryModel={onTryModel} onScoring={onScoring} onOpenResource={onOpenResource}
       onOpenCatalog={onOpenModelCatalog} onOpenServing={onOpenServing} />}

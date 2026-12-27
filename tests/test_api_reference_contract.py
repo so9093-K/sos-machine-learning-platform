@@ -168,6 +168,17 @@ def test_model_authoring_is_separate_from_general_execution(tmp_path, monkeypatc
     }, headers=analyst).status_code == 404
     assert client.post("/api/ml/train/jobs", json=train, headers=automation).status_code == 202
     assert submitted[-1]["kind"] == "ml_train"
+    assert "topic_id" not in submitted[-1]["spec"]
+    assert client.post("/api/ml/train/jobs", json={**train, "topic_id": "network_flow_anomaly"},
+                       headers=automation).status_code == 202
+    assert submitted[-1]["spec"]["topic_id"] == "network_flow_anomaly"
+    assert submitted[-1]["spec"]["features"] == ["f1"]
+    assert client.post("/api/ml/train/jobs", json={**train, "topic_id": "unknown"},
+                       headers=automation).status_code == 422
+    assert client.post("/api/ml/models/imports", json={
+        "mlflow_model": "producer-model", "mlflow_version": "1", "topic_id": "activity_anomaly",
+    }, headers=automation).status_code == 202
+    assert submitted[-1]["spec"]["topic_id"] == "activity_anomaly"
     assert client.post("/api/features/services/jobs", json=definition, headers=automation).status_code == 202
     assert submitted[-1]["kind"] == "feature_register"
     capabilities = client.get("/api/v2/auth/me", headers=analyst).json()["capabilities"]
@@ -241,6 +252,11 @@ def test_offered_model_cross_actor_use_withdrawal_and_result_ownership(tmp_path,
             "cancel_requested": False, "error": None, "attempts": [],
             "created_at": model["created_at"], "updated_at": model["created_at"]}
 
+    def update_topic(self, mid, **values):
+        assert values["owner_actor"] == "supplier"
+        model["topic_id"] = values["topic_id"]
+
+    monkeypatch.setattr(Store, "update_model_topic", update_topic)
     monkeypatch.setattr(Store, "offer_model", offer)
     monkeypatch.setattr(Store, "withdraw_model_offering", withdraw)
     monkeypatch.setattr(Store, "list_model_offerings", listing)
@@ -261,6 +277,16 @@ def test_offered_model_cross_actor_use_withdrawal_and_result_ownership(tmp_path,
     assert client.put(path, json={"description": "목적·입력·한계"}, headers=supplier).json()["offered"] is True
     assert client.get("/api/ml/offered-models", headers=consumer).json()["items"][0]["model"]["id"] == "model"
     assert client.get("/api/ml/models/model", headers=consumer).status_code == 200
+    topic_path = "/api/ml/models/model/topic"
+    topic_body = {"topic_id": "network_flow_anomaly"}
+    assert client.put(topic_path, json=topic_body, headers=consumer).status_code == 403
+    assert client.put(topic_path, json=topic_body, headers=other).status_code == 404
+    assert client.put(topic_path, json={"topic_id": "unknown"}, headers=supplier).status_code == 422
+    updated = client.put(topic_path, json=topic_body, headers=supplier).json()
+    assert updated["topic_id"] == "network_flow_anomaly" and updated["features"] == ["a"]
+    assert client.get("/api/ml/models/model", headers=consumer).json()["topic_id"] == "network_flow_anomaly"
+    assert client.get("/api/ml/offered-models", headers=consumer).json()["items"][0]["model"]["topic_id"] == "network_flow_anomaly"
+    assert client.put(topic_path, json={"topic_id": None}, headers=supplier).json()["topic_id"] is None
     assert client.get("/api/datasets/training-data", headers=consumer).status_code == 404
     assert client.get("/api/jobs/training", headers=consumer).status_code == 404
     assert client.post("/api/ml/scoring/jobs", json=body, headers=consumer).status_code == 202
@@ -364,7 +390,7 @@ def test_model_training_evidence_is_private_in_detail_and_offering_list(tmp_path
                                        "lifecycle_state", "archived_at", "group_archived_at",
                                        "creation_evidence_visible", "output_type",
                                        "playground_supported", "explanation_methods", "new_work_block_reason",
-                                       "training_score_summary", "runtime", "display_name", "usage_description"}
+                                       "training_score_summary", "runtime", "display_name", "usage_description", "topic_id"}
                 assert not {"dataset_id", "dataset_version", "job_id", "attempt_id", "location", "sha256", "params",
                             "source"}.intersection(result)
                 assert result["training_score_summary"] == {}

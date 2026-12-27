@@ -13,6 +13,7 @@ from .schemas import (
     MLflowExportStatusOut,
     MLflowRunPageOut,
     ModelRevisionOut,
+    ModelTopicUpdate,
     PublicModelRevisionOut,
 )
 from .security import Actor, require
@@ -20,6 +21,7 @@ from .store import Store
 
 # Depends 객체는 요청마다 재생성하지 않고 안정적으로 재사용한다.
 READ_JOB_DEP = Depends(require("job.read"))
+MANAGE_MODEL_DEP = Depends(require("model.manage"))
 
 
 def management_client() -> MLflowClient:
@@ -36,7 +38,7 @@ def management_client() -> MLflowClient:
 
 
 def ml_model_router(store: Store, access: ResourceAccess) -> APIRouter:
-    """모델 판본은 SOS, Experiment·Run은 MLflow가 정본이며 이 경로는 조회만 한다."""
+    """모델 판본과 주제 분류는 SOS, Experiment·Run은 MLflow가 정본이다."""
     router = APIRouter()
 
     @router.get(
@@ -101,5 +103,25 @@ def ml_model_router(store: Store, access: ResourceAccess) -> APIRouter:
     )
     def get_model_revision(revision_id: str, actor: Actor = READ_JOB_DEP):
         return access.model_response(access.readable_model(revision_id, actor), actor)
+
+    @router.put(
+        "/api/ml/models/{revision_id}/topic",
+        tags=["Models"],
+        summary="모델 분석 주제 지정",
+        description="판본의 분석 목적만 변경합니다. 입력·출력·아티팩트·기존 계산 결과는 유지합니다.",
+        response_model=ModelRevisionOut,
+    )
+    def update_model_topic(revision_id: str, body: ModelTopicUpdate, actor: Actor = MANAGE_MODEL_DEP):
+        access.owned_model(revision_id, actor)
+        try:
+            store.update_model_topic(
+                revision_id, topic_id=body.topic_id, actor_id=actor.id, actor_type=actor.kind,
+                owner_actor=None if actor.privileged else actor.id,
+            )
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail="모델 판본을 찾을 수 없습니다.") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return access.model_response(access.owned_model(revision_id, actor), actor)
 
     return router

@@ -273,14 +273,13 @@ try {
   assert.equal(observationInputForPlayground(nullable, { b: 3 }).fields, null);
   assert.equal(playgroundInputMatchesResult({ a: "null", b: "3" }, { a: null, b: 3 }, ["a","b"]), true);
 
-  // 주제 적합성은 입력 Feature 이름과 출력 계약으로 판정한다. 알고리즘·Pipeline은 보지 않는다.
-  const { isTopicCompatible } = await vite.ssrLoadModule("/src/ModelLabTaxonomy.ts");
-  const topic = { required_features: ["a", "b"], output_type: "anomaly_score_v1" };
-  assert.equal(isTopicCompatible({ features: ["a", "b"], output_type: "anomaly_score_v1" }, topic), true);
-  assert.equal(isTopicCompatible({ features: ["b", "a"], output_type: "anomaly_score_v1" }, topic), true);
-  assert.equal(isTopicCompatible({ features: ["a", "b"], output_type: "class_probability_v1" }, topic), false);
-  assert.equal(isTopicCompatible({ features: ["a"], output_type: "anomaly_score_v1" }, topic), false);
-  assert.equal(isTopicCompatible({ features: ["a", "c"], output_type: "anomaly_score_v1" }, topic), false);
+  // 주제 소속과 입력 호환성은 별개다. 서로 다른 모델 계약도 같은 주제에서 탐색할 수 있다.
+  const { belongsToTopic } = await vite.ssrLoadModule("/src/ModelLabTaxonomy.ts");
+  const topic = { id: "network_flow_anomaly", starter_features: ["a", "b"], starter_output_type: "anomaly_score_v1" };
+  assert.equal(belongsToTopic({ topic_id: topic.id, features: ["a", "b"], output_type: "anomaly_score_v1" }, topic), true);
+  assert.equal(belongsToTopic({ topic_id: topic.id, features: ["c"], output_type: "anomaly_score_v1" }, topic), true);
+  assert.equal(belongsToTopic({ topic_id: null, features: ["a", "b"], output_type: "anomaly_score_v1" }, topic), false);
+  assert.equal(belongsToTopic({ topic_id: "activity_anomaly", features: ["a", "b"] }, topic), false);
   // 다른 점수에서 산정한 기준과 실제 검토량을 구별한다.
   const { jobConditionLabel, policyMetrics, reviewedLabel } = await vite.ssrLoadModule("/src/analysis-history.ts");
   const policies = { "policy-a": { scoring_result_id: "score-a", mode: "quantile", alert_fraction: 0.05, threshold: 0.7 } };

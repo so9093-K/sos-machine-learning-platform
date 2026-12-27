@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from unicodedata import category
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     Field,
     StrictFloat,
@@ -15,6 +16,7 @@ from pydantic import (
     model_validator,
 )
 
+from .analysis_topics import topic
 from .ml_capabilities import explanation_methods, playground_supported
 from .ml_input import MAX_PLAYGROUND_FEATURES
 from .ml_outputs import revision_output_contract
@@ -573,15 +575,33 @@ class MLTrainingInputPolicy(BaseModel):
         return self
 
 
+def _known_topic(value: str) -> str:
+    if topic(value) is None:
+        raise ValueError("등록된 분석 주제를 지정하세요.")
+    return value
+
+
+# 카탈로그가 유일한 주제 ID 정본이다. 입력 특성 이름은 여기에서 검사하지 않는다.
+TopicId = Annotated[str, AfterValidator(_known_topic)]
+
+
+class ModelTopicUpdate(BaseModel):
+    """모델의 분석 목적 변경. null은 주제 미지정이며 실행 판본을 바꾸지 않는다."""
+
+    topic_id: TopicId | None
+
+
 class MLForkRequest(BaseModel):
     """원본 학습을 바탕으로 재학습하고 모델 그룹을 선택한다."""
 
     params: IsolationForestParameters | None = None
+    topic_id: TopicId | None = Field(default=None, description="생략하면 원래 학습 요청의 주제, null은 미지정")
     registry_key: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9-]{0,39}$")
 
 
 class MLTrainRequest(BaseModel):
     dataset_id: str
+    topic_id: TopicId | None = Field(default=None, description="분석 목적. 생략해도 독립 모델로 학습 가능")
     registry_key: str = Field(default="default", pattern=r"^[a-z][a-z0-9-]{0,39}$")
     experiment_title: str = Field(default="기본 실험", min_length=1, max_length=80)
     features: list[str] = Field(min_length=1)
@@ -615,6 +635,7 @@ class ModelRevisionBaseOut(BaseModel):
         default=None, description="모델 그룹 보관 시각. 보관된 그룹의 판본은 새 사용에서 제외된다"
     )
     id: str
+    topic_id: str | None = Field(default=None, description="명시적으로 연결한 분석 주제. 입력 호환성 조건이 아니다")
     display_name: str | None = Field(default=None, description="권한 범위에서 선택한 모델 이름. 미지정이면 null")
     usage_description: str | None = Field(default=None, description="권한 범위에서 선택한 모델 활용 설명")
     algorithm: str
@@ -1060,6 +1081,7 @@ class PublicImportRequest(BaseModel):
 class MLModelImportRequest(BaseModel):
     """다시 학습하지 않고 연결할 MLflow 모델 버전. 버전은 번호로 고정한다(별칭·최신 버전 불가)."""
 
+    topic_id: TopicId | None = Field(default=None, description="연결한 모델의 분석 목적. 생략하면 독립 모델")
     mlflow_model: str = Field(min_length=1, max_length=256, description="MLflow Registered Model 이름")
     mlflow_version: str = Field(pattern=r"^[1-9][0-9]{0,9}$", description="연결할 모델 버전 번호")
     registry_key: str = Field(

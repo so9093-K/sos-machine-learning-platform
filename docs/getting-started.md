@@ -62,7 +62,7 @@ Web UI의 인증 화면에 보관한 Bearer Token을 입력한다. 토큰은 브
 
 ## 준비된 모델 활용
 
-1. **모델 탐색**에서 제공 모델을 고르거나 분석 주제 트리에서 호환 모델을 찾는다. 모델 상세에서 설명·입력 조건·공개 평가를 확인할 수 있다.
+1. **모델 탐색**에서 제공 모델을 고르거나 분석 주제 트리에서 해당 목적의 모델을 찾는다. 모델 상세에서 설명·입력 조건·공개 평가를 확인할 수 있다.
 2. **Playground**에서 완료한 분석의 관측값, 등록 데이터 미리보기, 이전 실험 또는 직접 입력을 선택한다. 학습 기준값은 별도로 고를 수 있는 합성 입력이다. 결과가 있는 관측은 원래 점수가 표시되며, 선택만으로 실행하지 않는다.
 3. Dataset 전체를 계산하려면 **분석 및 결과**에서 데이터와 모델을 선택한다. 점수 분포·관측값·설명·판정 기준·평가를 결과 문맥에서 확인하고, 기존 결과의 관측값을 Playground로 가져와 다시 실험할 수 있다. 원본 관측 조회가 필요하면 데이터 준비에서 관측 ID가 있는 Dataset을 만들거나 이미 발급된 ID 컬럼을 분석 설정에서 선택한다.
 
@@ -102,7 +102,7 @@ make down      # 컨테이너 종료, 데이터 볼륨 보존
 
 ### Dagster를 통한 SOS 자동 연결
 
-Dagster의 `anomaly_production` Job이 Run 설정에 명시한 `topic`이 정한 입력 Feature로 학습 데이터를 시간순 Train·Calibration·Test로 나누어 학습·평가하고, 모델 패키지(`sos_model.json`·`estimator.skops`)를 MLflow 모델 버전으로 등록한 뒤 SOS에 연결을 요청한다. 학습 파일은 `dagster/inputs`(또는 `SOS_PIPELINE_INPUT_DIR`)에 두고 Run 설정의 `data_path`에 `/data/inputs/<파일>`로 지정한다. 파일에는 UTC 시각 `ts`(문자열이면 오프셋 포함)와 주제의 입력 Feature가 필요하다. `registered_model`을 생략하면 `<주제>-if`(예: `activity-anomaly-if`)로 등록한다. SOS 연결에는 공급 계정 토큰의 해시를 `SOS_AUTH_TOKEN_HASHES`에 `kind: service`, `roles: [automation]`으로 등록하고, 원문은 `SOS_SUPPLY_TOKEN`으로 실행 환경에 주입한 뒤 Compose를 기동한다. 공급 토큰은 Dagster Code Location에만 전달되며 API·Web 컨테이너에는 전달되지 않는다.
+Dagster의 `anomaly_production` Job이 Run 설정에 명시한 `features`(생략 시 `topic`의 기본 예시)로 학습 데이터를 시간순 Train·Calibration·Test로 나누어 학습·평가하고, 모델 패키지(`sos_model.json`·`estimator.skops`)를 MLflow 모델 버전으로 등록한 뒤 SOS에 연결을 요청한다. 학습 파일은 `dagster/inputs`(또는 `SOS_PIPELINE_INPUT_DIR`)에 두고 Run 설정의 `data_path`에 `/data/inputs/<파일>`로 지정한다. 파일에는 UTC 시각 `ts`(문자열이면 오프셋 포함)와 선택한 입력 Feature가 필요하다. `registered_model`을 생략하면 `<주제>-if`(예: `activity-anomaly-if`)로 등록한다. SOS 연결에는 공급 계정 토큰의 해시를 `SOS_AUTH_TOKEN_HASHES`에 `kind: service`, `roles: [automation]`으로 등록하고, 원문은 `SOS_SUPPLY_TOKEN`으로 실행 환경에 주입한 뒤 Compose를 기동한다. 공급 토큰은 Dagster Code Location에만 전달되며 API·Web 컨테이너에는 전달되지 않는다.
 
 ```yaml
 ops:
@@ -146,7 +146,7 @@ MLflow 버전을 CLI로 연결할 예정이면 위 Dagster Run 설정을 `connec
 # 아직 SOS에 연결하지 않은 MLflow 고정 버전을 연결·제공
 SOS_SUPPLY_TOKEN=<automation 토큰> .venv/bin/python scripts/supply_model.py \
   --state-file .sos/supply/activity-v3.json \
-  --mlflow-model activity-anomaly-if --mlflow-version 3 --title "활동 이상 탐지 모델" --description-file <제공 설명.txt> \
+  --mlflow-model activity-anomaly-if --mlflow-version 3 --topic activity_anomaly --title "활동 이상 탐지 모델" --description-file <제공 설명.txt> \
   [--endpoint activity-anomaly]
 
 # Dataset으로 SOS에서 학습
@@ -156,13 +156,13 @@ SOS_SUPPLY_TOKEN=<automation 토큰> .venv/bin/python scripts/supply_model.py \
   [--endpoint activity-anomaly]
 ```
 
-스크립트는 MLflow 고정 버전을 다시 학습하지 않고 연결하거나, 학습 데이터를 등록해 명시한 `--topic` 주제의 필수 Feature로 SOS Worker 학습을 실행한다. 이후 게시된 판본을 이름(`--title`)과 설명으로 제공한다. 이름을 생략하면 기존 제공 이름을 유지한다. `--state-file`은 하나의 공급 실행을 식별하며, 같은 파일로 재실행하면 기존 등록·학습에서 이어 간다. 새로운 입력·학습에는 새 상태 파일을 쓴다. 파일 등록 응답이 유실되면 자동 재업로드하지 않으므로, `GET /api/datasets`에서 등록 상태를 확인하고 같은 `--state-file`과 확인한 `--dataset-id`로 재개한다.
+스크립트는 MLflow 고정 버전을 다시 학습하지 않고 연결하거나, 학습 데이터를 등록해 `--feature`(반복 지정) 또는 `--topic`의 기본 예시 특성으로 SOS Worker 학습을 실행한다. 학습과 연결에서 `--topic`은 분석 목적을 지정하며, 실제 입력 계약을 제한하지 않는다. 이후 게시된 판본을 이름(`--title`)과 설명으로 제공한다. 이름을 생략하면 기존 제공 이름을 유지한다. `--state-file`은 하나의 공급 실행을 식별하며, 같은 파일로 재실행하면 기존 등록·학습에서 이어 간다. 새로운 입력·학습에는 새 상태 파일을 쓴다. 파일 등록 응답이 유실되면 자동 재업로드하지 않으므로, `GET /api/datasets`에서 등록 상태를 확인하고 같은 `--state-file`과 확인한 `--dataset-id`로 재개한다.
 
 학습 원본은 접근 권한이 통제된 연구 환경에서 관리하며 공개 저장소나 기본 다운로드 데이터에 포함하지 않는다. 모델 공급 전에는 Feature별 결측의 의미와 사용할 입력, 정상 기준·학습 기간, 레이블 정의와 평가 조건을 연구에서 정한다. 필수 Feature가 모두 존재하거나 중앙값 대체가 가능하다는 사실은 연구적 유효성이나 탐지 성능을 입증하지 않는다.
 
 Dataset 학습 경로는 선택한 Dataset 전체(또는 명시적 표본)와 Train 중앙값 결측 대체로 새 모델을 학습하며 별도 Calibration/Test 평가를 실행하지 않는다. 시간 분할·평가가 필요하면 생산 Pipeline으로 학습·평가한 버전을 연결한다.
 
-제공 설명에는 모델의 목적·적용할 데이터·결과 해석 시 주의할 한계를 적는다. 제공·재제공은 `PUT`, 중단은 `DELETE /api/ml/models/{id}/offering`이며 중단은 새 적용만 막고 이미 만든 결과는 유지한다. 웹에서는 관리자 또는 모델을 소유한 자동화 계정이 **모델 상세**에서 제공·설명 수정·중단을 실행한다. 학습 데이터를 조용히 줄이지 않으므로 큰 데이터는 `--sample-rows`로 행 수를 명시한다.
+제공 설명에는 모델의 목적·적용할 데이터·결과 해석 시 주의할 한계를 적는다. 분석 목적은 모델 상세의 모델 정보에서 변경할 수 있다(`PUT /api/ml/models/{id}/topic`). 제공·재제공은 `PUT`, 중단은 `DELETE /api/ml/models/{id}/offering`이며 중단은 새 적용만 막고 이미 만든 결과는 유지한다. 웹에서는 관리자 또는 모델을 소유한 자동화 계정이 **모델 상세**에서 제공·설명 수정·중단을 실행한다. 학습 데이터를 조용히 줄이지 않으므로 큰 데이터는 `--sample-rows`로 행 수를 명시한다.
 
 제공한 판본의 기준 평가는 **모델 상세 → 공개 평가 근거 → 공개할 평가 고르기**(또는 `PUT /api/ml/models/{id}/offering/evaluations`)에서 공개한다. 평가마다 기준 데이터 설명(예: 공개 데이터 이름·기간·레이블 정의)을 적으며, 사용자에게는 집계 요약만 보인다. 정상 기준 임계값과 검토량을 늘린 판정 정책처럼 서로 다른 기준을 함께 공개하면 사용자가 검토량과 포착의 관계를 판단할 수 있다.
 
