@@ -1,5 +1,5 @@
 import { ScoreDistribution, scoreText } from "./ScoreDistribution";
-import { histogramBinOfScore, thresholdCountBounds, verifiedScoreHistogram } from "./score-distribution";
+import { histogramBinOfScore, thresholdCountBounds, topFractionCount, verifiedScoreHistogram } from "./score-distribution";
 import type { ScoringResult } from "./types";
 
 export type PolicyMode = "fixed" | "quantile" | "produced";
@@ -14,7 +14,7 @@ export function PolicyRuleEditor({ scoring, mode, setMode, fixed, setFixed, frac
   const threshold = mode === "fixed" ? fixed : mode === "produced" ? produced?.threshold : undefined;
   const validThreshold = typeof threshold === "number" && Number.isFinite(threshold);
   const validFraction = Number.isFinite(fraction) && fraction > 0 && fraction < 1;
-  const target = validFraction ? Math.round(scoring.row_count * fraction) : null;
+  const target = validFraction ? topFractionCount(scoring.row_count, fraction) : null;
   const bounds = histogram && validThreshold ? thresholdCountBounds(histogram, threshold!) : null;
   const options: { mode: PolicyMode; label: string }[] = [{ mode: "quantile", label: "상위 비율" }, { mode: "fixed", label: "점수 경계" },
     ...(produced ? [{ mode: "produced" as const, label: "모델 기준" }] : [])];

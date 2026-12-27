@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { WorkbenchSelect } from "./WorkbenchSelect";
+import { topFractionCount } from "./score-distribution";
 
 export type RankScope = { mode:"all" } | { mode:"count" | "percent"; value:number };
 const presets=[1,5,10,30];
@@ -7,7 +8,7 @@ const presets=[1,5,10,30];
 /** 순위는 관측 순서의 탐색 범위다. 동점이 있는 판정 임계값과는 구별한다. */
 export function rankScopeCount(scope:RankScope,total:number):number {
   if(scope.mode==="all")return total;
-  return Math.min(total,scope.mode==="count"?scope.value:Math.ceil(total*scope.value/100));
+  return scope.mode==="count"?Math.min(total,scope.value):topFractionCount(total,scope.value/100);
 }
 
 export function ScoringRankScope({scope,total,onChange}:{scope:RankScope;total:number;onChange:(scope:RankScope)=>void}){

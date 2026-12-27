@@ -23,6 +23,11 @@ export function histogramBinStart(counts: readonly number[], bin: number): numbe
   return counts.slice(bin + 1).reduce((sum, count) => sum + count, 0);
 }
 
+/** 상위 비율에 해당하는 관측 수. 분석 결과의 탐색 범위와 판정 기준의 목표 검토량이 같은 값을 쓴다. */
+export function topFractionCount(total: number, fraction: number): number {
+  return Math.min(total, Math.max(1, Math.round(total * fraction)));
+}
+
 /** 임계값이 구간 중간에 있으면 정확한 관측 수를 알 수 없으므로 가능한 최소·최대를 반환한다. */
 export function thresholdCountBounds(histogram: { edges: number[]; counts: number[] }, threshold: number) {
   let low = 0, high = 0;

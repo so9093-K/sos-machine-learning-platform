@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { activityFeatureLabel, featureDisplayUnits, formatFeatureNumber, preferredFeatureUnit } from "./feature-presentation";
 import { WorkbenchSelect } from "./WorkbenchSelect";
 
@@ -33,6 +33,12 @@ export function PlaygroundNumericInput({ id, name, value, invalid, onChange }: {
   const [draft,setDraft]=useState(()=>shiftDecimal(value,-unit));
   const [focused,setFocused]=useState(false);
   const lastChange=useRef(value);
+  const inputRef=useRef<HTMLInputElement>(null);
+  const selectAll=useRef(false);
+  // 원래 정밀도로 바꿔 표시하면서 풀리는 Tab 진입의 전체 선택을 되살린다.
+  useLayoutEffect(()=>{
+    if(focused&&selectAll.current) inputRef.current?.select();
+  },[focused]);
   useEffect(()=>{
     if(lastChange.current!==value){
       setDraft(shiftDecimal(value,-unit));
@@ -44,9 +50,13 @@ export function PlaygroundNumericInput({ id, name, value, invalid, onChange }: {
   const display = !focused && !invalid && draft.trim() && Number.isFinite(Number(draft))
     ? formatFeatureNumber(Number(draft), 5, false) : draft;
   return <div className="pg-numeric-input">
-    <input id={id ?? generatedId} type="text" inputMode="decimal" value={display}
+    <input ref={inputRef} id={id ?? generatedId} type="text" inputMode="decimal" value={display}
       title={draft+(unitLabel?" "+unitLabel:"")}
-      onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}
+      onFocus={event=>{
+        const {selectionStart,selectionEnd,value:shown}=event.currentTarget;
+        selectAll.current=shown.length>0&&selectionStart===0&&selectionEnd===shown.length;
+        setFocused(true);
+      }} onBlur={()=>setFocused(false)}
       aria-label={activityFeatureLabel(name)+" 현재 입력"+(unitLabel?" ("+unitLabel+")":"")}
       aria-invalid={invalid} placeholder="값 입력"
       onChange={event=>{
