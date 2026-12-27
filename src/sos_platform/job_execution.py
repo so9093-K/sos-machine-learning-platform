@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .errors import PlatformError
 from .execution_budget import ExecutionLimitExceeded
+from .job_contract import requires_dataset
 from .store import Store
 
 
@@ -16,10 +17,7 @@ def execute_job(store: Store, job: dict, pending: Path, set_stage: Callable[[str
         set_stage("iceberg_commit")
 
     dataset = store.get_dataset(job["dataset_id"]) if job["dataset_id"] else None
-    if dataset is None and not (
-        job["kind"] in ("ml_playground", "ml_import", "public_import")
-        or (job["kind"] == "ml_explain" and job["spec"].get("playground_job_id"))
-    ):
+    if dataset is None and requires_dataset(job["kind"], job["spec"]):
         raise ValueError("Input dataset is missing")
     if job["kind"] == "ml_import":
         from .ml_import import import_registered_model

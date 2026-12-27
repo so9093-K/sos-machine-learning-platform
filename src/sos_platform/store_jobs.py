@@ -8,16 +8,9 @@ from uuid import uuid4
 from sqlalchemy import Connection, bindparam, text
 
 from .errors import ERRORS, InvalidRequestError, PlatformError, WorkerOwnershipLost
-from .model_use import group_title, locked_model, use_blocked
+from .job_admission import admit_job
+from .job_contract import ensure_running_job_cancellable, requires_dataset
 from .store_administration import now
-
-
-class IcebergCancellationConflict(Exception):
-    """외부 Iceberg 커밋 완료 여부가 불명확할 때 취소를 거부한다."""
-
-
-class FeatureRetirementCancellationConflict(Exception):
-    """진행 중인 Feast Registry 객체 삭제는 부분 커밋을 남길 수 있어 취소할 수 없다."""
 
 
 class JobStoreMixin:
@@ -37,10 +30,7 @@ class JobStoreMixin:
         require_model_offering: bool = False,
     ) -> dict:
         """중복 제출 판정과 Job 생성을 같은 트랜잭션으로 확정한다."""
-        if dataset_id is None and not (
-            kind in ("ml_playground", "ml_import", "public_import")
-            or (kind == "ml_explain" and spec.get("playground_job_id"))
-        ):
+        if dataset_id is None and requires_dataset(kind, spec):
             raise ValueError(
                 "Only Playground, model import, public data import or Playground Explanation Jobs "
                 "may omit a Dataset"
@@ -105,127 +95,19 @@ class JobStoreMixin:
                     previous_id = previous["job_id"]
                     # get_job은 새 트랜잭션으로 기존 확정 Job을 조회한다.
                     return self.get_job(previous_id)
-            if kind in ("ml_score", "ml_playground"):
-                model_id = spec.get("model_revision_id")
-                # 삭제·보관과 같은 판본·그룹 행 잠금 아래에서 SOS 상태만으로 새 사용을 판정한다.
-                blocked = use_blocked(locked_model(db, model_id) or {})
-                if blocked:
-                    raise PlatformError(blocked)
-                # 다른 Actor의 새 계산 허용(현재 제공 중)은 API가 아니라 여기서 판정한다. API는 읽기 권한만
-                # 확인하므로 같은 키 재요청은 제공 중단 뒤에도 위에서 원래 Job을 받는다.
-                if require_model_offering and not self._offered(db, model_id):
-                    raise PlatformError("SOS-ML-MODEL-NOT-OFFERED")
-            if kind == "ml_explain":
-                # 설명 대상의 모델 파일이 삭제되는 상황과 계산 접수를 직렬화한다.
-                if spec.get("playground_job_id"):
-                    source_model = db.execute(text(
-                        "SELECT m.id,m.lifecycle_state FROM model_revisions m "
-                        "JOIN jobs j ON j.spec::jsonb ->> 'model_revision_id'=m.id "
-                        "WHERE j.id=:job_id AND j.kind='ml_playground' "
-                        "AND j.status='Succeeded' FOR SHARE OF m"
-                    ), {"job_id": spec["playground_job_id"]}).mappings().first()
-                    model_state = source_model["lifecycle_state"] if source_model else None
-                    # 단일 입력 결과의 설명은 그 모델의 새 계산이므로 다른 Actor에게는 현재 제공이 필요하다.
-                    if (model_state == "Active" and require_model_offering
-                            and not self._offered(db, source_model["id"])):
-                        raise PlatformError("SOS-ML-MODEL-NOT-OFFERED")
-                else:
-                    model_state = db.execute(text(
-                        "SELECT m.lifecycle_state FROM model_revisions m "
-                        "JOIN scoring_results s ON s.model_revision_id=m.id "
-                        "WHERE s.id=:scoring_id FOR SHARE OF m"
-                    ), {"scoring_id": spec.get("scoring_result_id")}).scalar_one_or_none()
-                if model_state != "Active":
-                    raise PlatformError("SOS-ML-MODEL-INVALID")
-            if kind in ("ml_train", "ml_import"):
-                # 새 판본이 들어갈 모델 그룹을 접수와 같은 트랜잭션에서 확정한다. 보관된 그룹에는
-                # 새 판본을 만들지 않는다. 그룹 삭제는 진행 중인 학습·연결이 있으면 거부한다.
-                registry_key = spec.get("registry_key") or "default"
-                db.execute(text(
-                    "INSERT INTO model_groups(owner_actor,registry_key,title,description,archived_at,"
-                    "created_at,updated_at) VALUES(:owner,:key,:title,'',NULL,:at,:at) "
-                    "ON CONFLICT DO NOTHING"
-                ), {"owner": owner_actor, "key": registry_key, "title": group_title(registry_key),
-                    "at": now()})
-                if db.execute(text(
-                    "SELECT archived_at FROM model_groups WHERE owner_actor=:owner "
-                    "AND registry_key=:key FOR SHARE"
-                ), {"owner": owner_actor, "key": registry_key}).scalar_one():
-                    raise PlatformError("SOS-ML-MODEL-ARCHIVED")
-            is_understanding = (
-                kind == "profile"
-                and spec.get("mode") == "understanding"
-                and owner_actor is not None
+            existing_id = admit_job(
+                self, db, kind=kind, dataset_id=dataset_id, spec=spec, spec_json=item["spec"],
+                owner_actor=owner_actor, require_model_offering=require_model_offering,
+                reserve_iceberg_table=reserve_iceberg_table,
             )
-            if is_understanding:
-                # 같은 Actor의 여러 탭이 동시에 새 프로파일을 만들지 않게 직렬화한다.
-                # 다른 Actor에게 기존 Job과 요청 메타데이터를 노출하지 않는다.
-                db.execute(
-                    text("SELECT id FROM datasets WHERE id=:id FOR UPDATE"),
-                    {"id": dataset_id},
-                ).scalar_one()
-            # Feature 조회·폐기의 접수는 같은 등록 Job 행 잠금으로 직렬화한다.
-            # 폐기가 Queued인 순간부터 신규 조회를 차단하므로 Registry 삭제가
-            # 이미 접수된 조회를 놓치거나 삭제 중 새 조회가 유입되는 경합을 없앤다.
-            if kind in ("feature_retrieve", "feature_retire"):
-                registration_id = spec["registration_job_id"]
-                registration = db.execute(
-                    text(
-                        "SELECT kind,status,dataset_id,owner_actor FROM jobs "
-                        "WHERE id=:id FOR UPDATE"
-                    ),
-                    {"id": registration_id},
-                ).mappings().first()
-                required_statuses = (
-                    ("Succeeded",) if kind == "feature_retrieve"
-                    else ("Succeeded", "Failed", "Cancelled")
-                )
-                if (
-                    registration is None
-                    or registration["kind"] != "feature_register"
-                    or registration["status"] not in required_statuses
-                    or registration["dataset_id"] != dataset_id
-                    or registration["owner_actor"] != owner_actor
-                ):
-                    raise PlatformError("SOS-API-CONFLICT")
-                retirement_exists = db.execute(
-                    text(
-                        "SELECT 1 FROM jobs AS r WHERE r.kind='feature_retire' "
-                        "AND (r.status IN ('Queued','Running','Succeeded') "
-                        "OR (:for_retrieval AND r.status='Failed' "
-                        "AND EXISTS (SELECT 1 FROM attempts a WHERE a.job_id=r.id))) "
-                        "AND r.spec::jsonb->>'registration_job_id'=:registration_id LIMIT 1"
-                    ),
-                    {
-                        "registration_id": registration_id,
-                        "for_retrieval": kind == "feature_retrieve",
-                    },
-                ).first()
-                if retirement_exists:
-                    raise PlatformError("SOS-API-CONFLICT")
-            # 실패한 멱등성 요청의 새 테이블 예약은 DB에 남기지 않는다.
-            if reserve_iceberg_table is not None:
-                self._reserve_iceberg_table_in_transaction(db, reserve_iceberg_table, owner_actor)
-            if is_understanding:
-                existing_id = db.execute(
-                    text(
-                        "SELECT id FROM jobs WHERE dataset_id=:dataset AND owner_actor=:actor "
-                        "AND kind='profile' AND spec=:spec "
-                        "AND status IN ('Queued','Running') "
-                        "ORDER BY created_at DESC,id DESC LIMIT 1"
-                    ),
-                    {"dataset": dataset_id, "actor": owner_actor, "spec": item["spec"]},
-                ).scalar_one_or_none()
-                if existing_id:
-                    if idempotency_key is not None:
-                        db.execute(
-                            text(
-                                "UPDATE job_submissions SET job_id=:job "
-                                "WHERE actor_id=:actor AND submission_key=:key"
-                            ),
-                            {"job": existing_id, "actor": owner_actor, "key": idempotency_key},
-                        )
-                    return self.get_job(existing_id)
+            if existing_id:
+                if idempotency_key is not None:
+                    db.execute(
+                        text("UPDATE job_submissions SET job_id=:job "
+                             "WHERE actor_id=:actor AND submission_key=:key"),
+                        {"job": existing_id, "actor": owner_actor, "key": idempotency_key},
+                    )
+                return self.get_job(existing_id)
             db.execute(
                 text(
                     "INSERT INTO jobs(id,kind,dataset_id,spec,status,created_at,updated_at,"
@@ -256,13 +138,6 @@ class JobStoreMixin:
         return self.get_job(item["id"])
 
     @staticmethod
-    def _offered(db: Connection, model_id: str) -> bool:
-        """판본이 지금 다른 Actor에게 제공 중인지. 제공 중단·삭제와 같은 판본 행 잠금 아래에서 읽는다."""
-        return db.execute(text(
-            "SELECT 1 FROM model_offerings WHERE model_revision_id=:id AND withdrawn_at IS NULL"
-        ), {"id": model_id}).scalar_one_or_none() is not None
-
-    @staticmethod
     def _decode_job(item: dict) -> dict:
         """Job JSON과 취소 플래그를 API 응답 계약으로 변환한다."""
         item["spec"] = json.loads(item["spec"])
@@ -289,37 +164,6 @@ class JobStoreMixin:
                 ).mappings()
             ]
             return item
-
-    def blocked_feature_registration_ids(
-        self, job_ids: list[str], *, include_failed: bool = True
-    ) -> set[str]:
-        """접수 중·실행 중·완료된 폐기는 신규 조회를 허용하지 않는다."""
-        if not job_ids:
-            return set()
-        statement = text(
-            "SELECT r.spec::jsonb->>'registration_job_id' FROM jobs r "
-            "WHERE r.kind='feature_retire' AND ("
-            "r.status IN ('Queued','Running','Succeeded') "
-            "OR (:include_failed AND r.status='Failed' AND EXISTS "
-            "(SELECT 1 FROM attempts a WHERE a.job_id=r.id))) "
-            "AND r.spec::jsonb->>'registration_job_id' IN :ids"
-        ).bindparams(bindparam("ids", expanding=True))
-        with self.connection() as db:
-            return set(db.execute(
-                statement, {"ids": job_ids, "include_failed": include_failed}
-            ).scalars())
-
-    def retired_feature_registration_ids(self, job_ids: list[str]) -> set[str]:
-        """SOS에서 명시적으로 확정된 Feast 등록 폐기 Job만 인정한다."""
-        if not job_ids:
-            return set()
-        query = text(
-            "SELECT spec::jsonb->>'registration_job_id' FROM jobs "
-            "WHERE kind='feature_retire' AND status='Succeeded' "
-            "AND spec::jsonb->>'registration_job_id' IN :ids"
-        ).bindparams(bindparam("ids", expanding=True))
-        with self.connection() as db:
-            return set(db.execute(query, {"ids": job_ids}).scalars())
 
     def jobs(
         self,
@@ -426,15 +270,7 @@ class JobStoreMixin:
                 # 실행 전에 취소된 ML Job도 KILLED Run으로 남긴다.
                 self.enqueue_tracking_export(db, job_id, row["kind"])
             elif row and row["status"] == "Running":
-                if row["kind"] == "feature_retire":
-                    raise FeatureRetirementCancellationConflict(
-                        "진행 중 Feast 정의 폐기는 외부 삭제 커밋이 불확실해 취소할 수 없습니다."
-                    )
-                if row["kind"] == "iceberg_import":
-                    raise IcebergCancellationConflict(
-                        "실행 중 Iceberg 적재는 커밋 여부를 보장할 수 없어 취소할 수 없습니다. "
-                        "완료 또는 중단 후 Snapshot을 확인하세요."
-                    )
+                ensure_running_job_cancellable(row["kind"])
                 db.execute(
                     text("UPDATE jobs SET cancel_requested=true,updated_at=:at WHERE id=:id"),
                     {"at": now(), "id": job_id},

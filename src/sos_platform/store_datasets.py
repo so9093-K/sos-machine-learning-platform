@@ -3,7 +3,7 @@
 import json
 from uuid import uuid4
 
-from sqlalchemy import text
+from sqlalchemy import Connection, text
 
 from .store_administration import now
 
@@ -202,3 +202,15 @@ class DatasetStoreMixin:
                 {"id": dataset_id},
             ).scalar_one_or_none()
         return self.get_job(job_id) if job_id else None
+
+
+def pending_understanding_job(db: Connection, dataset_id: str, owner_actor: str, spec_json: str) -> str | None:
+    """같은 Actor·Dataset·명세의 진행 중인 이해 작업을 데이터 행 잠금 아래 재사용한다."""
+    db.execute(text("SELECT id FROM datasets WHERE id=:id FOR UPDATE"),
+               {"id": dataset_id}).scalar_one()
+    return db.execute(
+        text("SELECT id FROM jobs WHERE dataset_id=:dataset AND owner_actor=:actor "
+             "AND kind='profile' AND spec=:spec AND status IN ('Queued','Running') "
+             "ORDER BY created_at DESC,id DESC LIMIT 1"),
+        {"dataset": dataset_id, "actor": owner_actor, "spec": spec_json},
+    ).scalar_one_or_none()
