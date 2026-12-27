@@ -2,7 +2,9 @@
  *  이 목록은 알려진 입력 특성의 표기이며 모델의 주제 소속·입력 가능 여부를 결정하지 않는다.
  *  정의하지 않은 이름은 원문·원래 숫자로 표시한다. 이름의 접두사로 단위를 추정하지 않는다.
  */
-type FeatureDefinition = { label: string; unit?: string; overview?: number };
+import type { ModelRevision } from "./types";
+export type FeaturePresentationContext = ModelRevision["feature_metadata"];
+type FeatureDefinition = { label: string; overview?: number };
 type FeatureGroup = { id: string; title: string; description: string; features: Record<string, FeatureDefinition> };
 
 const common: Record<string, FeatureDefinition> = {
@@ -17,22 +19,22 @@ const common: Record<string, FeatureDefinition> = {
 };
 
 const profiles: Record<string, readonly FeatureGroup[]> = {
-  activity_anomaly: [
+  activity: [
     { id: "file", title: "파일 활동", description: "파일 생성·수정·접근·이름 변경", features: {
-      "cnt_file_create": { label: "파일 생성 횟수", unit: "개" },
-      "cnt_file_del": { label: "파일 삭제 횟수", unit: "개" },
-      "cnt_file_write": { label: "파일 쓰기 횟수", unit: "개", overview: 4 },
-      "cnt_file_rename": { label: "파일 이름 변경 횟수", unit: "개" },
-      "cnt_large_write": { label: "대용량 쓰기 횟수", unit: "개" },
-      "cnt_rename_ext_change": { label: "확장자가 바뀐 이름 변경 횟수", unit: "개" },
+      "cnt_file_create": { label: "파일 생성 횟수" },
+      "cnt_file_del": { label: "파일 삭제 횟수" },
+      "cnt_file_write": { label: "파일 쓰기 횟수", overview: 4 },
+      "cnt_file_rename": { label: "파일 이름 변경 횟수" },
+      "cnt_large_write": { label: "대용량 쓰기 횟수" },
+      "cnt_rename_ext_change": { label: "확장자가 바뀐 이름 변경 횟수" },
       "max_write_size": { label: "최대 파일 쓰기 크기" },
       "delta_file_vol": { label: "파일 용량 변화량" },
       "avg_write_chunk_size": { label: "평균 쓰기 단위 크기" },
       "cv_write_chunk_size": { label: "쓰기 단위 크기 변동계수" },
-      "uniq_file_touched": { label: "고유 접근 파일 수", unit: "개" },
-      "uniq_new_ext_on_rename": { label: "이름 변경 시 새 확장자 종류 수", unit: "개" },
-      "uniq_file_ext": { label: "고유 파일 확장자 수", unit: "개" },
-      "uniq_dir_touched": { label: "고유 접근 디렉터리 수", unit: "개" },
+      "uniq_file_touched": { label: "고유 접근 파일 수" },
+      "uniq_new_ext_on_rename": { label: "이름 변경 시 새 확장자 종류 수" },
+      "uniq_file_ext": { label: "고유 파일 확장자 수" },
+      "uniq_dir_touched": { label: "고유 접근 디렉터리 수" },
       "avg_filename_entropy": { label: "평균 파일명 엔트로피" },
       "delta_avg_filename_entropy": { label: "평균 파일명 엔트로피 변화량" },
       "avg_file_path_depth": { label: "평균 파일 경로 깊이" },
@@ -44,107 +46,107 @@ const profiles: Record<string, readonly FeatureGroup[]> = {
       "avg_ops_per_file": { label: "파일당 평균 작업 수" },
     } },
     { id: "process", title: "프로세스 활동", description: "실행·종료·명령 및 활동 패턴", features: {
-      "cnt_proc_exec": { label: "프로세스 실행 횟수", unit: "개", overview: 3 },
-      "cnt_proc_completed_in_batch": { label: "구간 내 종료된 프로세스 수", unit: "개" },
-      "uniq_proc_image": { label: "고유 프로세스 이미지 수", unit: "개" },
+      "cnt_proc_exec": { label: "프로세스 실행 횟수", overview: 3 },
+      "cnt_proc_completed_in_batch": { label: "구간 내 종료된 프로세스 수" },
+      "uniq_proc_image": { label: "고유 프로세스 이미지 수" },
       "velocity_proc_exec": { label: "프로세스 실행 변화 속도" },
       "max_cmd_len": { label: "최대 명령줄 길이" },
       "ratio_no_ui": { label: "UI 없는 활동 비율" },
       "ratio_proc_churn": { label: "프로세스 교체 비율" },
     } },
     { id: "network", title: "네트워크 활동", description: "통신량·연결·목적지·송신 비율", features: {
-      "net_bytes_per_sec": { label: "초당 네트워크 바이트", unit: "B/s", overview: 2 },
-      "cnt_net_tcp": { label: "TCP 네트워크 이벤트 수", unit: "개" },
-      "cnt_net_udp": { label: "UDP 네트워크 이벤트 수", unit: "개" },
+      "net_bytes_per_sec": { label: "초당 네트워크 바이트", overview: 2 },
+      "cnt_net_tcp": { label: "TCP 네트워크 이벤트 수" },
+      "cnt_net_udp": { label: "UDP 네트워크 이벤트 수" },
       "velocity_net_conn": { label: "네트워크 연결 변화 속도" },
-      "uniq_dest_port": { label: "고유 목적지 포트 수", unit: "개" },
-      "uniq_dest_ip": { label: "고유 목적지 IP 수", unit: "개", overview: 5 },
+      "uniq_dest_port": { label: "고유 목적지 포트 수" },
+      "uniq_dest_ip": { label: "고유 목적지 IP 수", overview: 5 },
       "ratio_private_ip": { label: "사설 IP 통신 비율" },
       "max_url_len": { label: "최대 URL 길이" },
       "avg_net_payload_out": { label: "평균 송신 페이로드 크기" },
       "ratio_top1_dest_bytes_out": { label: "최다 목적지 송신 바이트 비율" },
       "ratio_outbound_traffic": { label: "송신 트래픽 비율" },
-      "uniq_browser_pages": { label: "고유 브라우저 페이지 수", unit: "개" },
+      "uniq_browser_pages": { label: "고유 브라우저 페이지 수" },
     } },
     { id: "other", title: "활동량·시간 특성", description: "입출력 및 관측 구간의 활동 특성", features: {
-      "io_bytes_per_sec": { label: "초당 입출력 바이트", unit: "B/s", overview: 1 },
+      "io_bytes_per_sec": { label: "초당 입출력 바이트", overview: 1 },
       "ratio_offhour_activity": { label: "업무시간 외 활동 비율", overview: 6 },
     } },
   ],
-  network_flow_anomaly: [
+  networkFlow: [
     { id: "flow-volume", title: "흐름 규모", description: "지속 시간·패킷 수·바이트·방향 비율", features: {
-      "Flow Duration": { label: "흐름 지속 시간", unit: "µs", overview: 1 },
-      "Total TCP Flow Time": { label: "전체 TCP 흐름 시간", unit: "µs" },
-      "Total Fwd Packet": { label: "순방향 패킷 수", unit: "개" },
-      "Total Bwd packets": { label: "역방향 패킷 수", unit: "개" },
-      "Total Length of Fwd Packet": { label: "순방향 전송량", unit: "B" },
-      "Total Length of Bwd Packet": { label: "역방향 전송량", unit: "B" },
+      "Flow Duration": { label: "흐름 지속 시간", overview: 1 },
+      "Total TCP Flow Time": { label: "전체 TCP 흐름 시간" },
+      "Total Fwd Packet": { label: "순방향 패킷 수" },
+      "Total Bwd packets": { label: "역방향 패킷 수" },
+      "Total Length of Fwd Packet": { label: "순방향 전송량" },
+      "Total Length of Bwd Packet": { label: "역방향 전송량" },
       "Down/Up Ratio": { label: "다운로드/업로드 비율", overview: 6 },
-      "Fwd Act Data Pkts": { label: "순방향 데이터 패킷 수", unit: "개" },
-      "Subflow Fwd Packets": { label: "하위 흐름 순방향 패킷 수", unit: "개" },
-      "Subflow Fwd Bytes": { label: "하위 흐름 순방향 전송량", unit: "B" },
-      "Subflow Bwd Packets": { label: "하위 흐름 역방향 패킷 수", unit: "개" },
-      "Subflow Bwd Bytes": { label: "하위 흐름 역방향 전송량", unit: "B" },
+      "Fwd Act Data Pkts": { label: "순방향 데이터 패킷 수" },
+      "Subflow Fwd Packets": { label: "하위 흐름 순방향 패킷 수" },
+      "Subflow Fwd Bytes": { label: "하위 흐름 순방향 전송량" },
+      "Subflow Bwd Packets": { label: "하위 흐름 역방향 패킷 수" },
+      "Subflow Bwd Bytes": { label: "하위 흐름 역방향 전송량" },
     } },
     { id: "flow-rate", title: "전송 속도", description: "초당 바이트·패킷", features: {
-      "Flow Bytes/s": { label: "초당 전송 바이트", unit: "B/s", overview: 2 },
-      "Flow Packets/s": { label: "초당 패킷 수", unit: "개/s", overview: 3 },
-      "Fwd Packets/s": { label: "초당 순방향 패킷 수", unit: "개/s" },
-      "Bwd Packets/s": { label: "초당 역방향 패킷 수", unit: "개/s" },
+      "Flow Bytes/s": { label: "초당 전송 바이트", overview: 2 },
+      "Flow Packets/s": { label: "초당 패킷 수", overview: 3 },
+      "Fwd Packets/s": { label: "초당 순방향 패킷 수" },
+      "Bwd Packets/s": { label: "초당 역방향 패킷 수" },
     } },
     { id: "packet-length", title: "패킷 길이", description: "방향별·전체 패킷 길이와 세그먼트 크기", features: {
-      "Fwd Packet Length Max": { label: "순방향 최대 패킷 길이", unit: "B" },
-      "Fwd Packet Length Min": { label: "순방향 최소 패킷 길이", unit: "B" },
-      "Fwd Packet Length Mean": { label: "순방향 평균 패킷 길이", unit: "B" },
-      "Fwd Packet Length Std": { label: "순방향 패킷 길이 표준편차", unit: "B" },
-      "Bwd Packet Length Max": { label: "역방향 최대 패킷 길이", unit: "B" },
-      "Bwd Packet Length Min": { label: "역방향 최소 패킷 길이", unit: "B" },
-      "Bwd Packet Length Mean": { label: "역방향 평균 패킷 길이", unit: "B" },
-      "Bwd Packet Length Std": { label: "역방향 패킷 길이 표준편차", unit: "B" },
-      "Packet Length Min": { label: "최소 패킷 길이", unit: "B" },
-      "Packet Length Max": { label: "최대 패킷 길이", unit: "B" },
-      "Packet Length Mean": { label: "평균 패킷 길이", unit: "B", overview: 4 },
-      "Packet Length Std": { label: "패킷 길이 표준편차", unit: "B" },
+      "Fwd Packet Length Max": { label: "순방향 최대 패킷 길이" },
+      "Fwd Packet Length Min": { label: "순방향 최소 패킷 길이" },
+      "Fwd Packet Length Mean": { label: "순방향 평균 패킷 길이" },
+      "Fwd Packet Length Std": { label: "순방향 패킷 길이 표준편차" },
+      "Bwd Packet Length Max": { label: "역방향 최대 패킷 길이" },
+      "Bwd Packet Length Min": { label: "역방향 최소 패킷 길이" },
+      "Bwd Packet Length Mean": { label: "역방향 평균 패킷 길이" },
+      "Bwd Packet Length Std": { label: "역방향 패킷 길이 표준편차" },
+      "Packet Length Min": { label: "최소 패킷 길이" },
+      "Packet Length Max": { label: "최대 패킷 길이" },
+      "Packet Length Mean": { label: "평균 패킷 길이", overview: 4 },
+      "Packet Length Std": { label: "패킷 길이 표준편차" },
       "Packet Length Variance": { label: "패킷 길이 분산" },
-      "Average Packet Size": { label: "평균 패킷 크기", unit: "B" },
-      "Fwd Segment Size Avg": { label: "순방향 평균 세그먼트 크기", unit: "B" },
-      "Bwd Segment Size Avg": { label: "역방향 평균 세그먼트 크기", unit: "B" },
-      "Fwd Seg Size Min": { label: "순방향 최소 세그먼트 크기", unit: "B" },
+      "Average Packet Size": { label: "평균 패킷 크기" },
+      "Fwd Segment Size Avg": { label: "순방향 평균 세그먼트 크기" },
+      "Bwd Segment Size Avg": { label: "역방향 평균 세그먼트 크기" },
+      "Fwd Seg Size Min": { label: "순방향 최소 세그먼트 크기" },
     } },
     { id: "inter-arrival", title: "도착 간격", description: "패킷 사이 시간(IAT)", features: {
-      "Flow IAT Mean": { label: "평균 패킷 도착 간격", unit: "µs", overview: 5 },
-      "Flow IAT Std": { label: "패킷 도착 간격 표준편차", unit: "µs" },
-      "Flow IAT Max": { label: "최대 패킷 도착 간격", unit: "µs" },
-      "Flow IAT Min": { label: "최소 패킷 도착 간격", unit: "µs" },
-      "Fwd IAT Total": { label: "순방향 도착 간격 합계", unit: "µs" },
-      "Fwd IAT Mean": { label: "순방향 평균 도착 간격", unit: "µs" },
-      "Fwd IAT Std": { label: "순방향 도착 간격 표준편차", unit: "µs" },
-      "Fwd IAT Max": { label: "순방향 최대 도착 간격", unit: "µs" },
-      "Fwd IAT Min": { label: "순방향 최소 도착 간격", unit: "µs" },
-      "Bwd IAT Total": { label: "역방향 도착 간격 합계", unit: "µs" },
-      "Bwd IAT Mean": { label: "역방향 평균 도착 간격", unit: "µs" },
-      "Bwd IAT Std": { label: "역방향 도착 간격 표준편차", unit: "µs" },
-      "Bwd IAT Max": { label: "역방향 최대 도착 간격", unit: "µs" },
-      "Bwd IAT Min": { label: "역방향 최소 도착 간격", unit: "µs" },
+      "Flow IAT Mean": { label: "평균 패킷 도착 간격", overview: 5 },
+      "Flow IAT Std": { label: "패킷 도착 간격 표준편차" },
+      "Flow IAT Max": { label: "최대 패킷 도착 간격" },
+      "Flow IAT Min": { label: "최소 패킷 도착 간격" },
+      "Fwd IAT Total": { label: "순방향 도착 간격 합계" },
+      "Fwd IAT Mean": { label: "순방향 평균 도착 간격" },
+      "Fwd IAT Std": { label: "순방향 도착 간격 표준편차" },
+      "Fwd IAT Max": { label: "순방향 최대 도착 간격" },
+      "Fwd IAT Min": { label: "순방향 최소 도착 간격" },
+      "Bwd IAT Total": { label: "역방향 도착 간격 합계" },
+      "Bwd IAT Mean": { label: "역방향 평균 도착 간격" },
+      "Bwd IAT Std": { label: "역방향 도착 간격 표준편차" },
+      "Bwd IAT Max": { label: "역방향 최대 도착 간격" },
+      "Bwd IAT Min": { label: "역방향 최소 도착 간격" },
     } },
     { id: "tcp-flags", title: "TCP 플래그", description: "연결 수립·종료·재설정 신호", features: {
-      "Fwd PSH Flags": { label: "순방향 PSH 플래그 수", unit: "개" },
-      "Bwd PSH Flags": { label: "역방향 PSH 플래그 수", unit: "개" },
-      "Fwd RST Flags": { label: "순방향 RST 플래그 수", unit: "개" },
-      "Bwd RST Flags": { label: "역방향 RST 플래그 수", unit: "개" },
-      "FIN Flag Count": { label: "FIN 플래그 수", unit: "개" },
-      "SYN Flag Count": { label: "SYN 플래그 수", unit: "개" },
-      "RST Flag Count": { label: "RST 플래그 수", unit: "개" },
-      "PSH Flag Count": { label: "PSH 플래그 수", unit: "개" },
-      "ACK Flag Count": { label: "ACK 플래그 수", unit: "개" },
-      "CWR Flag Count": { label: "CWR 플래그 수", unit: "개" },
-      "ECE Flag Count": { label: "ECE 플래그 수", unit: "개" },
+      "Fwd PSH Flags": { label: "순방향 PSH 플래그 수" },
+      "Bwd PSH Flags": { label: "역방향 PSH 플래그 수" },
+      "Fwd RST Flags": { label: "순방향 RST 플래그 수" },
+      "Bwd RST Flags": { label: "역방향 RST 플래그 수" },
+      "FIN Flag Count": { label: "FIN 플래그 수" },
+      "SYN Flag Count": { label: "SYN 플래그 수" },
+      "RST Flag Count": { label: "RST 플래그 수" },
+      "PSH Flag Count": { label: "PSH 플래그 수" },
+      "ACK Flag Count": { label: "ACK 플래그 수" },
+      "CWR Flag Count": { label: "CWR 플래그 수" },
+      "ECE Flag Count": { label: "ECE 플래그 수" },
     } },
     { id: "header-window", title: "헤더·윈도", description: "헤더 길이와 초기 TCP 윈도 크기", features: {
-      "Fwd Header Length": { label: "순방향 헤더 길이", unit: "B" },
-      "Bwd Header Length": { label: "역방향 헤더 길이", unit: "B" },
-      "FWD Init Win Bytes": { label: "순방향 초기 윈도 크기", unit: "B" },
-      "Bwd Init Win Bytes": { label: "역방향 초기 윈도 크기", unit: "B" },
+      "Fwd Header Length": { label: "순방향 헤더 길이" },
+      "Bwd Header Length": { label: "역방향 헤더 길이" },
+      "FWD Init Win Bytes": { label: "순방향 초기 윈도 크기" },
+      "Bwd Init Win Bytes": { label: "역방향 초기 윈도 크기" },
     } },
     { id: "bulk", title: "대량 전송", description: "Bulk 구간의 평균 바이트·패킷·속도", features: {
       "Fwd Bytes/Bulk Avg": { label: "순방향 대량 전송 평균 바이트" },
@@ -155,14 +157,14 @@ const profiles: Record<string, readonly FeatureGroup[]> = {
       "Bwd Bulk Rate Avg": { label: "역방향 대량 전송 평균 속도" },
     } },
     { id: "active-idle", title: "활성·유휴", description: "흐름이 활성·유휴 상태였던 시간", features: {
-      "Active Mean": { label: "평균 활성 시간", unit: "µs" },
-      "Active Std": { label: "활성 시간 표준편차", unit: "µs" },
-      "Active Max": { label: "최대 활성 시간", unit: "µs" },
-      "Active Min": { label: "최소 활성 시간", unit: "µs" },
-      "Idle Mean": { label: "평균 유휴 시간", unit: "µs" },
-      "Idle Std": { label: "유휴 시간 표준편차", unit: "µs" },
-      "Idle Max": { label: "최대 유휴 시간", unit: "µs" },
-      "Idle Min": { label: "최소 유휴 시간", unit: "µs" },
+      "Active Mean": { label: "평균 활성 시간" },
+      "Active Std": { label: "활성 시간 표준편차" },
+      "Active Max": { label: "최대 활성 시간" },
+      "Active Min": { label: "최소 활성 시간" },
+      "Idle Mean": { label: "평균 유휴 시간" },
+      "Idle Std": { label: "유휴 시간 표준편차" },
+      "Idle Max": { label: "최대 유휴 시간" },
+      "Idle Min": { label: "최소 유휴 시간" },
     } },
   ],
 };
@@ -170,46 +172,43 @@ const profiles: Record<string, readonly FeatureGroup[]> = {
 const allGroups = Object.entries(profiles).flatMap(([profile,groups])=>groups.map(group=>({...group,id:profile+":"+group.id})));
 const has = (record: object, name: string) => Object.prototype.hasOwnProperty.call(record, name);
 
-/** 명시적인 미지정 모델에는 다른 주제의 정의를 자동으로 적용하지 않는다.
- *  조회 모델이 주제 정보를 제공하면 그것이 선택된 화면 문맥보다 우선한다.
- */
-export function modelFeatureContext(model: object | null | undefined, selectedTopic?: string | null): string | null | undefined {
-  if (model && "topic_id" in model) return typeof model.topic_id === "string" ? model.topic_id : null;
-  return selectedTopic;
+/** 단위와 명시적 설명은 해당 모델 판본에서만 읽는다. 주제 변경으로 달라지지 않는다. */
+export function modelFeatureContext(model: ModelRevision | null | undefined): FeaturePresentationContext | undefined {
+  return model?.feature_metadata;
 }
 
-function groupsFor(topicId?: string | null): readonly FeatureGroup[] {
-  return topicId === undefined ? allGroups : topicId !== null && has(profiles,topicId) ? profiles[topicId] : [];
-}
-
-/** 주제 문맥이 있으면 해당 표시 정의만 사용한다. 문맥이 없고 이름이 모호하면 원본 키로 보인다. */
-function definition(name: string, topicId?: string | null): FeatureDefinition | undefined {
-  const matches = groupsFor(topicId).filter(group=>has(group.features,name));
+/** 알려진 원본 이름의 번역·표시 그룹은 UI 힌트다. 의미와 단위는 추정하지 않는다. */
+function definition(name: string): FeatureDefinition | undefined {
+  const matches = allGroups.filter(group=>has(group.features,name));
   if (matches.length === 1) return matches[0].features[name];
   return matches.length===0&&has(common,name)?common[name]:undefined;
 }
 
-export function featureLabel(name: string, topicId?: string | null): string {
-  return definition(name,topicId)?.label ?? name;
+function metadata(name: string, presentation?: FeaturePresentationContext) {
+  return presentation && has(presentation,name) ? presentation[name] : undefined;
 }
 
-export function featureUnit(name: string | undefined, topicId?: string | null): string {
-  return name ? definition(name,topicId)?.unit ?? "" : "";
+export function featureLabel(name: string, presentation?: FeaturePresentationContext): string {
+  return metadata(name,presentation)?.label ?? definition(name)?.label ?? name;
+}
+
+export function featureUnit(name: string | undefined, presentation?: FeaturePresentationContext): string {
+  return name ? metadata(name,presentation)?.unit ?? "" : "";
 }
 
 /** 관심 항목은 실제 모델에 있는 대표 특성만 추천한다. 중요도나 입력 제약이 아니다. */
-export function featureOverviewNames(names: readonly string[], topicId?: string | null): string[] {
-  return names.map(name=>({name,order:definition(name,topicId)?.overview}))
+export function featureOverviewNames(names: readonly string[]): string[] {
+  return names.map(name=>({name,order:definition(name)?.overview}))
     .filter(item=>item.order!==undefined).sort((a,b)=>a.order!-b.order!)
     .map(item=>item.name);
 }
 
 /** 실제 입력에 보존된 항목만 묶으며, 새 특성도 빠짐없이 남긴다. */
-export function groupFeatures(features: Record<string, number | null>, topicId?: string | null) {
+export function groupFeatures(features: Record<string, number | null>) {
   const seen = new Set<string>();
-  const groups = groupsFor(topicId).map(group => {
+  const groups = allGroups.map(group => {
     const entries = Object.keys(group.features)
-      .filter(name=>has(features,name) && !seen.has(name) && definition(name,topicId)===group.features[name])
+      .filter(name=>has(features,name) && !seen.has(name) && definition(name)===group.features[name])
       .map(name=>{seen.add(name);return [name,features[name]] as const;});
     return {id:group.id,title:group.title,description:group.description,entries};
   }).filter(group=>group.entries.length>0);
@@ -220,14 +219,14 @@ export function groupFeatures(features: Record<string, number | null>, topicId?:
 
 /** 사용자에게 익숙한 단위는 표시와 편집에만 사용하고 원본 특성값의 단위는 그대로 유지한다. */
 type FeatureDisplayUnit = { label: string; exponent: number };
-export function featureDisplayUnits(feature: string | undefined, topicId?: string | null): FeatureDisplayUnit[] {
-  const unit = featureUnit(feature,topicId);
+export function featureDisplayUnits(feature: string | undefined, presentation?: FeaturePresentationContext): FeatureDisplayUnit[] {
+  const unit = featureUnit(feature,presentation);
   if (unit === "µs") return [{label:"µs",exponent:0},{label:"ms",exponent:3},{label:"s",exponent:6}];
   if (unit === "B" || unit === "B/s") return ["","k","M","G","T"].map((prefix,index)=>({label:prefix+unit,exponent:index*3}));
   return [{label:unit,exponent:0}];
 }
-export function preferredFeatureUnit(feature: string | undefined, value: number, topicId?: string | null): FeatureDisplayUnit {
-  const units = featureDisplayUnits(feature,topicId);
+export function preferredFeatureUnit(feature: string | undefined, value: number, presentation?: FeaturePresentationContext): FeatureDisplayUnit {
+  const units = featureDisplayUnits(feature,presentation);
   return units.slice().reverse().find(option=>Math.abs(value)>=10**option.exponent) ?? units[0];
 }
 export function formatFeatureNumber(value: number, significantDigits = 4, useGrouping = true): string {
@@ -237,15 +236,15 @@ export function formatFeatureNumber(value: number, significantDigits = 4, useGro
   return value.toLocaleString("ko-KR", magnitude >= 10 ** significantDigits
     ? { maximumFractionDigits: 0, useGrouping } : { maximumSignificantDigits: significantDigits, useGrouping });
 }
-export function formatFeatureValue(feature: string | undefined, value: number, significantDigits = 4, topicId?: string | null): string {
-  const unit = preferredFeatureUnit(feature,value,topicId);
+export function formatFeatureValue(feature: string | undefined, value: number, significantDigits = 4, presentation?: FeaturePresentationContext): string {
+  const unit = preferredFeatureUnit(feature,value,presentation);
   return formatFeatureNumber(value / 10**unit.exponent, significantDigits) + (unit.label ? "\u00a0" + unit.label : "");
 }
 
 /** 서로 다른 두 실제 값이 표시 반올림으로 같아질 때만 정밀도를 늘린다. */
-export function formatFeaturePair(feature: string, a: number | null, b: number | null, topicId?: string | null): [string, string] {
-  const pair = (digits: number): [string, string] => [a === null ? "결측값" : formatFeatureValue(feature, a, digits,topicId),
-    b === null ? "결측값" : formatFeatureValue(feature, b, digits,topicId)];
+export function formatFeaturePair(feature: string, a: number | null, b: number | null, presentation?: FeaturePresentationContext): [string, string] {
+  const pair = (digits: number): [string, string] => [a === null ? "결측값" : formatFeatureValue(feature, a, digits,presentation),
+    b === null ? "결측값" : formatFeatureValue(feature, b, digits,presentation)];
   const short = pair(4);
   return a !== b && short[0] === short[1] ? pair(17) : short;
 }

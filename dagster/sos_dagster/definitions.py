@@ -58,6 +58,7 @@ TIMESTAMP = "ts"
 class ProductionConfig(Config):
     topic: str = Field(description="생산할 모델의 SOS 분석 주제 ID")
     features: list[str] | None = Field(default=None, description="모델 입력 특성. 생략하면 주제의 기본 생산 예시")
+    feature_metadata: dict[str, dict[str, str]] | None = Field(default=None, description="생산 입력의 명시적 label·unit·description")
     data_path: str = Field(description="CSV·Parquet 경로. ts(UTC 오프셋 포함)와 선택한 입력 특성이 필요하다.")
     registered_model: str | None = Field(
         default=None, description="등록할 MLflow 모델 이름. 생략하면 <주제>-if(예: activity-anomaly-if)",
@@ -232,6 +233,7 @@ def train_and_evaluate(context: OpExecutionContext, config: ProductionConfig) ->
     files = package_isolation_forest(
         model,
         feature_dtypes=[str(schema[name]) for name in features],
+        feature_metadata=config.feature_metadata,
         training_score_summary=summary,
         feature_training_profile=profile,
         training={

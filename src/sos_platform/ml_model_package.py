@@ -20,6 +20,7 @@ from pathlib import Path
 import numpy as np
 import sklearn
 
+from .feature_metadata import feature_metadata as normalize_feature_metadata
 from .ml_if_config import IsolationForestConfig
 from .ml_if_preprocessing import FittedIFMedianImputer
 from .ml_input import NUMERIC_DTYPE_NAMES
@@ -199,7 +200,7 @@ def read_manifest(raw: bytes) -> dict:
         manifest = json.loads(raw, parse_constant=reject_constant)
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ValueError("Model package manifest is not valid JSON") from exc
-    if not isinstance(manifest, dict) or set(manifest) != {
+    if not isinstance(manifest, dict) or set(manifest) - {"feature_metadata"} != {
         "schema", "algorithm", "features", "feature_dtypes", "preprocessing", "params",
         "runtime", "training_score_summary", "feature_training_profile", "training",
         "verification",
@@ -208,6 +209,8 @@ def read_manifest(raw: bytes) -> dict:
     if manifest["schema"] != MANIFEST_SCHEMA or manifest["algorithm"] != "isolation_forest":
         raise ValueError("Unsupported model package")
     features = _validate_features(manifest)
+    if "feature_metadata" in manifest:
+        normalize_feature_metadata(manifest["feature_metadata"], features)
     preprocessing = manifest["preprocessing"]
     if (
         not isinstance(preprocessing, dict) or set(preprocessing) != {"mode", "medians"}
@@ -245,6 +248,7 @@ def package_isolation_forest(
     training_score_summary: dict,
     feature_training_profile: dict,
     training: dict,
+    feature_metadata: dict | None = None,
 ) -> dict[str, bytes]:
     """학습한 모델을 SOS가 연결할 수 있는 패키지 파일로 만든다.
 
@@ -278,6 +282,8 @@ def package_isolation_forest(
         "algorithm": "isolation_forest",
         "features": features,
         "feature_dtypes": list(feature_dtypes),
+        **({"feature_metadata": normalize_feature_metadata(feature_metadata, features)}
+           if feature_metadata is not None else {}),
         "preprocessing": {"mode": PREPROCESSING_MODE, "medians": list(preprocessing.medians)},
         "params": asdict(model.config),
         "runtime": {

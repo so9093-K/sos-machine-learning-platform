@@ -1892,6 +1892,18 @@ export interface components {
              */
             ttl_seconds: number;
         };
+        /**
+         * FeatureMetadata
+         * @description 입력 특성의 의미. 자료형·순서·값은 모델 입력 서명이 소유한다.
+         */
+        FeatureMetadata: {
+            /** Description */
+            description?: string | null;
+            /** Label */
+            label?: string | null;
+            /** Unit */
+            unit?: string | null;
+        };
         /** FeaturePreview */
         FeaturePreview: {
             /** Dataset Id */
@@ -2240,6 +2252,13 @@ export interface components {
          */
         MLModelImportRequest: {
             /**
+             * Feature Metadata
+             * @description 공급 모델의 미기록 입력 의미를 명시
+             */
+            feature_metadata?: {
+                [key: string]: components["schemas"]["FeatureMetadata"];
+            } | null;
+            /**
              * Mlflow Model
              * @description MLflow Registered Model 이름
              */
@@ -2351,6 +2370,13 @@ export interface components {
              * @default 기본 실험
              */
             experiment_title: string;
+            /**
+             * Feature Metadata
+             * @description 생산자가 명시한 입력 특성 의미 및 원본 단위
+             */
+            feature_metadata?: {
+                [key: string]: components["schemas"]["FeatureMetadata"];
+            } | null;
             /** Features */
             features: string[];
             /**
@@ -2648,6 +2674,13 @@ export interface components {
              * @description 현재 출력·학습 기준값으로 지원되는 설명 방법.
              */
             readonly explanation_methods: string[];
+            /**
+             * Feature Metadata
+             * @description 판본에서 실제로 기록한 입력 의미. 미기록 항목은 단위를 추정하지 않는다.
+             */
+            readonly feature_metadata: {
+                [key: string]: components["schemas"]["FeatureMetadata"];
+            };
             /** Features */
             features: string[];
             /**
@@ -2900,6 +2933,13 @@ export interface components {
              * @description 현재 출력·학습 기준값으로 지원되는 설명 방법.
              */
             readonly explanation_methods: string[];
+            /**
+             * Feature Metadata
+             * @description 판본에서 실제로 기록한 입력 의미. 미기록 항목은 단위를 추정하지 않는다.
+             */
+            readonly feature_metadata: {
+                [key: string]: components["schemas"]["FeatureMetadata"];
+            };
             /** Features */
             features: string[];
             /**

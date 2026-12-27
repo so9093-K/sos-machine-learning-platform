@@ -1,3 +1,4 @@
+import type { FeaturePresentationContext } from "./feature-presentation";
 import type { ReactNode } from "react";
 import { ScoreDistribution, scoreText } from "./ScoreDistribution";
 import { histogramBinOfScore } from "./score-distribution";
@@ -79,8 +80,8 @@ function ScoreReference({ reference, run, comparison, editing=false }: {referenc
   </div>;
 }
 
-export function PlaygroundEmptyResult({model,topicId,scoreReference,busy=false,actions,draftFeatures,draftChanges,onEdit,comparison,compareControl,interests,activeInterest,onInterestFocus}: {
-  model:ModelRevision;topicId?:string|null;scoreReference:PlaygroundScoreReference;busy?:boolean;actions?:ReactNode;
+export function PlaygroundEmptyResult({model,presentation,scoreReference,busy=false,actions,draftFeatures,draftChanges,onEdit,comparison,compareControl,interests,activeInterest,onInterestFocus}: {
+  model:ModelRevision;presentation?: FeaturePresentationContext;scoreReference:PlaygroundScoreReference;busy?:boolean;actions?:ReactNode;
   draftFeatures?:FeatureValues;draftChanges?:readonly string[];onEdit?:(feature?:string)=>void;
   comparison?:Experiment;compareControl?:ReactNode;
   interests:readonly string[];activeInterest?:string;onInterestFocus:(name:string)=>void;
@@ -97,16 +98,16 @@ export function PlaygroundEmptyResult({model,topicId,scoreReference,busy=false,a
     </div>
     {draftFeatures&&<div className="pgr-feature-context pgr-draft-context">
       <div className="pgr-feature-heading"><h2>특성 프로필</h2><small className="pgr-draft-label">현재 입력</small></div>
-      <PlaygroundFeatureProfile model={model} topicId={topicId} values={draftFeatures} interests={interests} activeInterest={activeInterest} onInterestFocus={onInterestFocus}
+      <PlaygroundFeatureProfile model={model} presentation={presentation} values={draftFeatures} interests={interests} activeInterest={activeInterest} onInterestFocus={onInterestFocus}
         currentLabel="현재 입력" comparisonValues={comparison?.features} draftChanges={draftChanges} onEdit={onEdit}/>
     </div>}
   </section>;
 }
 
 /** 실제 계산한 점수, 학습 구간 및 관측 특성을 한 결과 문맥으로 연결한다. */
-export function PlaygroundResult({model,topicId,scoreReference,run,comparison,editing,onEdit,explanationSource,canRun=false,canCancel=false,
+export function PlaygroundResult({model,presentation,scoreReference,run,comparison,editing,onEdit,explanationSource,canRun=false,canCancel=false,
   onExplain,explainDisabled=false,compareControl,actions,draftFeatures,draftChanges,interests,activeInterest,onInterestFocus}:{
-  model:ModelRevision;topicId?:string|null;scoreReference:PlaygroundScoreReference;run:Experiment;comparison?:Experiment;
+  model:ModelRevision;presentation?: FeaturePresentationContext;scoreReference:PlaygroundScoreReference;run:Experiment;comparison?:Experiment;
   editing:boolean;onEdit:(feature?:string)=>void;explanationSource?:Job;canRun?:boolean;canCancel?:boolean;
   onExplain?:()=>void;explainDisabled?:boolean;compareControl?:ReactNode;actions?:ReactNode;
   draftFeatures?:FeatureValues;draftChanges?:readonly string[];
@@ -149,7 +150,7 @@ export function PlaygroundResult({model,topicId,scoreReference,run,comparison,ed
         <span>{previewing?"최근 계산 · ":""}{explanation.error||"기여도 계산 취소 완료"}</span>
         {!editing&&explanation.canRetry&&<button type="button" className="secondary" onClick={explanation.retry}>{explanation.retryLabel}</button>}
       </div>}
-      <PlaygroundFeatureProfile model={model} topicId={topicId}
+      <PlaygroundFeatureProfile model={model} presentation={presentation}
         values={previewing?draftFeatures!:run.features}
         interests={interests} activeInterest={activeInterest} onInterestFocus={onInterestFocus}
         comparisonValues={featureComparison}

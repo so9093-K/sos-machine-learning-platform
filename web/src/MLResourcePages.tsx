@@ -19,6 +19,8 @@ import {
   scoreDirectionLabel,
 } from "./display-format";
 import { ModelDetail } from "./ModelDetail";
+import { useModelRevision } from "./ModelInputPreparation";
+import { modelFeatureContext } from "./feature-presentation";
 import { modelCreatedLabel } from "./ModelCreationEvidence";
 import { canApplyModel, modelAvailableForNewWork, useModelOffering } from "./ModelOffering";
 import { EvaluationSummary } from "./EvaluationSummary";
@@ -63,6 +65,8 @@ function useDatasetName(id: string | null | undefined): string {
 
 /** 설명 방법별 출력 계약에 따라 동일한 결과 판본을 표시한다. */
 function ExplanationEvidence({ result }: { result: ExplanationResult }) {
+  const model = useModelRevision(result.model_revision_id).model;
+  const presentation = model?.id === result.model_revision_id ? modelFeatureContext(model) : undefined;
   const supported = result.method === SHAP_METHOD ||
     result.method === MEDIAN_REPLACEMENT_METHOD;
   if (!supported) return <p role="alert">
@@ -93,7 +97,7 @@ function ExplanationEvidence({ result }: { result: ExplanationResult }) {
     </p>;
   }
   return result.method === SHAP_METHOD
-    ? <ShapContributionChart result={result} headingLevel={3} /> : <SensitivityChart result={result} headingLevel={3} />;
+    ? <ShapContributionChart presentation={presentation} result={result} headingLevel={3} /> : <SensitivityChart presentation={presentation} result={result} headingLevel={3} />;
 }
 
 /** 불변 ID로 직접 조회하므로 목록 첫 페이지나 이전 학습 화면을 요구하지 않는다. */

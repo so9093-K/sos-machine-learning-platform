@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ChevronDown, Pencil } from "lucide-react";
-import { featureLabel, formatFeaturePair, formatFeatureValue } from "./feature-presentation";
+import { featureLabel, formatFeaturePair, formatFeatureValue, type FeaturePresentationContext } from "./feature-presentation";
 import { featureRangePosition, featureRangeRelation, referenceMedian, trainingFeatureRanges, type TrainingFeatureRange } from "./feature-reference";
 import { FeatureRangePosition, FeatureContributionBar, ObservationFeatureComparison, type FeatureValues } from "./ObservationFeatureComparison";
 import type { ShapContributionData } from "./explanation-contract";
@@ -9,7 +9,7 @@ import "./playground-feature-profile.css";
 
 type Props = {
   model: ModelRevision;
-  topicId?:string|null;
+  presentation?: FeaturePresentationContext;
   values: FeatureValues;
   interests: readonly string[];
   activeInterest?: string;
@@ -22,7 +22,7 @@ type Props = {
   onEdit?: (name?:string)=>void;
 };
 const finite=(n:unknown):n is number=>typeof n==="number"&&Number.isFinite(n);
-const formatValue=(name:string,value:number|null|undefined,topicId?:string|null)=>finite(value)?formatFeatureValue(name,value,4,topicId):value===null?"결측값":"입력 대기";
+const formatValue=(name:string,value:number|null|undefined,presentation?: FeaturePresentationContext)=>finite(value)?formatFeatureValue(name,value,4,presentation):value===null?"결측값":"입력 대기";
 
 type Point={x:number;y:number};
 const FRAME={width:420,height:312,cx:210,cy:156,radius:103,labelRadius:117,innerRadius:12};
@@ -48,11 +48,11 @@ function seriesPath(points:(Point|null)[]):string {
   }).join("");
 }
 
-function Radar({names,ranges,values,comparisonValues,comparisonLabel,currentLabel,active,onSelect,sampled,topicId}:{
+function Radar({names,ranges,values,comparisonValues,comparisonLabel,currentLabel,active,onSelect,sampled,presentation}:{
   names:string[];ranges:Record<string,TrainingFeatureRange>;values:FeatureValues;comparisonValues?:FeatureValues;
-  comparisonLabel:string;currentLabel:string;active?:string;onSelect:(name:string)=>void;sampled:boolean;topicId?:string|null;
+  comparisonLabel:string;currentLabel:string;active?:string;onSelect:(name:string)=>void;sampled:boolean;presentation?: FeaturePresentationContext;
 }) {
-  const valueText=(name:string,value:number|null|undefined)=>formatValue(name,value,topicId);
+  const valueText=(name:string,value:number|null|undefined)=>formatValue(name,value,presentation);
   const axes=names.map((_,index)=>direction(index,names.length));
   // 축이 조밀할 때도 전체 선택은 유지한다. 이름은 아래의 선택 목록에서 탐색한다.
   const dense=names.length>8;
@@ -100,7 +100,7 @@ function Radar({names,ranges,values,comparisonValues,comparisonLabel,currentLabe
         const axis=axes[index], point=radial(axis,FRAME.labelRadius);
         const x=Math.abs(axis.x)<.12?"center":axis.x<0?"left":"right";
         const y=Math.abs(axis.x)<.12?(axis.y<0?"top":"bottom"):"middle";
-        const value=values[name]; const label=featureLabel(name,topicId);
+        const value=values[name]; const label=featureLabel(name,presentation);
         const description=finite(value)?valueText(name,value)+", "+featureRangeRelation(ranges[name],value):valueText(name,value);
         return <button key={name} type="button" className={`ghost feature-profile-axis ${x} ${y}${finite(value)&&(value<ranges[name].p10||value>ranges[name].p90)?" beyond-band":""}`}
           style={{left:point.x/FRAME.width*100+"%",top:point.y/FRAME.height*100+"%"}}
@@ -110,7 +110,7 @@ function Radar({names,ranges,values,comparisonValues,comparisonLabel,currentLabe
     </div>
     {dense&&<div className="feature-profile-choices" role="group" aria-label="레이더 특성 선택">
       {names.map(name=><button type="button" className="ghost" key={name} aria-pressed={active===name} onClick={()=>onSelect(name)}
-        title={valueText(name,values[name])}>{featureLabel(name,topicId)}</button>)}
+        title={valueText(name,values[name])}>{featureLabel(name,presentation)}</button>)}
     </div>}
     <figcaption className="feature-profile-legend">
       <span><i className="band"/>학습 중앙 80%{sampled?" (표본)":""}</span>
@@ -125,9 +125,9 @@ function Radar({names,ranges,values,comparisonValues,comparisonLabel,currentLabe
 }
 
 /** 관심 축은 입력과 동일한 모델 특성 및 선택 순서를 사용한다. 원시 값과 설명은 기존 상세 표현을 공유한다. */
-export function PlaygroundFeatureProfile({model,topicId,values,interests,activeInterest,onInterestFocus,
+export function PlaygroundFeatureProfile({model,presentation,values,interests,activeInterest,onInterestFocus,
   comparisonValues,comparisonLabel="기준",currentLabel="현재",draftChanges,attribution,onEdit}:Props) {
-  const valueText=(name:string,value:number|null|undefined)=>formatValue(name,value,topicId);
+  const valueText=(name:string,value:number|null|undefined)=>formatValue(name,value,presentation);
   const [details,setDetails]=useState(false);
   const [view,setView]=useState<"radar"|"ranges"|null>(null);
   useEffect(()=>{if(attribution)setDetails(true);},[attribution]);
@@ -139,7 +139,7 @@ export function PlaygroundFeatureProfile({model,topicId,values,interests,activeI
   // 복잡한 다축 패턴의 기본 화면은 정확한 값 비교에 적합한 범위 보기다.
   const activeView=canPlot?(view??(names.length>8?"ranges":"radar")):"ranges";
   const current=active?values[active]:undefined, prior=active?comparisonValues?.[active]:undefined;
-  const pair=active&&comparisonValues&&current!==undefined&&prior!==undefined?formatFeaturePair(active,prior,current,topicId):null;
+  const pair=active&&comparisonValues&&current!==undefined&&prior!==undefined?formatFeaturePair(active,prior,current,presentation):null;
   const contribution=attribution?.values.find(item=>item.feature===active);
   const maximum=Math.max(0,...(attribution?.values.map(item=>Math.abs(item.shap_value))??[]));
   return <section className="feature-profile" aria-label="특성 프로필">
@@ -147,7 +147,7 @@ export function PlaygroundFeatureProfile({model,topicId,values,interests,activeI
       <button type="button" className="ghost" aria-pressed={activeView==="radar"} onClick={()=>setView("radar")}>레이더</button>
       <button type="button" className="ghost" aria-pressed={activeView==="ranges"} onClick={()=>setView("ranges")}>범위 비교</button>
     </div>}
-    {activeView==="radar"&&ranges?<Radar topicId={topicId} names={names} ranges={ranges} values={values} comparisonValues={comparisonValues}
+    {activeView==="radar"&&ranges?<Radar presentation={presentation} names={names} ranges={ranges} values={values} comparisonValues={comparisonValues}
       currentLabel={currentLabel} comparisonLabel={comparisonLabel} sampled={sampled}
       active={active} onSelect={onInterestFocus}/>:
       <div className="feature-profile-range-list" role="group" aria-label="관심 특성 범위 비교">
@@ -157,34 +157,34 @@ export function PlaygroundFeatureProfile({model,topicId,values,interests,activeI
           <span><i className="current"/>{currentLabel}</span>{comparisonValues&&<span><i className="comparison"/>{comparisonLabel}</span>}</div>}
         {names.map(name=><div key={name} className="feature-profile-range-row" data-active={active===name||undefined}>
           <button type="button" className="ghost" aria-pressed={active===name} onClick={()=>onInterestFocus(name)}>
-            <span>{featureLabel(name,topicId)}</span><span className="feature-profile-row-values">
+            <span>{featureLabel(name,presentation)}</span><span className="feature-profile-row-values">
               {comparisonValues&&<small>{valueText(name,comparisonValues[name])} → </small>}
               <strong>{valueText(name,values[name])}</strong></span>
           </button>
-          {ranges&&<FeatureRangePosition topicId={topicId} name={name} range={ranges[name]} reference={referenceMedian(model,name)}
+          {ranges&&<FeatureRangePosition presentation={presentation} name={name} range={ranges[name]} reference={referenceMedian(model,name)}
             current={values[name]} comparison={comparisonValues?.[name]} hasComparison={!!comparisonValues}
             comparisonLabel={comparisonLabel} showBounds={false} showQuantiles={false}/>}
         </div>)}
       </div>}
     {active&&<div className="feature-profile-focus" aria-label="선택한 특성 상세">
-      <div className="feature-profile-focus-heading"><strong title={active}>{featureLabel(active,topicId)}</strong>
-        {onEdit&&<button type="button" className="ghost" aria-label={featureLabel(active,topicId)+" 입력 편집"} onClick={()=>onEdit(active)}>
+      <div className="feature-profile-focus-heading"><strong title={active}>{featureLabel(active,presentation)}</strong>
+        {onEdit&&<button type="button" className="ghost" aria-label={featureLabel(active,presentation)+" 입력 편집"} onClick={()=>onEdit(active)}>
           <Pencil size={14} aria-hidden="true"/> 입력 편집</button>}</div>
       <div className="feature-profile-focus-values">
         <div><span>{currentLabel}</span><strong title={String(current??"")}>{pair?pair[1]:valueText(active,current)}</strong></div>
         {comparisonValues&&<div><span>{comparisonLabel}</span><strong title={String(prior??"")}>{pair?pair[0]:valueText(active,prior)}</strong></div>}
         {ranges&&finite(current)&&<div className="feature-profile-relation"><span>학습 범위{sampled?" · 표본":""}</span><strong>{featureRangeRelation(ranges[active],current)}</strong></div>}
       </div>
-      <FeatureRangePosition topicId={topicId} name={active} range={ranges?.[active]} reference={referenceMedian(model,active)}
+      <FeatureRangePosition presentation={presentation} name={active} range={ranges?.[active]} reference={referenceMedian(model,active)}
         current={current} comparison={prior} hasComparison={!!comparisonValues} comparisonLabel={comparisonLabel}
         showBounds={false}/>
-      {contribution&&<FeatureContributionBar topicId={topicId} item={contribution} maximum={maximum}/>}
+      {contribution&&<FeatureContributionBar presentation={presentation} item={contribution} maximum={maximum}/>}
     </div>}
     <button type="button" className="ghost feature-profile-detail-toggle" aria-expanded={details} onClick={()=>setDetails(value=>!value)}>
       <ChevronDown size={15} aria-hidden="true" className={details?"":"collapsed"}/>
       {attribution?"특성별 기여도":"특성 상세"} <span>{model.features.length}개</span>
     </button>
-    {details&&<ObservationFeatureComparison topicId={topicId} model={model} values={values} comparisonValues={comparisonValues}
+    {details&&<ObservationFeatureComparison model={model} values={values} comparisonValues={comparisonValues}
       comparisonLabel={comparisonLabel} draftChanges={draftChanges} attribution={attribution} onEdit={onEdit}/>}
   </section>;
 }

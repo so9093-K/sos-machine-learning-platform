@@ -1,6 +1,6 @@
 import { CHART_COLORS, DataChart } from "./DataChart";
 import { FeatureResultDetails } from "./FeatureResultDetails";
-import { featureLabel } from "./feature-presentation";
+import { featureLabel, formatFeatureValue, type FeaturePresentationContext } from "./feature-presentation";
 import type { ExplanationResult } from "./types";
 const numeric = (value: unknown): number | null => typeof value === "number" && Number.isFinite(value) ? value : null;
 
@@ -16,8 +16,8 @@ const formatSensitivityValue = (value: number) =>
   value !== 0 && Math.abs(value) < 1e-8 ? value.toExponential(3)
     : value.toLocaleString("ko-KR", { maximumFractionDigits: 8 });
 
-export function SensitivityChart({ result, headingLevel = 6 }: {
-  result: ExplanationResult;
+export function SensitivityChart({ result, presentation, headingLevel = 6 }: {
+  result: ExplanationResult; presentation?: FeaturePresentationContext;
   /** 놓이는 화면의 제목 단계에 맞춘다. */
   headingLevel?: 3 | 4 | 5 | 6;
 }) {
@@ -33,13 +33,13 @@ export function SensitivityChart({ result, headingLevel = 6 }: {
     aria: { enabled: true },
     tooltip: { trigger: "axis", formatter: (params: Array<{ dataIndex: number }>) => {
       const item = shown[params[0]?.dataIndex ?? -1];
-      return item ? `${escapeSensitivityTooltipText(featureLabel(String(item.feature)))}<br/>점수 차이 ${formatSensitivityValue(Number(item.anomaly_score_delta))}` : "";
+      return item ? `${escapeSensitivityTooltipText(featureLabel(String(item.feature),presentation))}<br/>점수 차이 ${formatSensitivityValue(Number(item.anomaly_score_delta))}` : "";
     } },
     grid: { left: 210, right: 35, top: 18, bottom: 40 },
     xAxis: { type: "value" as const, name: "점수 차이", nameLocation: "middle" as const, nameGap: 28,
       axisLabel: { formatter: (value: number) => value !== 0 && Math.abs(value) < 0.001
         ? value.toExponential(1) : value.toFixed(3) } },
-    yAxis: { type: "category" as const, data: shown.map(x => featureLabel(String(x.feature))),
+    yAxis: { type: "category" as const, data: shown.map(x => featureLabel(String(x.feature),presentation)),
       axisLabel: { width: 180, overflow: "truncate" as const, fontSize: 12 } },
     series: [{ type: "bar" as const, name: "점수 차이",
       data: shown.map(x => Number(x.anomaly_score_delta)),
@@ -61,10 +61,11 @@ export function SensitivityChart({ result, headingLevel = 6 }: {
       : entries.some(item => numeric(item.actual_value) !== null && numeric(item.reference_median) !== null && item.actual_value !== item.reference_median)
         ? <p>기준값과 다른 입력을 각각 바꿔도 이번 비교에서 점수가 달라지지 않았습니다. 이 결과만으로 항목의 전반적인 중요도를 판단할 수는 없습니다.</p>
         : <p>점수 변화 0 · 변경 전 입력값 미기록</p>}</div>}
-    <FeatureResultDetails key={result.id} summary={`특성별 상세 · ${entries.length}개 항목`}
+    <FeatureResultDetails presentation={presentation} key={result.id} summary={`특성별 상세 · ${entries.length}개 항목`}
       columns={["관측값", "학습 중앙값", "치환 후 점수", "점수 차이"]}
       rows={entries.map(item => ({ feature: String(item.feature), values: [
-        item.missing_imputed ? "결측값 대체" : number(item.actual_value), number(item.reference_median),
+        item.missing_imputed ? "결측값 대체" : numeric(item.actual_value) === null ? "결측" : formatFeatureValue(String(item.feature),Number(item.actual_value),4,presentation),
+        numeric(item.reference_median) === null ? "결측" : formatFeatureValue(String(item.feature),Number(item.reference_median),4,presentation),
         number(item.score_if_replaced), number(item.anomaly_score_delta),
       ] }))} />
   </div>;

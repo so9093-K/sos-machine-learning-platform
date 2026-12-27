@@ -178,7 +178,7 @@ try {
   const { formatFeatureValue, formatFeaturePair } = await vite.ssrLoadModule("/src/feature-presentation.ts");
   assert.equal(formatFeatureValue("Bwd Bytes/Bulk Avg", 5053832), "5,053,832");
   assert.equal(formatFeatureValue("Bwd Bytes/Bulk Avg", 12345.6), "12,346");
-  assert.equal(formatFeatureValue("Flow Duration", 101474), "101.5\u00a0ms");
+  assert.equal(formatFeatureValue("Flow Duration", 101474, 4, {"Flow Duration": {unit:"µs"}}), "101.5\u00a0ms");
   // 익숙한 표시 단위로 입력해도 모델에 전달하는 원본 단위를 유지한다.
   const { shiftDecimal } = await vite.ssrLoadModule("/src/PlaygroundNumericInput.tsx");
   assert.equal(shiftDecimal("101474", -3), "101.474");
@@ -266,14 +266,17 @@ try {
   // 알려진 특성만 의미와 단위를 표시하고, 모델 분류와 새로운 원시 키를 혼동하지 않는다.
   const { featureLabel, featureUnit, modelFeatureContext, groupFeatures, featureOverviewNames } =
     await vite.ssrLoadModule("/src/feature-presentation.ts");
-  assert.equal(featureUnit("Flow Duration","network_flow_anomaly"),"µs");
-  assert.equal(featureLabel("Flow Duration","activity_anomaly"),"Flow Duration");
-  assert.equal(featureUnit("Flow Duration",modelFeatureContext({topic_id:null})),"");
+  const durationUs = {feature_metadata:{"Flow Duration":{unit:"µs"}}};
+  const durationMs = {feature_metadata:{"Flow Duration":{unit:"ms"}}};
+  assert.equal(featureUnit("Flow Duration",modelFeatureContext({...durationUs,topic_id:"activity_anomaly"})),"µs");
+  assert.equal(featureUnit("Flow Duration",modelFeatureContext({...durationMs,topic_id:"network_flow_anomaly"})),"ms");
+  assert.equal(featureUnit("Flow Duration",modelFeatureContext({topic_id:"network_flow_anomaly"})),"");
+  assert.equal(featureLabel("Flow Duration",{"Flow Duration":{label:"지속 시간"}}),"지속 시간");
   assert.equal(featureUnit("cnt_unregistered"),"");
   assert.equal(featureLabel("cnt_unregistered"),"cnt_unregistered");
-  assert.deepEqual(groupFeatures({"Flow Duration":10,cnt_unregistered:2},"network_flow_anomaly").flatMap(g=>g.entries),
+  assert.deepEqual(groupFeatures({"Flow Duration":10,cnt_unregistered:2}).flatMap(g=>g.entries),
     [["Flow Duration",10],["cnt_unregistered",2]]);
-  assert.deepEqual(featureOverviewNames(["custom","Flow Packets/s","Flow Duration"],"network_flow_anomaly"),
+  assert.deepEqual(featureOverviewNames(["custom","Flow Packets/s","Flow Duration"]),
     ["Flow Duration","Flow Packets/s"]);
   const { playgroundInputMatchesResult, playgroundNumberValid, observationInputForPlayground } =
     await vite.ssrLoadModule("/src/playground-input-contract.ts");

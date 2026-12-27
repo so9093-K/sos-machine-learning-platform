@@ -17,6 +17,7 @@ from pydantic import (
 )
 
 from .analysis_topics import topic
+from .feature_metadata import FeatureMetadata, FeatureMetadataMap, feature_metadata
 from .ml_capabilities import ExplanationMethod, explanation_methods, playground_supported
 from .ml_input import MAX_PLAYGROUND_FEATURES
 from .ml_outputs import revision_output_contract
@@ -628,6 +629,7 @@ class MLTrainRequest(BaseModel):
     registry_key: str = Field(default="default", pattern=r"^[a-z][a-z0-9-]{0,39}$")
     experiment_title: str = Field(default="기본 실험", min_length=1, max_length=80)
     features: list[str] = Field(min_length=1)
+    feature_metadata: FeatureMetadataMap | None = Field(default=None, description="생산자가 명시한 입력 특성 의미 및 원본 단위")
     params: IsolationForestParameters = Field(default_factory=IsolationForestParameters)
     training_input: MLTrainingInputPolicy = Field(default_factory=MLTrainingInputPolicy)
     missing_policy: Literal["reject", "train_median"] = "reject"
@@ -641,6 +643,8 @@ class MLTrainRequest(BaseModel):
             raise ValueError("Features must be distinct")
         if any(not name or len(name) > 256 for name in self.features):
             raise ValueError("Invalid feature name")
+        if self.feature_metadata is not None:
+            feature_metadata(self.feature_metadata, self.features)
         if self.temporal_split is not None and self.temporal_split.timestamp_column in self.features:
             raise ValueError("Temporal split timestamp must not be a training feature")
         return self
@@ -670,6 +674,13 @@ class ModelRevisionBaseOut(BaseModel):
     training_score_summary: dict[str, object]
     runtime: dict[str, object]
     created_at: str
+
+    @computed_field
+    @property
+    def feature_metadata(self) -> dict[str, FeatureMetadata]:
+        """판본에서 실제로 기록한 입력 의미. 미기록 항목은 단위를 추정하지 않는다."""
+        return {name: FeatureMetadata.model_validate(value)
+                for name, value in feature_metadata(self.runtime.get("feature_metadata"), self.features).items()}
 
     @computed_field
     @property
@@ -1106,6 +1117,7 @@ class MLModelImportRequest(BaseModel):
     """다시 학습하지 않고 연결할 MLflow 모델 버전. 버전은 번호로 고정한다(별칭·최신 버전 불가)."""
 
     topic_id: TopicId | None = Field(default=None, description="연결한 모델의 분석 목적. 생략하면 독립 모델")
+    feature_metadata: FeatureMetadataMap | None = Field(default=None, description="공급 모델의 미기록 입력 의미를 명시")
     mlflow_model: str = Field(min_length=1, max_length=256, description="MLflow Registered Model 이름")
     mlflow_version: str = Field(pattern=r"^[1-9][0-9]{0,9}$", description="연결할 모델 버전 번호")
     registry_key: str = Field(

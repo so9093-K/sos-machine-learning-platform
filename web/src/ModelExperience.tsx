@@ -255,7 +255,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
           <button type="button" className="secondary" onClick={() => { onClearObservation(); onClearExperiment?.(); setPickerOpen(true); }}>다른 입력 선택</button>
         </div>}
         {canRun && chosen.model.playground_supported && (!sourceKey || sourceState?.value || sourceState?.error) && <ModelLabPlayground
-          key={chosen.model.id} model={chosen.model} topicId={matchedTopic?.id}
+          key={chosen.model.id} model={chosen.model}
           canRun={canRun} canCancel={canCancel} canInfer={canInfer} endpoint={endpoint}
           onRecheckEndpoint={() => setServingCheck(value => value + 1)}
           selection={sourceState?.value ? { id: sourceKey!, input: sourceState.value, mode: "reference" } :
@@ -275,7 +275,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
                     <Dialog.Description>데이터 · 분석 결과 · 이전 실험</Dialog.Description></div>
                     <Dialog.Close className="ghost pg-picker-close" aria-label="입력 선택 닫기"><X size={20} aria-hidden="true" /></Dialog.Close>
                   </div>
-                  <PlaygroundSourcePicker model={chosen.model} topicId={matchedTopic?.id} datasets={datasets} selectedDatasetId={selectedDatasetId} initialMode={pickerMode}
+                  <PlaygroundSourcePicker model={chosen.model} datasets={datasets} selectedDatasetId={selectedDatasetId} initialMode={pickerMode}
                     hasMoreDatasets={hasMoreDatasets} onLoadMoreDatasets={onLoadMoreDatasets}
                     onSelectInput={value => chooseInput(value)}
                     onDirect={mode => chooseInput(null, mode)} onOpenData={onOpenData}

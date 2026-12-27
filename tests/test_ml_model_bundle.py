@@ -55,6 +55,7 @@ def trained_bundle(monkeypatch, tmp_path):
             "algorithm": "isolation_forest",
             "dataset_version": "train-v1",
             "features": ["volume", "count"],
+            "feature_metadata": {"volume": {"unit": "B", "label": "전송량"}},
             "params": {"n_estimators": 8, "random_state": 4},
             "training_input": {"mode": "all"},
             "missing_policy": "reject",
@@ -96,6 +97,7 @@ def test_train_artifact_keeps_fitted_preprocessing_and_revision_evidence(trained
     assert bundle["preprocessing"].feature_names == ("volume", "count")
     assert list(bundle["preprocessing"].medians) == revision["runtime"]["feature_reference_medians"]
     assert revision["runtime"]["preprocessing_mode"] == "train_median_v1"
+    assert revision["runtime"]["feature_metadata"] == {"volume": {"unit": "B", "label": "전송량"}}
     restored = ml_runtime.load_model_revision(revision, store.home)
     assert restored.preprocessing == bundle["preprocessing"]
 
