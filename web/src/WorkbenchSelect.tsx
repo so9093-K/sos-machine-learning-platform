@@ -1,7 +1,7 @@
 import { Select } from "@base-ui/react/select";
 import { Check, ChevronDown } from "lucide-react";
 
-export type WorkbenchOption = { value: string; label: string; disabled?: boolean };
+type WorkbenchOption = { value: string; label: string; disabled?: boolean };
 
 /** 동일 선택 패턴: 키보드 탐색, 포커스 복귀와 화면 경계 처리는 Base UI가 담당한다. */
 export function WorkbenchSelect({ options, value, onChange, label, disabled, placeholder = "선택" }: {

@@ -55,14 +55,10 @@ export const taskGuides: Record<string, Guide> = {
   },
 };
 
-export const topicGuides: Record<string, Guide & { route: "topic"; input: TopicInput; inputUnit: string; outputUse: string;
-  /** 이 주제의 공개 기준 데이터를 가져올 때 무엇을 얻는지. 없으면 가져오기를 보이지 않는다. */
+export const topicGuides: Record<string, Omit<Guide, "title"> & { input: TopicInput;
+  /** 이 주제의 데이터 분석 활용 예시. */
   publicData?: string }> = {
   activity_anomaly: {
-    route: "topic",
-    title: "활동 이상 탐지",
-    inputUnit: "사용자·호스트의 관측 구간별 활동 집계",
-    outputUse: "파일·프로세스·네트워크 활동 중 먼저 살펴볼 관측을 고르는 데 사용합니다.",
     summary: "사용자·호스트의 활동 집계에서 평소와 다른 패턴을 찾아 먼저 살펴볼 대상을 좁힙니다.",
     uses: [
       { title: "검토 대상 선별", text: "많은 사용자·호스트 중 평소와 가장 다르게 활동한 관측부터 확인합니다." },
@@ -74,10 +70,6 @@ export const topicGuides: Record<string, Guide & { route: "topic"; input: TopicI
     },
   },
   network_flow_anomaly: {
-    route: "topic",
-    title: "네트워크 흐름 이상 탐지",
-    inputUnit: "연결 한 건의 패킷·전송량·시간 등 흐름 통계",
-    outputUse: "평소와 다른 연결을 찾아 조사 순서를 정하는 데 사용합니다.",
     summary: "연결 단위 흐름 통계에서 평소 트래픽과 다른 흐름을 찾아 먼저 검토할 연결을 좁힙니다.",
     publicData: "흐름 데이터의 이상 점수 분포, 검토 우선순위 및 레이블 기반 평가",
     uses: [
@@ -114,8 +106,7 @@ export function useTopicCatalog(enabled = true) {
       .catch(cause => { if (active) setError(formatError(cause)); });
     return () => { active = false; };
   }, [retry, enabled]);
-  const playable = (items ?? []).map(topic => ({ ...topic, topic: topic.id }));
-  return { items, tree: modelLabTree(playable), error, reload: () => setRetry(value => value + 1) };
+  return { items, tree: modelLabTree(items ?? []), error, reload: () => setRetry(value => value + 1) };
 }
 
 export type TaxonomyLinks = {
@@ -125,14 +116,13 @@ export type TaxonomyLinks = {
 };
 
 /** 분류 경로. 상위 단계로 바로 돌아갈 수 있게 한다. */
-export function TaxonomyTrail({ learningType, task, topic, links, currentPage = true }: {
-  learningType?: string; task?: string; topic?: string; links: TaxonomyLinks; currentPage?: boolean;
+export function TaxonomyTrail({ learningType, task, links, currentPage = true }: {
+  learningType?: string; task?: string; links: TaxonomyLinks; currentPage?: boolean;
 }) {
   const steps: Array<{ key: string; label: string; open?: () => void }> = [];
   if (learningType) steps.push({ key: "learning", label: learningTypeGuides[learningType]?.title ?? learningType,
     open: () => links.onOpenLearningType(learningType) });
   if (task) steps.push({ key: "task", label: taskGuides[task]?.title ?? task, open: () => links.onOpenTask(task) });
-  if (topic) steps.push({ key: "topic", label: topicGuides[topic]?.title ?? topic });
   return <nav className="taxonomy-trail" aria-label="분류 경로">
     <ol>{steps.map((step, index) => <li key={step.key}>
       {(index < steps.length - 1 || !currentPage) && step.open
@@ -142,7 +132,7 @@ export function TaxonomyTrail({ learningType, task, topic, links, currentPage = 
   </nav>;
 }
 
-export function GuideCards({ heading, items }: { heading: string; items: GuideItem[] }) {
+function GuideCards({ heading, items }: { heading: string; items: GuideItem[] }) {
   return <section className="guide-section" aria-label={heading}>
     <h2>{heading}</h2>
     <div className="guide-cards">{items.map(item => <article key={item.title} className="guide-card">
@@ -197,8 +187,8 @@ export function AnalysisTaskPage({ id, links, catalog }: { id: string; links: Ta
       <CatalogState error={catalog.error} loading={catalog.items === null} onRetry={catalog.reload} />
       {catalog.items && topics.length === 0 && <p className="muted">지원하는 분석 주제가 없습니다.</p>}
       <div className="guide-choices">{topics.map(topic => <button key={topic.id} type="button"
-        className="surface-button guide-choice" onClick={() => links.onOpenTopic(topic.topic)}>
-        <span><strong>{topic.name}</strong><small>{topicGuides[topic.topic]?.summary}</small><small>Playground</small></span>
+        className="surface-button guide-choice" onClick={() => links.onOpenTopic(topic.id)}>
+        <span><strong>{topic.name}</strong><small>{topicGuides[topic.id]?.summary}</small><small>Playground</small></span>
         <ArrowRight size={18} aria-hidden="true" />
       </button>)}</div>
     </section>
@@ -212,7 +202,7 @@ export function AnalysisTaskPage({ id, links, catalog }: { id: string; links: Ta
 
 export function topicTree(tree: ModelLabTree, topic: string) {
   for (const learning of tree) for (const task of learning.tasks) {
-    if (task.topics.some(item => item.topic === topic)) return { learningType: learning.id, task: task.id };
+    if (task.topics.some(item => item.id === topic)) return { learningType: learning.id, task: task.id };
   }
   return null;
 }
@@ -237,7 +227,7 @@ function DiagramFrame({ label, children }: { label: string; children: ReactNode 
 }
 
 /** 정답 없는 데이터 → 평소 구조 학습 → 찾아낸 것. */
-export function UnsupervisedDiagram() {
+function UnsupervisedDiagram() {
   return <DiagramFrame label="정답 없는 데이터에서 평소 구조를 학습해 묶음, 벗어난 관측, 핵심 요약을 찾는 비지도 학습의 개념도">
     <text x={20} y={26} className="diagram-title">1. 관측 데이터</text>
     <rect x={20} y={40} width={210} height={190} rx={10} className="diagram-box" />
@@ -282,7 +272,7 @@ const normal: Point[] = Array.from({ length: 34 }, (_, index) => {
 const outliers: Point[] = [[62, 62], [320, 74], [304, 212]];
 
 /** 평소 패턴에서 벗어난 관측일수록 높은 점수 → 점수순으로 먼저 살펴볼 대상. */
-export function AnomalyDiagram() {
+function AnomalyDiagram() {
   const ranks = [
     { label: "관측 A", width: 230, odd: true }, { label: "관측 B", width: 205, odd: true },
     { label: "관측 C", width: 176, odd: true }, { label: "평소 관측", width: 74, odd: false },

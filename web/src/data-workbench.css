@@ -63,7 +63,6 @@
 .dw-step-actions button { font-size:12px; padding:5px 8px; }
 .dw-preview-title { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
 .dw-step-list + .actions { margin:0; }
-.dw-discovery .chart-controls { margin:0; padding:0; }
 .dw-discovery, .dw-profile-stats { display:grid; gap:16px; }
 .dw-candidate-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)); gap:12px; }
 .dw-candidate { padding:14px; min-width:0; border:1px solid var(--sos-border); border-radius:8px; display:grid; gap:9px; }

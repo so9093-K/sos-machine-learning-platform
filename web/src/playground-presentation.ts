@@ -1,7 +1,7 @@
 import { groupFeatures, featureOverviewNames } from "./feature-presentation";
 import type { ModelRevision } from "./types";
 
-export const DEFAULT_INTEREST_COUNT = 6;
+const DEFAULT_INTEREST_COUNT = 6;
 
 /** 주제별 특성 묶음의 대표 항목을 제안한다. 중요도나 점수 기여도의 추정이 아니다. */
 export function playgroundSummaryNames(model: ModelRevision, topicId?: string | null, count = DEFAULT_INTEREST_COUNT): string[] {

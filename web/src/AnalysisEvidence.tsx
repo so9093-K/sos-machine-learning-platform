@@ -1,5 +1,5 @@
 /** 분석 결과의 범위·선택 방식·표시 한계를 사용자에게 일관되게 전달한다. */
-export type EvidenceDetail = { label: string; value: string };
+type EvidenceDetail = { label: string; value: string };
 
 export function analysisScopeLabel(scope: string): string {
   if (scope === "full") return "전체 데이터 분석";

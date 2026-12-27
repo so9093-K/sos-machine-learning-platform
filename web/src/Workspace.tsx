@@ -4,7 +4,7 @@ import { needsTimeOrder } from "./feature-utils";
 import { useFeatureEditor } from "./useFeatureEditor";
 import { FeaturePanel, ObservationIdPreparation } from "./FeaturePanel";
 import { useIcebergConnector } from "./useIcebergConnector";
-import { request, jsonPost, submitJob, describeError, type ErrorNotice } from "./api";
+import { request, submitJob, describeError, type ErrorNotice } from "./api";
 import { ErrorNotice as ErrorNoticeView } from "./ErrorNotice";
 import { DelimitedImport } from "./DelimitedImport";
 import { JobsPanel } from "./JobsPanel";
@@ -21,7 +21,7 @@ import { PlatformShell } from "./PlatformShell";
 import { ActivityWorkspace } from "./ActivityWorkspace";
 import { ModelExperience } from "./ModelExperience";
 import { AnalysisTaskPage, LearningTypePage, learningTypeGuides, taskGuides,
-  topicGuides, useTopicCatalog, type TaxonomyLinks } from "./ModelLabGuide";
+  useTopicCatalog, type TaxonomyLinks } from "./ModelLabGuide";
 import { DataSourceBar } from "./DataSourceBar";
 import { ModelCatalog } from "./ModelCatalog";
 import { belongsToTopic } from "./ModelLabTaxonomy";
@@ -499,7 +499,7 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
         hasMoreDatasets={Boolean(catalog.nextCursor)} onLoadMoreDatasets={loadMoreDatasets}
         canUpload={canWrite} onDatasetRegistered={catalog.upsert}
         onModelSelected={modelId => selectContext({ ...context, modelId })} onNavigate={setTab}
-        isAdministrator={actor.roles.includes("administrator")} canRun={canRun} canCancel={canCancel} onOpenResource={openResource}
+        canRun={canRun} canCancel={canCancel} onOpenResource={openResource}
         onPrepareInput={canRun ? prepareModelInput : undefined} />}
       {(tab === "policies" || tab === "evaluations") && !resource &&
         <DecisionWorkspace

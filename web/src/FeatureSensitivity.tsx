@@ -5,7 +5,7 @@ import { escapeShapTooltipText } from "./ShapExplanation";
 import type { ExplanationResult } from "./types";
 const numeric = (value: unknown): number | null => typeof value === "number" && Number.isFinite(value) ? value : null;
 
-export const formatSensitivityValue = (value: number) =>
+const formatSensitivityValue = (value: number) =>
   value !== 0 && Math.abs(value) < 1e-8 ? value.toExponential(3)
     : value.toLocaleString("ko-KR", { maximumFractionDigits: 8 });
 

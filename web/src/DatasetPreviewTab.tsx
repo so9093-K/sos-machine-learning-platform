@@ -33,7 +33,7 @@ export function useDatasetQuery(datasetId: string, revision: number) {
   };
 }
 
-export type DatasetQueryState = ReturnType<typeof useDatasetQuery>;
+type DatasetQueryState = ReturnType<typeof useDatasetQuery>;
 
 /** 기본 미리보기와 적용한 조건 조회 결과를 구분해 보여주는 데이터 조회 탭. */
 export function DatasetPreviewPanel({ datasetId, revision, preview, previewStatus, previewError, overview,

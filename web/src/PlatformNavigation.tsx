@@ -22,7 +22,7 @@ export type MLNavigationContext = {
   /** 분석 주제 화면의 주제 ID(카탈로그 ID, 예: activity_anomaly). 주소에는 하이픈으로 표기한다. */
   topicId?: string;
 };
-export const topicSlug = (topicId: string) => topicId.replace(/_/g, "-");
+const topicSlug = (topicId: string) => topicId.replace(/_/g, "-");
 type WorkspaceRoute = {
   tab: WorkspaceTab; resource: ResourceRoute; context: MLNavigationContext;
 };

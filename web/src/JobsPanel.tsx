@@ -8,7 +8,7 @@ import { formatRecordedAt, jobStatusLabel } from "./display-format";
 type JobKind = "data" | "exploration";
 const TERMINAL = new Set(["Succeeded", "Failed", "Cancelled"]);
 
-export function dataJobLabel(job: Pick<JobSummary, "kind" | "spec">): string {
+function dataJobLabel(job: Pick<JobSummary, "kind" | "spec">): string {
   if (job.kind === "profile") return job.spec.mode === "understanding"
     ? job.spec.scope === "full" ? "데이터 이해 · 전체 행" : "데이터 이해 · 표본" : "전체 데이터 프로파일";
   const transform = job.spec.transform;

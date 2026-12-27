@@ -23,7 +23,7 @@ export function useProfileSelection(datasetId: string) {
   };
 }
 
-export type ProfileSelectionState = ReturnType<typeof useProfileSelection>;
+type ProfileSelectionState = ReturnType<typeof useProfileSelection>;
 
 /** 무작위 표본 프로파일의 컬럼 통계와 미리보기 분포·행 비교 차트. */
 export function ProfileStatistics({ profile, profileStatus, profileError, preview, columnNames,

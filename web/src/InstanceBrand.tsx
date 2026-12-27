@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { formatError, request } from "./api";
 import type { components } from "./api.generated";
 
-export type InstanceSettings = components["schemas"]["InstanceSettingsOut"];
+type InstanceSettings = components["schemas"]["InstanceSettingsOut"];
 export type BrandingSettings = components["schemas"]["BrandingSettingsOut"];
 
 type Props = {

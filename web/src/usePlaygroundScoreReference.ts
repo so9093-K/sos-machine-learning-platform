@@ -4,7 +4,7 @@ import type { ModelRevision } from "./types";
 import type { ObservationExperiment } from "./playground-input-contract";
 
 type Histogram = NonNullable<ReturnType<typeof verifiedScoreHistogram>>;
-export type ScoreReferenceData = {
+type ScoreReferenceData = {
   kind: "training" | "analysis";
   label: string;
   name?: string;
