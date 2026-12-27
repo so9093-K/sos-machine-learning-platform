@@ -2,8 +2,8 @@
 
 SOS DB·저장소·Job에 접근하지 않는다. 생산한 모델은 MLflow 모델 버전으로 등록하고, 연결 설정이
 있으면 SOS API에 그 고정 버전의 연결을 요청한다. 전처리·학습·학습 근거 계산과 모델 패키지는 SOS와
-같은 라이브러리 함수를 쓰므로, SOS에서 같은 의미로 표시되고 같은 점수를 낸다. 입력 Feature는
-SOS 분석 주제 카탈로그가 정본이며 Run 설정의 `topic`으로 고른다.
+같은 라이브러리 함수를 쓰므로, SOS에서 같은 의미로 표시되고 같은 점수를 낸다. Run의 입력 Feature는
+직접 지정하거나 주제별 기본 생산 예시를 선택한다. 주제 카탈로그는 분석 목적의 정본이다.
 """
 
 import hashlib
@@ -49,6 +49,7 @@ from sos_platform.ml_training_evidence import feature_training_profile, training
 from sos_platform.mlflow_config import MLflowSettings
 from sos_platform.mlflow_errors import MLflowDeliveryError
 from sos_platform.mlflow_tracking import MLflowClient
+from sos_platform.production_presets import default_production
 from sos_platform.score_files import ScoreWriter, quantile_threshold_file, summarize_scores
 
 TIMESTAMP = "ts"
@@ -79,13 +80,10 @@ class ProductionConfig(Config):
 
 
 def _production_topic(topic_id: str) -> dict:
-    """주제의 기본 생산 예시와 기록 이름을 정한다."""
+    """분석 목적을 확인하고 이 생산 Pipeline의 기록 이름을 정한다."""
     found = analysis_topic(topic_id)
     if found is None:
         raise Failure(f"알 수 없는 분석 주제입니다: {topic_id}")
-    # Isolation Forest는 이상 점수를 낸다. 다른 출력 계약의 주제에는 이 Pipeline을 쓰지 않는다.
-    if found["starter_output_type"] != ANOMALY_SCORE_V1:
-        raise Failure(f"이상 점수 주제가 아닙니다: {topic_id}")
     slug = topic_id.replace("_", "-")
     return {
         **found,
@@ -151,7 +149,13 @@ def train_and_evaluate(context: OpExecutionContext, config: ProductionConfig) ->
     if config.train_fraction + config.calibration_fraction >= 1:
         raise Failure("train_fraction + calibration_fraction은 1보다 작아야 합니다.")
     production = _production_topic(config.topic)
-    features = list(production["starter_features"] if config.features is None else config.features)
+    if config.features is None:
+        preset = default_production(config.topic)
+        if preset is None or preset.output_type != ANOMALY_SCORE_V1:
+            raise Failure("이 생산 Pipeline의 기본 입력 예시가 없습니다. features를 직접 지정하세요.")
+        features = list(preset.features)
+    else:
+        features = list(config.features)
     if not features or len(set(features)) != len(features) or any(not name.strip() for name in features):
         raise Failure("입력 특성은 비어 있지 않고 서로 달라야 합니다.")
     stage_root = os.getenv("SOS_PIPELINE_STAGE_DIR")
@@ -166,7 +170,7 @@ def train_and_evaluate(context: OpExecutionContext, config: ProductionConfig) ->
         if missing:
             raise Failure("필수 컬럼 없음: " + ", ".join(missing[:12]))
         if any(schema[name] not in NUMERIC for name in features):
-            raise Failure("주제의 입력 Feature는 숫자형이어야 합니다.")
+            raise Failure("Isolation Forest 입력 Feature는 숫자형이어야 합니다.")
         budget = SpillBudget(
             stage=stage, memory_mib=config.memory_mib, max_stage_bytes=config.stage_mib * 1024 * 1024,
             stage_error="SOS-ML-TRAIN-STAGE-LIMIT", capacity_error="SOS-ML-TRAIN-CAPACITY",

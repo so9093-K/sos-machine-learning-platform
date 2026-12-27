@@ -10,11 +10,14 @@ from pathlib import Path
 
 import polars as pl
 import pytest
+from fastapi.testclient import TestClient
 
-from sos_platform import public_datasets
-from sos_platform.analysis_topics import NETWORK_FLOW_FEATURES
+from sos_platform import production_presets, public_datasets
+from sos_platform.api import create_app
+from sos_platform.cic_ids2017 import CIC_FLOW_FEATURES, prepare_cic_part
 from sos_platform.errors import PlatformError
-from sos_platform.public_datasets import SOURCES, fetch_archive, import_part, prepare_part
+from sos_platform.public_datasets import SOURCES, fetch_archive, import_part
+from sos_platform.security import IdentitySettings
 
 
 def _csv(path: Path, rows: list[tuple[str, str, int, float]]) -> Path:
@@ -26,7 +29,7 @@ def _csv(path: Path, rows: list[tuple[str, str, int, float]]) -> Path:
         "Src Port": [1234] * len(rows),
         "Dst Port": [443] * len(rows),
         "Protocol": [6] * len(rows),
-        **{name: [1.0] * len(rows) for name in NETWORK_FLOW_FEATURES},
+        **{name: [1.0] * len(rows) for name in CIC_FLOW_FEATURES},
         "Label": [row[1] for row in rows],
         "Attempted Category": [row[2] for row in rows],
     }).with_columns(pl.Series("Flow Bytes/s", [row[3] for row in rows])).write_csv(path)
@@ -38,9 +41,9 @@ def test_training_part_keeps_benign_flows_with_utc_time_and_missing_for_infinity
         ("2017-07-03 11:56:34.157427", "BENIGN", -1, 10.0),
         ("2017-07-03 11:56:35", "BENIGN", -1, math.inf),
     ])
-    record = prepare_part(source, "train", tmp_path / "train.parquet")
+    record = prepare_cic_part(source, "train", tmp_path / "train.parquet")
     train = pl.read_parquet(tmp_path / "train.parquet")
-    assert train.columns == ["ts", *NETWORK_FLOW_FEATURES, "Src IP", "Src Port",
+    assert train.columns == ["ts", *CIC_FLOW_FEATURES, "Src IP", "Src Port",
                              "Dst IP", "Dst Port", "Protocol", "sos_observation_id"]
     assert train["Src IP"].to_list() == ["192.0.2.1", "192.0.2.1"]
     assert train["sos_observation_id"].n_unique() == 2
@@ -53,7 +56,7 @@ def test_training_part_keeps_benign_flows_with_utc_time_and_missing_for_infinity
 def test_training_part_with_attack_flows_is_rejected(tmp_path):
     source = _csv(tmp_path / "monday.csv", [("2017-07-03 11:56:34", "DDoS", -1, 1.0)])
     with pytest.raises(ValueError, match="정상"):
-        prepare_part(source, "train", tmp_path / "train.parquet")
+        prepare_cic_part(source, "train", tmp_path / "train.parquet")
 
 
 def test_evaluation_part_excludes_attempted_flows_and_binarizes_labels(tmp_path):
@@ -62,7 +65,7 @@ def test_evaluation_part_excludes_attempted_flows_and_binarizes_labels(tmp_path)
         ("2017-07-07 10:00:01", "DDoS", -1, 2.0),
         ("2017-07-07 10:00:02", "Botnet - Attempted", 6, 3.0),
     ])
-    record = prepare_part(source, "evaluation", tmp_path / "evaluation.parquet")
+    record = prepare_cic_part(source, "evaluation", tmp_path / "evaluation.parquet")
     evaluation = pl.read_parquet(tmp_path / "evaluation.parquet")
     assert evaluation.columns[:3] == ["ts", "label", "attack"]
     assert evaluation["label"].to_list() == [0, 1]
@@ -70,12 +73,12 @@ def test_evaluation_part_excludes_attempted_flows_and_binarizes_labels(tmp_path)
     assert record["rows"] == 2
 
 
-def test_source_without_topic_features_is_rejected(tmp_path):
+def test_source_without_required_columns_is_rejected(tmp_path):
     path = tmp_path / "tuesday.csv"
     pl.DataFrame({"Timestamp": ["2017-07-04 10:00:00"], "Label": ["BENIGN"],
                   "Attempted Category": [-1]}).write_csv(path)
     with pytest.raises(ValueError, match="필수 컬럼 없음"):
-        prepare_part(path, "evaluation", tmp_path / "out.parquet")
+        prepare_cic_part(path, "evaluation", tmp_path / "out.parquet")
 
 
 def _archive(tmp_path: Path) -> tuple[bytes, object]:
@@ -143,7 +146,20 @@ def _spec(source, part="evaluation-wednesday", **override):
             "terms_version": source.terms_version, "recipe_version": source.recipe_version, **override}
 
 
-def test_import_prepares_the_requested_part_with_its_provenance(tmp_path, monkeypatch):
+def test_import_prepares_the_requested_part_independently_of_default_production(tmp_path, monkeypatch):
+    # 기본 학습 입력을 좁혀도 원본 준비 판본은 동일한 컬럼을 유지한다.
+    preset = production_presets.default_production("network_flow_anomaly")
+    monkeypatch.setitem(production_presets._DEFAULTS, "network_flow_anomaly",
+                        replace(preset, features=("Flow Duration",)))
+    # 기본 생산 설정을 제거하더라도 분석 주제는 계속 탐색할 수 있다.
+    monkeypatch.delitem(production_presets._DEFAULTS, "activity_anomaly")
+    client = TestClient(create_app(tmp_path / "api", identity=IdentitySettings("development", {})))
+    response = client.get("/api/topics")
+    assert response.status_code == 200
+    topics = {topic["id"]: topic for topic in response.json()}
+    assert topics["network_flow_anomaly"]["starter_features"] == ["Flow Duration"]
+    assert topics["activity_anomaly"]["starter_features"] == []
+    assert topics["activity_anomaly"]["starter_output_type"] is None
     data, source = _archive(tmp_path)
     monkeypatch.setitem(SOURCES, source.id, source)
     cache = tmp_path / "cache"
@@ -153,7 +169,9 @@ def test_import_prepares_the_requested_part_with_its_provenance(tmp_path, monkey
     assert result["dataset_name"] == "cic-ids2017-cns2022-evaluation-wednesday.parquet"
     assert result["public_source"]["sha256"] == source.sha256
     assert result["attacks"] == {"BENIGN": 1, "DoS Hulk": 1}
-    assert pl.read_parquet(tmp_path / "out.parquet")["label"].to_list() == [0, 1]
+    prepared = pl.read_parquet(tmp_path / "out.parquet")
+    assert prepared["label"].to_list() == [0, 1]
+    assert prepared.columns[3:3 + len(CIC_FLOW_FEATURES)] == list(CIC_FLOW_FEATURES)
 
 
 @pytest.mark.parametrize("override", [{"terms_version": "old"}, {"recipe_version": "0"}, {"part": "unknown"}])

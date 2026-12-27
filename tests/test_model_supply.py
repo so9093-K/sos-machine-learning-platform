@@ -30,7 +30,8 @@ def test_supply_resumes_the_same_dataset_and_training_request(tmp_path, lost_at)
             counts["upload"] += 1
             body = {"id": "dataset-1"}
         elif path == "/api/topics":
-            body = [{"id": "activity_anomaly", "starter_features": ["a"]}]
+            body = [{"id": "activity_anomaly", "starter_features": ["a"],
+                     "starter_output_type": "anomaly_score_v1"}]
         elif path == "/api/ml/train/jobs":
             counts["training"] += 1
             key = request.headers["Idempotency-Key"]
@@ -90,6 +91,9 @@ def test_uncertain_upload_is_not_repeated_and_can_resume_with_dataset_id(tmp_pat
         if request.url.path == "/api/v2/auth/me":
             return httpx.Response(200, json={"actor_id": "supplier",
                 "capabilities": ["model.train", "model.manage"]})
+        if request.url.path == "/api/topics":
+            return httpx.Response(200, json=[{"id": "activity_anomaly", "starter_features": ["a"],
+                                             "starter_output_type": "anomaly_score_v1"}])
         if request.url.path == "/api/datasets/files":
             uploads.append(request)
             raise httpx.ReadError("response lost", request=request)
@@ -109,3 +113,23 @@ def test_uncertain_upload_is_not_repeated_and_can_resume_with_dataset_id(tmp_pat
         with pytest.raises(httpx.ReadError):
             supply_model["supply"](client, args, "설명")
     assert json.loads(args.state_file.read_text())["dataset_id"] == "recovered"
+
+
+def test_missing_default_production_does_not_upload_before_explicit_input(tmp_path, capsys):
+    state = {"source": {"file": str(tmp_path / "input.parquet")}, "topic": "activity_anomaly"}
+    state_path = tmp_path / "supply.json"
+    calls = []
+
+    def handler(request):
+        calls.append(request.url.path)
+        assert request.url.path == "/api/topics"
+        return httpx.Response(200, json=[{
+            "id": "activity_anomaly", "starter_features": [], "starter_output_type": None,
+        }])
+
+    with httpx.Client(base_url="http://sos.test", transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(SystemExit):
+            supply_model["train_from_dataset"](client, argparse.Namespace(), state, state_path)
+    assert calls == ["/api/topics"]
+    assert "--feature" in capsys.readouterr().err
+    assert "dataset_id" not in state
