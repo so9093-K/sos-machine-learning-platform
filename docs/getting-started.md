@@ -136,7 +136,7 @@ SOS 화면에서는 같은 준비를 **데이터 → 데이터 추가·연결 �
 
 학습은 위 Dagster Job을 `topic: network_flow_anomaly`, `data_path: /data/inputs/network-flow/train.parquet`로 실행한다. 월요일 안에서 시간순으로 나눈 Test 구간의 판정 비율은 정상 트래픽에서 경보가 나는 비율이다. 공격 포착은 SOS에서 `evaluation-<요일>.parquet`을 등록하고, 분석 및 결과에서 정답 레이블 `label`·관측 시각 `ts`를 지정해 점수를 계산한 뒤 판정 정책과 평가를 실행해 요일(공격 유형)별로 확인한다. 제공 설명에는 학습 데이터가 연구용 망의 정상 트래픽이라는 점과, 다른 망에서는 판정 기준을 그 망의 점수 분포로 다시 정해야 한다는 한계를 적는다.
 
-다른 생산 Pipeline도 `ml_model_package.package_isolation_forest`로 같은 패키지를 만들어 MLflow 버전의 아티팩트 위치에 두면 연결할 수 있다. 생산 환경의 Python minor·numpy·scikit-learn 버전은 SOS와 같아야 한다.
+다른 생산 Pipeline도 `ml_model_package.package_isolation_forest`로 같은 패키지를 만들어 MLflow 버전의 아티팩트 위치에 두면 연결할 수 있다. 생산 시 알고 있는 입력 특성의 명시적 의미와 단위는 선택적인 `feature_metadata`에 기록한다. 생산 환경의 Python minor·numpy·scikit-learn 버전은 SOS와 같아야 한다.
 
 ### 공급 스크립트
 
@@ -156,7 +156,7 @@ SOS_SUPPLY_TOKEN=<automation 토큰> .venv/bin/python scripts/supply_model.py \
   [--endpoint activity-anomaly]
 ```
 
-스크립트는 MLflow 고정 버전을 다시 학습하지 않고 연결하거나, 학습 데이터를 등록해 `--feature`(반복 지정) 또는 `--topic`의 기본 예시 특성으로 SOS Worker 학습을 실행한다. 학습과 연결에서 `--topic`은 분석 목적을 지정하며, 실제 입력 계약을 제한하지 않는다. 이후 게시된 판본을 이름(`--title`)과 설명으로 제공한다. 이름을 생략하면 기존 제공 이름을 유지한다. `--state-file`은 하나의 공급 실행을 식별하며, 같은 파일로 재실행하면 기존 등록·학습에서 이어 간다. 새로운 입력·학습에는 새 상태 파일을 쓴다. 파일 등록 응답이 유실되면 자동 재업로드하지 않으므로, `GET /api/datasets`에서 등록 상태를 확인하고 같은 `--state-file`과 확인한 `--dataset-id`로 재개한다.
+스크립트는 MLflow 고정 버전을 다시 학습하지 않고 연결하거나, 학습 데이터를 등록해 `--feature`(반복 지정) 또는 `--topic`의 기본 예시 특성으로 SOS Worker 학습을 실행한다. 학습과 연결에서 `--topic`은 분석 목적을 지정하며, 실제 입력 계약을 제한하지 않는다. 기본 생산 입력이 없으면 `--feature`를 지정한다. 입력 의미·원본 단위를 제공하려면 `--feature-metadata`에 입력 키별 `label`·`unit`·`description` JSON 파일을 지정한다. 이후 게시된 판본을 이름(`--title`)과 설명으로 제공한다. 이름을 생략하면 기존 제공 이름을 유지한다. `--state-file`은 하나의 공급 실행을 식별하며, 같은 파일로 재실행하면 기존 등록·학습에서 이어 간다. 새로운 입력·학습에는 새 상태 파일을 쓴다. 파일 등록 응답이 유실되면 자동 재업로드하지 않으므로, `GET /api/datasets`에서 등록 상태를 확인하고 같은 `--state-file`과 확인한 `--dataset-id`로 재개한다.
 
 학습 원본은 접근 권한이 통제된 연구 환경에서 관리하며 공개 저장소나 기본 다운로드 데이터에 포함하지 않는다. 모델 공급 전에는 Feature별 결측의 의미와 사용할 입력, 정상 기준·학습 기간, 레이블 정의와 평가 조건을 연구에서 정한다. 필수 Feature가 모두 존재하거나 중앙값 대체가 가능하다는 사실은 연구적 유효성이나 탐지 성능을 입증하지 않는다.
 

@@ -62,12 +62,13 @@ class StoragePolicy:
     @classmethod
     def from_env(cls) -> "StoragePolicy":
         """기본값을 제공하되 안전한 범위에서만 환경 설정을 허용한다."""
+        defaults = cls()
         try:
             return cls(
-                grace_days=int(os.getenv("SOS_OBJECT_GRACE_DAYS", "7")),
-                observation_hours=int(os.getenv("SOS_OBJECT_OBSERVATION_HOURS", "24")),
-                min_observations=int(os.getenv("SOS_OBJECT_MIN_OBSERVATIONS", "2")),
-                page_size=int(os.getenv("SOS_OBJECT_PAGE_SIZE", "100")),
+                grace_days=int(os.getenv("SOS_OBJECT_GRACE_DAYS", str(defaults.grace_days))),
+                observation_hours=int(os.getenv("SOS_OBJECT_OBSERVATION_HOURS", str(defaults.observation_hours))),
+                min_observations=int(os.getenv("SOS_OBJECT_MIN_OBSERVATIONS", str(defaults.min_observations))),
+                page_size=int(os.getenv("SOS_OBJECT_PAGE_SIZE", str(defaults.page_size))),
             )
         except ValueError as exc:
             raise RuntimeConfigurationError(f"Invalid storage policy: {exc}") from exc

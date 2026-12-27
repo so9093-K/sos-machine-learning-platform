@@ -20,8 +20,10 @@ from .cache import cached_dataset_file
 from .config import Settings
 from .errors import InvalidRequestError, PlatformError
 from .file_formats import reader_for_suffix, scan_file
+from .iceberg_catalog import iceberg_catalog
 from .ingestion import UploadPolicy, staged_upload
 from .object_store import ObjectStore
+from .retention import ensure_tag
 from .store import Store
 
 
@@ -71,31 +73,6 @@ def save_upload_file(
             except Exception:
                 pass
             raise
-
-
-def iceberg_catalog(store: Store):
-    """Catalog 메타데이터와 실제 Parquet 파일 저장 책임을 분리한다."""
-    from pyiceberg.catalog.sql import SqlCatalog
-
-    config = Settings.from_env()
-    # 일부 Arrow 버전이 Catalog 설정과 별개로 기본 AWS 자격 증명을 조회한다.
-    os.environ.setdefault("AWS_ACCESS_KEY_ID", config.s3_access_key)
-    os.environ.setdefault("AWS_SECRET_ACCESS_KEY", config.s3_secret_key)
-    os.environ.setdefault("AWS_DEFAULT_REGION", config.s3_region)
-    os.environ["AWS_EC2_METADATA_DISABLED"] = "true"
-    return SqlCatalog(
-        "sos",
-        uri=store.database_url,
-        warehouse=f"s3://{config.s3_bucket}/iceberg",
-        **{
-            "py-io-impl": "pyiceberg.io.pyarrow.PyArrowFileIO",
-            "s3.endpoint": config.s3_endpoint,
-            "s3.access-key-id": config.s3_access_key,
-            "s3.secret-access-key": config.s3_secret_key,
-            "s3.region": config.s3_region,
-            "s3.force-virtual-addressing": "false",
-        },
-    )
 
 
 def _stage_prefix(attempt_id: str) -> str:
@@ -176,7 +153,7 @@ def reserve_iceberg_write_target(
 
     if not re.fullmatch(r"[a-z][a-z0-9_]{0,62}", table_name) or not owner_actor:
         raise PermissionError("Iceberg table write access denied")
-    active_catalog = catalog if catalog is not None else iceberg_catalog(store)
+    active_catalog = catalog if catalog is not None else iceberg_catalog(store.database_url)
     try:
         table = active_catalog.load_table(f"default.{table_name}")
     except NoSuchTableError:
@@ -270,7 +247,7 @@ def import_to_iceberg(
     on_commit_start=None,
 ) -> dict:
     """비용이 큰 데이터 변환은 API가 아닌 Worker 프로세스에서 실행한다."""
-    catalog = iceberg_catalog(store)
+    catalog = iceberg_catalog(store.database_url)
     catalog.create_namespace_if_not_exists("default")
     ident = f"default.{table_name}"
     table, claim = reserve_iceberg_write_target(store, table_name, owner_actor, catalog=catalog)
@@ -313,8 +290,6 @@ def import_to_iceberg(
         raise RuntimeError("Unable to identify the committed Iceberg Snapshot")
     snapshot = snapshots[0]
     retention_id = str(uuid4())
-    from .retention import ensure_tag
-
     ensure_tag(
         store, dataset_id=retention_id, location=ident, snapshot_id=str(snapshot.snapshot_id)
     )
@@ -336,7 +311,7 @@ def connect_iceberg(
     from pyiceberg.exceptions import NoSuchTableError
 
     try:
-        table = iceberg_catalog(store).load_table(f"default.{table_name}")
+        table = iceberg_catalog(store.database_url).load_table(f"default.{table_name}")
     except NoSuchTableError as exc:
         raise InvalidRequestError(
             "Iceberg 테이블을 찾을 수 없습니다. 테이블 이름을 확인하세요."
@@ -351,8 +326,6 @@ def connect_iceberg(
         raise InvalidRequestError(
             "Iceberg Snapshot을 사용할 수 없습니다. 만료됐을 수 있으니 Snapshot 목록을 다시 조회하세요."
         )
-    from .retention import ensure_tag
-
     dataset_id = str(uuid4())
     retention_id = ensure_tag(
         store, dataset_id=dataset_id, location=f"default.{table_name}", snapshot_id=snapshot_id
@@ -371,7 +344,7 @@ def connect_iceberg(
 def iceberg_snapshots(store: Store, table_name: str) -> list[dict]:
     if not re.fullmatch(r"[a-z][a-z0-9_]{0,62}", table_name):
         raise InvalidRequestError("Iceberg 테이블 이름 형식이 올바르지 않습니다.")
-    table = iceberg_catalog(store).load_table(f"default.{table_name}")
+    table = iceberg_catalog(store.database_url).load_table(f"default.{table_name}")
     return [
         {"snapshot_id": str(s.snapshot_id), "timestamp_ms": s.timestamp_ms}
         for s in table.snapshots()
@@ -383,7 +356,7 @@ def scan_dataset(store: Store, dataset: dict) -> pl.LazyFrame:
     if dataset["kind"] == "file":
         raise RuntimeError("File Dataset scan requires pinned_scan_dataset")
     if dataset["kind"] == "iceberg":
-        table = iceberg_catalog(store).load_table(dataset["location"])
+        table = iceberg_catalog(store.database_url).load_table(dataset["location"])
         snapshot = int(dataset["version"])
         if snapshot not in {s.snapshot_id for s in table.snapshots()}:
             raise InvalidRequestError(

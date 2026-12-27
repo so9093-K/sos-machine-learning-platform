@@ -20,9 +20,9 @@ import duckdb
 from sqlalchemy import text
 
 from .cache import cached_dataset_file
-from .datasets import iceberg_catalog
 from .errors import InvalidRequestError, PlatformError, RuntimeConfigurationError
 from .file_formats import create_duckdb_file_view, dataset_reader
+from .iceberg_catalog import iceberg_catalog
 from .resource_admission import reserve_execution_memory
 from .store import Store
 
@@ -268,7 +268,7 @@ def source_connection(
                     connection.execute("SET enable_external_access = false")
                     create_duckdb_file_view(connection, path, dataset, _literal, quoted)
                 elif dataset["kind"] == "iceberg":
-                    table = iceberg_catalog(store).load_table(dataset["location"])
+                    table = iceberg_catalog(store.database_url).load_table(dataset["location"])
                     snapshot = int(dataset["version"])
                     if snapshot not in {s.snapshot_id for s in table.snapshots()}:
                         raise InvalidRequestError(

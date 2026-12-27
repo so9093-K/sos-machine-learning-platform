@@ -12,18 +12,18 @@ x-sos-storage-env: &sos-storage-env
   SOS_S3_BUCKET: ${SOS_S3_BUCKET:-sos-data}
   SOS_S3_REGION: ${SOS_S3_REGION:-us-east-1}
 
-# API와 Worker가 같은 논리 수용량·탐색 정책을 사용한다. .env는 컨테이너로 자동 전달되지 않는다.
+# API와 Worker에 환경별 명시 설정만 전달한다. 미지정 기본값과 범위는 Python Runtime이 관리한다.
 x-sos-execution-env: &sos-execution-env
-  SOS_EXECUTION_POOL_MIB: ${SOS_EXECUTION_POOL_MIB:-3072}
-  SOS_EXECUTION_POOL_WAIT_SECONDS: ${SOS_EXECUTION_POOL_WAIT_SECONDS:-5}
-  SOS_DATASET_CACHE_MIB: ${SOS_DATASET_CACHE_MIB:-2048}
-  SOS_DISCOVERY_MEMORY_MIB: ${SOS_DISCOVERY_MEMORY_MIB:-1024}
-  SOS_DISCOVERY_THREADS: ${SOS_DISCOVERY_THREADS:-2}
-  SOS_DISCOVERY_TEMP_MIB: ${SOS_DISCOVERY_TEMP_MIB:-2048}
-  SOS_DISCOVERY_MAX_GROUPS: ${SOS_DISCOVERY_MAX_GROUPS:-100}
-  SOS_DISCOVERY_MAX_SAMPLE: ${SOS_DISCOVERY_MAX_SAMPLE:-10000}
-  SOS_DISCOVERY_MAX_ACTIVE: ${SOS_DISCOVERY_MAX_ACTIVE:-1}
-  SOS_DISCOVERY_WAIT_SECONDS: ${SOS_DISCOVERY_WAIT_SECONDS:-15}
+  SOS_EXECUTION_POOL_MIB:
+  SOS_EXECUTION_POOL_WAIT_SECONDS:
+  SOS_DATASET_CACHE_MIB:
+  SOS_DISCOVERY_MEMORY_MIB:
+  SOS_DISCOVERY_THREADS:
+  SOS_DISCOVERY_TEMP_MIB:
+  SOS_DISCOVERY_MAX_GROUPS:
+  SOS_DISCOVERY_MAX_SAMPLE:
+  SOS_DISCOVERY_MAX_ACTIVE:
+  SOS_DISCOVERY_WAIT_SECONDS:
 
 x-sos-python-build: &sos-python-build
   context: .
@@ -63,9 +63,9 @@ services:
       SOS_MLFLOW_TRACKING_URI: ${SOS_MLFLOW_TRACKING_URI:-http://mlflow:5000}
       SOS_MLFLOW_ALLOW_INSECURE_HTTP: ${SOS_MLFLOW_ALLOW_INSECURE_HTTP:-true}
       SOS_MLFLOW_TOKEN: ${SOS_MLFLOW_TOKEN:-}
-      SOS_MAX_UPLOAD_MIB: ${SOS_MAX_UPLOAD_MIB:-256}
-      SOS_FEATURE_PREVIEW_MEMORY_MIB: ${SOS_FEATURE_PREVIEW_MEMORY_MIB:-1024}
-      SOS_FEATURE_PREVIEW_MAX_SECONDS: ${SOS_FEATURE_PREVIEW_MAX_SECONDS:-20}
+      SOS_MAX_UPLOAD_MIB:
+      SOS_FEATURE_PREVIEW_MEMORY_MIB:
+      SOS_FEATURE_PREVIEW_MAX_SECONDS:
       # 명시한 정책만 전달해 Runtime 기본값과 설정 출처를 보존한다.
       SOS_OBJECT_GRACE_DAYS:
       SOS_OBJECT_OBSERVATION_HOURS:
@@ -114,10 +114,10 @@ services:
       SOS_MLFLOW_TOKEN: ${SOS_MLFLOW_TOKEN:-}
       SOS_MLFLOW_ALLOW_INSECURE_HTTP: ${SOS_MLFLOW_ALLOW_INSECURE_HTTP:-true}
       SOS_FEAST_REGISTRY_URL: postgresql+psycopg2://feast:${SOS_FEAST_DB_PASSWORD:-feast-dev-only}@feast-postgres:5432/sos_feast
-      SOS_FEAST_ENTITY_BATCH_ROWS: ${SOS_FEAST_ENTITY_BATCH_ROWS:-100000}
-      SOS_WORKER_MAX_SECONDS: ${SOS_WORKER_MAX_SECONDS:-1800}
-      SOS_WORKER_MAX_RSS_MIB: ${SOS_WORKER_MAX_RSS_MIB:-2048}
-      SOS_WORKER_MAX_STAGE_MIB: ${SOS_WORKER_MAX_STAGE_MIB:-2048}
+      SOS_FEAST_ENTITY_BATCH_ROWS:
+      SOS_WORKER_MAX_SECONDS:
+      SOS_WORKER_MAX_RSS_MIB:
+      SOS_WORKER_MAX_STAGE_MIB:
     command: ["python", "-m", "sos_platform.worker_service"]
     volumes:
       - worker_state:/var/lib/sos
@@ -376,7 +376,8 @@ services:
     image: ${SOS_DAGSTER_IMAGE:-sos-platform-dagster:local}
     build:
       context: .
-      dockerfile: dagster/Dockerfile
+      dockerfile: Dockerfile
+      target: dagster-runtime
     # 모델 생산 Pipeline의 실행 환경. SOS DB·저장소 자격 증명은 받지 않는다. 생산한 모델은 MLflow에
     # 등록한다. connect_to_sos=true인 Run은 SOS_SUPPLY_TOKEN(automation 서비스 계정)이 필요하다.
     environment:
@@ -411,7 +412,8 @@ services:
     image: ${SOS_DAGSTER_IMAGE:-sos-platform-dagster:local}
     build:
       context: .
-      dockerfile: dagster/Dockerfile
+      dockerfile: Dockerfile
+      target: dagster-runtime
     environment:
       SOS_DAGSTER_DB_PASSWORD: ${SOS_DAGSTER_DB_PASSWORD:-dagster-dev-only}
       PYTHONPATH: /app/dagster
@@ -439,7 +441,8 @@ services:
     image: ${SOS_DAGSTER_IMAGE:-sos-platform-dagster:local}
     build:
       context: .
-      dockerfile: dagster/Dockerfile
+      dockerfile: Dockerfile
+      target: dagster-runtime
     environment:
       SOS_DAGSTER_DB_PASSWORD: ${SOS_DAGSTER_DB_PASSWORD:-dagster-dev-only}
       PYTHONPATH: /app/dagster
