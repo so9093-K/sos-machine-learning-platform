@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { activityFeatureLabel } from "./feature-presentation";
+import { featureLabel } from "./feature-presentation";
 import { formatDtype } from "./display-format";
 import type { Preview } from "./types";
 
@@ -21,8 +21,8 @@ export function DataPreviewGrid({ data, columns = Object.keys(data.schema), labe
       <table className="dw-grid"><thead><tr><th scope="col" className="dw-row-index">#</th>
         {columns.map(name => <th key={name} scope="col" data-selected={name === selected}>
           {inspect ? <button type="button" className="ghost dw-select-link" onClick={() => { setRowSelection(null); setSelection(value => value === name ? "" : name); }}
-            aria-pressed={selected === name} title={name}>{activityFeatureLabel(name)}<small>{formatDtype(data.schema[name])}</small></button>
-          : <><span title={name}>{activityFeatureLabel(name)}</span><small>{formatDtype(data.schema[name])}</small></>}
+            aria-pressed={selected === name} title={name}>{featureLabel(name)}<small>{formatDtype(data.schema[name])}</small></button>
+          : <><span title={name}>{featureLabel(name)}</span><small>{formatDtype(data.schema[name])}</small></>}
         </th>)}
       </tr></thead><tbody>{data.rows.map((row,index) => <tr key={index} data-selected={rowIndex === index}>
         <td className="dw-row-index">{inspect ? <button type="button" className="ghost dw-row-trigger" aria-label={`${index + 1}행 상세`} aria-pressed={rowIndex === index} onClick={() => {setSelection(""); setSearch(""); setRowSelection(rowIndex === index ? null : {data, index});}}>{index + 1}</button> : index + 1}</td>
@@ -36,11 +36,11 @@ export function DataPreviewGrid({ data, columns = Object.keys(data.schema), labe
     {inspect && selectedRow && <aside className="dw-inspector" aria-label="선택 행 상세">
       <div className="dw-section-head"><h4>{(rowIndex ?? 0) + 1}행 상세</h4><button type="button" className="ghost" onClick={() => setRowSelection(null)}>닫기</button></div>
       <input type="search" aria-label="행의 컬럼 검색" placeholder="컬럼 검색" value={search} onChange={event => setSearch(event.target.value)}/>
-      <dl className="dw-row-facts">{Object.entries(selectedRow).filter(([name]) => [name, activityFeatureLabel(name)].some(label => label.toLocaleLowerCase().includes(search.toLocaleLowerCase()))).map(([name,value]) => <div key={name}><dt title={name}>{activityFeatureLabel(name)}</dt><dd>{value == null ? "결측값" : String(value)}</dd></div>)}</dl>
+      <dl className="dw-row-facts">{Object.entries(selectedRow).filter(([name]) => [name, featureLabel(name)].some(label => label.toLocaleLowerCase().includes(search.toLocaleLowerCase()))).map(([name,value]) => <div key={name}><dt title={name}>{featureLabel(name)}</dt><dd>{value == null ? "결측값" : String(value)}</dd></div>)}</dl>
     </aside>}
     {inspect && selected && <aside className="dw-inspector" aria-label="선택 컬럼 정보">
       <div className="dw-section-head"><h4>컬럼 정보</h4><button className="ghost" type="button" onClick={() => setSelection("")}>닫기</button></div>
-      <div><strong>{activityFeatureLabel(selected)}</strong>{activityFeatureLabel(selected) !== selected && <p className="muted">{selected}</p>}</div>
+      <div><strong>{featureLabel(selected)}</strong>{featureLabel(selected) !== selected && <p className="muted">{selected}</p>}</div>
       <dl><div><dt>자료형</dt><dd>{formatDtype(data.schema[selected])}</dd></div>
         <div><dt>조회 행</dt><dd>{rows.length.toLocaleString("ko-KR")}</dd></div>
         <div><dt>결측값</dt><dd>{count.toLocaleString("ko-KR")}</dd></div>

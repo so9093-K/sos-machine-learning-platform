@@ -1,45 +1,51 @@
 import type { ReactNode } from "react";
 import { ScoreDistribution, scoreText } from "./ScoreDistribution";
-import { modelTrainingHistogram, histogramBinOfScore } from "./score-distribution";
+import { histogramBinOfScore } from "./score-distribution";
 import type { FeatureValues } from "./ObservationFeatureComparison";
 import { PlaygroundFeatureProfile } from "./PlaygroundFeatureProfile";
 import { usePlaygroundExplanation } from "./PlaygroundExplanations";
-import type { Experiment } from "./ModelLabPlayground";
+import type { Experiment } from "./playground-input-contract";
+import type { PlaygroundScoreReference } from "./usePlaygroundScoreReference";
 import type { Job, ModelRevision } from "./types";
 import "./playground-result.css";
 
 export const formatPlaygroundScore = scoreText;
-const finite = (value:unknown):value is number=>typeof value==="number"&&Number.isFinite(value);
 const signed = (value:number)=>(value>0?"+":value<0?"−":"")+scoreText(Math.abs(value));
 const percent = (value:number)=>{
   const rounded=(value*100).toLocaleString("ko-KR",{maximumSignificantDigits:value<0.01?2:3});
   return value<1 && rounded==="100" ? "<100%" : rounded+"%";
 };
-function ScoreRange({ min,max,current,comparison }: {min:number;max:number;current?:number;comparison?:number}) {
+function ScoreRange({ min,max,current,comparison,label }: {min:number;max:number;current?:number;comparison?:number;label:string}) {
   const position=(n:number)=>max>min?Math.max(2,Math.min(98,2+96*(n-min)/(max-min))):n<min?2:n>max?98:50;
   return <div className="pgr-range">
-    <div className="pgr-range-track" role="img" aria-label={`학습 점수 최소 ${scoreText(min)}, 최대 ${scoreText(max)}`+
+    <div className="pgr-range-track" role="img" aria-label={`${label} 최소 ${scoreText(min)}, 최대 ${scoreText(max)}`+
       (current!==undefined?", 현재 "+scoreText(current):"")+(comparison!==undefined?", 비교 "+scoreText(comparison):"")}>
       <span className="pgr-range-domain"/>
       {comparison!==undefined&&<i className="pgr-range-marker compare" style={{left:position(comparison)+"%"}}/>}
       {current!==undefined&&<i className="pgr-range-marker current" style={{left:position(current)+"%"}}/>}
     </div>
-    <div className="pgr-range-axis"><span>{scoreText(min)}</span><span>학습 점수 범위</span><span>{scoreText(max)}</span></div>
+    <div className="pgr-range-axis"><span>{scoreText(min)}</span><span>{label} 범위</span><span>{scoreText(max)}</span></div>
   </div>;
 }
 
-function ScoreReference({ model, run, comparison, editing=false }: {model:ModelRevision;run?:Experiment;comparison?:Experiment;editing?:boolean}) {
-  const histogram=modelTrainingHistogram(model);
-  const summary=model.training_score_summary;
-  const count=summary.score_count;
-  const validRange=model.creation_evidence_visible!==false && finite(count)&&count>0 &&
-    finite(summary.score_min)&&finite(summary.score_max)&&summary.score_min<=summary.score_max;
-  const within=run&&validRange ? run.score>(summary.score_max as number)?"학습 최대 점수 초과":
-    run.score<(summary.score_min as number)?"학습 최소 점수 미만":null : null;
+function ScoreReference({ reference, run, comparison, editing=false }: {reference:PlaygroundScoreReference;run?:Experiment;comparison?:Experiment;editing?:boolean}) {
+  const {data,options}=reference;
+  const histogram=data?.histogram;
+  const bounds=data?.range;
+  const within=run&&bounds ? run.score>bounds.max?`${data!.label} 최대 초과`:
+    run.score<bounds.min?`${data!.label} 최소 미만`:null : null;
+  const controls=<>
+    {options.length>1&&<div className="pgr-distribution-choice" role="group" aria-label="점수 분포 선택">
+      {options.map(item=><button type="button" key={item.kind} className="ghost" aria-pressed={data?.kind===item.kind}
+        onClick={()=>reference.select(item.kind)}>{item.kind==="analysis"?"분석 데이터":"학습 데이터"}</button>)}
+    </div>}
+    {data?.name&&<p className="pgr-reference-source" title={data.name}>{data.name}</p>}
+  </>;
   if (!histogram) return <div className="pgr-reference">
-    {validRange ? <><ScoreRange min={summary.score_min as number} max={summary.score_max as number}
+    {controls}
+    {bounds ? <><ScoreRange min={bounds.min} max={bounds.max} label={data!.label}
       current={run?.score} comparison={comparison?.score}/>{within&&<p className="pgr-outside">{within}</p>}</>
-      : <div className="pgr-no-reference">학습 점수 분포 · 미제공</div>}
+      : <div className="pgr-no-reference">분석 관측값 선택 · 점수 분포 비교</div>}
   </div>;
   const markers=[
     ...(run?[{label:editing?"최근 계산 점수":"현재 점수",shortLabel:editing?"최근 계산":"현재",score:run.score}]:[]),
@@ -54,7 +60,8 @@ function ScoreReference({ model, run, comparison, editing=false }: {model:ModelR
   const groups=[{label:"낮은 점수 구간",count:below,className:"lower"},
     {label:editing?"최근 계산 구간":"현재 구간",count:inBin,className:"current"},{label:"높은 점수 구간",count:above,className:"higher"}];
   return <div className="pgr-reference">
-    <ScoreDistribution histogram={histogram} label="학습 점수 분포" compact directMarkers={markers.length>0}
+    {controls}
+    <ScoreDistribution histogram={histogram} label={data!.label+" 분포"} compact directMarkers={markers.length>0}
       showCurrentContext={false} showLegend={false} markers={markers}/>
     {run&&<div className="pgr-bin-summary">
       {bin>=0&&<details className="pgr-bin-details">
@@ -66,13 +73,13 @@ function ScoreReference({ model, run, comparison, editing=false }: {model:ModelR
           <span>{group.label}</span><strong>{group.count.toLocaleString("ko-KR")}건</strong>
         </div>)}</div>
       </details>}
-      {bin<0 && <p className="pgr-outside">{within??"학습 점수 구간 밖"}</p>}
+      {bin<0 && <p className="pgr-outside">{within??data!.label+" 구간 밖"}</p>}
     </div>}
   </div>;
 }
 
-export function PlaygroundEmptyResult({model,busy=false,actions,draftFeatures,draftChanges,onEdit,comparison,compareControl,interests,activeInterest,onInterestFocus}: {
-  model:ModelRevision;busy?:boolean;actions?:ReactNode;
+export function PlaygroundEmptyResult({model,topicId,scoreReference,busy=false,actions,draftFeatures,draftChanges,onEdit,comparison,compareControl,interests,activeInterest,onInterestFocus}: {
+  model:ModelRevision;topicId?:string|null;scoreReference:PlaygroundScoreReference;busy?:boolean;actions?:ReactNode;
   draftFeatures?:FeatureValues;draftChanges?:readonly string[];onEdit?:(feature?:string)=>void;
   comparison?:Experiment;compareControl?:ReactNode;
   interests:readonly string[];activeInterest?:string;onInterestFocus:(name:string)=>void;
@@ -84,21 +91,21 @@ export function PlaygroundEmptyResult({model,busy=false,actions,draftFeatures,dr
         <span className="pgr-await" role="status">{busy?"계산 중":"계산 대기"}</span>
         {comparison && <span className="pgr-await-reference">기준 · {comparison.label} <strong>{formatPlaygroundScore(comparison.score)}</strong></span>}
       </div>
-      <ScoreReference model={model} comparison={comparison}/>
+      <ScoreReference reference={scoreReference} comparison={comparison}/>
       {compareControl&&<div className="pgr-compare-control">{compareControl}</div>}
     </div>
     {draftFeatures&&<div className="pgr-feature-context pgr-draft-context">
       <div className="pgr-feature-heading"><h2>특성 프로필</h2><small className="pgr-draft-label">현재 입력</small></div>
-      <PlaygroundFeatureProfile model={model} values={draftFeatures} interests={interests} activeInterest={activeInterest} onInterestFocus={onInterestFocus}
+      <PlaygroundFeatureProfile model={model} topicId={topicId} values={draftFeatures} interests={interests} activeInterest={activeInterest} onInterestFocus={onInterestFocus}
         currentLabel="현재 입력" comparisonValues={comparison?.features} draftChanges={draftChanges} onEdit={onEdit}/>
     </div>}
   </section>;
 }
 
 /** 실제 계산한 점수, 학습 구간 및 관측 특성을 한 결과 문맥으로 연결한다. */
-export function PlaygroundResult({model,run,comparison,editing,onEdit,explanationSource,canRun=false,canCancel=false,
+export function PlaygroundResult({model,topicId,scoreReference,run,comparison,editing,onEdit,explanationSource,canRun=false,canCancel=false,
   onExplain,explainDisabled=false,compareControl,actions,draftFeatures,draftChanges,interests,activeInterest,onInterestFocus}:{
-  model:ModelRevision;run:Experiment;comparison?:Experiment;
+  model:ModelRevision;topicId?:string|null;scoreReference:PlaygroundScoreReference;run:Experiment;comparison?:Experiment;
   editing:boolean;onEdit:(feature?:string)=>void;explanationSource?:Job;canRun?:boolean;canCancel?:boolean;
   onExplain?:()=>void;explainDisabled?:boolean;compareControl?:ReactNode;actions?:ReactNode;
   draftFeatures?:FeatureValues;draftChanges?:readonly string[];
@@ -122,7 +129,7 @@ export function PlaygroundResult({model,run,comparison,editing,onEdit,explanatio
         <div><span>기준 점수</span><strong title={comparison.label}>{formatPlaygroundScore(comparison.score)}</strong></div>
         <div><span>점수 변화</span><strong className={delta!>0?"positive":delta!<0?"negative":""}>{signed(delta!)}</strong></div>
       </div>}</div>
-      <ScoreReference model={model} run={run} comparison={comparison} editing={editing}/>
+      <ScoreReference reference={scoreReference} run={run} comparison={comparison} editing={editing}/>
       {compareControl&&<div className="pgr-compare-control">{compareControl}</div>}
     </div>
     <div className={"pgr-feature-context"+(previewing?" pgr-draft-context":"")}>
@@ -140,7 +147,7 @@ export function PlaygroundResult({model,run,comparison,editing,onEdit,explanatio
         <span>{previewing?"최근 계산 · ":""}{explanation.error||"기여도 계산 취소 완료"}</span>
         {!editing&&<button type="button" className="secondary" onClick={explanation.retry}>다시 계산</button>}
       </div>}
-      <PlaygroundFeatureProfile model={model}
+      <PlaygroundFeatureProfile model={model} topicId={topicId}
         values={previewing?draftFeatures!:run.features}
         interests={interests} activeInterest={activeInterest} onInterestFocus={onInterestFocus}
         comparisonValues={featureComparison}

@@ -8,7 +8,8 @@ import { useOfferedModels } from "./useOfferedModels";
 import { useModelRevision } from "./ModelInputPreparation";
 import { formatError, request } from "./api";
 import { modelDisplayName, modelTitle, modelVersionLabel } from "./display-format";
-import { ModelLabPlayground, exampleValues, observationInputForPlayground, type ObservationExperiment, type PlaygroundRun } from "./ModelLabPlayground";
+import { ModelLabPlayground } from "./ModelLabPlayground";
+import { exampleValues, observationInputForPlayground, scoringReferenceFor, type ObservationExperiment, type PlaygroundRun } from "./playground-input-contract";
 import { ModelApiUsage, servesModel } from "./ModelApiUsage";
 import { canApplyModel, modelAvailableForNewWork, useModelOffering } from "./ModelOffering";
 import { belongsToTopic } from "./ModelLabTaxonomy";
@@ -160,6 +161,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
       if (active) setObservation({ key: sourceKey, error: "", value: {
         id: sourceKey, modelRevisionId: model.id, scoringResultId: sourceId, rowIndex: sourceRow,
         originalScore: row.anomaly_score, fields: prepared.fields, datasetId: result.dataset_id,
+        scoreReference: scoringReferenceFor(result),
         sourceName: datasets.find(item => item.id === result.dataset_id)?.name,
       } });
     }).catch(cause => { if (active) setObservation({ key: sourceKey, value: null, error: formatError(cause) }); });
@@ -274,7 +276,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
                     <Dialog.Description>데이터 · 분석 결과 · 이전 실험</Dialog.Description></div>
                     <Dialog.Close className="ghost pg-picker-close" aria-label="입력 선택 닫기"><X size={20} aria-hidden="true" /></Dialog.Close>
                   </div>
-                  <PlaygroundSourcePicker model={chosen.model} datasets={datasets} selectedDatasetId={selectedDatasetId} initialMode={pickerMode}
+                  <PlaygroundSourcePicker model={chosen.model} topicId={matchedTopic?.id} datasets={datasets} selectedDatasetId={selectedDatasetId} initialMode={pickerMode}
                     hasMoreDatasets={hasMoreDatasets} onLoadMoreDatasets={onLoadMoreDatasets}
                     onSelectInput={value => chooseInput(value)}
                     onDirect={mode => chooseInput(null, mode)} onOpenData={onOpenData}

@@ -1,5 +1,5 @@
 /** 기존 독립 설명 Job을 SHAP 방법으로 요청하고 해당 결과를 탐구한다. */
-import { activityFeatureLabel, formatFeatureValue } from "./feature-presentation";
+import { featureLabel, formatFeatureValue } from "./feature-presentation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FeatureResultDetails } from "./FeatureResultDetails";
 import { EvidenceFacts } from "./EvidenceFacts";
@@ -115,7 +115,7 @@ export function ShapContributionChart({ result, valueLabel = "관측값",
               return <button key={item.feature} type="button" className="shap-contribution-row surface-button"
                 aria-pressed={selected.feature === item.feature} title={item.feature}
                 onClick={() => setFeatureSelection({ resultId: result.id, feature: item.feature })}>
-                <span className="shap-contribution-name">{activityFeatureLabel(item.feature)}</span>
+                <span className="shap-contribution-name">{featureLabel(item.feature)}</span>
                 <span className="shap-contribution-track" aria-hidden="true"><span className="shap-zero-line" />
                   <span className={positive ? "shap-contribution-increase" : "shap-contribution-decrease"}
                     style={{ left: positive ? "50%" : `${50 - extent}%`, width: `${extent}%` }} /></span>
@@ -124,7 +124,7 @@ export function ShapContributionChart({ result, valueLabel = "관측값",
             })}
           </div>
           <div className="shap-feature-focus" aria-label="선택 특성 상세" aria-live="polite">
-            <strong title={selected.feature}>{activityFeatureLabel(selected.feature)}</strong>
+            <strong title={selected.feature}>{featureLabel(selected.feature)}</strong>
             <dl className="shap-feature-values">
               <div><dt>{valueLabel}</dt>
                 <dd>{selected.missing_imputed ? "결측 대체" : selected.actual_value === null ? "결측" : formatFeatureValue(selected.feature, selected.actual_value)}</dd></div>

@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { activityFeatureLabel, featureDisplayUnits, formatFeatureNumber, preferredFeatureUnit } from "./feature-presentation";
+import { featureLabel, featureDisplayUnits, formatFeatureNumber, preferredFeatureUnit } from "./feature-presentation";
 import { WorkbenchSelect } from "./WorkbenchSelect";
 
 /** 숫자 문자열의 소수점 위치를 옮긴다. 단위 전환 자체가 원본 정밀도를 바꾸지 않게 한다. */
@@ -24,12 +24,12 @@ export function shiftDecimal(raw: string, exponent: number): string {
 }
 
 /** 모델 단위의 실제 값은 부모 상태에 남기며 표시 단위만 전환한다. */
-export function PlaygroundNumericInput({ id, name, value, invalid, onChange }: {
-  id?: string; name: string; value: string; invalid: boolean; onChange: (raw:string)=>void;
+export function PlaygroundNumericInput({ id, name, value, invalid, onChange, topicId }: {
+  id?: string; name: string; topicId?:string|null; value: string; invalid: boolean; onChange: (raw:string)=>void;
 }) {
   const generatedId=useId();
-  const units=featureDisplayUnits(name);
-  const [unit,setUnit]=useState(()=>preferredFeatureUnit(name,Number(value)).exponent);
+  const units=featureDisplayUnits(name,topicId);
+  const [unit,setUnit]=useState(()=>preferredFeatureUnit(name,Number(value),topicId).exponent);
   const [draft,setDraft]=useState(()=>shiftDecimal(value,-unit));
   const [focused,setFocused]=useState(false);
   const lastChange=useRef(value);
@@ -57,7 +57,7 @@ export function PlaygroundNumericInput({ id, name, value, invalid, onChange }: {
         selectAll.current=shown.length>0&&selectionStart===0&&selectionEnd===shown.length;
         setFocused(true);
       }} onBlur={()=>setFocused(false)}
-      aria-label={activityFeatureLabel(name)+" 현재 입력"+(unitLabel?" ("+unitLabel+")":"")}
+      aria-label={featureLabel(name,topicId)+" 현재 입력"+(unitLabel?" ("+unitLabel+")":"")}
       aria-invalid={invalid} placeholder="값 입력"
       onChange={event=>{
         const next=event.target.value;
@@ -66,7 +66,7 @@ export function PlaygroundNumericInput({ id, name, value, invalid, onChange }: {
         lastChange.current=raw;
         onChange(raw);
       }}/>
-    {units.length>1 ? <WorkbenchSelect label={activityFeatureLabel(name)+" 입력 단위"} value={String(unit)}
+    {units.length>1 ? <WorkbenchSelect label={featureLabel(name,topicId)+" 입력 단위"} value={String(unit)}
       onChange={nextValue=>{
         const next=Number(nextValue);
         setUnit(next);setDraft(shiftDecimal(value,-next));lastChange.current=value;

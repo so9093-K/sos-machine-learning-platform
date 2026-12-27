@@ -57,3 +57,8 @@
 .pgr-await-reference strong { color:var(--sos-chart-third); font-variant-numeric:tabular-nums; margin-left:5px; }
 .pgr-draft-label { display:block; color:var(--sos-muted); font-size:var(--sos-caption-size); margin-top:3px; }
 .pgr-draft-context .pgr-feature-heading { border-left:2px solid var(--sos-accent); padding-left:9px; }
+
+.pgr-distribution-choice { display:flex; align-items:center; gap:4px; margin-bottom:8px; }
+.pgr-distribution-choice button { min-height:32px; font-size:var(--sos-caption-size); padding:4px 9px; }
+.pgr-distribution-choice button[aria-pressed="true"] { color:var(--sos-text); background:var(--sos-raised); border-color:var(--sos-border); }
+.pgr-reference-source { margin:0 0 8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--sos-body-size); color:var(--sos-muted); }

@@ -252,8 +252,20 @@ try {
   assert.equal(escapeShapTooltipText('<img src=x onerror="test()">&'),
     '&lt;img src=x onerror=&quot;test()&quot;&gt;&amp;');
   // 입력을 바꾸거나 관측값을 가져온 뒤 이전 계산 결과를 재사용하지 않는다.
+  // 알려진 특성만 의미와 단위를 표시하고, 모델 분류와 새로운 원시 키를 혼동하지 않는다.
+  const { featureLabel, featureUnit, modelFeatureContext, groupFeatures, featureOverviewNames } =
+    await vite.ssrLoadModule("/src/feature-presentation.ts");
+  assert.equal(featureUnit("Flow Duration","network_flow_anomaly"),"µs");
+  assert.equal(featureLabel("Flow Duration","activity_anomaly"),"Flow Duration");
+  assert.equal(featureUnit("Flow Duration",modelFeatureContext({topic_id:null})),"");
+  assert.equal(featureUnit("cnt_unregistered"),"");
+  assert.equal(featureLabel("cnt_unregistered"),"cnt_unregistered");
+  assert.deepEqual(groupFeatures({"Flow Duration":10,cnt_unregistered:2},"network_flow_anomaly").flatMap(g=>g.entries),
+    [["Flow Duration",10],["cnt_unregistered",2]]);
+  assert.deepEqual(featureOverviewNames(["custom","Flow Packets/s","Flow Duration"],"network_flow_anomaly"),
+    ["Flow Duration","Flow Packets/s"]);
   const { playgroundInputMatchesResult, playgroundNumberValid, observationInputForPlayground } =
-    await vite.ssrLoadModule("/src/ModelLabPlayground.tsx");
+    await vite.ssrLoadModule("/src/playground-input-contract.ts");
   assert.equal(playgroundInputMatchesResult({ a: "1e3", b: "0.25" },
     { a: 1000, b: 0.25 }, ["a", "b"]), true);
   assert.equal(playgroundInputMatchesResult({ a: "1001", b: "0.25" },
