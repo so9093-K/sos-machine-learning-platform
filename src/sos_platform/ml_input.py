@@ -41,13 +41,13 @@ def model_input_report(
             "ready": not (missing or mismatches or unit_mismatches)}
 
 
-def dataset_model_input_report(store, dataset: dict, model: dict, columns: Mapping[str, str]) -> dict:
+def dataset_model_input_report(dataset: dict, model: dict, columns: Mapping[str, str]) -> dict:
     """고정 Dataset·모델 판본의 공통 입력 비교."""
     features = model["features"]
     return {"model_revision_id": model["id"], **model_input_report(
         features, model["runtime"]["feature_dtypes"], columns,
         model_metadata=feature_metadata(model["runtime"].get("feature_metadata"), features),
-        dataset_metadata=dataset_feature_metadata(store, dataset, features))}
+        dataset_metadata=dataset_feature_metadata(dataset, features))}
 
 
 def input_report_issues(report: Mapping) -> list[str]:

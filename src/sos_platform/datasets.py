@@ -19,6 +19,7 @@ import pyarrow.parquet as pq
 from .cache import cached_dataset_file
 from .config import Settings
 from .errors import InvalidRequestError, PlatformError
+from .feature_metadata import feature_metadata
 from .file_formats import reader_for_suffix, scan_file
 from .iceberg_catalog import iceberg_catalog
 from .ingestion import UploadPolicy, staged_upload
@@ -35,6 +36,7 @@ def save_upload_file(
     owner_actor: str | None = None,
     max_bytes: int | None = None,
     read_options: dict | None = None,
+    column_metadata: dict | None = None,
 ) -> dict:
     """원본 바이트의 SHA-256과 해석 설정을 별개로 보존해 Dataset을 등록한다."""
     limit = max_bytes if max_bytes is not None else UploadPolicy.from_env().max_bytes
@@ -44,11 +46,14 @@ def save_upload_file(
         try:
             row_count = reader.inspect_upload(staged.path, options)
             lf = reader.scan_polars(staged.path, options)
-            if not lf.collect_schema().names():
+            names = lf.collect_schema().names()
+            if not names:
                 raise PlatformError("SOS-UPLOAD-INVALID")
         except (pl.exceptions.PolarsError, OSError, UnicodeError, ValueError) as exc:
             raise PlatformError("SOS-UPLOAD-INVALID") from exc
 
+        # 데이터 등록에서 정의는 선택적이다. 실제 컬럼 이름에만 연결한다.
+        metadata = feature_metadata(column_metadata, names)
         key = f"datasets/{staged.sha256}{staged.suffix}"
         storage = ObjectStore()
         location = storage.location(key)
@@ -64,6 +69,7 @@ def save_upload_file(
                 version=staged.sha256,
                 parse_options=options,
                 row_count=row_count,
+                column_metadata=metadata,
                 write_id=write_id,
                 owner_actor=owner_actor,
             )

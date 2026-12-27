@@ -28,6 +28,7 @@ datasets = Table(
     Column("location", Text, nullable=False),
     Column("version", Text, nullable=False),
     Column("parse_options", Text),
+    Column("column_metadata", Text),
     Column("row_count", BigInteger),
     Column("created_at", Text, nullable=False),
     Column("owner_actor", Text),

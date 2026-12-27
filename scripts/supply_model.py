@@ -206,7 +206,9 @@ def train_from_dataset(client: httpx.Client, args: argparse.Namespace, state: di
                 state["upload_started"] = True
                 save_state(path, state)
                 dataset = checked(client.post("/api/datasets/files",
-                                  files={"file": (source_file.name, handle)}))
+                                  files={"file": (source_file.name, handle)},
+                                  data=({"column_metadata": json.dumps(state["feature_metadata"], ensure_ascii=False)}
+                                        if "feature_metadata" in state else None)))
         else:
             dataset = checked(client.get(f"/api/datasets/{state['source']['id']}"))
         state["dataset_id"] = dataset["id"]
@@ -216,7 +218,8 @@ def train_from_dataset(client: httpx.Client, args: argparse.Namespace, state: di
     if not state.get("training_request"):
         state["training_request"] = {
             "dataset_id": state["dataset_id"], "features": features,
-            **({"feature_metadata": state["feature_metadata"]} if "feature_metadata" in state else {}),
+            **({"feature_metadata": {k: v for k, v in state["feature_metadata"].items() if k in features}}
+               if "feature_metadata" in state else {}),
             **({"topic_id": state["topic"]} if state.get("topic") else {}),
             "params": PARAMS, "training_input": state["training_input"],
             "missing_policy": "train_median", "experiment_title": "제공 모델",
@@ -301,7 +304,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="이상 탐지 주제 모델 공급(SOS 학습 또는 MLflow 버전 연결)·재개")
     parser.add_argument("--topic", help="학습·MLflow 연결 모델의 분석 주제 ID")
     parser.add_argument("--feature", dest="features", action="append", help="Dataset 학습 입력 특성 (반복 지정, 생략하면 주제의 기본 예시)")
-    parser.add_argument("--feature-metadata", type=Path, help="입력 키별 label·unit·description JSON 파일")
+    parser.add_argument("--feature-metadata", type=Path, help="입력 키별 label·unit·description JSON 또는 준비 manifest 파일")
     parser.add_argument("--state-file", type=Path, required=True,
                         help="Dataset·학습 키·Job·Model ID를 보관할 공급 상태 JSON")
     source = parser.add_mutually_exclusive_group()
@@ -325,6 +328,8 @@ def main() -> None:
             args.feature_metadata = json.loads(args.feature_metadata.read_text(encoding="utf-8"))
             if not isinstance(args.feature_metadata, dict):
                 raise ValueError("객체 형식 필요")
+            if "source" in args.feature_metadata and "parts" in args.feature_metadata:
+                args.feature_metadata = args.feature_metadata.get("feature_metadata", {})
         except (OSError, ValueError) as exc:
             parser.error(f"입력 정의 JSON 파일을 읽을 수 없습니다: {exc}")
     if args.title is not None:

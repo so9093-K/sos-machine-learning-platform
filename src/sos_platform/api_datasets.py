@@ -1,8 +1,9 @@
 """Dataset 등록·탐색·이해와 Iceberg 연결·Feature 미리보기 API."""
 
+import json
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile
 from starlette.concurrency import run_in_threadpool
 
 from .api_access import ResourceAccess
@@ -20,6 +21,7 @@ from .discovery import preview as discovery_preview
 from .discovery import profile as discovery_profile
 from .discovery import query_dataset
 from .errors import PlatformError
+from .feature_metadata import transformed_column_metadata
 from .file_formats import upload_options_from_mime
 from .ingestion import UploadPolicy
 from .ml_input import dataset_model_input_report
@@ -98,8 +100,12 @@ def dataset_router(store: Store, access: ResourceAccess, upload_policy: UploadPo
         status_code=201,
         response_model=DatasetOut,
     )
-    async def upload(file: Annotated[UploadFile, File()], actor: Actor = CREATE_DATASET_DEP):
+    async def upload(file: Annotated[UploadFile, File()], actor: Actor = CREATE_DATASET_DEP,
+                     column_metadata: Annotated[str | None, Form(description="선택적 컬럼 이름별 label·unit·description JSON")] = None):
         try:
+            metadata = json.loads(column_metadata) if column_metadata is not None else None
+            if metadata is not None and not isinstance(metadata, dict):
+                raise ValueError("컬럼 의미는 이름별 JSON 객체여야 합니다.")
             read_options = upload_options_from_mime(file.filename or "", file.content_type)
             if file.size is not None and file.size > upload_policy.max_bytes:
                 raise PlatformError("SOS-UPLOAD-TOO-LARGE")
@@ -112,6 +118,7 @@ def dataset_router(store: Store, access: ResourceAccess, upload_policy: UploadPo
                 owner_actor=actor.id,
                 max_bytes=upload_policy.max_bytes,
                 read_options=read_options,
+                column_metadata=metadata,
             )
         except (PlatformError, ValueError):
             raise
@@ -147,7 +154,7 @@ def dataset_router(store: Store, access: ResourceAccess, upload_policy: UploadPo
         model = access.readable_model(model_revision_id, actor) if model_revision_id else None
         result = discovery_preview(store, dataset, limit)
         if model is not None:
-            result["model_input"] = dataset_model_input_report(store, dataset, model, result["schema"])
+            result["model_input"] = dataset_model_input_report(dataset, model, result["schema"])
         return result
 
     @router.post(
@@ -196,7 +203,7 @@ def dataset_router(store: Store, access: ResourceAccess, upload_policy: UploadPo
         model = access.readable_model(model_revision_id, actor)
         result = discovery_columns(store, dataset)
         result["model_input"] = dataset_model_input_report(
-            store, dataset, model, {column["name"]: column["dtype"] for column in result["columns"]})
+            dataset, model, {column["name"]: column["dtype"] for column in result["columns"]})
         if search:
             result["columns"] = [column for column in result["columns"]
                                  if search.casefold() in column["name"].casefold()]
@@ -354,10 +361,11 @@ def dataset_router(store: Store, access: ResourceAccess, upload_policy: UploadPo
         # 예약은 원본 캐시 Lease/입력 스캔 이전에 확보해 경합 시 파일·CPU를 잡지 않는다.
         budget = FeaturePreviewBudget.from_env()
         with reserve_execution_memory(store, budget.memory_mib):
-            with pinned_scan_dataset(store, access.dataset(body.dataset_id, actor)) as lf:
+            dataset = access.dataset(body.dataset_id, actor)
+            with pinned_scan_dataset(store, dataset) as lf:
                 return {"sampled": False, **bounded_feature_preview(
                     lf, body.transform, max_seconds=budget.max_seconds,
                     memory_mib=budget.memory_mib,
-                )}
+                ), "column_metadata": transformed_column_metadata(dataset, body.transform)}
 
     return router

@@ -150,7 +150,7 @@ def run_dataset_scoring(store, dataset: dict, spec: dict, pending: Path) -> dict
                     raise ValueError("Observation time contains missing, unzoned or malformed timestamps")
             schema = source.collect_schema()
             issues = input_report_issues(dataset_model_input_report(
-                store, dataset, model, {name: str(dtype) for name, dtype in schema.items()},
+                dataset, model, {name: str(dtype) for name, dtype in schema.items()},
             ))
             if issues:
                 raise ValueError(" · ".join(issues))

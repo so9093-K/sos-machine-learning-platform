@@ -102,7 +102,7 @@ def ml_results_router(store: Store, access: ResourceAccess) -> APIRouter:
         access.require_submission_key(idempotency_key)
         # 고정 판본의 입력 구조 불일치는 Worker 실패 전에 원인 컬럼과 함께 거부한다.
         input_issues = input_report_issues(dataset_model_input_report(
-            store, dataset, model,
+            dataset, model,
             {column["name"]: column["dtype"] for column in discovery_columns(store, dataset)["columns"]},
         ))
         if input_issues:

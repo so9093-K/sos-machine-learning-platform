@@ -276,7 +276,7 @@ def train_dataset(store, dataset: dict, spec: dict, pending: Path) -> dict:
     if spec["algorithm"] != "isolation_forest":
         raise ValueError("Unsupported model algorithm")
     features = spec["features"]
-    metadata = merge_feature_metadata(dataset_feature_metadata(store, dataset, features),
+    metadata = merge_feature_metadata(dataset_feature_metadata(dataset, features),
                                       spec.get("feature_metadata"), features)
     config = IsolationForestConfig(**spec["params"])
     input_policy = MLTrainingInputPolicy.model_validate(spec["training_input"])

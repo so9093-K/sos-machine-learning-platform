@@ -882,6 +882,7 @@ class UploadPolicyOut(BaseModel):
 class DiscoveryColumnOut(BaseModel):
     name: str
     dtype: str
+    metadata: FeatureMetadata | None = None
 
 
 class DatasetOverviewOut(BaseModel):
@@ -1034,6 +1035,7 @@ class PreviewOut(BaseModel):
 
     # 외부 JSON 필드 'schema'는 유지하고 BaseModel.schema와의 이름 충돌만 피한다.
     schema_: dict[str, str] = Field(alias="schema")
+    column_metadata: FeatureMetadataMap | None = None
     rows: list[dict[str, object]]
     returned_rows: int
 
