@@ -13,7 +13,7 @@ const decimal = (value: unknown) => typeof value === "number" && Number.isFinite
   ? value.toLocaleString("ko-KR", { maximumSignificantDigits: 6 }) : "—";
 
 /** 판정 기준을 검토량 관점의 문장으로 보인다. */
-export function policyLabel(policy: PublishedEvaluation["policy"]): string {
+function policyLabel(policy: PublishedEvaluation["policy"]): string {
   if (!policy) return "판정 기준 미적용 · 순위 평가";
   return policy.mode === "quantile" && typeof policy.alert_fraction === "number"
     ? `점수 상위 ${percent(policy.alert_fraction)} 검토` : `점수 ${decimal(policy.threshold)} 이상 검토`;

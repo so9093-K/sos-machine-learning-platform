@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import { ArrowRight, Box, Braces, Columns3, Database, Play, Search } from "lucide-react";
 import type { AnalysisTopic, ModelRevision } from "./types";
 import type { MLResourceKind } from "./PlatformNavigation";
-import { algorithmLabel, explanationMethodLabel, formatDtype, formatRecordedAt, modelTitle, modelVersionLabel } from "./display-format";
+import { algorithmLabel, explanationMethodLabel, formatDtype, modelTitle, modelVersionLabel } from "./display-format";
 import { featureLabel, featureUnit, modelFeatureContext } from "./feature-presentation";
 import { belongsToTopic } from "./ModelLabTaxonomy";
 import { topicGuides, taskGuides } from "./ModelLabGuide";

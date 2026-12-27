@@ -17,7 +17,7 @@ export function preparationCastable(actual: string, expected: string): boolean {
 }
 
 /** 대소문자·앞뒤 공백·공백/하이픈 구분자만 무시한 이름. 컬럼의 의미가 같은지는 판단하지 않는다. */
-export function normalizedFeatureName(name: string): string {
+function normalizedFeatureName(name: string): string {
   return name.trim().toLowerCase().replace(/[\s-]+/g, "_");
 }
 

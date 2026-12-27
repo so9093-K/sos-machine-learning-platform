@@ -8,12 +8,8 @@ export function belongsToTopic(model: Pick<ModelRevision, "topic_id">, topic: Pi
 
 const learningTypes: Record<string, string> = { unsupervised: "비지도 학습" };
 const taskTypes: Record<string, string> = { anomaly_detection: "이상 탐지" };
-export type ModelLabClassification = {
-  learning_type: string; task_type: string; topic: string;
-};
-
 /** 표시용 트리는 등록된 독립 분류 속성의 뷰일 뿐 영속적인 부모·자식 계약이 아니다. */
-export type ModelLabTopic = ModelLabClassification & { id: string; name: string };
+type ModelLabTopic = Pick<AnalysisTopic, "id" | "name" | "learning_type" | "task_type">;
 export type ModelLabTree = Array<{
   id: string; label: string;
   tasks: Array<{ id: string; label: string; topics: ModelLabTopic[] }>;

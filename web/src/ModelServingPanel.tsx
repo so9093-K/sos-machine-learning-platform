@@ -7,7 +7,7 @@ import type { ModelRevision, ServingEndpoint } from "./types";
 const FAILED = new Set(["DEPLOY_FAILED", "UNHEALTHY"]);
 
 /** 선택 판본과 Endpoint 활성·전환 판본을 대조한다. 다른 판본의 ready를 재사용하지 않는다. */
-export function modelServingStatus(endpoint: ServingEndpoint, modelId: string): string {
+function modelServingStatus(endpoint: ServingEndpoint, modelId: string): string {
   if (endpoint.desired_state === "stopped") return "중단됨";
   const active = endpoint.active_model_revision_id === modelId;
   const pending = endpoint.pending_model_revision_id === modelId;
@@ -20,7 +20,7 @@ export function modelServingStatus(endpoint: ServingEndpoint, modelId: string): 
 }
 
 /** 준비 중에는 짧게 확인하고, 명시적 실패는 복구 확인 간격을 늦춘다. */
-export function modelServingPollMs(items: ServingEndpoint[]): number {
+function modelServingPollMs(items: ServingEndpoint[]): number {
   const delays = items.filter(item => item.desired_state === "serving").flatMap(item => {
     if (!item.runtime.reachable) return [10000];
     const pendingFailed = FAILED.has(item.runtime.pending?.status ?? "");

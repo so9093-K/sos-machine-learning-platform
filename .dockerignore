@@ -12,6 +12,7 @@ __pycache__
 .ruff_cache
 **/node_modules
 web/dist
+**/*.tsbuildinfo
 web/test-results
 web/playwright-report
 dist

@@ -76,7 +76,7 @@ export function explanationSourceMatches(result: ExplanationResult): boolean {
 }
 
 /** 설명 방법별 출력 계약에 따라 동일한 결과 판본을 표시한다. */
-export function ExplanationEvidence({ result }: { result: ExplanationResult }) {
+function ExplanationEvidence({ result }: { result: ExplanationResult }) {
   const supported = result.method === "permutation_shap_median_v1" ||
     result.method === "median_reference_feature_replacement";
   if (!supported) return <p role="alert">
@@ -276,10 +276,10 @@ function JobRowSummary({ job, subject, detail }: { job: JobRow; subject: string;
 
 /** 특정 학습 화면을 거치지 않고 Model Revision과 Dataset으로 Scoring한다. */
 export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets, preferredModelId, canRun, canCancel,
-  onOpenResource, onModelSelected, onNavigate, onTryModel, isAdministrator = false,
+  onOpenResource, onModelSelected, onNavigate, onTryModel,
   hasMoreDatasets = false, onLoadMoreDatasets, canUpload = false, onDatasetRegistered, onPrepareInput }: {
   selectedDatasetId?: string; onSelectDataset?: (id: string) => void;
-  datasets: Dataset[]; preferredModelId: string; canRun: boolean; canCancel: boolean; isAdministrator?: boolean;
+  datasets: Dataset[]; preferredModelId: string; canRun: boolean; canCancel: boolean;
   onOpenResource: OpenResource; onModelSelected: (id: string) => void;
   onNavigate: (tab: "ml" | "scoring") => void;
   onTryModel: (model: ModelRevision) => void;

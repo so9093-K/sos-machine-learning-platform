@@ -219,7 +219,7 @@ export function groupFeatures(features: Record<string, number | null>, topicId?:
 }
 
 /** 사용자에게 익숙한 단위는 표시와 편집에만 사용하고 원본 특성값의 단위는 그대로 유지한다. */
-export type FeatureDisplayUnit = { label: string; exponent: number };
+type FeatureDisplayUnit = { label: string; exponent: number };
 export function featureDisplayUnits(feature: string | undefined, topicId?: string | null): FeatureDisplayUnit[] {
   const unit = featureUnit(feature,topicId);
   if (unit === "µs") return [{label:"µs",exponent:0},{label:"ms",exponent:3},{label:"s",exponent:6}];

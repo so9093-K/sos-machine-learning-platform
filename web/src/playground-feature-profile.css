@@ -39,7 +39,6 @@ button.ghost.feature-profile-axis:focus-visible { outline:2px solid var(--sos-ac
 .feature-profile-focus-values > div:first-child strong { color:var(--sos-accent); }
 .feature-profile-focus-values > .feature-profile-relation strong { font-size:var(--sos-label-size); }
 .feature-profile-focus .pgf-range-relation { display:none; } /* 상태는 위의 값과 함께 표시한다. */
-.feature-profile-fallback { display:grid; gap:8px; padding:8px 0; }
 .feature-profile-choices { display:flex; flex-wrap:wrap; gap:5px; }
 .feature-profile-choices .ghost[aria-pressed=true] { color:var(--sos-accent); background:var(--sos-accent-bg); }
 button.ghost.feature-profile-detail-toggle { display:flex; justify-content:flex-start; align-items:center; gap:8px; padding:10px 2px; border-top:1px solid var(--sos-border); color:var(--sos-text); }

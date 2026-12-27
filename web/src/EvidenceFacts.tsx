@@ -1,5 +1,5 @@
 /** 사용자에게 확인 가능한 짧은 기술 사실을 레이블·값으로 분리한다. */
-export type EvidenceFact = { label: string; value: string; title?: string };
+type EvidenceFact = { label: string; value: string; title?: string };
 
 export function EvidenceFacts({ facts, compact = false }: {
   facts: readonly EvidenceFact[];

@@ -8,14 +8,14 @@ function recordedRows(value: unknown): string {
 type ProducedEvaluation = { alert_fraction?: number; calibration_threshold?: number;
   test?: { alert_rate?: number; predicted_anomalies?: number; score_count?: number } };
 /** MLflow에서 연결한 판본의 출처. 학습 파이프라인이 기록한 학습 근거를 SOS가 그대로 보관한다. */
-export type ModelImportSource = {
+type ModelImportSource = {
   mlflow_model: string; mlflow_version: string; run_id?: string | null;
   training?: { producer?: string; data_reference?: string | null;
     rows?: { train?: number; calibration?: number; test?: number }; evaluation?: ProducedEvaluation };
 };
 
 /** 외부 Pipeline이 생산해 MLflow에서 연결한 판본이면 그 출처, SOS가 학습한 판본이면 null이다. */
-export function modelImportSource(model: ModelRevision): ModelImportSource | null {
+function modelImportSource(model: ModelRevision): ModelImportSource | null {
   return "source" in model && model.source_kind === "mlflow_registry" && model.source
     ? model.source as ModelImportSource : null;
 }
@@ -61,7 +61,7 @@ function ProducedTrainingInput({ model, source }: { model: ModelRevision; source
 }
 
 /** 불변 학습 기록에서 입력 규모를 설명한다. 참고 분포 표본 수를 학습 행 수로 쓰지 않는다. */
-export function ModelTrainingInput({ model }: { model: ModelRevision }) {
+function ModelTrainingInput({ model }: { model: ModelRevision }) {
   if (model.creation_evidence_visible === false) return <p className="muted">학습 기록 · 공급자 및 관리자</p>;
   const imported = modelImportSource(model);
   if (imported) return <ProducedTrainingInput model={model} source={imported} />;

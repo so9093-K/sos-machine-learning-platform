@@ -14,11 +14,11 @@ import { rankScopeCount, ScoringRankScope, type RankScope } from "./ScoringRankS
 import type { MLResourceKind } from "./PlatformNavigation";
 import type { ScoringObservations, ScoringResult } from "./types";
 
-export function observationPageSize(width: number) {
+function observationPageSize(width: number) {
   return width <= 650 ? 10 : 25;
 }
 
-export function observationNeedsScroll(stacked: boolean, top: number, height: number) {
+function observationNeedsScroll(stacked: boolean, top: number, height: number) {
   return stacked || top < 0 || top >= height - 120;
 }
 
@@ -40,7 +40,7 @@ function readable(value: unknown): string {
 }
 
 /** 최초 상위 관측값의 기본 표시와 명시적 사용자 선택을 구별한다. */
-export function observationSelectionLabel(userSelected: boolean): string {
+function observationSelectionLabel(userSelected: boolean): string {
   return userSelected ? "선택 관측값" : "기본 선택";
 }
 
