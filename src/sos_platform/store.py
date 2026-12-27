@@ -13,6 +13,7 @@ from .config import Settings
 from .errors import WorkerOwnershipLost
 from .store_administration import AdministrationStoreMixin, now
 from .store_datasets import DatasetStoreMixin
+from .store_features import FeatureStoreMixin
 from .store_jobs import JobStoreMixin
 from .store_models import ModelStoreMixin
 from .store_objects import ObjectStoreMixin
@@ -27,6 +28,7 @@ class Store(
     SnapshotStoreMixin,
     DatasetStoreMixin,
     JobStoreMixin,
+    FeatureStoreMixin,
     ModelStoreMixin,
     ServingStoreMixin,
     TrackingStoreMixin,

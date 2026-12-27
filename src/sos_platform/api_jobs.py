@@ -8,17 +8,18 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 
 from .api_access import ResourceAccess
 from .errors import PlatformError
+from .job_contract import FeatureRetirementCancellationConflict, IcebergCancellationConflict
 from .pagination import decode_cursor, page_from_rows
 from .schemas import ExplorationJobRequest, JobKind, JobOut, JobPageOut, JobStatus, WorkRequest
 from .security import Actor, require
 from .store import Store
-from .store_jobs import FeatureRetirementCancellationConflict, IcebergCancellationConflict
 
 # Depends 객체는 요청마다 재생성하지 않고 안정적으로 재사용한다.
 READ_JOB_DEP = Depends(require("job.read"))
 CREATE_JOB_DEP = Depends(require("job.create"))
 CANCEL_JOB_DEP = Depends(require("job.cancel"))
 KIND_FILTER = Query(default=None)
+STATUS_FILTER = Query(default=None)
 
 
 def job_router(store: Store, access: ResourceAccess) -> APIRouter:
@@ -45,7 +46,7 @@ def job_router(store: Store, access: ResourceAccess) -> APIRouter:
         row_index: int | None = Query(default=None, ge=0, le=2**63 - 1),
         playground_job_id: str | None = Query(default=None, min_length=36, max_length=36),
         explanation_method: str | None = Query(default=None, min_length=1, max_length=128),
-        status: list[JobStatus] | None = Query(default=None),
+        status: list[JobStatus] | None = STATUS_FILTER,
         actor: Actor = READ_JOB_DEP,
     ):
         if row_index is not None and scoring_result_id is None:
