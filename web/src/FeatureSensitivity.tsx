@@ -1,6 +1,6 @@
 import { CHART_COLORS, DataChart } from "./DataChart";
 import { FeatureResultDetails } from "./FeatureResultDetails";
-import { activityFeatureLabel } from "./feature-presentation";
+import { featureLabel } from "./feature-presentation";
 import { escapeShapTooltipText } from "./ShapExplanation";
 import type { ExplanationResult } from "./types";
 const numeric = (value: unknown): number | null => typeof value === "number" && Number.isFinite(value) ? value : null;
@@ -26,13 +26,13 @@ export function SensitivityChart({ result, headingLevel = 6 }: {
     aria: { enabled: true },
     tooltip: { trigger: "axis", formatter: (params: Array<{ dataIndex: number }>) => {
       const item = shown[params[0]?.dataIndex ?? -1];
-      return item ? `${escapeShapTooltipText(activityFeatureLabel(String(item.feature)))}<br/>점수 차이 ${formatSensitivityValue(Number(item.anomaly_score_delta))}` : "";
+      return item ? `${escapeShapTooltipText(featureLabel(String(item.feature)))}<br/>점수 차이 ${formatSensitivityValue(Number(item.anomaly_score_delta))}` : "";
     } },
     grid: { left: 210, right: 35, top: 18, bottom: 40 },
     xAxis: { type: "value" as const, name: "점수 차이", nameLocation: "middle" as const, nameGap: 28,
       axisLabel: { formatter: (value: number) => value !== 0 && Math.abs(value) < 0.001
         ? value.toExponential(1) : value.toFixed(3) } },
-    yAxis: { type: "category" as const, data: shown.map(x => activityFeatureLabel(String(x.feature))),
+    yAxis: { type: "category" as const, data: shown.map(x => featureLabel(String(x.feature))),
       axisLabel: { width: 180, overflow: "truncate" as const, fontSize: 12 } },
     series: [{ type: "bar" as const, name: "점수 차이",
       data: shown.map(x => Number(x.anomaly_score_delta)),

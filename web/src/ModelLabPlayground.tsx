@@ -5,132 +5,16 @@ import "./model-workbench.css";
 import { WorkbenchSelect } from "./WorkbenchSelect";
 import { ApiError, formatError, request, submitJob } from "./api";
 import { PlaygroundInput } from "./PlaygroundInput";
+import { asFields, asValues, exampleValues, fieldValue, playgroundChangedFeatures, playgroundFieldValid,
+  playgroundInputMatchesResult, sourceLabel, type Experiment, type ObservationExperiment, type PlaygroundRun } from "./playground-input-contract";
+import { modelFeatureContext } from "./feature-presentation";
 import { playgroundSummaryNames } from "./playground-presentation";
 import { profileFeatureNames } from "./feature-reference";
+import { usePlaygroundScoreReference } from "./usePlaygroundScoreReference";
 import { PlaygroundEmptyResult, PlaygroundResult, formatPlaygroundScore } from "./PlaygroundResult";
 import type { Job, ModelRevision, Prediction, ServingEndpoint } from "./types";
 
 const TERMINAL = new Set(["Succeeded", "Failed", "Cancelled"]);
-export function exampleValues(model: ModelRevision): Record<string, string> | null {
-  const medians = model.runtime?.feature_reference_medians;
-  const dtypes = model.runtime?.feature_dtypes;
-  if (!Array.isArray(medians) || !Array.isArray(dtypes) ||
-      medians.length !== model.features.length || dtypes.length !== model.features.length ||
-      !medians.every(value => typeof value === "number" && Number.isFinite(value))) return null;
-  return Object.fromEntries(model.features.map((name, i) => {
-    const dtype = String(dtypes[i]);
-    const value = dtype.startsWith("Int") || dtype.startsWith("UInt")
-      ? Math.round(medians[i] as number) : medians[i];
-    return [name, String(Math.max(dtype.startsWith("UInt") ? 0 : -Infinity, value))];
-  }));
-}
-
-export function playgroundNumberValid(raw: string, dtype: string): boolean {
-  if (!raw.trim()) return false;
-  const value = Number(raw);
-  if (!Number.isFinite(value)) return false;
-  if (/^U?Int(8|16|32|64)$/.test(dtype)) {
-    if (!Number.isSafeInteger(value)) return false;
-    const bits = Number(dtype.match(/\d+$/)?.[0] ?? "0");
-    const unsigned = dtype.startsWith("UInt");
-    const low = unsigned ? 0 : -(2 ** (bits - 1));
-    const high = Math.min(Number.MAX_SAFE_INTEGER,
-      unsigned ? 2 ** bits - 1 : 2 ** (bits - 1) - 1);
-    return value >= low && value <= high;
-  }
-  if (dtype === "Float32") return Math.abs(value) <= 3.4028234663852886e38;
-  return dtype === "Float64";
-}
-
-/** Dataset 관측값은 새로운 Job을 만들지 않고 편집 초깃값으로만 전달한다. */
-export type ObservationExperiment = {
-  id: string;
-  modelRevisionId: string;
-  rowIndex: number;
-  fields: Record<string, string>;
-} & (
-  | { scoringResultId: string; originalScore: number; sourceName?: string; datasetId?: string }
-  | { datasetId: string; datasetVersion: string; sourceName: string; originalScore: null }
-  | { jobId: string; sourceName: string; originalScore: number; job: Job }
-);
-
-const MISSING = "null";
-function fieldValue(raw: string | undefined): number | null {
-  return raw === MISSING || raw == null || !raw.trim() ? null : Number(raw);
-}
-export function playgroundFieldValid(raw: string, dtype: string): boolean {
-  return raw === MISSING ? playgroundNumberValid("0", dtype) : playgroundNumberValid(raw, dtype);
-}
-function fieldText(value: unknown): string {
-  return value === null ? MISSING : typeof value === "number" && Number.isFinite(value) ? String(value) : "";
-}
-function sourceLabel(source: ObservationExperiment) {
-  return "scoringResultId" in source ? `${source.sourceName ?? "분석 결과"} · 행 #${source.rowIndex}`
-    : "datasetId" in source ? `${source.sourceName} · 미리보기 ${source.rowIndex + 1}행` : source.sourceName;
-}
-
-/** 관측값 전체가 선택 모델의 Playground 입력 계약에 맞을 때에만 전달한다. */
-export function observationInputForPlayground(
-  model: ModelRevision, values: Record<string, unknown>,
-): { fields: Record<string, string> | null; invalid: string[] } {
-  const dtypes = model.runtime?.feature_dtypes;
-  const invalid: string[] = [];
-  const fields: Record<string, string> = {};
-  model.features.forEach((name, index) => {
-    const value = values[name];
-    const dtype = Array.isArray(dtypes) ? String(dtypes[index] ?? "") : "";
-    const raw = fieldText(value);
-    if (!playgroundFieldValid(raw, dtype)) invalid.push(name);
-    else fields[name] = raw;
-  });
-  return { fields: invalid.length ? null : fields, invalid };
-}
-
-/** 현재 편집값이 실제로 성공한 Job에서 제출한 값과 일치하는지 확인한다. */
-export function playgroundInputMatchesResult(
-  fields: Record<string, string>, submitted: Record<string, unknown> | null | undefined,
-  names: readonly string[],
-): boolean {
-  return Boolean(submitted) && Object.keys(submitted!).length === names.length &&
-    names.every(name => {
-      const raw = fields[name]?.trim() ?? "";
-      const previous = submitted?.[name];
-      return raw === MISSING ? previous === null : raw !== "" && Number.isFinite(Number(raw)) &&
-        typeof previous === "number" && Number.isFinite(previous) &&
-        Number(raw) === previous;
-    });
-}
-
-/** 숫자 표기의 차이가 아니라 실제 모델에 전달될 값의 차이를 찾는다. */
-export function playgroundChangedFeatures(
-  fields: Record<string, string>, reference: Record<string, string>, names: readonly string[],
-): string[] {
-  return names.filter(name => {
-    const current = fields[name]?.trim() ?? "";
-    const baseline = reference[name]?.trim() ?? "";
-    if (!current || !baseline || !Number.isFinite(Number(current)) ||
-        !Number.isFinite(Number(baseline))) return current !== baseline;
-    return Number(current) !== Number(baseline);
-  });
-}
-
-export type PlaygroundRun = {
-  modelRevisionId: string;
-  features: Record<string, number | null>;
-  score: number;
-};
-export type Experiment = PlaygroundRun & {
-  id: string;
-  label: string;
-  job?: Job;
-  origin?: ObservationExperiment | null;
-  inputLabel?: string;
-};
-
-const asFields = (values: Record<string, number | null>) =>
-  Object.fromEntries(Object.entries(values).map(([name, value]) => [name, fieldText(value)]));
-const asValues = (fields: Record<string, string>) =>
-  Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, fieldValue(value)]));
 type Purpose = "run" | "live" | "save" | "explain";
 type SourceKind = "observation" | "reference" | "manual";
 
@@ -151,10 +35,11 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
   const defaultFields = () => selection.input?.fields ??
     (selection.mode === "reference" ? reference : null) ??
     Object.fromEntries(model.features.map(name => [name, ""]));
-  const suggestedInterests=playgroundSummaryNames(model,topicId);
+  const presentationTopic=modelFeatureContext(model,topicId);
+  const suggestedInterests=playgroundSummaryNames(model,presentationTopic);
   const [interests,setInterests]=useState(suggestedInterests);
   const [profileFocus,setProfileFocus]=useState<string>();
-  useEffect(()=>{setInterests(suggestedInterests);setProfileFocus(undefined);},[model.id,topicId]);
+  useEffect(()=>{setInterests(suggestedInterests);setProfileFocus(undefined);},[model.id,presentationTopic]);
   const [fields, setFields] = useState(defaultFields);
   const [baseline, setBaseline] = useState(defaultFields);
   const [inputName, setInputName] = useState("");
@@ -178,6 +63,7 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
   const current = experiments.find(item => item.id === currentId);
   const referenceRun = experiments.find(item => item.id === referenceId);
   const comparison = referenceRun?.id !== currentId ? referenceRun : undefined;
+  const scoreReference=usePlaygroundScoreReference(model,origin && "scoringResultId" in origin?origin:comparison?.origin);
   const source = selection.input;
   const label = source ? sourceLabel(source) : selection.mode === "reference" && reference ? "학습 중앙값" : "직접 입력";
 
@@ -390,7 +276,7 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
         </div>
         {fast && <label className="pg-live-mode"><input type="checkbox" checked={liveEnabled}
           onChange={event=>setLiveEnabled(event.target.checked)}/> 즉시 계산</label>}
-        <PlaygroundInput model={model} topicId={topicId} fields={fields} baseline={baseline}
+        <PlaygroundInput model={model} topicId={presentationTopic} fields={fields} baseline={baseline}
           changed={changed} invalid={invalid} reference={reference}
           pins={interests} setPins={setInterests} suggested={suggestedInterests} activeInterest={activeInterest}
           sourceKind={sourceKind}
@@ -402,14 +288,14 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
           focusFeature={focusFeature} selectionKey={selection.id + ":" + restoreSequence} />
       </section>
       <section className="pg-output model-lab-results-pane" ref={outputRef} tabIndex={-1} aria-label="모델 출력">
-        {current ? <PlaygroundResult model={model} run={current} comparison={comparison} editing={Boolean(editing)}
+        {current ? <PlaygroundResult model={model} topicId={presentationTopic} scoreReference={scoreReference} run={current} comparison={comparison} editing={Boolean(editing)}
           onEdit={editFeature} compareControl={compareControl} actions={outputActions}
           draftFeatures={draftFeatures} draftChanges={draftChanges}
           interests={interests} activeInterest={activeInterest} onInterestFocus={setProfileFocus}
           explanationSource={current.job && explainId === current.id ? current.job : undefined}
           canRun={canRun} canCancel={canCancel} explainDisabled={!!busy || Boolean(editing)}
           onExplain={explanationAvailable ? () => current.job ? setExplainId(current.id) : void execute("explain") : undefined} /> :
-          <PlaygroundEmptyResult model={model} busy={calculating} actions={outputActions}
+          <PlaygroundEmptyResult model={model} topicId={presentationTopic} scoreReference={scoreReference} busy={calculating} actions={outputActions}
             draftFeatures={draftFeatures} draftChanges={draftChanges} interests={interests} activeInterest={activeInterest} onInterestFocus={setProfileFocus} onEdit={editFeature} comparison={comparison} compareControl={compareControl}/>}
         {current && <div className="pg-actions pg-result-actions">
           {!current.job && <button type="button" className="secondary" disabled={!!busy} title="실험 입력 및 결과 저장" onClick={() => void execute("save")}>실험 저장</button>}

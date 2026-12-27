@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, Database } from "lucide-react";
 import { formatError } from "./api";
-import { activityFeatureLabel, formatFeatureValue } from "./feature-presentation";
+import { featureLabel, formatFeatureValue } from "./feature-presentation";
 import { readSourceObservation, sourceObservation } from "./observation-source";
 import type { ScoringObservations, ScoringResult } from "./types";
 
@@ -44,11 +44,11 @@ export function SourceObservation({ result, candidate, onOpenDataset }: {
       <div className="observation-source-header"><strong title={data.dataset.name}>{data.dataset.name}</strong>
         {onOpenDataset&&<button type="button" className="ghost observation-dataset-link" onClick={()=>onOpenDataset(data.dataset.id)}>데이터 탐색 <ArrowRight size={14} aria-hidden="true"/></button>}</div>
       {context.length>0?<><h6>모델 입력 외 관측 정보</h6><dl className="observation-source-values">{context.map(([name,value])=><div key={name}>
-        <dt title={name}>{activityFeatureLabel(name)}</dt><dd title={value==null?"":typeof value==="object"?JSON.stringify(value):String(value)}>{valueText(name,value)}</dd>
+        <dt title={name}>{featureLabel(name)}</dt><dd title={value==null?"":typeof value==="object"?JSON.stringify(value):String(value)}>{valueText(name,value)}</dd>
       </div>)}</dl></>:null}
       <details><summary>관측 식별자 및 전체 원본 값</summary>
         <dl className="observation-source-values">{Object.entries(data.row).map(([name,value])=><div key={name}>
-          <dt title={name}>{activityFeatureLabel(name)}</dt><dd>{value==null?"결측값":typeof value==="object"?JSON.stringify(value):String(value)}</dd>
+          <dt title={name}>{featureLabel(name)}</dt><dd>{value==null?"결측값":typeof value==="object"?JSON.stringify(value):String(value)}</dd>
         </div>)}</dl>
       </details>
     </div>}

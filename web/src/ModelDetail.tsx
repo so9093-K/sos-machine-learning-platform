@@ -3,7 +3,7 @@ import { ArrowRight, Box, Braces, Columns3, Database, Play, Search } from "lucid
 import type { AnalysisTopic, ModelRevision } from "./types";
 import type { MLResourceKind } from "./PlatformNavigation";
 import { algorithmLabel, explanationMethodLabel, formatDtype, formatRecordedAt, modelTitle, modelVersionLabel } from "./display-format";
-import { activityFeatureLabel, featureUnit } from "./feature-presentation";
+import { featureLabel, featureUnit, modelFeatureContext } from "./feature-presentation";
 import { belongsToTopic } from "./ModelLabTaxonomy";
 import { topicGuides, taskGuides } from "./ModelLabGuide";
 import { modelCreatedLabel, ModelCreationEvidence } from "./ModelCreationEvidence";
@@ -36,13 +36,14 @@ function outputLabel(type: string): string {
   return type === "anomaly_score_v1" ? "이상 점수" : type;
 }
 
-function InputSchema({ model }: { model: ModelRevision }) {
+function InputSchema({ model, topicId }: { model: ModelRevision;topicId?:string|null }) {
+  const presentationTopic=modelFeatureContext(model,topicId);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
   const searchId = useId();
   const dtypes = Array.isArray(model.runtime.feature_dtypes) ? model.runtime.feature_dtypes : [];
   const rows = model.features.map((name, index) => ({
-    name, index, description: activityFeatureLabel(name), unit: featureUnit(name),
+    name, index, description: featureLabel(name,presentationTopic), unit: featureUnit(name,presentationTopic),
     dtype: typeof dtypes[index] === "string" ? formatDtype(dtypes[index]) : "미기록",
   }));
   const term = search.trim().toLocaleLowerCase();
@@ -214,7 +215,7 @@ export function ModelDetail({ model, topics, offeringState, datasetName, canRead
           {model.runtime.preprocessing_mode === "train_median_v1" && <p className="md-caption">결측 입력: 학습 중앙값으로 대체</p>}
           {anomaly && <p className="md-caption">같은 모델의 점수를 비교해 검토 순서를 정합니다. 판정은 분석 결과에서 별도 기준으로 설정합니다.</p>}
         </section>
-        <InputSchema model={model} />
+        <InputSchema model={model} topicId={matchedTopic?.id} />
         {model.explanation_methods.length > 0 && <section className="md-surface"><h3>결과 해석</h3><ul className="md-methods">
           {model.explanation_methods.map(method => <li key={method}>{explanationMethodLabel(method)}</li>)}</ul></section>}
       </>}

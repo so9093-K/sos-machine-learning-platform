@@ -1,0 +1,129 @@
+/** 모델 입력값과 계산 스냅샷의 변환. 화면·작업 실행에 의존하지 않는다. */
+import type { Job, ModelRevision, ScoringResult } from "./types";
+
+export function exampleValues(model: ModelRevision): Record<string, string> | null {
+  const medians = model.runtime?.feature_reference_medians;
+  const dtypes = model.runtime?.feature_dtypes;
+  if (!Array.isArray(medians) || !Array.isArray(dtypes) ||
+      medians.length !== model.features.length || dtypes.length !== model.features.length ||
+      !medians.every(value => typeof value === "number" && Number.isFinite(value))) return null;
+  return Object.fromEntries(model.features.map((name, i) => {
+    const dtype = String(dtypes[i]);
+    const value = dtype.startsWith("Int") || dtype.startsWith("UInt")
+      ? Math.round(medians[i] as number) : medians[i];
+    return [name, String(Math.max(dtype.startsWith("UInt") ? 0 : -Infinity, value))];
+  }));
+}
+
+export function playgroundNumberValid(raw: string, dtype: string): boolean {
+  if (!raw.trim()) return false;
+  const value = Number(raw);
+  if (!Number.isFinite(value)) return false;
+  if (/^U?Int(8|16|32|64)$/.test(dtype)) {
+    if (!Number.isSafeInteger(value)) return false;
+    const bits = Number(dtype.match(/\d+$/)?.[0] ?? "0");
+    const unsigned = dtype.startsWith("UInt");
+    const low = unsigned ? 0 : -(2 ** (bits - 1));
+    const high = Math.min(Number.MAX_SAFE_INTEGER,
+      unsigned ? 2 ** bits - 1 : 2 ** (bits - 1) - 1);
+    return value >= low && value <= high;
+  }
+  if (dtype === "Float32") return Math.abs(value) <= 3.4028234663852886e38;
+  return dtype === "Float64";
+}
+
+/** 분석 입력 선택에서 이미 조회한 불변 결과의 집계만 함께 보존한다. */
+type ScoringReference = Pick<ScoringResult,"id"|"model_revision_id"|"row_count"|"score_summary">;
+export function scoringReferenceFor(result: ScoringResult): ScoringReference {
+  return {id:result.id,model_revision_id:result.model_revision_id,row_count:result.row_count,score_summary:result.score_summary};
+}
+
+/** Dataset 관측값은 새로운 Job을 만들지 않고 편집 초깃값으로만 전달한다. */
+export type ObservationExperiment = {
+  id: string;
+  modelRevisionId: string;
+  rowIndex: number;
+  fields: Record<string, string>;
+} & (
+  | { scoringResultId: string; scoreReference: ScoringReference; originalScore: number; sourceName?: string; datasetId?: string }
+  | { datasetId: string; datasetVersion: string; sourceName: string; originalScore: null }
+  | { jobId: string; sourceName: string; originalScore: number; job: Job }
+);
+
+const MISSING = "null";
+export function fieldValue(raw: string | undefined): number | null {
+  return raw === MISSING || raw == null || !raw.trim() ? null : Number(raw);
+}
+export function playgroundFieldValid(raw: string, dtype: string): boolean {
+  return raw === MISSING ? playgroundNumberValid("0", dtype) : playgroundNumberValid(raw, dtype);
+}
+function fieldText(value: unknown): string {
+  return value === null ? MISSING : typeof value === "number" && Number.isFinite(value) ? String(value) : "";
+}
+export function sourceLabel(source: ObservationExperiment) {
+  return "scoringResultId" in source ? `${source.sourceName ?? "분석 결과"} · 행 #${source.rowIndex}`
+    : "datasetId" in source ? `${source.sourceName} · 미리보기 ${source.rowIndex + 1}행` : source.sourceName;
+}
+
+/** 관측값 전체가 선택 모델의 Playground 입력 계약에 맞을 때에만 전달한다. */
+export function observationInputForPlayground(
+  model: ModelRevision, values: Record<string, unknown>,
+): { fields: Record<string, string> | null; invalid: string[] } {
+  const dtypes = model.runtime?.feature_dtypes;
+  const invalid: string[] = [];
+  const fields: Record<string, string> = {};
+  model.features.forEach((name, index) => {
+    const value = values[name];
+    const dtype = Array.isArray(dtypes) ? String(dtypes[index] ?? "") : "";
+    const raw = fieldText(value);
+    if (!playgroundFieldValid(raw, dtype)) invalid.push(name);
+    else fields[name] = raw;
+  });
+  return { fields: invalid.length ? null : fields, invalid };
+}
+
+/** 현재 편집값이 실제로 성공한 Job에서 제출한 값과 일치하는지 확인한다. */
+export function playgroundInputMatchesResult(
+  fields: Record<string, string>, submitted: Record<string, unknown> | null | undefined,
+  names: readonly string[],
+): boolean {
+  return Boolean(submitted) && Object.keys(submitted!).length === names.length &&
+    names.every(name => {
+      const raw = fields[name]?.trim() ?? "";
+      const previous = submitted?.[name];
+      return raw === MISSING ? previous === null : raw !== "" && Number.isFinite(Number(raw)) &&
+        typeof previous === "number" && Number.isFinite(previous) &&
+        Number(raw) === previous;
+    });
+}
+
+/** 숫자 표기의 차이가 아니라 실제 모델에 전달될 값의 차이를 찾는다. */
+export function playgroundChangedFeatures(
+  fields: Record<string, string>, reference: Record<string, string>, names: readonly string[],
+): string[] {
+  return names.filter(name => {
+    const current = fields[name]?.trim() ?? "";
+    const baseline = reference[name]?.trim() ?? "";
+    if (!current || !baseline || !Number.isFinite(Number(current)) ||
+        !Number.isFinite(Number(baseline))) return current !== baseline;
+    return Number(current) !== Number(baseline);
+  });
+}
+
+export type PlaygroundRun = {
+  modelRevisionId: string;
+  features: Record<string, number | null>;
+  score: number;
+};
+export type Experiment = PlaygroundRun & {
+  id: string;
+  label: string;
+  job?: Job;
+  origin?: ObservationExperiment | null;
+  inputLabel?: string;
+};
+
+export const asFields = (values: Record<string, number | null>) =>
+  Object.fromEntries(Object.entries(values).map(([name, value]) => [name, fieldText(value)]));
+export const asValues = (fields: Record<string, string>) =>
+  Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, fieldValue(value)]));

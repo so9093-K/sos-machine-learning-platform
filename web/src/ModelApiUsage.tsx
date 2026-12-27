@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { exampleValues, type PlaygroundRun } from "./ModelLabPlayground";
+import { exampleValues, type PlaygroundRun } from "./playground-input-contract";
 import { formatPlaygroundScore } from "./PlaygroundResult";
 import type { ModelRevision, ServingEndpoint } from "./types";
 
