@@ -6,11 +6,18 @@
 
 import math
 from collections.abc import Sequence
+from typing import Protocol
 
 import numpy as np
 
 
-def score_observations(adapter, rows: Sequence[Sequence[float | None]]) -> list[float]:
+class AnomalyScorer(Protocol):
+    """관측별 이상 점수를 계산하는 현재 실행 경계. 학습·직렬화 구현은 포함하지 않는다."""
+
+    def score_anomalies(self, features: object) -> Sequence[float]: ...
+
+
+def score_observations(adapter: AnomalyScorer, rows: Sequence[Sequence[float | None]]) -> list[float]:
     """정렬된 입력 행의 이상 점수를 계산한다. None은 결측으로 학습 기준 전처리를 따른다.
 
     Raises:

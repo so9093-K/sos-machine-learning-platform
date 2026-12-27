@@ -23,10 +23,10 @@ import sklearn
 from .feature_metadata import feature_metadata as normalize_feature_metadata
 from .ml_if_config import IsolationForestConfig
 from .ml_if_preprocessing import FittedIFMedianImputer
+from .ml_if_runtime import PREPROCESSING_MODE, load_skops_estimator
 from .ml_input import NUMERIC_DTYPE_NAMES
 from .ml_isolation_forest import TrainedIsolationForest
 from .ml_outputs import ANOMALY_SCORE_V1, ISOLATION_FOREST_OUTPUT, OutputContract
-from .ml_runtime import PREPROCESSING_MODE, load_skops_estimator
 
 MANIFEST_FILE = "sos_model.json"
 ESTIMATOR_FILE = "estimator.skops"

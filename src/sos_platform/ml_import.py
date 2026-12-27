@@ -12,6 +12,7 @@ from pathlib import Path
 
 from .errors import PlatformError
 from .feature_metadata import merge_feature_metadata
+from .ml_if_runtime import IF_SKOPS_SCHEMA, PREPROCESSING_MODE
 from .ml_model_package import (
     ESTIMATOR_FILE,
     MANIFEST_FILE,
@@ -21,16 +22,11 @@ from .ml_model_package import (
     read_manifest,
     restore_package,
 )
-from .ml_runtime import (
-    IF_SKOPS_SCHEMA,
-    PREPROCESSING_MODE,
-    SAFE_LOADING,
-    assert_model_runtime_compatible,
-)
+from .ml_runtime import assert_model_runtime_compatible
 from .mlflow_config import MLflowSettings
 from .mlflow_errors import MLflowDeliveryError
 from .mlflow_tracking import MLflowClient
-from .model_artifacts import SKOPS
+from .model_artifacts import SAFE_LOADING, SKOPS
 
 
 def _ready_version(client: MLflowClient, name: str, version: str) -> dict:

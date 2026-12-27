@@ -9,6 +9,9 @@ from collections.abc import Mapping
 
 JOBLIB = "joblib"
 SKOPS = "skops"
+# 아티팩트의 복원 신뢰 경계.
+TRUSTED_LOADING = "trusted_sos_runtime"
+SAFE_LOADING = "skops_allowlist"
 _SUFFIXES = {JOBLIB: ".model.joblib", SKOPS: ".model.skops"}
 
 

@@ -1,33 +1,23 @@
-"""Isolation Forest의 명시된 학습 입력을 실행 예산 안에서 재현 가능하게 선택한다."""
+"""모델 학습의 명시적 데이터 판본·입력 선택과 알고리즘 계산 연결."""
 
 import hashlib
 import os
-import platform
 from contextlib import contextmanager, nullcontext
-from dataclasses import asdict
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import joblib
 import numpy as np
-import polars as pl
-import sklearn
 
 from .datasets import pinned_scan_dataset
-from .duckdb_spill import SpillBudget, directory_bytes
 from .errors import PlatformError
 from .execution_budget import ExecutionBudget
 from .feature_metadata import dataset_feature_metadata, merge_feature_metadata
 from .ml_if_config import IsolationForestConfig
-from .ml_if_preprocessing import fit_if_median_imputer
+from .ml_if_training import fit_isolation_forest_bundle
 from .ml_input import INTEGER_DTYPES, NUMERIC, TRAINING_SELECTION
-from .ml_isolation_forest import train_isolation_forest
-from .ml_outputs import output_contract_for_training
-from .ml_runtime import IF_BUNDLE_SCHEMA, TRUSTED_LOADING
 from .ml_sampling import canonical_sorted_batches
-from .ml_staged_matrix import fit_staged_medians, staged_model_input, write_feature_matrix
+from .ml_staged_matrix import write_feature_matrix
 from .ml_temporal_split import split_training_source
-from .ml_training_evidence import feature_training_profile, training_score_summary
 from .schemas import MLTemporalSplitSpec, MLTrainingInputPolicy
 
 
@@ -311,57 +301,21 @@ def train_dataset(store, dataset: dict, spec: dict, pending: Path) -> dict:
         with pinned_scan_dataset(store, dataset) as source:
             schema = source.collect_schema()
             feature_dtypes = [str(schema[name]) for name in features]
-        # Parent Training Stage가 지정돼 있으면 같은 Attempt 아래에 생성한다.
-        scratch_root = os.environ.get("POLARS_TEMP_DIR")
-        with TemporaryDirectory(prefix="training-prepared-", dir=scratch_root) as directory:
-            stage = Path(directory)
-            evidence_budget = SpillBudget.for_worker(
-                stage, stage_error="SOS-ML-TRAIN-STAGE-LIMIT",
-                capacity_error="SOS-ML-TRAIN-CAPACITY",
-                used_bytes=(lambda: directory_bytes(Path(scratch_root))) if scratch_root else None,
-            )
-            if input_policy.mode == "all":
-                preprocessing = fit_staged_medians(matrix, features)
-                transformed = staged_model_input(matrix, preprocessing, stage=stage)
-            else:
-                preprocessing = fit_if_median_imputer(matrix, feature_names=features)
-                transformed = preprocessing.transform(matrix, feature_names=features)
-            model = train_isolation_forest(transformed, config)
-            summary, count = training_score_summary(model, transformed, evidence_budget)
-            profile = feature_training_profile(transformed, features)
-    joblib.dump(
-        {
-            "schema": "if_model_with_preprocessing_v1",
-            "estimator": model.estimator,
-            "preprocessing": preprocessing,
-        },
-        pending,
-    )
+        # 현재 IF 적합은 실제 알고리즘 모듈에서 수행한다.
+        fitted = fit_isolation_forest_bundle(matrix, features, config, pending,
+                                              all_rows=input_policy.mode == "all")
     return {
-        "algorithm": "isolation_forest",
+        **fitted,
+        "algorithm": spec["algorithm"],
         "dataset_version": dataset["version"],
         "features": features,
-        "params": asdict(config),
         "source_rows": selection["source_rows"],
-        "training_rows": count,
         "training_selection": selection,
-        "training_score_summary": summary,
         "runtime": {
-            "model_format": "joblib",
-            "artifact_schema": IF_BUNDLE_SCHEMA,
-            "loading": TRUSTED_LOADING,
-            # 판본이 내는 출력의 의미. 알고리즘의 출력이 나중에 바뀌어도 이 판본은 이 계약을 따른다.
-            "output": output_contract_for_training("isolation_forest").record(),
+            **fitted["runtime"],
             "feature_dtypes": feature_dtypes,
             **({"feature_metadata": metadata} if metadata else {}),
-            "feature_reference_medians": list(preprocessing.medians),
-            "feature_training_profile": profile,
-            "preprocessing_mode": "train_median_v1",
             "training_missing_policy": missing_policy,
             "training_selection": selection,
-            "python": platform.python_version(),
-            "numpy": np.__version__,
-            "scikit_learn": sklearn.__version__,
-            "polars": pl.__version__,
         },
     }

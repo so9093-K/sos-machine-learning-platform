@@ -10,7 +10,7 @@ from uuid import uuid4
 import numpy as np
 
 from .duckdb_spill import SpillBudget
-from .ml_isolation_forest import TrainedIsolationForest
+from .ml_inference import AnomalyScorer
 from .score_files import (
     ScoreWriter,
     quantile_threshold_file,
@@ -20,7 +20,7 @@ from .score_files import (
 
 
 def training_score_summary(
-    model: TrainedIsolationForest, matrix: np.ndarray, budget: SpillBudget,
+    model: AnomalyScorer, matrix: np.ndarray, budget: SpillBudget,
 ) -> tuple[dict, int]:
     """학습 입력 점수의 분포와 상위 5% 임계값.
 
