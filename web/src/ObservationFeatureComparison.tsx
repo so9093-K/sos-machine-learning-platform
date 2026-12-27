@@ -1,58 +1,27 @@
 import { useMemo, useState } from "react";
 import { Pencil } from "lucide-react";
 import { activityFeatureLabel, formatFeaturePair, formatFeatureValue } from "./feature-presentation";
-import { changedFeatureNames, profileFeatureNames, trainingFeatureRanges } from "./feature-reference";
+import { changedFeatureNames, profileFeatureNames, trainingFeatureRanges, featureRangePosition, featureRangeRelation, referenceMedian, type TrainingFeatureRange } from "./feature-reference";
 import type { ShapContribution, ShapContributionData } from "./ShapExplanation";
 import type { ModelRevision } from "./types";
 import { scoreText } from "./ScoreDistribution";
 import "./observation-features.css";
 
 export type FeatureValues = Record<string, number | null | undefined>;
-type Range = NonNullable<ReturnType<typeof trainingFeatureRanges>>[string];
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const signed = (value: number) => (value > 0 ? "+" : value < 0 ? "−" : "") + scoreText(Math.abs(value));
 
-function referenceMedian(model: ModelRevision, name: string) {
-  const values = model.runtime.feature_reference_medians;
-  const value = Array.isArray(values) ? values[model.features.indexOf(name)] : null;
-  return finite(value) ? value : null;
-}
-
 /** 구간은 기록된 원본 수치만 배치한다. 범위 밖 마커는 경계에 표시하고 실제 값과 구별한다. */
-function RangePosition({ name, range, reference, current, comparison, hasComparison, comparisonLabel, showBounds }: {
-  name: string; range?: Range; reference: number | null;
-  current: number | null | undefined; comparison?: number | null; hasComparison: boolean; comparisonLabel: string; showBounds: boolean;
+export function FeatureRangePosition({ name, range, reference, current, comparison, hasComparison, comparisonLabel, showBounds, showQuantiles = true }: {
+  name: string; range?: TrainingFeatureRange; reference: number | null;
+  current: number | null | undefined; comparison?: number | null; hasComparison: boolean; comparisonLabel: string; showBounds: boolean; showQuantiles?:boolean;
 }) {
   const valueLabel = (n: number) => formatFeatureValue(name,n);
   if (!range) return <div className="pgf-range-unavailable">
     <span>학습 중앙값</span><strong>{reference === null ? "기록 없음" : valueLabel(reference)}</strong>
   </div>;
-  // 치우친 분포에서도 P10/P50/P90 차이를 읽도록 분위수 구간마다 화면 폭을 할당한다.
-  // 같은 값에 여러 분위수가 겹치면 한 위치로 병합한다. 수치의 선형 축이나 추정 분포가 아니다.
-  const anchors = [
-    {value:range.min,position:2},{value:range.p10,position:18},{value:range.p50,position:50},
-    {value:range.p90,position:82},{value:range.max,position:98},
-  ];
-  const knots = anchors.reduce<Array<{value:number;positions:number[]}>>((all,anchor)=>{
-    const previous=all[all.length-1];
-    if(previous?.value===anchor.value) previous.positions.push(anchor.position);
-    else all.push({value:anchor.value,positions:[anchor.position]});
-    return all;
-  },[]).map(k=>({value:k.value,position:k.positions.reduce((sum,p)=>sum+p,0)/k.positions.length}));
-  const position=(n:number)=>{
-    if(n<range.min)return 2;
-    if(n>range.max)return 98;
-    const exact=knots.find(k=>k.value===n);
-    if(exact)return exact.position;
-    const index=knots.findIndex(k=>k.value>n);
-    if(index<=0)return 50;
-    const low=knots[index-1],high=knots[index];
-    const span=high.value-low.value;
-    const ratio=Number.isFinite(span)?(n-low.value)/span:(n/2-low.value/2)/(high.value/2-low.value/2);
-    return low.position+(high.position-low.position)*Math.max(0,Math.min(1,ratio));
-  };
-  const relation = (n: number) => n < range.min ? "최솟값 미만" : n > range.max ? "최댓값 초과"
-    : n < range.p10 ? "P10 미만" : n > range.p90 ? "P90 초과" : "P10–P90 구간";
+  const position=(n:number)=>featureRangePosition(range,n);
+  const relation=(n:number)=>featureRangeRelation(range,n);
   const bandStart=position(range.p10), bandEnd=position(range.p90);
   const marker = (n:number, kind:"current"|"compare") => <span
     className={"pgf-range-marker "+kind+(n<range.min?" outside-low":n>range.max?" outside-high":"")}
@@ -71,16 +40,16 @@ function RangePosition({ name, range, reference, current, comparison, hasCompari
     </div>
     {showBounds&&<div className="pgf-domain-labels"><span>최소 <strong>{valueLabel(range.min)}</strong></span>
       <span>최대 <strong>{valueLabel(range.max)}</strong></span></div>}
-    <div className="pgf-quantiles">
+    {showQuantiles&&<div className="pgf-quantiles">
       <span>P10 <strong>{valueLabel(range.p10)}</strong></span>
       <span>P50 <strong>{valueLabel(range.p50)}</strong></span>
       <span>P90 <strong>{valueLabel(range.p90)}</strong></span>
-    </div>
+    </div>}
     {finite(current) && (current<range.p10 || current>range.p90) &&
       <span className="pgf-range-relation">{relation(current)}</span>}
   </div>;
 }
-function ContributionBar({ item, maximum }: {item:ShapContribution; maximum:number}) {
+export function FeatureContributionBar({ item, maximum }: {item:ShapContribution; maximum:number}) {
   const value=item.shap_value, extent=maximum>0?Math.abs(value)/maximum*50:0;
   return <div className="pgf-impact">
     <div className="pgf-impact-label"><span>점수 기여도</span><strong className={value>0?"positive":value<0?"negative":""}>{signed(value)}</strong></div>
@@ -167,9 +136,9 @@ export function ObservationFeatureComparison({ model, values, comparisonValues, 
             </div>
           </div>
           <div className="pgf-row-graphics">
-            <RangePosition name={name} range={range} reference={item?.reference_median??referenceMedian(model,name)}
+            <FeatureRangePosition name={name} range={range} reference={item?.reference_median??referenceMedian(model,name)}
               current={value} comparison={prior} hasComparison={Boolean(comparisonValues)} comparisonLabel={comparisonLabel} showBounds={showBounds} />
-            {item && <ContributionBar item={item} maximum={maximum}/>}
+            {item && <FeatureContributionBar item={item} maximum={maximum}/>}
           </div>
         </article>;
       })}

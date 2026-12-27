@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { ScoreDistribution, scoreText } from "./ScoreDistribution";
 import { modelTrainingHistogram, histogramBinOfScore } from "./score-distribution";
-import { ObservationFeatureComparison, type FeatureValues } from "./ObservationFeatureComparison";
+import type { FeatureValues } from "./ObservationFeatureComparison";
+import { PlaygroundFeatureProfile } from "./PlaygroundFeatureProfile";
 import { usePlaygroundExplanation } from "./PlaygroundExplanations";
 import type { Experiment } from "./ModelLabPlayground";
 import type { Job, ModelRevision } from "./types";
@@ -70,10 +71,11 @@ function ScoreReference({ model, run, comparison, editing=false }: {model:ModelR
   </div>;
 }
 
-export function PlaygroundEmptyResult({model,busy=false,actions,draftFeatures,draftChanges,onEdit,comparison,compareControl}: {
+export function PlaygroundEmptyResult({model,busy=false,actions,draftFeatures,draftChanges,onEdit,comparison,compareControl,interests,activeInterest,onInterestFocus}: {
   model:ModelRevision;busy?:boolean;actions?:ReactNode;
   draftFeatures?:FeatureValues;draftChanges?:readonly string[];onEdit?:(feature?:string)=>void;
   comparison?:Experiment;compareControl?:ReactNode;
+  interests:readonly string[];activeInterest?:string;onInterestFocus:(name:string)=>void;
 }) {
   return <section className="pgr-result" aria-label="모델 점수와 입력 미리보기">
     <div className="pgr-score-card">
@@ -86,25 +88,27 @@ export function PlaygroundEmptyResult({model,busy=false,actions,draftFeatures,dr
       {compareControl&&<div className="pgr-compare-control">{compareControl}</div>}
     </div>
     {draftFeatures&&<div className="pgr-feature-context pgr-draft-context">
-      <div className="pgr-feature-heading"><h2>입력 미리보기</h2></div>
-      <ObservationFeatureComparison model={model} values={draftFeatures}
-        comparisonValues={comparison?.features} draftChanges={draftChanges} onEdit={onEdit}/>
+      <div className="pgr-feature-heading"><h2>특성 프로필</h2><small className="pgr-draft-label">현재 입력</small></div>
+      <PlaygroundFeatureProfile model={model} values={draftFeatures} interests={interests} activeInterest={activeInterest} onInterestFocus={onInterestFocus}
+        currentLabel="현재 입력" comparisonValues={comparison?.features} draftChanges={draftChanges} onEdit={onEdit}/>
     </div>}
   </section>;
 }
 
 /** 실제 계산한 점수, 학습 구간 및 관측 특성을 한 결과 문맥으로 연결한다. */
 export function PlaygroundResult({model,run,comparison,editing,onEdit,explanationSource,canRun=false,canCancel=false,
-  onExplain,explainDisabled=false,compareControl,actions,draftFeatures,draftChanges}:{
+  onExplain,explainDisabled=false,compareControl,actions,draftFeatures,draftChanges,interests,activeInterest,onInterestFocus}:{
   model:ModelRevision;run:Experiment;comparison?:Experiment;
   editing:boolean;onEdit:(feature?:string)=>void;explanationSource?:Job;canRun?:boolean;canCancel?:boolean;
   onExplain?:()=>void;explainDisabled?:boolean;compareControl?:ReactNode;actions?:ReactNode;
   draftFeatures?:FeatureValues;draftChanges?:readonly string[];
+  interests:readonly string[];activeInterest?:string;onInterestFocus:(name:string)=>void;
 }) {
   const explanation=usePlaygroundExplanation({source:explanationSource,modelRevisionId:model.id,score:run.score,
     features:run.features,canRun,canCancel});
   const delta=comparison?run.score-comparison.score:null;
   const previewing=editing&&Boolean(draftFeatures);
+  const featureComparison=previewing?(comparison?.features??run.features):comparison?.features;
   return <section className="pgr-result" aria-label="모델 점수와 관측 특성">
     <div className="pgr-score-card">
       <div className="pgr-score-title"><h2>이상 점수</h2>{actions}</div>
@@ -123,8 +127,8 @@ export function PlaygroundResult({model,run,comparison,editing,onEdit,explanatio
     </div>
     <div className={"pgr-feature-context"+(previewing?" pgr-draft-context":"")}>
       <div className="pgr-feature-heading">
-        <div><h2>{previewing?"입력 미리보기":"입력 특성과 점수"}</h2>
-          {previewing&&<small className="pgr-draft-label">최근 계산 입력과 비교</small>}</div>
+        <div><h2>특성 프로필</h2>
+          {previewing&&<small className="pgr-draft-label">현재 입력 편집 중</small>}</div>
         {!editing&&canRun&&onExplain&&!explanationSource&&<button type="button" className="secondary" disabled={explainDisabled} onClick={onExplain}>기여도 계산</button>}
       </div>
       {explanation.running&&<div className="pgr-explain-status" role="status">
@@ -136,10 +140,12 @@ export function PlaygroundResult({model,run,comparison,editing,onEdit,explanatio
         <span>{previewing?"최근 계산 · ":""}{explanation.error||"기여도 계산 취소 완료"}</span>
         {!editing&&<button type="button" className="secondary" onClick={explanation.retry}>다시 계산</button>}
       </div>}
-      <ObservationFeatureComparison key={run.id} model={model}
+      <PlaygroundFeatureProfile model={model}
         values={previewing?draftFeatures!:run.features}
-        comparisonValues={previewing?run.features:comparison?.features}
-        comparisonLabel={previewing?"최근 계산":"기준"}
+        interests={interests} activeInterest={activeInterest} onInterestFocus={onInterestFocus}
+        comparisonValues={featureComparison}
+        currentLabel={previewing?"현재 입력":"현재"}
+        comparisonLabel={previewing&&!comparison?"최근 계산":"기준"}
         draftChanges={previewing?draftChanges:undefined}
         attribution={previewing?null:explanation.result} onEdit={onEdit}/>
     </div>
