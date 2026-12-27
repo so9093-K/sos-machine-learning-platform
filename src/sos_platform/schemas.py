@@ -19,6 +19,12 @@ from pydantic import (
 from .analysis_topics import topic
 from .feature_metadata import FeatureMetadata, FeatureMetadataMap, feature_metadata
 from .ml_capabilities import ExplanationMethod, explanation_methods, playground_supported
+from .ml_if_config import (
+    DEFAULT_IF_CONFIG,
+    IF_MAX_ESTIMATORS,
+    IF_MAX_RANDOM_STATE,
+    IsolationForestConfig,
+)
 from .ml_input import MAX_PLAYGROUND_FEATURES
 from .ml_outputs import revision_output_contract
 from .model_use import use_blocked
@@ -258,11 +264,11 @@ class ExplorationJobRequest(BaseModel):
 class IsolationForestParameters(BaseModel):
     """첫 모델의 허용 하이퍼파라미터를 입력 계약으로 고정한다."""
 
-    n_estimators: int = Field(default=100, strict=True, ge=1, le=2000)
-    max_samples: int | float | Literal["auto"] = "auto"
-    max_features: int | float = 1.0
-    bootstrap: bool = Field(default=False, strict=True)
-    random_state: int = Field(default=42, strict=True, ge=0, le=2**32 - 1)
+    n_estimators: int = Field(default=DEFAULT_IF_CONFIG.n_estimators, strict=True, ge=1, le=IF_MAX_ESTIMATORS)
+    max_samples: int | float | Literal["auto"] = DEFAULT_IF_CONFIG.max_samples
+    max_features: int | float = DEFAULT_IF_CONFIG.max_features
+    bootstrap: bool = Field(default=DEFAULT_IF_CONFIG.bootstrap, strict=True)
+    random_state: int = Field(default=DEFAULT_IF_CONFIG.random_state, strict=True, ge=0, le=IF_MAX_RANDOM_STATE)
 
     @field_validator("max_samples", "max_features", mode="before")
     @classmethod
@@ -273,6 +279,11 @@ class IsolationForestParameters(BaseModel):
         if type(value) not in (int, float):
             raise ValueError("Parameter must be a number or supported keyword")
         return value
+
+    @model_validator(mode="after")
+    def model_parameters(self):
+        IsolationForestConfig(**self.model_dump())
+        return self
 
 
 class MLPolicyRequest(BaseModel):
@@ -883,11 +894,26 @@ class DatasetOverviewOut(BaseModel):
     columns: list[DiscoveryColumnOut]
 
 
+class ModelInputMismatchOut(BaseModel):
+    name: str
+    actual: str
+    expected: str
+
+
+class ModelInputReportOut(BaseModel):
+    model_revision_id: str
+    missing: list[str]
+    mismatches: list[ModelInputMismatchOut]
+    unit_mismatches: list[ModelInputMismatchOut]
+    ready: bool
+
+
 class DatasetColumnsOut(BaseModel):
     dataset_id: str
     version: str
     total: int
     columns: list[DiscoveryColumnOut]
+    model_input: ModelInputReportOut | None = None
 
 
 class DatasetFilter(BaseModel):
@@ -1010,6 +1036,10 @@ class PreviewOut(BaseModel):
     schema_: dict[str, str] = Field(alias="schema")
     rows: list[dict[str, object]]
     returned_rows: int
+
+
+class DatasetPreviewOut(PreviewOut):
+    model_input: ModelInputReportOut | None = None
 
 
 class FeaturePreviewOut(PreviewOut):

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from .api_access import ResourceAccess
 from .discovery import columns as discovery_columns
 from .ml_capabilities import explanation_methods
-from .ml_input import model_input_issues, ordered_playground_input
+from .ml_input import dataset_model_input_report, input_report_issues, ordered_playground_input
 from .ml_policy_contract import validate_policy_for_scoring
 from .pagination import decode_cursor, page_from_rows
 from .schemas import (
@@ -101,10 +101,10 @@ def ml_results_router(store: Store, access: ResourceAccess) -> APIRouter:
         model = access.model_allowed(actor, access.model(body.model_revision_id), for_new_work=False)
         access.require_submission_key(idempotency_key)
         # 고정 판본의 입력 구조 불일치는 Worker 실패 전에 원인 컬럼과 함께 거부한다.
-        input_issues = model_input_issues(
-            model["features"], model["runtime"].get("feature_dtypes"),
+        input_issues = input_report_issues(dataset_model_input_report(
+            store, dataset, model,
             {column["name"]: column["dtype"] for column in discovery_columns(store, dataset)["columns"]},
-        )
+        ))
         if input_issues:
             raise HTTPException(status_code=422, detail=" · ".join(input_issues))
         return store.create_job(

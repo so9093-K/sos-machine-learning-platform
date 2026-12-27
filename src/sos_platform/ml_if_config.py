@@ -3,6 +3,9 @@
 from dataclasses import dataclass
 from typing import Literal
 
+IF_MAX_ESTIMATORS = 2000
+IF_MAX_RANDOM_STATE = 2**32 - 1
+
 
 @dataclass(frozen=True)
 class IsolationForestConfig:
@@ -15,7 +18,7 @@ class IsolationForestConfig:
     random_state: int = 42
 
     def __post_init__(self) -> None:
-        if type(self.n_estimators) is not int or not 1 <= self.n_estimators <= 2000:
+        if type(self.n_estimators) is not int or not 1 <= self.n_estimators <= IF_MAX_ESTIMATORS:
             raise ValueError("n_estimators must be an integer between 1 and 2000")
         if self.max_samples != "auto":
             if type(self.max_samples) is int:
@@ -36,5 +39,8 @@ class IsolationForestConfig:
             raise ValueError("Unsupported max_features")
         if type(self.bootstrap) is not bool:
             raise ValueError("bootstrap must be boolean")
-        if type(self.random_state) is not int or not 0 <= self.random_state <= 2**32 - 1:
+        if type(self.random_state) is not int or not 0 <= self.random_state <= IF_MAX_RANDOM_STATE:
             raise ValueError("random_state must be an unsigned 32-bit integer")
+
+
+DEFAULT_IF_CONFIG = IsolationForestConfig()

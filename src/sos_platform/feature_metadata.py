@@ -46,3 +46,21 @@ def merge_feature_metadata(recorded: object, requested: object, features: list[s
             raise ValueError("기록된 입력 특성 의미와 요청한 정의가 다릅니다.")
         result[name] = {**previous, **item}
     return result
+
+
+def dataset_feature_metadata(store, dataset: dict, features: list[str]) -> dict[str, dict]:
+    """직접 준비한 고정 원본의 의미만 사용한다. 변환 결과나 파일 이름에서 추정하지 않는다."""
+    if not dataset.get("source_job_id"):
+        return {}
+    from .cic_ids2017 import CIC_RECIPE_VERSION, CIC_SOURCE_ID, cic_feature_metadata
+
+    origin = store.get_job(dataset["source_job_id"])
+    result = (origin or {}).get("result") or {}
+    source = result.get("public_source") or {}
+    if ((origin or {}).get("kind") == "public_import"
+            and (origin or {}).get("status") == "Succeeded"
+            and result.get("dataset_id") == dataset["id"]
+            and source.get("id") == CIC_SOURCE_ID
+            and source.get("recipe_version") == CIC_RECIPE_VERSION):
+        return cic_feature_metadata(features)
+    return {}

@@ -41,12 +41,6 @@ def training_router(store: Store, access: ResourceAccess) -> APIRouter:
     ):
         dataset = access.dataset(body.dataset_id, actor)
         access.require_submission_key(idempotency_key)
-        from .ml_if_config import IsolationForestConfig
-
-        try:
-            IsolationForestConfig(**body.params.model_dump())
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail="학습 매개변수가 올바르지 않습니다.") from exc
         return store.create_job(
             kind="ml_train",
             dataset_id=dataset["id"],

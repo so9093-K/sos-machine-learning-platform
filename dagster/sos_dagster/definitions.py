@@ -34,7 +34,12 @@ from dagster import (
 )
 from sos_platform.analysis_topics import topic as analysis_topic
 from sos_platform.duckdb_spill import SpillBudget, order_statistics
-from sos_platform.ml_if_config import IsolationForestConfig
+from sos_platform.ml_if_config import (
+    DEFAULT_IF_CONFIG,
+    IF_MAX_ESTIMATORS,
+    IF_MAX_RANDOM_STATE,
+    IsolationForestConfig,
+)
 from sos_platform.ml_input import NUMERIC
 from sos_platform.ml_isolation_forest import TrainedIsolationForest, train_isolation_forest
 from sos_platform.ml_model_package import ESTIMATOR_FILE, MANIFEST_FILE, package_isolation_forest
@@ -66,8 +71,8 @@ class ProductionConfig(Config):
     train_fraction: float = Field(default=0.6, gt=0, lt=1, description="시간순 Train 구간 비율")
     calibration_fraction: float = Field(default=0.2, gt=0, lt=1, description="Train 다음 Calibration 구간 비율")
     alert_fraction: float = Field(default=0.005, gt=0, lt=1, description="Calibration 점수로 정하는 판정 비율")
-    n_estimators: int = Field(default=100, ge=1, le=2000)
-    random_state: int = Field(default=42, ge=0, le=2**32 - 1)
+    n_estimators: int = Field(default=DEFAULT_IF_CONFIG.n_estimators, ge=1, le=IF_MAX_ESTIMATORS)
+    random_state: int = Field(default=DEFAULT_IF_CONFIG.random_state, ge=0, le=IF_MAX_RANDOM_STATE)
     memory_mib: int = Field(
         default=2048, ge=256,
         description="외부 정렬·집계의 메모리 예산(MiB). 이 중 일부만 DuckDB에 주고 넘치면 디스크로 Spill한다",

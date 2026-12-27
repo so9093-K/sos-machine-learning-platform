@@ -8,6 +8,8 @@ from collections.abc import Mapping
 
 import polars as pl
 
+from .feature_metadata import dataset_feature_metadata, feature_metadata
+
 INTEGER_DTYPES = frozenset(
     (pl.Int8, pl.Int16, pl.Int32, pl.Int64, pl.UInt8, pl.UInt16, pl.UInt32, pl.UInt64)
 )
@@ -15,38 +17,53 @@ NUMERIC = INTEGER_DTYPES | frozenset((pl.Float32, pl.Float64))
 NUMERIC_DTYPE_NAMES = frozenset(str(dtype) for dtype in NUMERIC)
 
 
-def model_input_issues(
-    features: list[str], recorded_dtypes: list[str], columns: Mapping[str, str]
-) -> list[str]:
-    """Dataset 컬럼이 모델 입력 Feature 계약과 맞지 않는 이유를 사용자 문장으로 반환한다.
-
-    Feature 이름, 수치형 여부, 모델 Feature 순서별로 기록된 자료형만 비교한다.
-    값·결측·범위는 실행 중 검증한다. API 사전 검사와 Worker가 같은 규칙을 사용한다.
-
-    Args:
-        features: 모델 Feature 이름(학습 순서).
-        recorded_dtypes: 모델 Runtime에 기록된 Feature 자료형 목록.
-        columns: Dataset 컬럼 이름 → Polars 자료형 이름.
-
-    Returns:
-        list[str]: 문제가 없으면 빈 목록.
-    """
+def model_input_report(
+    features: list[str], recorded_dtypes: list[str], columns: Mapping[str, str],
+    *, model_metadata: Mapping | None = None, dataset_metadata: Mapping | None = None,
+) -> dict:
+    """실제 입력 구조와 양쪽에서 명시된 단위의 차이. 미기록 단위는 실패 조건이 아니다."""
     missing = [name for name in features if name not in columns]
-    mismatched = [
-        f"{name}(실제 {columns[name]}, 요구 {expected})"
+    mismatches = [
+        {"name": name, "actual": columns[name], "expected": expected}
         for name, expected in zip(features, recorded_dtypes, strict=True)
         if name in columns
         and (columns[name] not in NUMERIC_DTYPE_NAMES or columns[name] != expected)
     ]
+    unit_mismatches = []
+    for name in features:
+        if name not in columns:
+            continue
+        expected = (model_metadata or {}).get(name, {}).get("unit")
+        actual = (dataset_metadata or {}).get(name, {}).get("unit")
+        if expected and actual and actual != expected:
+            unit_mismatches.append({"name": name, "actual": actual, "expected": expected})
+    return {"missing": missing, "mismatches": mismatches, "unit_mismatches": unit_mismatches,
+            "ready": not (missing or mismatches or unit_mismatches)}
 
+
+def dataset_model_input_report(store, dataset: dict, model: dict, columns: Mapping[str, str]) -> dict:
+    """고정 Dataset·모델 판본의 공통 입력 비교."""
+    features = model["features"]
+    return {"model_revision_id": model["id"], **model_input_report(
+        features, model["runtime"]["feature_dtypes"], columns,
+        model_metadata=feature_metadata(model["runtime"].get("feature_metadata"), features),
+        dataset_metadata=dataset_feature_metadata(store, dataset, features))}
+
+
+def input_report_issues(report: Mapping) -> list[str]:
+    """구조화한 결과를 기존 Job 오류 표현으로 변환한다."""
     def listed(names: list[str]) -> str:
         return ", ".join(names[:5]) + (f" 외 {len(names) - 5}개" if len(names) > 5 else "")
 
     issues = []
+    missing = report["missing"]
     if missing:
         issues.append(f"모델 입력 Feature {len(missing)}개가 Dataset에 없습니다: {listed(missing)}")
-    if mismatched:
-        issues.append(f"자료형이 모델과 다른 Feature {len(mismatched)}개: {listed(mismatched)}")
+    for key, label in (("mismatches", "자료형"), ("unit_mismatches", "단위")):
+        items = report[key]
+        if items:
+            names = [f"{item['name']}(실제 {item['actual']}, 요구 {item['expected']})" for item in items]
+            issues.append(f"{label}이 모델과 다른 Feature {len(items)}개: {listed(names)}")
     return issues
 
 # 부분집합(sample) 학습 입력의 선택 알고리즘. 학습 입력 근거에 기록한다.
@@ -70,11 +87,7 @@ def ordered_playground_input(model: dict, values: dict) -> list[float]:
     for index, name in enumerate(features):
         value = values[name]
         dtype = expected_dtypes[index]
-        if dtype not in (
-            "Int8", "Int16", "Int32", "Int64",
-            "UInt8", "UInt16", "UInt32", "UInt64",
-            "Float32", "Float64",
-        ):
+        if dtype not in NUMERIC_DTYPE_NAMES:
             raise ValueError("Unsupported Playground Feature dtype")
         if value is None:
             # 결측은 판본의 학습 중앙값 전처리가 채운다.

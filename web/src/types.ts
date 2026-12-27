@@ -19,6 +19,8 @@ export type IcebergReference = components["schemas"]["IcebergReferenceOut"];
 export type UploadPolicy = components["schemas"]["UploadPolicyOut"];
 export type DatasetOverview = components["schemas"]["DatasetOverviewOut"];
 export type DatasetColumns = components["schemas"]["DatasetColumnsOut"];
+export type ModelInputReport = components["schemas"]["ModelInputReportOut"];
+export type DatasetModelPreview = components["schemas"]["DatasetPreviewOut"];
 export type Exploration = components["schemas"]["ExplorationOut"];
 export type ExplorationRequest = components["schemas"]["ExplorationRequest"];
 
