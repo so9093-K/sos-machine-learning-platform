@@ -31,7 +31,7 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
   onBusyChange: (busy: boolean) => void;
 }) {
   const reference = exampleValues(model);
-  const dtypes = model.runtime.feature_dtypes as string[];
+  const dtypes = model.runtime.feature_dtypes ?? [];
   const defaultFields = () => selection.input?.fields ??
     (selection.mode === "reference" ? reference : null) ??
     Object.fromEntries(model.features.map(name => [name, ""]));

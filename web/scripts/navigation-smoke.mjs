@@ -117,46 +117,37 @@ try {
   assert.equal(contextPath("topic", nextNavigationContext(sourceData, "topic")),
     "/models?dataset=data+one");
   const { checkModelDatasetInput } = await vite.ssrLoadModule("/src/ModelDatasetCompatibility.tsx");
+  // 화면은 서버가 반환한 입력 불일치를 다음 행동으로 연결한다.
+  const report = (missing = [], mismatches = [], unit_mismatches = []) => ({
+    model_revision_id: "model-a", missing, mismatches, unit_mismatches,
+    ready: !missing.length && !mismatches.length && !unit_mismatches.length,
+  });
   const contract = { features: ["count", "ratio"], runtime: { feature_dtypes: ["Int64", "Float64"] } };
-  assert.equal(checkModelDatasetInput(contract, [
-    { name: "ratio", dtype: "Float64" }, { name: "count", dtype: "Int64" },
-  ]).ready, true); // Dataset의 물리적 컬럼 순서와 무관하게 모델 순서로 자료형을 비교한다.
-  assert.deepEqual(checkModelDatasetInput(contract, [{ name: "count", dtype: "Int64" }]).missing, ["ratio"]);
-  assert.equal(checkModelDatasetInput(contract, [
-    { name: "count", dtype: "Float64" }, { name: "ratio", dtype: "Float64" },
-  ]).ready, false);
-  assert.equal(checkModelDatasetInput(contract, [
-    { name: "count", dtype: "String" }, { name: "ratio", dtype: "Float64" },
-  ]).ready, false);
-  // 불일치는 다음 행동별로 나눈다. 데이터 준비는 실수형(Float64) 변환만 만든다.
+  const unitDifference = report([], [], [{name:"ratio", actual:"s", expected:"ms"}]);
+  assert.equal(checkModelDatasetInput(contract, [{name:"count",dtype:"Int64"},{name:"ratio",dtype:"Float64"}],unitDifference).ready,false);
   const floats = { features: ["a", "b", "c", "d"], runtime: { feature_dtypes: ["Float64", "Float64", "Float64", "Int64"] } };
-  const classified = checkModelDatasetInput(floats, [
-    { name: "a", dtype: "Int64" }, { name: "b", dtype: "String" },
-    { name: "c", dtype: "Boolean" }, { name: "d", dtype: "Float64" },
+  const floatColumns = [{name:"a",dtype:"Int64"},{name:"b",dtype:"String"},{name:"c",dtype:"Boolean"},{name:"d",dtype:"Float64"}];
+  const floatReport = report([], [
+    {name:"a",actual:"Int64",expected:"Float64"},{name:"b",actual:"String",expected:"Float64"},
+    {name:"c",actual:"Boolean",expected:"Float64"},{name:"d",actual:"Float64",expected:"Int64"}
   ]);
-  assert.deepEqual(classified.castable.map(item => item.name), ["a", "b"]);
-  assert.deepEqual(classified.mismatches.map(item => item.name), ["a", "b", "c", "d"]);
-  // 이름 후보는 정규화 이름이 같은 컬럼이 하나뿐일 때만 제시하고, 다른 필수 Feature 컬럼은 후보가 아니다.
+  assert.deepEqual(checkModelDatasetInput(floats,floatColumns,floatReport).castable.map(item=>item.name),["a","b"]);
   const named = { features: ["io_bytes", "Net Rate", "x_y"], runtime: { feature_dtypes: ["Float64", "Float64", "Float64"] } };
   const namedColumns = [
     { name: " IO-Bytes ", dtype: "Int64" }, { name: "net_rate", dtype: "Float64" },
     { name: "NET-RATE", dtype: "Float64" }, { name: "X Y", dtype: "Float64" },
   ];
-  assert.deepEqual(checkModelDatasetInput(named, namedColumns).renamed.map(item => [item.actual, item.name]),
-    [[" IO-Bytes ", "io_bytes"], ["X Y", "x_y"]]);
-  assert.deepEqual(checkModelDatasetInput({ features: ["a_b", "A B"], runtime: { feature_dtypes: ["Float64", "Float64"] } },
-    [{ name: "A B", dtype: "Float64" }]).renamed, []);
-  // 데이터 준비 초안: 이름 변경을 먼저 두고, 이름·자료형이 모두 다르면 바꾼 이름으로 변환한다. 이미 있는 단계는 다시 넣지 않는다.
+  const namedReport = report(named.features);
+  assert.deepEqual(checkModelDatasetInput(named, namedColumns, namedReport).renamed.map(item=>[item.actual,item.name]),
+    [[" IO-Bytes ","io_bytes"],["X Y","x_y"]]);
   const { pendingInputSteps } = await vite.ssrLoadModule("/src/ModelInputPreparation.tsx");
-  assert.deepEqual(pendingInputSteps(named, namedColumns, []), [
+  assert.deepEqual(pendingInputSteps(named, namedColumns, [], namedReport), [
     { op: "rename", column: " IO-Bytes ", alias: "io_bytes" },
     { op: "rename", column: "X Y", alias: "x_y" },
     { op: "cast", column: "io_bytes", dtype: "Float64" },
   ]);
-  assert.deepEqual(pendingInputSteps(floats, [
-    { name: "a", dtype: "Int64" }, { name: "b", dtype: "String" }, { name: "c", dtype: "Float64" },
-    { name: "d", dtype: "Int64" },
-  ], [{ op: "cast", column: "a", dtype: "Float64" }]), [{ op: "cast", column: "b", dtype: "Float64" }]);
+  assert.deepEqual(pendingInputSteps(floats, floatColumns, [{op:"cast",column:"a",dtype:"Float64"}],floatReport),
+    [{op:"cast",column:"b",dtype:"Float64"}]);
   // 치우친 분포에서도 P50 근처를 고를 수 있고, 정수 입력은 한 칸마다 값이 바뀐다.
   const { featureSliderStops, nearestStop } = await vite.ssrLoadModule("/src/feature-scale.ts");
   for (const [range, integer] of [

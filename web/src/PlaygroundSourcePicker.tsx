@@ -135,7 +135,7 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
   const scoreState = scoreRows?.key === scoreQueryKey ? scoreRows : null;
   const dataState = preview?.id === selectedDataset ? preview : null;
   const cols = dataState?.data ? schemaColumns(dataState.data.schema) : [];
-  const compatible = dataState?.data && checkModelDatasetInput(model, cols, dataState.data.model_input).ready;
+  const compatible = dataState?.data?.model_input?.model_revision_id === model.id && checkModelDatasetInput(model, cols, dataState.data.model_input).ready;
   const availableScores = scores.items.filter(job => resultId(job));
   async function loadMoreRows() {
     const cursor = scoreState?.rows?.next_cursor;
@@ -232,7 +232,7 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
       {datasetError && <p role="alert">{datasetError}</p>}
       {selectedDataset && !dataState && <p role="status">데이터 미리보기 조회 중…</p>}
       {dataState?.error && <p role="alert">{dataState.error} <button type="button" className="ghost" onClick={() => setRetry(v => v+1)}>다시 조회</button></p>}
-      {dataState?.data && !compatible && <ModelDatasetCompatibility model={model} columns={cols} report={dataState.data.model_input} onPrepare={onPrepareData ? () => onPrepareData(selectedDataset) : undefined} />}
+      {dataState?.data?.model_input?.model_revision_id === model.id && !compatible && <ModelDatasetCompatibility model={model} columns={cols} report={dataState.data.model_input} onPrepare={onPrepareData ? () => onPrepareData(selectedDataset) : undefined} />}
       {compatible && dataState?.data && <div className="source-observations">
         <div className="source-list-header"><span>데이터 관측값</span><span>계산 전</span></div>
         {dataState.data.rows.map((row,index) => {

@@ -1933,6 +1933,8 @@ export interface components {
         FeaturePreview: {
             /** Dataset Id */
             dataset_id: string;
+            /** Model Revision Id */
+            model_revision_id?: string | null;
             transform: components["schemas"]["Transform"];
         };
         /** FeaturePreviewOut */
@@ -1941,6 +1943,7 @@ export interface components {
             column_metadata?: {
                 [key: string]: components["schemas"]["FeatureMetadata"];
             } | null;
+            model_input?: components["schemas"]["ModelInputReportOut"] | null;
             /** Returned Rows */
             returned_rows: number;
             /** Rows */
@@ -1998,10 +2001,7 @@ export interface components {
             latest_attempt: components["schemas"]["AttemptOut"] | null;
             /** Request Id */
             request_id?: string | null;
-            /** Result */
-            result: {
-                [key: string]: unknown;
-            } | null;
+            result: components["schemas"]["JobResultOut"] | null;
             /**
              * Retired
              * @default false
@@ -2009,10 +2009,7 @@ export interface components {
             retired: boolean;
             /** Retry Policy */
             retry_policy?: string | null;
-            /** Spec */
-            spec: {
-                [key: string]: unknown;
-            };
+            spec: components["schemas"]["JobSpecOut"];
             /**
              * Status
              * @enum {string}
@@ -2165,16 +2162,10 @@ export interface components {
             kind: string;
             /** Request Id */
             request_id?: string | null;
-            /** Result */
-            result: {
-                [key: string]: unknown;
-            } | null;
+            result: components["schemas"]["JobResultOut"] | null;
             /** Retry Policy */
             retry_policy?: string | null;
-            /** Spec */
-            spec: {
-                [key: string]: unknown;
-            };
+            spec: components["schemas"]["JobSpecOut"];
             /**
              * Status
              * @enum {string}
@@ -2192,6 +2183,53 @@ export interface components {
             items: components["schemas"]["JobSummaryOut"][];
             /** Next Cursor */
             next_cursor?: string | null;
+        };
+        /** JobResultOut */
+        JobResultOut: {
+            /** Anomaly Score */
+            anomaly_score?: number;
+            /** Dataset Id */
+            dataset_id?: string | null;
+            /** Evaluation Revision Id */
+            evaluation_revision_id?: string | null;
+            /** Explanation Result Id */
+            explanation_result_id?: string | null;
+            /** Model Revision Id */
+            model_revision_id?: string | null;
+            /** Policy Revision Id */
+            policy_revision_id?: string | null;
+            /** Row Count */
+            row_count?: number;
+            /** Scoring Result Id */
+            scoring_result_id?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * JobSpecOut
+         * @description 작업 이력에서 직접 사용하는 불변 자원 참조. 업무별 제출 명세는 유지한다.
+         */
+        JobSpecOut: {
+            /** Alert Fraction */
+            alert_fraction?: number | null;
+            /** Dataset Version */
+            dataset_version?: string | null;
+            /** Mode */
+            mode?: string;
+            /** Model Revision Id */
+            model_revision_id?: string | null;
+            /** Playground Job Id */
+            playground_job_id?: string | null;
+            /** Policy Revision Id */
+            policy_revision_id?: string | null;
+            /** Row Index */
+            row_index?: number | null;
+            /** Scoring Result Id */
+            scoring_result_id?: string | null;
+            /** Threshold */
+            threshold?: number | null;
+        } & {
+            [key: string]: unknown;
         };
         /**
          * JobSummaryOut
@@ -2222,16 +2260,10 @@ export interface components {
             latest_attempt: components["schemas"]["AttemptOut"] | null;
             /** Request Id */
             request_id?: string | null;
-            /** Result */
-            result: {
-                [key: string]: unknown;
-            } | null;
+            result: components["schemas"]["JobResultOut"] | null;
             /** Retry Policy */
             retry_policy?: string | null;
-            /** Spec */
-            spec: {
-                [key: string]: unknown;
-            };
+            spec: components["schemas"]["JobSpecOut"];
             /**
              * Status
              * @enum {string}
@@ -2686,6 +2718,17 @@ export interface components {
             /** Withdrawn At */
             withdrawn_at?: string | null;
         };
+        /** ModelOutputRecord */
+        ModelOutputRecord: {
+            /** Output Type */
+            output_type: string;
+            /** Score Direction */
+            score_direction: string;
+            /** Score Scale */
+            score_scale: string;
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * ModelRevisionOut
          * @description 소유자·관리자의 전체 불변 실행 근거.
@@ -2778,10 +2821,7 @@ export interface components {
              * @description SOS 모델 그룹의 MLflow 등록 버전(외부 기록). 사용 가능 여부와 무관하다
              */
             registry_version?: string | null;
-            /** Runtime */
-            runtime: {
-                [key: string]: unknown;
-            };
+            runtime: components["schemas"]["ModelRuntimeOut"];
             /** Sha256 */
             sha256: string;
             /**
@@ -2802,15 +2842,34 @@ export interface components {
              * @description 명시적으로 연결한 분석 주제. 입력 호환성 조건이 아니다
              */
             topic_id?: string | null;
-            /** Training Score Summary */
-            training_score_summary: {
-                [key: string]: unknown;
-            };
+            training_score_summary: components["schemas"]["ScoreSummaryOut"];
             /**
              * Usage Description
              * @description 권한 범위에서 선택한 모델 활용 설명
              */
             usage_description?: string | null;
+        };
+        /**
+         * ModelRuntimeOut
+         * @description 사용 화면과 실행이 공유하는 입력·출력 기록. 생산별 상세 기록은 별도로 보존한다.
+         */
+        ModelRuntimeOut: {
+            /** Artifact Schema */
+            artifact_schema?: string;
+            /** Feature Dtypes */
+            feature_dtypes?: string[];
+            /** Feature Reference Medians */
+            feature_reference_medians?: number[];
+            feature_training_profile?: components["schemas"]["TrainingFeatureProfileOut"];
+            /** Loading */
+            loading?: string;
+            /** Model Format */
+            model_format?: string;
+            output?: components["schemas"]["ModelOutputRecord"];
+            /** Preprocessing Mode */
+            preprocessing_mode?: string;
+        } & {
+            [key: string]: unknown;
         };
         /**
          * ModelTopicUpdate
@@ -3030,10 +3089,7 @@ export interface components {
              * @description SOS 모델 그룹의 MLflow 등록 버전(외부 기록). 사용 가능 여부와 무관하다
              */
             registry_version?: string | null;
-            /** Runtime */
-            runtime: {
-                [key: string]: unknown;
-            };
+            runtime: components["schemas"]["ModelRuntimeOut"];
             /**
              * Source Kind
              * @description 생산 방식. sos_training: SOS가 Dataset으로 학습. mlflow_registry: 외부 생산 Pipeline이 만들어 MLflow에서 연결. 출처 상세(source·Dataset)는 소유자·관리자 응답에만 있다
@@ -3232,6 +3288,37 @@ export interface components {
             /** Next Cursor */
             next_cursor?: string | null;
         };
+        /** ScoreHistogramOut */
+        ScoreHistogramOut: {
+            /** Bin Counts */
+            bin_counts?: number[];
+            /** Bin Edges */
+            bin_edges?: number[];
+            /** Method */
+            method?: string;
+            /** Score Count */
+            score_count?: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /** ScoreSummaryOut */
+        ScoreSummaryOut: {
+            histogram?: components["schemas"]["ScoreHistogramOut"];
+            /** Score Count */
+            score_count?: number;
+            /** Score Max */
+            score_max?: number;
+            /** Score Mean */
+            score_mean?: number;
+            /** Score Min */
+            score_min?: number;
+            /** Score Scale */
+            score_scale?: string;
+            /** Training Data Reused */
+            training_data_reused?: boolean;
+        } & {
+            [key: string]: unknown;
+        };
         /** ScoringObservationOut */
         ScoringObservationOut: {
             /** Anomaly Score */
@@ -3286,10 +3373,7 @@ export interface components {
             row_count: number;
             /** Score Direction */
             score_direction: string;
-            /** Score Summary */
-            score_summary: {
-                [key: string]: unknown;
-            };
+            score_summary: components["schemas"]["ScoreSummaryOut"];
             /** Sha256 */
             sha256: string;
         };
@@ -3481,6 +3565,40 @@ export interface components {
             values: {
                 [key: string]: number;
             };
+        };
+        /** TrainingFeatureProfileOut */
+        TrainingFeatureProfileOut: {
+            /** Features */
+            features?: {
+                [key: string]: components["schemas"]["TrainingFeatureRangeOut"];
+            };
+            /** Input Space */
+            input_space?: string;
+            /** Method */
+            method?: string;
+            /** Row Count */
+            row_count?: number;
+            /** Sample Rows */
+            sample_rows?: number;
+            /** Sampling Seed */
+            sampling_seed?: number | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** TrainingFeatureRangeOut */
+        TrainingFeatureRangeOut: {
+            /** Max */
+            max: number;
+            /** Min */
+            min: number;
+            /** P10 */
+            p10: number;
+            /** P50 */
+            p50: number;
+            /** P90 */
+            p90: number;
+        } & {
+            [key: string]: unknown;
         };
         /**
          * Transform

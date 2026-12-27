@@ -140,7 +140,7 @@ export function MLScoringPanel({
   }, [selectedJob?.id]);
 
   const checkedColumns = columnStatus === "ready" && columnsDatasetId === datasetId && inputReport?.model_revision_id === model.id;
-  const inputCheck = checkedColumns ? checkModelDatasetInput(model, columns, inputReport) : null;
+  const inputCheck = checkedColumns && inputReport ? checkModelDatasetInput(model, columns, inputReport) : null;
   const identityColumns = checkedColumns ? columns.filter(col =>
     !model.features.includes(col.name) && col.name !== timeColumnChoice && col.name !== labelColumn &&
     /^(String|Utf8)$/i.test(col.dtype)) : [];
@@ -412,7 +412,7 @@ export function MLScoringPanel({
     {columnStatus === "loading" && <p role="status">데이터의 입력 컬럼을 확인하는 중입니다.</p>}
     {columnStatus === "error" && <div role="alert"><p>입력 컬럼을 조회하지 못했습니다: {columnError}</p>
       <button type="button" className="secondary" onClick={() => setColumnsRetry(value => value + 1)}>입력 구조 재조회</button></div>}
-    {checkedColumns && <ModelDatasetCompatibility model={model} columns={columns} report={inputReport}
+    {checkedColumns && inputReport && <ModelDatasetCompatibility model={model} columns={columns} report={inputReport}
       onPrepare={onPrepareInput && datasetId ? () => onPrepareInput(datasetId) : undefined} />}
     {model.creation_evidence_visible && datasetId === model.dataset_id && <p className="hint">
       학습 데이터 ID와 일치 · 버전 확인 필요
