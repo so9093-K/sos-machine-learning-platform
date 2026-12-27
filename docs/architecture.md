@@ -67,4 +67,6 @@ SOS는 **Research Platform · ML Execution Platform · ML Service Platform**의 
 
 현재 DuckDB는 Dataset 탐색·프로파일, Polars는 Feature·변환 연산을 수행한다. 데이터 이해 결과는 원본 판본과 연결하지만 Dataset 등록 자체를 바꾸지 않는다. 이들은 현행 어댑터의 선택이며, 다른 연산기나 실행기를 도입하더라도 Dataset·Job의 의미가 달라져서는 안 된다.
 
+현재 모델 실행은 불변 판본의 저장 위치·해시 확인과 알고리즘별 복원을 분리한다. Isolation Forest는 전처리·적합·복원·실행 계약을 소유하고, 이상 점수 소비 경로는 공통 점수 계산 인터페이스를 사용한다.
+
 현재 서비스는 [Compose](../compose.yaml)로 로컬 실행한다. API·Worker·서빙·Web을 한 Compose 프로젝트에서 실행하는 것은 배포 방식이지 장기 아키텍처 정의가 아니다. 운영 절차는 [Getting Started](getting-started.md), 오류·복구는 [Diagnostics](diagnostics.md)를 따른다.
