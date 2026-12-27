@@ -322,7 +322,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,su
 }
 .ml-activity-actions button { font-size:12px!important; padding:7px 10px!important; }
 .platform-activity { display:grid; gap:18px; }
-.activity-scope-nav { display:flex; flex-direction:row; flex-wrap:wrap; gap:8px; padding:0; }
+/* 줄바꿈하는 메뉴이므로 좁은 화면의 공통 nav 스크롤을 쓰지 않는다. 스크롤 영역은 선택 밑줄과 포커스 테두리를 자른다. */
+.activity-scope-nav { display:flex; flex-direction:row; flex-wrap:wrap; gap:8px; padding:0; overflow:visible; max-height:none; }
 .activity-scope-nav :is([aria-current="page"],[aria-pressed="true"]) { box-shadow:0 2px 0 var(--sos-accent); }
 .ml-activity .activity-scope-nav { margin-bottom:12px; }
 
