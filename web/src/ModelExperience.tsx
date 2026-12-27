@@ -7,19 +7,18 @@ import { PlaygroundSourcePicker, loadPlaygroundExperiment } from "./PlaygroundSo
 import { useOfferedModels } from "./useOfferedModels";
 import { useModelRevision } from "./ModelInputPreparation";
 import { formatError, request } from "./api";
-import { algorithmLabel, modelVersionLabel } from "./display-format";
+import { modelDisplayName, modelTitle, modelVersionLabel } from "./display-format";
 import { ModelLabPlayground, exampleValues, observationInputForPlayground, type ObservationExperiment, type PlaygroundRun } from "./ModelLabPlayground";
 import { ModelApiUsage, servesModel } from "./ModelApiUsage";
 import { canApplyModel, modelAvailableForNewWork, useModelOffering } from "./ModelOffering";
 import { isTopicCompatible } from "./ModelLabTaxonomy";
 import { topicGuides, topicTree, TaxonomyTrail, type useTopicCatalog,
   type TaxonomyLinks } from "./ModelLabGuide";
-import { modelDisplayName } from "./analysis-history";
 import { formatRecordedAt } from "./display-format";
 import type { MLResourceKind } from "./PlatformNavigation";
 import type { Dataset, ModelRevision, ScoringObservations, ScoringResult, ServingEndpoint } from "./types";
 
-type Choice = { model: ModelRevision; description: string; offered: boolean };
+type Choice = { model: ModelRevision; offered: boolean };
 type Selection =
   | { state: "ready"; choice: Choice }
   | { state: "loading" }
@@ -89,7 +88,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
     if (topic && !isTopicCompatible(model, topic)) return { state: "blocked", reason: "선택한 주제의 입출력 조건과 모델이 일치하지 않습니다." };
     if (!canApplyModel(state)) return { state: "blocked", reason:
       !modelAvailableForNewWork(model) ? "보관되었거나 삭제 중인 모델입니다." : "현재 제공되지 않는 모델입니다." };
-    return { state: "ready", choice: { model, description: state.description ?? listed?.description ?? "", offered: state.offered } };
+    return { state: "ready", choice: { model, offered: state.offered } };
   })();
   const chosen = selection.state === "ready" ? selection.choice : null;
   const matchedTopic = topic ?? (chosen && catalog.items?.find(item => isTopicCompatible(chosen.model, item)));
@@ -206,7 +205,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
         <div><h2>모델 선택</h2><p className="muted">{guide?.summary ?? "모델을 선택하면 Playground에서 입력값과 모델 응답을 탐색할 수 있습니다."}</p></div>
         {models.length > 0 ? <div className="model-selection-list">{models.map(item =>
           <button className="surface-button model-selection-row" key={item.model.id} type="button" onClick={() => onSelectModel(item.model.id)}>
-            <span><strong>{modelDisplayName(item.model, topicId ? null : catalog.items)}</strong><small>{guide?.summary ?? (item.model.output_type === "anomaly_score_v1" ? "입력의 이례성을 점수로 계산합니다." : "모델 입력과 출력 조건을 확인할 수 있습니다.")}</small></span>
+            <span><strong>{modelDisplayName(item.model)}</strong><small>{item.model.usage_description || guide?.summary || (item.model.output_type === "anomaly_score_v1" ? "입력의 이례성을 점수로 계산합니다." : "모델 입력과 출력 조건을 확인할 수 있습니다.")}</small></span>
             <span className="model-selection-meta">{item.model.features.length}개 특성 · 제공 {formatRecordedAt(item.offered_at)}</span>
             <ArrowRight size={16} aria-hidden="true" />
           </button>)}</div> : <div className="model-selection-empty">
@@ -223,18 +222,18 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
           <div className="model-usage-identity">
             {contextBar}
             <div className="model-usage-name">
-              <h2>{algorithmLabel(chosen.model.algorithm)}</h2>
+              <h2>{modelTitle(chosen.model)}</h2>
               <span className="chip">{modelVersionLabel(chosen.model)}</span>
               {!topicId && matchedTopic && <span className="muted">{matchedTopic.name}</span>}
               {endpoint && <span className={onlineReady ? "chip chip-ready" : "chip"}>{onlineReady ? "온라인 추론" : "온라인 추론 준비 중"}</span>}
             </div>
-            <p>{guide?.summary ?? (chosen.model.output_type === "anomaly_score_v1" ? "학습된 패턴에서 벗어난 입력을 점수로 살펴봅니다." : "모델의 입력과 출력을 직접 탐색합니다.")}</p>
+            <p className="model-usage-description">{chosen.model.usage_description || guide?.summary || (chosen.model.output_type === "anomaly_score_v1" ? "학습된 패턴에서 벗어난 입력을 점수로 살펴봅니다." : "모델의 입력과 출력을 직접 탐색합니다.")}</p>
           </div>
           <div className="model-usage-actions">
             {models.some(item => item.model.id !== chosen.model.id) && <WorkbenchSelect label="다른 모델 선택" value={chosen.model.id} disabled={experimentBusy}
               onChange={id => { if (experimentJobId) onClearExperiment?.(); onSelectModel(id); }} options={[
-                ...(!listed ? [{ value: chosen.model.id, label: modelDisplayName(chosen.model, null) }] : []),
-                ...models.map(item => ({ value: item.model.id, label: modelDisplayName(item.model, null) }))
+                ...(!listed ? [{ value: chosen.model.id, label: modelDisplayName(chosen.model) }] : []),
+                ...models.map(item => ({ value: item.model.id, label: modelDisplayName(item.model) }))
               ]} />}
             {nextCursor && <button type="button" className="ghost" disabled={loadingModels || catalogModels.loadingMore || experimentBusy} onClick={() => void catalogModels.loadMore()}>다른 모델 조회</button>}
             <button type="button" className="secondary" onClick={() => onOpenResource("model", chosen.model.id)}>모델 상세 <ArrowRight size={14} aria-hidden="true" /></button>

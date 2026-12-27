@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { formatError, request } from "./api";
 import { usePagedJobs } from "./usePagedJobs";
 import type { MLResourceKind } from "./PlatformNavigation";
-import type { AnalysisTopic, Dataset, Job, JobSummary } from "./types";
+import type { Dataset, Job, JobSummary } from "./types";
 import { jobConditionLabel, jobModelId, useEvaluationPolicies, useModelNames } from "./analysis-history";
 import { formatRecordedAt, jobStatusLabel } from "./display-format";
 
@@ -109,11 +109,10 @@ function ActivityJobDetails({ job, canCancel, onChanged }: {
 }
 
 /** 조회된 Job 페이지에 있는 활동만 보여준다. 전체 Job 수나 완료 진행률을 추정하지 않는다. */
-export function MLActivityPanel({ canCancel = false, datasets = [], topics, onOpenExperiment,
+export function MLActivityPanel({ canCancel = false, datasets = [], onOpenExperiment,
   onOpenResource, selectedJobId, onSelectJob }: {
   canCancel?: boolean;
   datasets?: Dataset[];
-  topics: readonly AnalysisTopic[] | null;
   onOpenExperiment: (modelId: string, jobId: string) => void;
   onOpenResource: (kind: MLResourceKind, id: string) => void;
   selectedJobId?: string;
@@ -152,7 +151,7 @@ export function MLActivityPanel({ canCancel = false, datasets = [], topics, onOp
   const items = merged.flatMap(job => kindByJob[job.kind] ? [toActivity(job, kindByJob[job.kind], policies)] : [])
     .filter(job => filter === "all" || filter === job.kind)
     .sort((a,b)=>b.created.localeCompare(a.created) || b.id.localeCompare(a.id));
-  const modelName = useModelNames(items.map(job => job.modelId), topics);
+  const modelName = useModelNames(items.map(job => job.modelId));
   const matches = items.filter(job => (statusFilter === "all" || statusFilter === job.status) &&
     [operations[job.kind].label, job.condition, datasets.find(d => d.id === job.datasetId)?.name,
       modelName(job.modelId), job.id].some(value => value?.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())));

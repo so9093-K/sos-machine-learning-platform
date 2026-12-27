@@ -4,10 +4,9 @@
  */
 import { useEffect, useState } from "react";
 import { request } from "./api";
-import { algorithmLabel, modelVersionLabel, policyModeLabel } from "./display-format";
-import { isTopicCompatible } from "./ModelLabTaxonomy";
+import { modelDisplayName, policyModeLabel } from "./display-format";
 import type {
-  AnalysisTopic, DecisionPolicyRevision, EvaluationRevision, JobSummary, ModelEvaluation, ModelRevision, ScoringResult,
+  DecisionPolicyRevision, EvaluationRevision, JobSummary, ModelEvaluation, ModelRevision, ScoringResult,
 } from "./types";
 
 type PolicyCondition = { mode?: unknown; alert_fraction?: unknown; threshold?: unknown };
@@ -76,12 +75,6 @@ export function reviewedLabel(summary: Record<string, unknown>): string {
       rate < 0.01 ? { maximumSignificantDigits: 3 } : { maximumFractionDigits: 2 })})` : count;
 }
 
-/** 모델에는 별도 이름이 없으므로 입력·출력 계약이 맞는 분석 주제와 버전으로 부른다. */
-export function modelDisplayName(model: ModelRevision, topics: readonly AnalysisTopic[] | null): string {
-  const topic = topics?.find(item => isTopicCompatible(model, item));
-  return [topic?.name, algorithmLabel(model.algorithm), modelVersionLabel(model)].filter(Boolean).join(" · ");
-}
-
 /** 작업 명세가 직접 가리키는 모델 판본. */
 export function jobModelId(job: Pick<JobSummary, "spec">): string | null {
   const id = job.spec.model_revision_id;
@@ -112,11 +105,10 @@ export function useEvaluationPolicies(jobs: readonly HistoryJob[]) {
 }
 
 /** 이력에 나온 모델의 이름. 조회 중에는 null을 돌려준다. */
-export function useModelNames(ids: ReadonlyArray<string | null>,
-  topics: readonly AnalysisTopic[] | null): (id: string | null) => string | null {
+export function useModelNames(ids: ReadonlyArray<string | null>): (id: string | null) => string | null {
   const models = useRevisions<ModelRevision>("/api/ml/models", ids);
   return id => {
     const model = id === null ? undefined : models[id];
-    return !model ? null : model === "error" ? "모델 확인 불가" : modelDisplayName(model, topics);
+    return !model ? null : model === "error" ? "모델 확인 불가" : modelDisplayName(model);
   };
 }

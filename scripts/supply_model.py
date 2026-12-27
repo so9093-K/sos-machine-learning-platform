@@ -150,9 +150,13 @@ def supply(client: httpx.Client, args: argparse.Namespace, description: str) -> 
     offering = checked(client.get(f"/api/ml/models/{model_id}/offering"))
     if offering.get("withdrawn_at") is not None:
         fail("제공이 중단된 판본입니다. 재제공은 제공 API로 명시적으로 요청하세요.")
-    if not offering["offered"] or offering.get("description") != description:
-        offering = checked(client.put(f"/api/ml/models/{model_id}/offering",
-                                      json={"description": description}))
+    title = args.title
+    if (not offering["offered"] or offering.get("description") != description
+            or (title is not None and offering.get("title") != title)):
+        payload = {"description": description}
+        if title is not None:
+            payload["title"] = title
+        offering = checked(client.put(f"/api/ml/models/{model_id}/offering", json=payload))
     if not offering["offered"]:
         fail("제공 상태를 확인하지 못했습니다.")
     print(f"제공 완료 · {model_id}")
@@ -279,6 +283,7 @@ def main() -> None:
     source.add_argument("--dataset-id", help="기존 Dataset ID 또는 등록 응답 유실 후 확인한 ID")
     source.add_argument("--mlflow-model", help="아직 SOS에 연결하지 않은 MLflow 모델 이름(Dagster connect_to_sos=false)")
     parser.add_argument("--mlflow-version", help="연결할 MLflow 모델 버전 번호(--mlflow-model과 함께)")
+    parser.add_argument("--title", help="모델 이용자에게 표시할 이름(생략하면 기존 이름 유지)")
     description = parser.add_mutually_exclusive_group(required=True)
     description.add_argument("--description", help="목적·적용 대상·한계 설명")
     description.add_argument("--description-file", type=Path, help="설명 텍스트 파일")
@@ -289,6 +294,10 @@ def main() -> None:
     parser.add_argument("--endpoint", help="공급한 판본을 배포하거나 전환할 온라인 서빙 Endpoint 이름")
     args = parser.parse_args()
     args.state_file = args.state_file.resolve()
+    if args.title is not None:
+        args.title = args.title.strip()
+        if not 1 <= len(args.title) <= 80:
+            parser.error("--title은 1~80자여야 합니다.")
     if (args.mlflow_model is None) != (args.mlflow_version is None):
         parser.error("--mlflow-model과 --mlflow-version은 함께 지정하세요.")
     if args.mlflow_version is not None and not re.fullmatch(r"[1-9][0-9]{0,9}", args.mlflow_version):

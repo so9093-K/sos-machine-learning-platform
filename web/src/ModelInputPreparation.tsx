@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { formatError, request } from "./api";
-import { algorithmLabel, modelVersionLabel } from "./display-format";
+import { modelDisplayName } from "./display-format";
 import { MAX_TRANSFORM_STEPS, type FeatureStep } from "./feature-utils";
 import { checkModelDatasetInput, ModelDatasetCompatibility, PREPARATION_CAST_DTYPE,
   preparationCastable } from "./ModelDatasetCompatibility";
@@ -66,7 +66,7 @@ export function ModelInputBanner({ model, loading, error, onRetry, columns, data
   return <section className="model-input-banner" aria-label="모델 입력 변환">
     <div>
       <span className="eyebrow">모델 입력 변환</span>
-      {model && <strong>{algorithmLabel(model.algorithm)} · {modelVersionLabel(model)}</strong>}
+      {model && <strong>{modelDisplayName(model)}</strong>}
       {loading && <p role="status" className="hint">적용할 모델을 확인하는 중입니다.</p>}
       {error && <p role="alert">적용할 모델을 확인하지 못했습니다. {error}
         <button type="button" className="ghost" onClick={onRetry}>다시 조회</button></p>}

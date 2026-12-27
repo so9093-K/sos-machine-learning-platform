@@ -15,7 +15,7 @@ supply_model = runpy.run_path(str(Path(__file__).parents[1] / "scripts/supply_mo
 def test_supply_resumes_the_same_dataset_and_training_request(tmp_path, lost_at):
     args = argparse.Namespace(state_file=tmp_path / "supply.json", dataset_id=None, topic="activity_anomaly",
         dataset_file=tmp_path / "input.parquet", mlflow_model=None, mlflow_version=None,
-        sample_rows=None, seed=None, timeout=1, endpoint=None)
+        sample_rows=None, seed=None, timeout=1, endpoint=None, title="활동 모델")
     args.dataset_file.write_bytes(b"controlled-upload")
     counts = {"upload": 0, "training": 0, "offer": 0}
     submissions = {}
@@ -53,10 +53,12 @@ def test_supply_resumes_the_same_dataset_and_training_request(tmp_path, lost_at)
             if request.method == "PUT":
                 counts["offer"] += 1
                 offered[0] = True
+                assert json.loads(request.content)["title"] == "활동 모델"
                 if lost_at == "offering" and outage[0]:
                     outage[0] = False
                     raise httpx.ReadError("offered but response lost", request=request)
-            body = {"offered": offered[0], "description": "목적·입력·한계" if offered[0] else None}
+            body = {"offered": offered[0], "description": "목적·입력·한계" if offered[0] else None,
+                    "title": "활동 모델" if offered[0] else None}
         else:
             pytest.fail(f"Unexpected request: {request.method} {path}")
         return httpx.Response(200, json=body)
@@ -78,7 +80,7 @@ def test_supply_resumes_the_same_dataset_and_training_request(tmp_path, lost_at)
 def test_uncertain_upload_is_not_repeated_and_can_resume_with_dataset_id(tmp_path, capsys):
     args = argparse.Namespace(state_file=tmp_path / "supply.json", dataset_id=None, topic="activity_anomaly",
         dataset_file=tmp_path / "input.parquet", mlflow_model=None, mlflow_version=None,
-        sample_rows=None, seed=None, timeout=1, endpoint=None)
+        sample_rows=None, seed=None, timeout=1, endpoint=None, title="활동 모델")
     args.dataset_file.write_bytes(b"controlled-upload")
     uploads = []
 

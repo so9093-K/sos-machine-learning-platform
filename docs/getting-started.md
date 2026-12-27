@@ -146,17 +146,17 @@ MLflow 버전을 CLI로 연결할 예정이면 위 Dagster Run 설정을 `connec
 # 아직 SOS에 연결하지 않은 MLflow 고정 버전을 연결·제공
 SOS_SUPPLY_TOKEN=<automation 토큰> .venv/bin/python scripts/supply_model.py \
   --state-file .sos/supply/activity-v3.json \
-  --mlflow-model activity-anomaly-if --mlflow-version 3 --description-file <제공 설명.txt> \
+  --mlflow-model activity-anomaly-if --mlflow-version 3 --title "활동 이상 탐지 모델" --description-file <제공 설명.txt> \
   [--endpoint activity-anomaly]
 
 # Dataset으로 SOS에서 학습
 SOS_SUPPLY_TOKEN=<automation 토큰> .venv/bin/python scripts/supply_model.py \
   --state-file .sos/supply/activity.json \
-  --topic activity_anomaly --dataset-file <학습 데이터.parquet> --description-file <제공 설명.txt> [--sample-rows 200000] \
+  --topic activity_anomaly --dataset-file <학습 데이터.parquet> --title "활동 이상 탐지 모델" --description-file <제공 설명.txt> [--sample-rows 200000] \
   [--endpoint activity-anomaly]
 ```
 
-스크립트는 MLflow 고정 버전을 다시 학습하지 않고 연결하거나, 학습 데이터를 등록해 명시한 `--topic` 주제의 필수 Feature로 SOS Worker 학습을 실행한다. 이후 게시된 판본을 설명과 함께 제공한다. `--state-file`은 하나의 공급 실행을 식별하며, 같은 파일로 재실행하면 기존 등록·학습에서 이어 간다. 새로운 입력·학습에는 새 상태 파일을 쓴다. 파일 등록 응답이 유실되면 자동 재업로드하지 않으므로, `GET /api/datasets`에서 등록 상태를 확인하고 같은 `--state-file`과 확인한 `--dataset-id`로 재개한다.
+스크립트는 MLflow 고정 버전을 다시 학습하지 않고 연결하거나, 학습 데이터를 등록해 명시한 `--topic` 주제의 필수 Feature로 SOS Worker 학습을 실행한다. 이후 게시된 판본을 이름(`--title`)과 설명으로 제공한다. 이름을 생략하면 기존 제공 이름을 유지한다. `--state-file`은 하나의 공급 실행을 식별하며, 같은 파일로 재실행하면 기존 등록·학습에서 이어 간다. 새로운 입력·학습에는 새 상태 파일을 쓴다. 파일 등록 응답이 유실되면 자동 재업로드하지 않으므로, `GET /api/datasets`에서 등록 상태를 확인하고 같은 `--state-file`과 확인한 `--dataset-id`로 재개한다.
 
 학습 원본은 접근 권한이 통제된 연구 환경에서 관리하며 공개 저장소나 기본 다운로드 데이터에 포함하지 않는다. 모델 공급 전에는 Feature별 결측의 의미와 사용할 입력, 정상 기준·학습 기간, 레이블 정의와 평가 조건을 연구에서 정한다. 필수 Feature가 모두 존재하거나 중앙값 대체가 가능하다는 사실은 연구적 유효성이나 탐지 성능을 입증하지 않는다.
 

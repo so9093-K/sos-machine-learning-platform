@@ -34,6 +34,7 @@ def model_offering_router(store: Store, access: ResourceAccess) -> APIRouter:
         return {
             "offered": offered,
             "can_apply": available and (offered or owned or actor.privileged),
+            "title": offering.get("title"),
             "description": offering.get("description"),
             "offered_by": offering.get("offered_by"),
             "offered_at": offering.get("offered_at"),
@@ -86,6 +87,7 @@ def model_offering_router(store: Store, access: ResourceAccess) -> APIRouter:
         try:
             store.offer_model(
                 revision_id,
+                title=body.title,
                 description=body.description,
                 actor_id=actor.id,
                 actor_type=actor.kind,

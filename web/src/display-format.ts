@@ -63,6 +63,16 @@ export function modelVersionLabel(model: { id: string; registry_version?: string
   return model.registry_version ? "v" + model.registry_version : "버전 " + model.id.slice(0, 8);
 }
 
+/** 모델 이름은 조회 API가 권한에 맞춰 선택한다. 이름 없는 판본은 실제 ID로 구분한다. */
+type ModelIdentity = { id: string; algorithm: string; display_name?: string | null; registry_version?: string | null };
+export function modelTitle(model: ModelIdentity): string {
+  return model.display_name?.trim() || (algorithmLabel(model.algorithm) +
+    (model.registry_version ? " · " + model.id.slice(0, 8) : ""));
+}
+export function modelDisplayName(model: ModelIdentity): string {
+  return `${modelTitle(model)} · ${modelVersionLabel(model)}`;
+}
+
 export function algorithmLabel(algorithm: string): string {
   return algorithmLabels[algorithm] ?? algorithm;
 }

@@ -5,7 +5,7 @@ import "./model-workbench.css";
 import { formatError, request } from "./api";
 import type { AnalysisTopic, DatasetColumns, ModelRevision } from "./types";
 import { checkModelDatasetInput, ModelDatasetCompatibility } from "./ModelDatasetCompatibility";
-import { algorithmLabel, modelVersionLabel } from "./display-format";
+import { algorithmLabel, modelTitle, modelVersionLabel } from "./display-format";
 import { isTopicCompatible } from "./ModelLabTaxonomy";
 import { topicGuides, taskGuides } from "./ModelLabGuide";
 import { useOfferedModels } from "./useOfferedModels";
@@ -55,7 +55,7 @@ export function ModelCatalog({ onOpenModel, onScoreModel, onTryModel, canRun = f
   const term = search.trim().toLocaleLowerCase();
   const shown = available.filter(item =>
     (!topicFilter || topicFor(item.model)?.id === topicFilter) &&
-    [topicFor(item.model)?.name, algorithmLabel(item.model.algorithm), modelVersionLabel(item.model), item.description, item.model.id]
+    [modelTitle(item.model), topicFor(item.model)?.name, algorithmLabel(item.model.algorithm), modelVersionLabel(item.model), item.model.usage_description, item.model.id]
       .some(value => value?.toLocaleLowerCase().includes(term)));
   const loadedTopics = topics?.filter(topic => available.some(item => isTopicCompatible(item.model, topic))) ?? [];
   return <div className="model-discovery">
@@ -77,7 +77,7 @@ export function ModelCatalog({ onOpenModel, onScoreModel, onTryModel, canRun = f
       </div>}
       <div className="model-catalog-tools">
         <label className="model-catalog-search"><Search size={16} aria-hidden="true" />
-          <input type="search" aria-label="모델 검색" placeholder="주제, 알고리즘, 버전 또는 모델 설명" value={search}
+          <input type="search" aria-label="모델 검색" placeholder="모델 이름, 주제, 알고리즘, 버전, 설명" value={search}
             onChange={e => setSearch(e.target.value)} /></label>
         {loadedTopics.length > 0 && <WorkbenchSelect label="분석 주제로 필터" value={topicFilter} onChange={setTopicFilter}
           options={[{value:"",label:"모든 주제"}, ...loadedTopics.map(t => ({value:t.id,label:t.name}))]} />}
@@ -95,18 +95,18 @@ export function ModelCatalog({ onOpenModel, onScoreModel, onTryModel, canRun = f
         {shown.map(item => {
           const topic = topicFor(item.model);
           const guide = topic ? topicGuides[topic.id] : undefined;
-          const description = guide?.summary ?? (item.model.output_type === "anomaly_score_v1" ? "학습된 패턴과 다른 관측을 이상 점수로 탐색합니다." : "모델의 입력과 출력 조건을 활용할 수 있습니다.");
+          const description = item.model.usage_description || guide?.summary || (item.model.output_type === "anomaly_score_v1" ? "학습된 패턴과 다른 관측을 이상 점수로 탐색합니다." : "모델의 입력과 출력 조건을 활용할 수 있습니다.");
           const blocked = Boolean(datasetId && (!currentSchema?.columns || !checkModelDatasetInput(item.model, currentSchema.columns).ready));
           return <article className="model-version-row catalog-model-row" key={item.model.id}
             aria-labelledby={`${headingPrefix}-${item.model.id}`} aria-describedby={`${headingPrefix}-${item.model.id}-purpose`}>
             <span className="catalog-model-icon"><Box size={20} aria-hidden="true" /></span>
             <div className="model-version-identity">
               <div className="catalog-model-title">
-                <h3 id={`${headingPrefix}-${item.model.id}`} className="model-discovery-name">{topic?.name ?? algorithmLabel(item.model.algorithm)}</h3>
+                <h3 id={`${headingPrefix}-${item.model.id}`} className="model-discovery-name">{modelTitle(item.model)}</h3>
                 <span className="chip">{modelVersionLabel(item.model)}</span>
               </div>
               <p id={`${headingPrefix}-${item.model.id}-purpose`} className="catalog-usage-purpose">{description}</p>
-              <div className="catalog-model-metadata"><span>{algorithmLabel(item.model.algorithm)}</span>
+              <div className="catalog-model-metadata">{topic && <span>{topic.name}</span>}<span>{algorithmLabel(item.model.algorithm)}</span>
                 <span>{item.model.features.length}개 입력 특성</span><span>{item.model.output_type === "anomaly_score_v1" ? "관측별 이상 점수" : item.model.output_type}</span></div>
               {datasetId && currentSchema?.columns && <ModelDatasetCompatibility compact model={item.model} columns={currentSchema.columns} />}
             </div>

@@ -328,6 +328,8 @@ def test_model_training_evidence_is_private_in_detail_and_offering_list(tmp_path
                              "sample_rows": 4096, "sampling_seed": 42,
                              "features": {"a": {"min": 0, "p10": 1, "p50": 5, "p90": 9, "max": 10, "count": 10000}}}},
              "created_at": "2026-10-31T00:00:00Z", "lifecycle_state": "Active", "registry_version": "1"}
+    model.update(group_title="비공개 그룹", group_description="비공개 설명",
+                 offering_title=None, offering_description="사용 목적")
     original = deepcopy(model)
     offering = {"withdrawn_at": None}
     monkeypatch.setattr(Store, "get_model_revision", lambda *_: model)
@@ -344,6 +346,8 @@ def test_model_training_evidence_is_private_in_detail_and_offering_list(tmp_path
         for result in (detail.json(), page.json()["items"][0]["model"]):
             full = actor.privileged or actor.id == "supplier"
             assert result["creation_evidence_visible"] is full
+            assert result["display_name"] == ("비공개 그룹" if full else None)
+            assert result["usage_description"] == "사용 목적"
             assert result["features"] == ["a"]
             assert result["runtime"]["feature_dtypes"] == ["Float64"]
             assert result["runtime"]["feature_reference_medians"] == [5.0]
@@ -360,7 +364,7 @@ def test_model_training_evidence_is_private_in_detail_and_offering_list(tmp_path
                                        "lifecycle_state", "archived_at", "group_archived_at",
                                        "creation_evidence_visible", "output_type",
                                        "playground_supported", "explanation_methods", "new_work_block_reason",
-                                       "training_score_summary", "runtime"}
+                                       "training_score_summary", "runtime", "display_name", "usage_description"}
                 assert not {"dataset_id", "dataset_version", "job_id", "attempt_id", "location", "sha256", "params",
                             "source"}.intersection(result)
                 assert result["training_score_summary"] == {}
@@ -369,6 +373,15 @@ def test_model_training_evidence_is_private_in_detail_and_offering_list(tmp_path
                 assert set(result["runtime"]["feature_training_profile"]) == {"method", "input_space", "features"}
                 assert set(result["runtime"]["feature_training_profile"]["features"]["a"]) == {"min", "p10", "p50", "p90", "max"}
     assert model == original  # 응답 투영이 Worker·추론에 전달할 원본을 바꾸지 않는다.
+    model["offering_description"] = None
+    model["offering_title"] = "제공 이름"
+    consumer_token = next(token for token, actor in actors.items() if actor.id == "consumer")
+    headers = {"Authorization": f"Bearer {consumer_token}"}
+    detail = client.get("/api/ml/models/model", headers=headers).json()
+    assert detail["display_name"] == "제공 이름"
+    assert detail["usage_description"] is None  # 비공개 그룹 설명으로 대체하지 않는다.
+    page = client.get("/api/ml/offered-models", headers=headers).json()
+    assert page["items"][0]["model"]["display_name"] == "제공 이름"
     offering["withdrawn_at"] = model["created_at"]
     token = next(token for token, actor in actors.items() if actor.id == "consumer")
     assert client.get("/api/ml/models/model", headers={"Authorization": f"Bearer {token}"}).json()["creation_evidence_visible"] is False
