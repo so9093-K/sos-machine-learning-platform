@@ -55,6 +55,7 @@ def execute_job(store: Store, job: dict, pending: Path, set_stage: Callable[[str
         )
     elif job["kind"] == "transform":
         from .datasets import pinned_scan_dataset
+        from .feature_metadata import transformed_column_metadata
         from .observation_preparation import materialize_observation_ids
         from .processing import transform
         from .schemas import Transform
@@ -73,6 +74,7 @@ def execute_job(store: Store, job: dict, pending: Path, set_stage: Callable[[str
         result = {
             "input_dataset_id": dataset["id"],
             "input_dataset_version": dataset["version"],
+            "column_metadata": transformed_column_metadata(dataset, spec),
             **evidence,
         }
     elif job["kind"] == "feature_register":

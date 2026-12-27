@@ -24,6 +24,7 @@ class DatasetStoreMixin:
         retention_id: str | None = None,
         parse_options: dict | None = None,
         row_count: int | None = None,
+        column_metadata: dict | None = None,
         actor_type: str = "human",
     ) -> dict:
         item = dict(
@@ -37,14 +38,15 @@ class DatasetStoreMixin:
             if parse_options is not None
             else None,
             row_count=row_count,
+            column_metadata=json.dumps(column_metadata, ensure_ascii=False, sort_keys=True) if column_metadata else None,
             created_at=now(),
         )
         with self.connection() as db:
             db.execute(
                 text(
-                    "INSERT INTO datasets(id,name,kind,location,version,parse_options,row_count,"
+                    "INSERT INTO datasets(id,name,kind,location,version,parse_options,row_count,column_metadata,"
                     "created_at,owner_actor) VALUES(:id,:name,:kind,:location,:version,"
-                    ":parse_options,:row_count,:created_at,:owner_actor)"
+                    ":parse_options,:row_count,:column_metadata,:created_at,:owner_actor)"
                 ),
                 item,
             )

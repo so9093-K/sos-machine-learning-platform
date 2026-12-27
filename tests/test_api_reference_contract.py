@@ -482,20 +482,16 @@ def test_result_scoped_job_list_keeps_owner_and_kind_filters(tmp_path, monkeypat
 def test_selected_input_reports_known_unit_mismatch_before_scoring(tmp_path, monkeypatch):
     """같은 이름·자료형이어도 양쪽에 기록된 단위가 다르면 선택과 실행에서 같은 차이를 반환한다."""
     from sos_platform import api_datasets, api_ml_results
-    from sos_platform.cic_ids2017 import CIC_RECIPE_VERSION, CIC_SOURCE_ID
 
     dataset = {"id": "data", "version": "v1", "kind": "file", "name": "flows",
-               "owner_actor": "owner", "source_job_id": "import"}
+               "owner_actor": "owner", "source_job_id": "import",
+               "column_metadata": {"Flow Duration": {"unit": "µs"}}}
     model = {"id": "model", "owner_actor": "owner", "features": ["Flow Duration"],
              "runtime": {"feature_dtypes": ["Float64"], "feature_metadata": {"Flow Duration": {"unit": "ms"}}}}
     columns = {"dataset_id": "data", "version": "v1", "total": 1,
                "columns": [{"name": "Flow Duration", "dtype": "Float64"}]}
-    source_job = {"kind": "public_import", "status": "Succeeded", "result": {
-        "dataset_id": "data", "public_source": {"id": CIC_SOURCE_ID, "recipe_version": CIC_RECIPE_VERSION},
-    }}
     monkeypatch.setattr(Store, "get_dataset", lambda *_: dataset)
     monkeypatch.setattr(Store, "get_model_revision", lambda *_: model)
-    monkeypatch.setattr(Store, "get_job", lambda *_: source_job)
     monkeypatch.setattr(Store, "create_job", lambda *_, **__: (_ for _ in ()).throw(AssertionError("unexpected Job")))
     monkeypatch.setattr(api_datasets, "discovery_columns", lambda *_, **__: dict(columns))
     monkeypatch.setattr(api_ml_results, "discovery_columns", lambda *_, **__: dict(columns))

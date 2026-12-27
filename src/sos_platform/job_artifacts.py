@@ -41,7 +41,7 @@ class ResultPublication:
 
     def prepare(self, store: Store, job: dict, value: dict, pending: Path, output: Path) -> None:
         """연산별 결과를 게시 입력으로 바꾸고 필요한 객체만 업로드한다."""
-        self.result = {key: item for key, item in value.items() if key != "iceberg_publish"}
+        self.result = {key: item for key, item in value.items() if key not in ("iceberg_publish", "column_metadata")}
         self.payload = value.get("iceberg_publish")
         attempt_id = job["attempts"][-1]["id"]
         stem = f"results/{job['id']}/{attempt_id}"
@@ -66,6 +66,7 @@ class ResultPublication:
                 "kind": "file",
                 "location": uploaded["location"],
                 "version": uploaded["sha256"],
+                "column_metadata": value.get("column_metadata"),
             }
         if job["kind"] == "ml_score":
             # 관측값 색인 조각은 결과마다 한 번 만든 불변 객체로 게시한다. Scoring은 항상 색인을 만든다.

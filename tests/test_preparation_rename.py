@@ -55,3 +55,20 @@ def test_renaming_a_window_key_is_rejected_before_window_steps():
 def test_rename_requires_a_new_non_blank_name(alias):
     with pytest.raises(ValidationError):
         Step(op="rename", column=" IO-Bytes ", alias=alias)
+
+
+def test_column_meaning_follows_actual_transform():
+    from sos_platform.feature_metadata import dataset_feature_metadata, transformed_column_metadata
+    from sos_platform.schemas import Transform
+
+    dataset = {"column_metadata": {"duration": {"label": "지속 시간", "unit": "ms"}, "drop": {"unit": "B"}}}
+    transform = Transform(steps=[
+        {"op": "rename", "column": "duration", "alias": "elapsed"},
+        {"op": "select", "columns": ["ts", "elapsed"]},
+        {"op": "rolling_mean", "column": "elapsed", "alias": "average"},
+    ], order_by="ts")
+    assert transformed_column_metadata(dataset, transform) == {
+        "elapsed": {"label": "지속 시간", "unit": "ms"}, "average": {"unit": "ms"},
+    }
+    assert dataset_feature_metadata(dataset, ["duration"]) == {"duration": {"label": "지속 시간", "unit": "ms"}}
+    assert transformed_column_metadata({}, transform) == {}

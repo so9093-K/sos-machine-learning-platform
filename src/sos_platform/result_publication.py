@@ -33,11 +33,13 @@ def publish_dataset(
         created_at=now(),
         owner_actor=row["owner_actor"],
         source_job_id=job_id,
+        column_metadata=json.dumps(publication["column_metadata"], ensure_ascii=False, sort_keys=True)
+        if publication.get("column_metadata") else None,
     )
     db.execute(
         text(
-            "INSERT INTO datasets(id,name,kind,location,version,created_at,owner_actor,source_job_id) "
-            "VALUES(:id,:name,:kind,:location,:version,:created_at,:owner_actor,:source_job_id)"
+            "INSERT INTO datasets(id,name,kind,location,version,created_at,owner_actor,source_job_id,column_metadata) "
+            "VALUES(:id,:name,:kind,:location,:version,:created_at,:owner_actor,:source_job_id,:column_metadata)"
         ),
         item,
     )

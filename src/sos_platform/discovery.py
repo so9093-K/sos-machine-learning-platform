@@ -19,6 +19,7 @@ from tempfile import TemporaryDirectory
 import duckdb
 from sqlalchemy import text
 
+from .feature_metadata import dataset_column_metadata, dataset_feature_metadata
 from .cache import cached_dataset_file
 from .errors import InvalidRequestError, PlatformError, RuntimeConfigurationError
 from .file_formats import create_duckdb_file_view, dataset_reader
@@ -320,12 +321,13 @@ def columns(store: Store, dataset: dict, search: str = "") -> dict:
     with source_connection(store, dataset) as conn:
         discovered = _columns(conn)
     query = search.casefold()
+    metadata = dataset_column_metadata(dataset)
     return {
         "dataset_id": dataset["id"],
         "version": dataset["version"],
         "total": len(discovered),
         "columns": [
-            {"name": c["name"], "dtype": c["dtype"]}
+            {"name": c["name"], "dtype": c["dtype"], **({"metadata": metadata[c["name"]]} if c["name"] in metadata else {})}
             for c in discovered
             if query in c["name"].casefold()
         ],
@@ -352,6 +354,7 @@ def overview(store: Store, dataset: dict) -> dict:
                 basis = "upload_validation"
     with source_connection(store, dataset) as conn:
         found = _columns(conn)
+    metadata = dataset_column_metadata(dataset)
     return {
         "dataset_id": dataset["id"],
         "version": dataset["version"],
@@ -359,7 +362,7 @@ def overview(store: Store, dataset: dict) -> dict:
         "row_count_basis": basis,
         "column_count": len(found),
         "size_bytes": size,
-        "columns": [{"name": c["name"], "dtype": c["dtype"]} for c in found],
+        "columns": [{"name": c["name"], "dtype": c["dtype"], **({"metadata": metadata[c["name"]]} if c["name"] in metadata else {})} for c in found],
     }
 
 
@@ -370,7 +373,8 @@ def preview(store: Store, dataset: dict, limit: int = 30) -> dict:
         schema = {c["name"]: c["dtype"] for c in _columns(conn)}
         raw = _records(conn.execute("SELECT * FROM source LIMIT ?", [limit]))
         rows = [{key: _json_value(value) for key, value in row.items()} for row in raw]
-    return {"schema": schema, "rows": rows, "returned_rows": len(rows)}
+    return {"schema": schema, "rows": rows, "returned_rows": len(rows),
+            "column_metadata": dataset_feature_metadata(dataset, list(schema))}
 
 
 def query_dataset(store: Store, dataset: dict, query) -> dict:
@@ -415,6 +419,7 @@ def query_dataset(store: Store, dataset: dict, query) -> dict:
             raise InvalidRequestError("조회 조건의 비교값이 컬럼 자료형과 맞지 않습니다.") from exc
     return {
         "schema": {name: available[name] for name in selected},
+        "column_metadata": dataset_feature_metadata(dataset, selected),
         "rows": [{key: _json_value(value) for key, value in row.items()} for row in raw],
         "returned_rows": len(raw),
     }

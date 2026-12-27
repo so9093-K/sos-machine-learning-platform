@@ -1,6 +1,10 @@
 """생산자가 명시한 입력 특성의 의미와 원본 단위. Topic이나 컬럼 이름으로 추정하지 않는다."""
 
-from typing import Annotated
+import json
+from typing import TYPE_CHECKING, Annotated
+
+if TYPE_CHECKING:
+    from .schemas import Transform
 
 from pydantic import BaseModel, ConfigDict, StringConstraints, TypeAdapter
 
@@ -48,19 +52,34 @@ def merge_feature_metadata(recorded: object, requested: object, features: list[s
     return result
 
 
-def dataset_feature_metadata(store, dataset: dict, features: list[str]) -> dict[str, dict]:
-    """직접 준비한 고정 원본의 의미만 사용한다. 변환 결과나 파일 이름에서 추정하지 않는다."""
-    if not dataset.get("source_job_id"):
+def dataset_column_metadata(dataset: dict) -> dict[str, dict]:
+    """Dataset 판본에 저장된 명시적 컬럼 의미. 원본 이름·주제·Job으로 추정하지 않는다."""
+    recorded = dataset.get("column_metadata")
+    if isinstance(recorded, str):
+        recorded = json.loads(recorded)
+    if recorded is None:
         return {}
-    from .cic_ids2017 import CIC_RECIPE_VERSION, CIC_SOURCE_ID, cic_feature_metadata
+    return feature_metadata(recorded, list(recorded))
 
-    origin = store.get_job(dataset["source_job_id"])
-    result = (origin or {}).get("result") or {}
-    source = result.get("public_source") or {}
-    if ((origin or {}).get("kind") == "public_import"
-            and (origin or {}).get("status") == "Succeeded"
-            and result.get("dataset_id") == dataset["id"]
-            and source.get("id") == CIC_SOURCE_ID
-            and source.get("recipe_version") == CIC_RECIPE_VERSION):
-        return cic_feature_metadata(features)
-    return {}
+
+def dataset_feature_metadata(dataset: dict, features: list[str]) -> dict[str, dict]:
+    """선택한 모델 입력의 기록된 의미만 반환한다."""
+    return {name: item for name, item in dataset_column_metadata(dataset).items() if name in features}
+
+
+def transformed_column_metadata(dataset: dict, spec: "Transform") -> dict[str, dict]:
+    """변환의 실제 컬럼 이름·의미 변화에 따라 다음 Dataset의 표현을 만든다."""
+    metadata = dataset_column_metadata(dataset)
+    for step in spec.steps:
+        if step.op == "select":
+            metadata = {name: item for name, item in metadata.items() if name in step.columns}
+        elif step.op == "rename" and step.column in metadata:
+            metadata[step.alias] = metadata.pop(step.column)
+        elif step.op in ("lag", "rolling_mean"):
+            # 파생 컬럼의 단위는 같지만 원본 특성의 이름·설명과는 다르다.
+            unit = metadata.get(step.column, {}).get("unit")
+            if unit:
+                metadata[step.alias or f"{step.column}_{step.op}"] = {"unit": unit}
+        elif step.op == "cast" and step.dtype not in ("Int64", "Float64", "String"):
+            metadata.pop(step.column, None)
+    return metadata

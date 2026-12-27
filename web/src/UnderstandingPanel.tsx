@@ -102,6 +102,7 @@ export function UnderstandingPanel({
     col.name.toLocaleLowerCase().includes(columnSearch.trim().toLocaleLowerCase()));
   const inspected = columns.find(col => col.name === selectedColumn);
   const inspectedSchema = overview?.columns.find(col => col.name === selectedColumn);
+  const metadata = new Map(overview?.columns.map(col=>[col.name,col.metadata]) ?? []);
   return <section className="dw-understanding" aria-label="데이터 개요 및 품질">
     <div className="dw-section-head">
       <div><h3>데이터 품질</h3><p className="muted">데이터 구조 및 컬럼별 특성</p></div>
@@ -149,8 +150,8 @@ export function UnderstandingPanel({
           const stats = profile ? columns.find(item => item.name === col.name) : null;
           return <tr key={col.name} data-selected={selectedColumn === col.name}>
             <td><button type="button" className="ghost dw-select-link" aria-pressed={selectedColumn === col.name}
-              onClick={() => setSelectedColumn(value => value === col.name ? "" : col.name)}>{col.name}</button></td>
-            <td>{formatDtype(col.dtype)}</td>
+              onClick={() => setSelectedColumn(value => value === col.name ? "" : col.name)} title={col.name}>{metadata.get(col.name)?.label ?? col.name}</button></td>
+            <td>{[formatDtype(col.dtype), metadata.get(col.name)?.unit].filter(Boolean).join(" · ")}</td>
             {stats && <><td>{stats.null_ratio === null ? "—" : <div className="dw-quality-rate"><span>{(stats.null_ratio * 100).toFixed(1)}%</span>
               <i aria-hidden="true"><b style={{width: Math.min(100,Math.max(0,stats.null_ratio*100))+"%"}} /></i></div>}</td>
               <td>{stats.distinct_exact ? "" : "≈ "}{stats.distinct_count.toLocaleString("ko-KR")}</td>
@@ -161,8 +162,11 @@ export function UnderstandingPanel({
       </div>
       {selectedColumn && <aside className="dw-inspector" aria-label="컬럼 품질 상세">
         <div className="dw-section-head"><h4>컬럼 상세</h4><button type="button" className="ghost" onClick={() => setSelectedColumn("")}>닫기</button></div>
-        <strong>{selectedColumn}</strong>
+        <strong>{inspectedSchema?.metadata?.label ?? selectedColumn}</strong>
+        {inspectedSchema?.metadata?.label && <small>{selectedColumn}</small>}
         <dl><div><dt>자료형</dt><dd>{formatDtype(inspected?.dtype ?? inspectedSchema?.dtype ?? "")}</dd></div>
+          {inspectedSchema?.metadata?.unit && <div><dt>원본 단위</dt><dd>{inspectedSchema.metadata.unit}</dd></div>}
+          {inspectedSchema?.metadata?.description && <div><dt>컬럼 설명</dt><dd>{inspectedSchema.metadata.description}</dd></div>}
           {inspected && <><div><dt>결측값</dt><dd>{inspected.null_count.toLocaleString("ko-KR")}</dd></div>
             <div><dt>NaN</dt><dd>{inspected.nan_count?.toLocaleString("ko-KR") ?? "—"}</dd></div>
             <div><dt>고유값</dt><dd>{inspected.distinct_exact ? "" : "≈ "}{inspected.distinct_count.toLocaleString("ko-KR")}</dd></div>

@@ -1545,6 +1545,11 @@ export interface components {
         };
         /** Body_upload_api_datasets_files_post */
         Body_upload_api_datasets_files_post: {
+            /**
+             * Column Metadata
+             * @description 선택적 컬럼 이름별 label·unit·description JSON
+             */
+            column_metadata?: string | null;
             /** File */
             file: string;
         };
@@ -1668,6 +1673,10 @@ export interface components {
         };
         /** DatasetPreviewOut */
         DatasetPreviewOut: {
+            /** Column Metadata */
+            column_metadata?: {
+                [key: string]: components["schemas"]["FeatureMetadata"];
+            } | null;
             model_input?: components["schemas"]["ModelInputReportOut"] | null;
             /** Returned Rows */
             returned_rows: number;
@@ -1744,6 +1753,7 @@ export interface components {
         DiscoveryColumnOut: {
             /** Dtype */
             dtype: string;
+            metadata?: components["schemas"]["FeatureMetadata"] | null;
             /** Name */
             name: string;
         };
@@ -1927,6 +1937,10 @@ export interface components {
         };
         /** FeaturePreviewOut */
         FeaturePreviewOut: {
+            /** Column Metadata */
+            column_metadata?: {
+                [key: string]: components["schemas"]["FeatureMetadata"];
+            } | null;
             /** Returned Rows */
             returned_rows: number;
             /** Rows */
@@ -2874,6 +2888,10 @@ export interface components {
          * @description 제한된 행 미리보기와 컬럼 타입.
          */
         PreviewOut: {
+            /** Column Metadata */
+            column_metadata?: {
+                [key: string]: components["schemas"]["FeatureMetadata"];
+            } | null;
             /** Returned Rows */
             returned_rows: number;
             /** Rows */

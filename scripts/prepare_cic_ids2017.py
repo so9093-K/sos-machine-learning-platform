@@ -16,7 +16,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from sos_platform.cic_ids2017 import CIC_FLOW_FEATURES, CIC_SOURCE_ID  # noqa: E402
+from sos_platform.cic_ids2017 import CIC_FLOW_FEATURES, CIC_SOURCE_ID, cic_feature_metadata  # noqa: E402
 from sos_platform.public_datasets import SOURCES, _sha256  # noqa: E402
 
 SOURCE = SOURCES[CIC_SOURCE_ID]
@@ -40,7 +40,9 @@ def main(argv: list[str] | None = None) -> None:
         for part in SOURCE.parts:
             path = Path(archive.extract(part.member, directory))
             name = output_name(part.id)
-            parts[part.id] = {"file": name, **SOURCE.prepare(path, part.role, args.output / name)}
+            prepared = SOURCE.prepare(path, part.role, args.output / name)
+            prepared.pop("column_metadata", None)
+            parts[part.id] = {"file": name, **prepared}
             path.unlink()
             print(f"{part.title}: {parts[part.id]['rows']}행 → {name}", flush=True)
     manifest = {
@@ -49,6 +51,7 @@ def main(argv: list[str] | None = None) -> None:
                    "recipe_version": SOURCE.recipe_version},
         "topic": SOURCE.topic,
         "features": list(CIC_FLOW_FEATURES),
+        "feature_metadata": cic_feature_metadata(list(CIC_FLOW_FEATURES)),
         "observation_time": "ts (원본 Timestamp를 UTC로 해석)",
         "label": "label = 1 if 원본 Label != BENIGN. Attempted 행은 제외.",
         "parts": parts,

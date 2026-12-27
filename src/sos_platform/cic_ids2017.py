@@ -229,6 +229,7 @@ def prepare_cic_part(source: Path, role: str, output: Path) -> dict:
     identity = materialize_observation_ids(prepared, output, column=_OBSERVATION_ID)
     return {
         "rows": sum(attacks.values()),
+        "column_metadata": cic_feature_metadata(list(CIC_FLOW_FEATURES)),
         "observation_context_columns": context,
         **identity,
         "attacks": attacks,
