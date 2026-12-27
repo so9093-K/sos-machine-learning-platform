@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import numpy as np
+import polars as pl
 
 from .datasets import pinned_scan_dataset
 from .errors import PlatformError
@@ -76,10 +77,8 @@ def training_matrix(
     if target_rows > capacity_rows:
         raise PlatformError("SOS-ML-TRAIN-CAPACITY")
     chunk_rows = max(1, min(8192, (matrix_byte_budget // 4) // (len(features) * 8)))
-    capacity = min(target_rows, chunk_rows)
-    selected = np.empty((capacity, len(features)), dtype=np.float64)
-    selected_priority = np.empty(capacity, dtype=np.uint64)
-    selected_rows = 0
+    selected = None
+    selected_priority = np.empty(0, dtype=np.uint64)
     source_rows = 0
     rng = np.random.default_rng(input_policy.seed)
 
@@ -104,41 +103,29 @@ def training_matrix(
         try:
             for frame in frames:
                 source_rows += frame.height
-                matrix = feature_matrix(frame, features, missing_policy=missing_policy)
+                # 원본 dtype의 행을 선택한다. 모델 입력 변환과 결측 처리는 최종 표본에만 적용한다.
                 priority = rng.integers(
                     0, np.iinfo(np.uint64).max, size=frame.height, dtype=np.uint64
                 )
-                incoming = min(frame.height, target_rows - selected_rows)
-                if incoming:
-                    needed = selected_rows + incoming
-                    if needed > capacity:
-                        capacity = min(target_rows, max(needed, capacity * 2))
-                        grown = np.empty((capacity, len(features)), dtype=np.float64)
-                        grown[:selected_rows] = selected[:selected_rows]
-                        selected = grown
-                        grown_priority = np.empty(capacity, dtype=np.uint64)
-                        grown_priority[:selected_rows] = selected_priority[:selected_rows]
-                        selected_priority = grown_priority
-                    selected[selected_rows:needed] = matrix[:incoming]
-                    selected_priority[selected_rows:needed] = priority[:incoming]
-                    selected_rows = needed
-                if selected_rows < target_rows or incoming == frame.height:
+                if selected is None:
+                    selected = frame.head(0)
+                capacity = target_rows - len(selected_priority)
+                if capacity > 0:
+                    incoming = min(capacity, frame.height)
+                    selected = pl.concat([selected, frame.head(incoming)])
+                    selected_priority = np.concatenate((selected_priority, priority[:incoming]))
+                    frame, priority = frame.slice(incoming), priority[incoming:]
+                if not len(priority):
                     continue
-                matrix = matrix[incoming:]
-                priority = priority[incoming:]
-                candidates = np.flatnonzero(priority < selected_priority[:selected_rows].max())
+                candidates = np.flatnonzero(priority < selected_priority.max())
                 if not candidates.size:
                     continue
-                combined_priority = np.concatenate((
-                    selected_priority[:selected_rows], priority[candidates]
-                ))
+                combined_priority = np.concatenate((selected_priority, priority[candidates]))
                 chosen = np.argpartition(combined_priority, target_rows - 1)[:target_rows]
-                keep = np.zeros(target_rows, dtype=bool)
-                keep[chosen[chosen < target_rows]] = True
-                dropped = np.flatnonzero(~keep)
+                kept = chosen[chosen < target_rows]
                 replacements = candidates[chosen[chosen >= target_rows] - target_rows]
-                selected[dropped] = matrix[replacements]
-                selected_priority[dropped] = priority[replacements]
+                selected = pl.concat([selected[kept], frame[replacements]], rechunk=True)
+                selected_priority = np.concatenate((selected_priority[kept], priority[replacements]))
         finally:
             # 선택·검증 오류가 발생해도 DuckDB 연결과 Attempt Spill을 즉시 닫는다.
             close_frames = getattr(frames, "close", None)
@@ -149,9 +136,10 @@ def training_matrix(
     if source_rows < target_rows:
         raise ValueError("Sample rows exceed Dataset row count")
 
-    # 학습 행렬은 Feature 순서로 정렬한다(입력 순서와 무관한 결과).
-    order = np.lexsort(selected[:selected_rows].T[::-1])
-    selected = np.ascontiguousarray(selected[order])
+    # 모델에 전달되는 최종 표본만 원래 dtype의 정밀도와 결측 정책을 검사한다.
+    matrix = feature_matrix(selected, features, missing_policy=missing_policy)
+    order = np.lexsort(matrix.T[::-1])
+    selected = np.ascontiguousarray(matrix[order])
     selection = {
         "source_rows": source_rows,
         "selected_rows": len(selected),

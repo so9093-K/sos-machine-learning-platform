@@ -1,6 +1,6 @@
 # 0024 — 모델 생산과 SOS 모델 연결의 책임 분리
 
-- 상태: **Accepted**
+- 상태: **Accepted** (결정 4·6의 학습 근거 및 검증 표본 필수 조건은 [0030](0030-model-connection-execution-contract.md)으로 대체)
 - 대체: [ADR 0016](0016-dagster-orchestration.md)의 SOS 제출·단계 Job 조합(결정 3·5·6), [ADR 0021](0021-analysis-topic-contract.md) 결정 2의 등록 Pipeline
 - 관련: [Architecture](../architecture.md), [Contracts](../contracts.md), [Workflows](../workflows.md)
 

@@ -354,7 +354,9 @@ def publish_explanation(
         "model_revision_id": publication["model_revision_id"],
         "row_index": publication.get("row_index"),
         "method": publication["method"],
-        "output": json.dumps(publication, allow_nan=False),
+        "output": json.dumps({key: value for key, value in publication.items() if key not in {
+            "scoring_result_id", "playground_job_id", "model_revision_id", "row_index", "method",
+        }}, allow_nan=False),
         "owner_actor": row["owner_actor"],
         "created_at": now(),
     }

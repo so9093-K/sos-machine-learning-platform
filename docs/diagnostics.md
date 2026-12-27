@@ -154,7 +154,7 @@ Worker의 `worker.staging.cleanup_failed`는 정리를 모두 시도한 뒤 실�
 #### 연결 오류별 대응
 
 - 연결 Job이 `SOS-ML-IMPORT-SOURCE-UNAVAILABLE`이면 MLflow 상태와 모델 이름·버전(READY)을 확인한다.
-- `SOS-ML-IMPORT-INVALID`면 패키지 파일·구조 또는 검증 점수 재현 실패이므로 생산 Pipeline의 패키지를 확인한다.
+- `SOS-ML-IMPORT-INVALID`면 패키지 파일·실행 계약 불일치이므로 생산 Pipeline의 패키지를 확인한다.
 - `SOS-ML-MODEL-RUNTIME-INCOMPATIBLE`이면 생산 환경의 Python minor·numpy·scikit-learn을 SOS와 맞춘다.
 
 <a name="wiki-tracking"></a>

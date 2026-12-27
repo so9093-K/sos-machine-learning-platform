@@ -155,7 +155,7 @@ DEFINITIONS = (
     spec(
         "SOS-ML-IMPORT-INVALID",
         "모델 패키지 검증 실패",
-        "MLflow 모델 버전의 sos_model.json·estimator.skops가 SOS 연결 계약과 다르거나, SOS Runtime에서 기록된 검증 점수를 재현하지 못했습니다. 생산 Pipeline의 모델 패키지를 확인하세요.",
+        "MLflow 모델 버전의 sos_model.json·estimator.skops가 SOS 실행 계약과 다릅니다. 생산 Pipeline의 모델 패키지를 확인하세요.",
         "validation",
     ),
     spec(

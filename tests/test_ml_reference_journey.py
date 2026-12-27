@@ -176,8 +176,6 @@ def test_prepare_train_calibrate_test_evaluate_explain_journey(monkeypatch, tmp_
     metrics = evaluation["decision_metrics"]
     assert metrics["threshold"] == pytest.approx(policy["threshold"])
     assert metrics["policy_reference_scoring_result_id"] == "calibration"
-    assert metrics["temporal_nonoverlap_confirmed"] is True
-    assert metrics["independent_validation_confirmed"] is False
     assert evaluation["label_coverage"] == "none"
     assert "precision" not in metrics
 

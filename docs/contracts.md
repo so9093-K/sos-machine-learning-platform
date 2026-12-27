@@ -144,7 +144,7 @@ Feast는 등록 Entity·Feature View·Feature Service와 Historical Retrieval의
 
 ### 5.2.1 학습 범위와 실행 자원
 
-학습에는 선택한 Train 구간 전체(`all`) 또는 지정한 수의 행(`sample`)을 사용한다. Worker의 메모리나 임시 디스크 예산을 초과하면 실패를 보고한다. 실행 환경에 맞춰 입력을 임의로 줄이지 않는다.
+학습에는 선택한 Train 구간 전체(`all`) 또는 지정한 수의 행(`sample`)을 사용한다. 표본 입력은 원본 자료형에서 선택한 실제 행에 모델의 정밀도·결측 처리 조건을 적용한다. Worker의 메모리나 임시 디스크 예산을 초과하면 실패를 보고한다. 실행 환경에 맞춰 입력을 임의로 줄이지 않는다.
 
 <a name="wiki-split"></a>
 <a name="시간-분할과-검증-근거"></a>
@@ -164,8 +164,8 @@ Feast는 등록 Entity·Feature View·Feature Service와 Historical Retrieval의
 ### 5.3.1 모델 출처와 연결
 
 - **출처:** Model Revision의 `source_kind`는 `sos_training`(SOS가 Dataset 판본으로 학습) 또는 `mlflow_registry`(외부 생산 Pipeline이 MLflow에 등록한 고정 버전을 연결)다. SOS 학습 판본은 학습 Dataset·판본을, 연결한 판본은 `source`(MLflow 모델·버전·Run, 생산 측 학습 근거)를 갖는다. `job_id`·`attempt_id`는 판본을 게시한 SOS Job(학습 또는 연결)이다.
-- **모델 패키지:** 연결 대상 버전의 아티팩트 위치에는 `sos_model.json`과 `estimator.skops`가 있어야 한다(`ml_model_package.py`). `sos_model.json`은 입력 Feature·자료형, 학습 중앙값 전처리, 매개변수, 학습 점수 요약·입력 분포, 선택적인 입력 의미·단위, 생산 시 확정한 출력 계약, 생산 Runtime(Python·numpy·scikit-learn·skops), 생산 측 학습 근거, 검증 표본(입력·점수)을 담는다.
-- **연결 검증:** 연결 Job은 버전이 READY인지, 패키지 구조·값 범위, 생산 Runtime 호환성, 허용 타입만 있는 skops 복원, 서명·매개변수 일치, 검증 표본 점수의 SOS Runtime 재현을 확인한 뒤에만 게시한다. 전처리는 역직렬화하지 않고 기록한 중앙값으로 다시 구성한다. 버전은 번호로 고정하며 SOS 모델 그룹(`sos-if-*`)의 버전은 연결하지 않는다.
+- **모델 패키지:** 연결 대상 버전의 아티팩트 위치에는 `sos_model.json`과 `estimator.skops`가 있어야 한다(`ml_model_package.py`). `sos_model.json`은 입력 Feature·자료형, 학습 중앙값 전처리, 매개변수, 생산 시 확정한 출력 계약, 생산 Runtime(Python·numpy·scikit-learn·skops)을 담는다. 학습 점수 요약·입력 분포·입력 의미 및 단위·생산 측 학습 기록은 선택 정보다.
+- **연결 검증:** 연결 Job은 버전이 READY인지, 패키지 구조·값 범위, 생산 Runtime 호환성, 허용 타입만 있는 skops 복원, 서명·매개변수 일치를 확인한 뒤 게시한다. 전처리는 역직렬화하지 않고 기록한 중앙값으로 다시 구성한다. 버전은 번호로 고정하며 SOS 모델 그룹(`sos-if-*`)의 버전은 연결하지 않는다.
 - **연결 후:** 아티팩트는 게시 Attempt의 SOS 저장 위치로 옮기고 판본은 소유자의 SOS 모델 그룹에 속한다. SOS 그룹 이름으로 MLflow에 등록 기록을 남기며(원본 모델·버전·Run은 `sos.source_*` 태그), 이 기록은 사용 조건이 아니다. 제공·Scoring·Playground·온라인 서빙·삭제는 SOS 학습 판본과 같다. 연결한 판본은 SOS 학습 Dataset이 없으므로 학습 시간 경계를 재사용하는 시간 구간 Scoring은 쓸 수 없다.
 
 #### 모델 그룹과 판본 수명주기

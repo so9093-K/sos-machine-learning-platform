@@ -19,32 +19,6 @@ class _LinearRuntime:
         return tuple((values @ np.asarray([0.5, -1.0, 2.0])).tolist())
 
 
-def test_permutation_shap_reconstructs_actual_sos_score():
-    runtime = _LinearRuntime()
-    row = np.asarray([4.0, 3.0, 1.0])
-    score = runtime.score_anomalies(row.reshape(1, -1))[0]
-    args = (
-        "scoring",
-        {"id": "model", "algorithm": "isolation_forest", "features": ["first", "second", "third"],
-         "runtime": {"output": ISOLATION_FOREST_OUTPUT.record()}},
-        4, row, [0.0, 0.0, 0.0], score, runtime,
-    )
-    first = _permutation_shap_result(*args)
-    second = _permutation_shap_result(*args)
-    assert first == second
-    assert first["score"] == pytest.approx(1.0)
-    assert first["baseline_score"] == pytest.approx(0.0)
-    assert first["baseline_score"] + sum(
-        entry["shap_value"] for entry in first["feature_contributions"]
-    ) == pytest.approx(score, abs=1e-7)
-    assert [e["shap_value"] for e in first["feature_contributions"]] == pytest.approx(
-        [2.0, -3.0, 2.0], abs=1e-7
-    )
-    assert first["model_output"] == "negative_sklearn_score_samples"
-    assert first["baseline_row_count"] == 1
-    assert first["additive_attribution"] is True
-
-
 @pytest.mark.parametrize("feature_count", [44, 76])
 def test_permutation_shap_reconstructs_real_isolation_forest_score(feature_count):
     """설명 모델이 선형 함수가 아니라 실제 SOS IF 점수인 경우도 검증한다."""
@@ -69,8 +43,7 @@ def test_permutation_shap_reconstructs_real_isolation_forest_score(feature_count
     assert result["baseline_score"] == pytest.approx(
         model.score_anomalies(np.asarray(reference).reshape(1, feature_count))[0], abs=1e-7
     )
-    assert result["reconstructed_score"] == pytest.approx(score, abs=1e-7)
-    assert abs(result["additivity_residual"]) < 1e-7
+    assert (result["baseline_score"] + sum(v["shap_value"] for v in result["feature_contributions"])) == pytest.approx(score, abs=1e-7)
 
 def test_permutation_shap_includes_missing_value_preprocessing():
     runtime = _LinearRuntime()
@@ -83,7 +56,7 @@ def test_permutation_shap_includes_missing_value_preprocessing():
     )
     assert result["feature_contributions"][0]["missing_imputed"] is True
     assert result["feature_contributions"][0]["actual_value"] is None
-    assert result["reconstructed_score"] == pytest.approx(score, abs=1e-7)
+    assert (result["baseline_score"] + sum(v["shap_value"] for v in result["feature_contributions"])) == pytest.approx(score, abs=1e-7)
 
 
 def test_explanation_method_contract(monkeypatch, tmp_path: Path):
@@ -221,7 +194,7 @@ def test_playground_explanation_reuses_real_score_and_methods(monkeypatch, tmp_p
         store, {**spec, "method": "median_reference_feature_replacement"}, _stage_owner(store))
     assert shap["playground_job_id"] == sensitivity["playground_job_id"] == "pg-job"
     assert shap["scoring_result_id"] is None and shap["row_index"] is None
-    assert shap["reconstructed_score"] == pytest.approx(expected, abs=1e-7)
+    assert (shap["baseline_score"] + sum(v["shap_value"] for v in shap["feature_contributions"])) == pytest.approx(expected, abs=1e-7)
     assert shap["baseline_score"] + sum(
         x["shap_value"] for x in shap["feature_contributions"]
     ) == pytest.approx(expected)

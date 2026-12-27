@@ -36,13 +36,10 @@ function ExplanationEvidence({ result }: { result: ExplanationResult }) {
   if (!supported) return <p role="alert">
     설명 방법 미지원 · 계산 결과와 설명 방법 확인
   </p>;
-  if (!result.output || typeof result.output !== "object" ||
-      result.method !== result.output.method) return <p role="alert">
-    설명 방법과 계산 결과 불일치
+  if (!result.output || typeof result.output !== "object") return <p role="alert">
+    설명 결과 없음
   </p>;
-  // 불변 Explanation 결과의 외부 식별자와 계산 근거 안의 식별자가 일치해야 한다.
-  if (!explanationSourceMatches(result) ||
-      result.output.model_revision_id !== result.model_revision_id) return <p role="alert">
+  if (!explanationSourceMatches(result)) return <p role="alert">
     설명 대상과 분석 결과 불일치
     다른 분석의 설명으로 표시하지 않습니다.
   </p>;

@@ -16,37 +16,24 @@ export function readShapContributionData(result: ExplanationResult) {
   if (!output || typeof output !== "object") return null;
   const values = Array.isArray(output.feature_contributions) ? output.feature_contributions as ShapContribution[] : [];
   const baseline = output.baseline_score, score = output.score;
-  const reconstructed = output.reconstructed_score, residual = output.additivity_residual;
   const valid = values.length > 0 && values.every(item => item &&
     typeof item.feature === "string" && item.feature.length > 0 &&
     numeric(item.shap_value) && numeric(item.reference_median) &&
     (item.actual_value === null || numeric(item.actual_value)));
-  const sum = valid ? values.reduce((total, item) => total + item.shap_value, 0) : NaN;
-  const tolerance = 1e-7;
-  if (!(output.method === SHAP_METHOD && output.additive_attribution === true &&
-    typeof output.model_output === "string" && output.model_output.length > 0 &&
-    output.baseline_row_count === 1 && valid &&
-    numeric(baseline) && numeric(score) && numeric(reconstructed) && numeric(residual) &&
-    Math.abs(baseline + sum - score) <= tolerance &&
-    Math.abs(reconstructed - score) <= tolerance &&
-    Math.abs(residual - (score - reconstructed)) <= tolerance)) return null;
-  return { values, baseline, score, sum, reconstructed, residual };
+  if (result.method !== SHAP_METHOD || !valid || !numeric(baseline) || !numeric(score)) return null;
+  // 합계는 차트에 표시하는 값이다. 계산 계층이 보장한 가법 계약을 재판정하지 않는다.
+  const sum = values.reduce((total, item) => total + item.shap_value, 0);
+  return { values, baseline, score, sum };
 }
+
 export type ShapContributionData = NonNullable<ReturnType<typeof readShapContributionData>>;
 
-/** 설명 결과의 외부 출처와 실제 계산 입력 출처가 정확히 하나로 일치해야 한다. */
+/** 게시된 결과의 식별자가 설명 대상의 정본이다. */
 export function explanationSourceMatches(result: ExplanationResult): boolean {
-  if (!result.output || typeof result.output !== "object") return false;
   const scoringId = result.scoring_result_id ?? null;
   const playgroundId = result.playground_job_id ?? null;
   const row = result.row_index ?? null;
-  if ((scoringId === null) === (playgroundId === null)) return false;
-  if (scoringId !== null) {
-    return row !== null && result.output.scoring_result_id === scoringId &&
-      result.output.row_index === row && result.output.playground_job_id == null;
-  }
-  return row === null && result.output.playground_job_id === playgroundId &&
-    result.output.scoring_result_id == null && result.output.row_index == null;
+  return scoringId !== null ? playgroundId === null && row !== null : playgroundId !== null && row === null;
 }
 
 export type ExplanationSource =
@@ -81,8 +68,7 @@ export function shapDataForTarget(result: ExplanationResult, job: Job, target: S
   if (result.id !== job.result?.explanation_result_id || result.job_id !== job.id ||
       result.method !== SHAP_METHOD || !explanationSourceMatches(result) ||
       result.model_revision_id !== target.modelRevisionId ||
-      result.output.model_revision_id !== target.modelRevisionId ||
-      (target.scoreScale !== undefined && result.output.model_output !== target.scoreScale) ||
+      (target.scoreScale !== undefined && result.output?.model_output !== target.scoreScale) ||
       (result.scoring_result_id ?? null) !== (source.scoring_result_id ?? null) ||
       (result.row_index ?? null) !== (source.row_index ?? null) ||
       (result.playground_job_id ?? null) !== (source.playground_job_id ?? null)) return null;

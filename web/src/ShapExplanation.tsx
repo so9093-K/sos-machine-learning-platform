@@ -23,7 +23,7 @@ export function ShapContributionChart({ result, presentation, valueLabel = "관�
   const parsed = readShapContributionData(result);
   const values = parsed?.values ?? [];
   const baseline = parsed?.baseline, score = parsed?.score;
-  const residual = parsed?.residual, shapSum = parsed?.sum ?? NaN;
+  const shapSum = parsed?.sum ?? NaN;
   const isValid = parsed !== null;
   // 선택 항목만 바뀌어도 ECharts를 재초기화하지 않도록 불변 설명 출력별로 차트 데이터를 보존한다.
   const { contributions, shown, rest, restSum } = useMemo(() => {
@@ -48,7 +48,7 @@ export function ShapContributionChart({ result, presentation, valueLabel = "관�
     !item.missing_imputed && numeric(item.actual_value) &&
     item.actual_value === item.reference_median);
   if (!isValid) {
-    return <p role="alert">SHAP 결과 불일치 · 결과 버전 확인 필요</p>;
+    return <p role="alert">SHAP 결과를 표시할 수 없습니다.</p>;
   }
   return <section aria-label="SHAP 모델 점수 기여도" className="shap-result">
     <p className="explanation-baseline">학습 중앙값 기준</p>
@@ -57,8 +57,7 @@ export function ShapContributionChart({ result, presentation, valueLabel = "관�
     {zeroContributions
       ? <div className="shap-zero" role="status">
           <strong>전체 특성 기여도 0</strong>
-          <p>기준 점수 <strong>{key(baseline)}</strong> · 실제 점수 <strong>{key(score)}</strong>:
-            허용 오차 내 일치</p>
+          <p>기준 점수 <strong>{key(baseline)}</strong> · 실제 점수 <strong>{key(score)}</strong></p>
           {sameAsMedianReference
             ? <p>전체 입력값과 학습 중앙값 일치</p>
             : <p>학습 중앙값과 다른 입력값 포함</p>}
@@ -110,7 +109,6 @@ export function ShapContributionChart({ result, presentation, valueLabel = "관�
             { label: "모델 점수 척도", value: String(output.model_output) },
             { label: "기준 배경", value: `합성 관측값 ${key(output.baseline_row_count)}개` },
           ]} />
-          <p className="hint">점수 합산 잔차: {key(residual)} · 기준 점수와 기여도 합의 재구성 오차</p>
         </section>
         <section aria-label="SHAP 재현 설정">
           <Heading>재현 설정</Heading>

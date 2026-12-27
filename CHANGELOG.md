@@ -26,7 +26,7 @@
 
 ### 모델 공급과 운영
 
-- 모델 생산(학습·평가·MLflow 등록)은 Dagster의 생산 Pipeline(`anomaly_production`, Run 설정 `topic`이 입력 Feature를 정함)이 SOS DB 접근 없이 직접 실행하고, SOS는 MLflow 고정 모델 버전을 다시 학습하지 않고 Model Revision으로 연결한다(`POST /api/ml/models/imports`, 진행 조회·취소는 공통 Job API). 연결은 모델 패키지(`sos_model.json`·`estimator.skops`)의 허용 타입 복원과 검증 점수 재현을 확인한 뒤 게시하며, Model Revision은 출처(`source_kind`·`source`)를 가진다. SOS Pipeline 제출 API·화면과 Workflow 제출 기록은 제거했다.
+- 모델 생산(학습·평가·MLflow 등록)은 Dagster의 생산 Pipeline(`anomaly_production`, Run 설정 `topic`이 입력 Feature를 정함)이 SOS DB 접근 없이 직접 실행하고, SOS는 MLflow 고정 모델 버전을 다시 학습하지 않고 Model Revision으로 연결한다(`POST /api/ml/models/imports`, 진행 조회·취소는 공통 Job API). 연결은 모델 패키지(`sos_model.json`·`estimator.skops`)의 허용 타입 복원과 실제 입력·출력·Runtime 계약을 확인한 뒤 게시하며 학습 통계와 생산 기록은 선택 정보다. Model Revision은 출처(`source_kind`·`source`)를 가진다. SOS Pipeline 제출 API·화면과 Workflow 제출 기록은 제거했다.
 - 공개 CIC-IDS2017 정정판(CNS2022)을 네트워크 흐름 주제의 학습 입력(정상만 있는 월요일)과 레이블 평가 Dataset(화~금, 효과 없이 끝난 공격 시도 제외)으로 준비하는 `scripts/prepare_cic_ids2017.py`를 제공한다. 원본은 저장소·이미지에 포함하지 않고 고정한 SHA-256으로 확인하며, 출처·인용·제외 행 수를 manifest에 남긴다.
 - 학습·모델 관리·Feature 정의 변경은 `kind: service` 전용 `automation` 역할과 관리자만 할 수 있다. `scripts/supply_model.py`는 MLflow 고정 버전 연결 또는 실제 Dataset 학습으로 판본 게시·제공·선택적 온라인 서빙을 연결하고 상태 파일로 중단 후 재개한다. 모델 체험과 Dataset 적용을 독립적으로 진입할 수 있다.
 - 모델 제공·설명 수정·중단을 명시적으로 관리하며, 제공 중단은 새 적용만 막고 기존 결과를 유지한다. 제공 중인 판본은 중단 후 삭제할 수 있다.
@@ -44,7 +44,7 @@
 - API 오류는 코드·재시도 정책·요청 ID를 포함한 구조화 응답으로 제공하며 웹 타입은 생성 OpenAPI를 사용한다.
 - **API 호환성 변경 — 모델 조회:** `GET /api/ml/models/{revision_id}`와 `GET /api/ml/offered-models`의 `items[].model`은 소유자·관리자가 아닌 소비자에게 `dataset_id`, `dataset_version`, `job_id`, `attempt_id`, `location`, `sha256`, `params`를 반환하지 않는다. 필드는 `null`이 아니라 응답에서 제거되며, `training_score_summary`는 빈 객체이고 Runtime도 공개 정보로 제한된다. 공개·전체 응답은 `creation_evidence_visible`로 구분하며, 필드 부재는 모델 오류나 기록 부재를 뜻하지 않는다. 소유자·관리자의 전체 응답은 유지한다.
 - **API 호환성 변경 — 모델 그룹·보관:** MLflow 기반 `/api/ml/registry/groups*`와 `/api/ml/registry/models`를 제거했다. 모델 그룹은 `/api/ml/model-groups`, 판본 보관·복원은 `PUT`·`DELETE /api/ml/models/{id}/archive`로 관리하며 모델 응답의 `archived_at`·`group_archived_at`이 보관 상태다. `registry_version`은 MLflow 등록 기록이며 사용 조건이 아니다.
-- **API 호환성 변경 — 설명 제출:** `POST /api/ml/explanations/jobs`는 계산 의미를 명확히 구별하기 위해 `method`를 필수 입력으로 받는다. SHAP과 Feature 치환 민감도는 명시적 선택으로 지원하며 기존 작업과 결과를 유지한다.
+- **API 호환성 변경 — 설명 제출:** `POST /api/ml/explanations/jobs`는 계산 의미를 명확히 구별하기 위해 `method`를 필수 입력으로 받는다. SHAP과 Feature 치환 민감도는 명시적 선택으로 지원한다. 새 설명 결과는 설명 대상·모델·방법을 응답 최상위 식별자로 제공하며, 계산 출력에 중복 저장하지 않는다. 평가 결과는 기준 산정 결과와의 관계를 제공하며 독립성 확인 상태를 별도 기록하지 않는다. 기존 작업과 결과는 유지한다.
 - **API 호환성 변경 — Job 조회·취소:** 기능별 Job 목록·상세·취소 경로(`/api/ml/{train,scoring,playground,policies,evaluations,explanations}/jobs`의 조회·`/{job_id}`·`/cancel`, `/api/ml/models/imports/{job_id}`, `/api/explorations/jobs`의 조회·상세·취소)를 제거했다. 공통 Job API를 사용하며 제출 경로와 Job 응답 필드는 같다.
 - 저장소 보존 상태 진단과 감사 조회를 운영 권한에 제공하며 객체를 자동 삭제하지 않는다.
 - `make up`으로 API·Worker·Web·Dagster·MLflow·Feast UI를 Docker Compose로 실행하고, Scalar API Reference를 외부 CDN 없이 제공한다. 루트 `.env`의 실행·탐색·캐시·업로드·객체 점검 설정을 필요한 API·Worker에 전달하며 호스트 Web도 같은 파일에서 포트를 읽는다. 설치별 제품 브랜드명과 인스턴스 표시명을 관리자 권한으로 설정한다.

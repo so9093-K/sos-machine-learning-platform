@@ -1,7 +1,7 @@
 """MLflow에 등록된 고정 모델 버전을 SOS Model Revision으로 연결한다. Worker 자식 프로세스에서 실행한다.
 
 생산 Pipeline이 학습·평가·등록한 모델 버전을 다시 학습하지 않는다. 모델 패키지 계약
-(`ml_model_package`)을 확인하고 SOS Runtime에서 같은 점수가 나는지 검증한 뒤, 아티팩트를 이
+(`ml_model_package`)과 Runtime 호환성을 확인한 뒤, 아티팩트를 이
 Attempt의 SOS 저장 위치로 옮겨 게시한다. 이후 제공·Scoring·온라인 추론은 SOS가 학습한 판본과 같은
 복원 경로를 쓴다.
 """
@@ -85,7 +85,8 @@ def import_registered_model(spec: dict, artifact: Path) -> dict:
                 "feature_dtypes": manifest["feature_dtypes"],
                 **({"feature_metadata": metadata} if metadata else {}),
                 "feature_reference_medians": manifest["preprocessing"]["medians"],
-                "feature_training_profile": manifest["feature_training_profile"],
+                **({"feature_training_profile": manifest["feature_training_profile"]}
+                   if "feature_training_profile" in manifest else {}),
                 "preprocessing_mode": PREPROCESSING_MODE,
                 "python": produced["python"],
                 "numpy": produced["numpy"],
@@ -106,7 +107,7 @@ def import_registered_model(spec: dict, artifact: Path) -> dict:
         **revision,
         "dataset_version": None,
         "params": manifest["params"],
-        "training_score_summary": manifest["training_score_summary"],
+        "training_score_summary": manifest.get("training_score_summary", {}),
         "source": {
             "mlflow_model": name,
             "mlflow_version": version,
@@ -114,6 +115,6 @@ def import_registered_model(spec: dict, artifact: Path) -> dict:
             "source_uri": entry.get("source") if isinstance(entry.get("source"), str) else None,
             "estimator_sha256": digest.hexdigest(),
             "manifest_sha256": hashlib.sha256(raw.getvalue()).hexdigest(),
-            "training": manifest["training"],
+            **({"training": manifest["training"]} if "training" in manifest else {}),
         },
     }
