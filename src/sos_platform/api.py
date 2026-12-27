@@ -81,7 +81,7 @@ OPENAPI_TAGS = [
     {"name": "Experiments", "description": "MLflow Experiment·Run 조회 및 외부 기록 상태"},
     {"name": "Training", "description": "독립 ML 학습과 Fork 제출. 진행 조회·취소는 Jobs"},
     {"name": "Models", "description": "SOS 모델 판본 조회·MLflow 모델 버전 연결·제공·보관·모델 그룹·삭제"},
-    {"name": "Analysis Topics", "description": "분석 주제의 분류·입력 의미·출력 계약"},
+    {"name": "Analysis Topics", "description": "분석 목적·분류 및 선택적인 기본 생산 예시"},
     {"name": "Scoring", "description": "학습된 모델을 이용한 독립 배치 점수화와 결과 조회"},
     {"name": "Serving", "description": "온라인 서빙 Endpoint의 배포·판본 전환과 동기 추론"},
     {"name": "Decision Policies", "description": "점수에 적용할 판정 기준의 생성·적용·조회"},

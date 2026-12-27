@@ -6,6 +6,7 @@
 
 from uuid import UUID
 
+from .iceberg_catalog import iceberg_catalog
 from .store import Store
 
 
@@ -34,8 +35,6 @@ def inspect_tag(table, *, name: str, snapshot_id: str) -> str:
 
 def ensure_tag(store: Store, *, dataset_id: str, location: str, snapshot_id: str) -> str:
     """보존 의도 기록 후 Tag를 생성·재확인한다. 실패 시 즉시 삭제하지 않는다."""
-    from .datasets import iceberg_catalog
-
     name = tag_name(dataset_id)
     store.begin_snapshot_retention(
         dataset_id=dataset_id,
@@ -44,7 +43,7 @@ def ensure_tag(store: Store, *, dataset_id: str, location: str, snapshot_id: str
         tag_name=name,
     )
     try:
-        catalog = iceberg_catalog(store)
+        catalog = iceberg_catalog(store.database_url)
         table = catalog.load_table(location)
         status = inspect_tag(table, name=name, snapshot_id=str(snapshot_id))
         if status == "missing":
@@ -68,11 +67,9 @@ def ensure_tag(store: Store, *, dataset_id: str, location: str, snapshot_id: str
 
 def snapshot_status(store: Store, dataset: dict, table=None) -> tuple[str, str]:
     """Catalog의 실상과 DB 보존 의도를 함께 검사한다."""
-    from .datasets import iceberg_catalog
-
     record = store.snapshot_retention(dataset["id"])
     try:
-        table = table or iceberg_catalog(store).load_table(dataset["location"])
+        table = table or iceberg_catalog(store.database_url).load_table(dataset["location"])
         if str(dataset["version"]) not in {str(s.snapshot_id) for s in table.snapshots()}:
             return "missing", "Dataset에 연결된 Snapshot이 없어 재현할 수 없습니다."
         if not record:

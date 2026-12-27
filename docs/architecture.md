@@ -61,7 +61,7 @@ SOS는 **Research Platform · ML Execution Platform · ML Service Platform**의 
 
 #### 저장소와 연산기
 
-현재 PostgreSQL은 Dataset·Job·Attempt 등 제어 메타데이터를, S3 호환 저장소는 데이터·결과 객체를, Iceberg Catalog는 테이블·Snapshot 상태를 담당한다.
+현재 PostgreSQL은 Dataset·Job·Attempt 등 제어 메타데이터를, S3 호환 저장소는 데이터·결과 객체를, Iceberg Catalog는 테이블·Snapshot 상태를 담당한다. Catalog 연결은 등록·읽기·Snapshot 보존 책임과 분리한다.
 
 이 저장소들은 하나의 원자적 트랜잭션을 공유하지 않는다. 객체 게시와 Snapshot 보존은 참조·의도·실제 외부 상태를 구별한다. 소유권 불명의 Iceberg 테이블은 읽기와 쓰기 권한을 혼동하지 않는다. 세부 보존·쓰기 규칙은 [Contracts](contracts.md)와 [ADR 0002](adr/0002-object-lifecycle.md)·[ADR 0008](adr/0008-iceberg-table-write-ownership.md)을 따른다.
 
@@ -69,4 +69,4 @@ SOS는 **Research Platform · ML Execution Platform · ML Service Platform**의 
 
 현재 모델 실행은 불변 판본의 저장 위치·해시 확인과 알고리즘별 복원을 분리한다. Isolation Forest는 전처리·적합·복원·실행 계약을 소유하고, 이상 점수 소비 경로는 공통 점수 계산 인터페이스를 사용한다.
 
-현재 서비스는 [Compose](../compose.yaml)로 로컬 실행한다. API·Worker·서빙·Web을 한 Compose 프로젝트에서 실행하는 것은 배포 방식이지 장기 아키텍처 정의가 아니다. 운영 절차는 [Getting Started](getting-started.md), 오류·복구는 [Diagnostics](diagnostics.md)를 따른다.
+현재 서비스는 [Compose](../compose.yaml)로 로컬 실행한다. API·Worker·서빙·Web을 한 Compose 프로젝트에서 실행하는 것은 배포 방식이지 장기 아키텍처 정의가 아니다. SOS와 Dagster는 하나의 고정 다중 아키텍처 Python 기반에서 각 실행 대상별 의존성 그룹을 구성한다. 실행 예산의 기본값은 Runtime이 정하고 Compose는 명시적 환경별 설정만 전달한다. 운영 절차는 [Getting Started](getting-started.md), 오류·복구는 [Diagnostics](diagnostics.md)를 따른다.

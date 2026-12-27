@@ -125,7 +125,7 @@ def inspect_page(
 
 def inspect_iceberg_references(store: Store, limit: int = 50) -> list[dict]:
     """참조된 Snapshot만 조회한다. 테이블 메타데이터나 파일을 변경하지 않는다."""
-    from .datasets import iceberg_catalog
+    from .iceberg_catalog import iceberg_catalog
     from .retention import snapshot_status
 
     with store.connection() as db:
@@ -150,7 +150,7 @@ def inspect_iceberg_references(store: Store, limit: int = 50) -> list[dict]:
     for row in rows:
         try:
             if catalog is None:
-                catalog = iceberg_catalog(store)
+                catalog = iceberg_catalog(store.database_url)
             if row["location"] not in table_cache:
                 table_cache[row["location"]] = catalog.load_table(row["location"])
             status, reason = snapshot_status(store, dict(row), table_cache[row["location"]])
@@ -172,7 +172,7 @@ def inspect_iceberg_references(store: Store, limit: int = 50) -> list[dict]:
     for item in orphaned:
         try:
             if catalog is None:
-                catalog = iceberg_catalog(store)
+                catalog = iceberg_catalog(store.database_url)
             if item["location"] not in table_cache:
                 table_cache[item["location"]] = catalog.load_table(item["location"])
             tag = inspect_tag(
