@@ -12,8 +12,10 @@
 .reuse-picker-tools form { flex:1; min-width:min(100%,220px); justify-content:flex-end; }
 .reuse-picker-tools input { width:min(100%,300px); min-width:0; }
 .reuse-candidates { min-height:80px; overflow:auto; display:grid; align-content:start; gap:6px; padding:2px; }
-.reuse-candidate { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,.9fr) auto; align-items:center; gap:16px; width:100%; text-align:left; background:var(--sos-field); color:var(--sos-text); border:1px solid var(--sos-border); border-radius:8px; padding:13px; }
-.reuse-candidate:hover,.reuse-candidate[aria-pressed="true"] { background:var(--sos-raised); border-color:var(--sos-accent); }
+.reuse-candidate { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,.9fr) auto; align-items:center; gap:16px; width:100%; }
+button.surface-button.reuse-candidate { background:var(--sos-field); }
+button.surface-button.reuse-candidate:hover { background:var(--sos-raised); border-color:var(--sos-accent); }
+button.surface-button.reuse-candidate[aria-pressed="true"] { background:var(--sos-accent-bg); }
 .reuse-candidate > span { display:grid; gap:4px; min-width:0; overflow-wrap:anywhere; }
 .reuse-candidate small,.reuse-selection span,.reuse-selection small { color:var(--sos-muted); font-size:var(--sos-caption-size); }
 .reuse-candidate svg { color:var(--sos-accent); }

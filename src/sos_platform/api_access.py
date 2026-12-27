@@ -5,7 +5,6 @@ import logging
 from fastapi import HTTPException
 
 from .errors import PlatformError
-from .model_use import DEFAULT_GROUP_TITLE
 from .observability import emit
 from .security import Actor, resource_allowed
 from .store import Store
@@ -91,10 +90,8 @@ class ResourceAccess:
         """조회 응답만 Actor에 맞게 투영한다. Worker·추론의 원본 판본은 변경하지 않는다."""
         visible = actor.privileged or model.get("owner_actor") == actor.id
         # 제공 이름은 공급자가 명시적으로 지정한다. 그룹 이름·설명은 소유자/관리자만 이용한다.
-        # 기본 그룹은 서로 다른 모델을 담을 수 있으므로 모델 이름으로 추정하지 않는다.
-        group_title = model.get("group_title")
-        if model.get("registry_key") == "default" and group_title == DEFAULT_GROUP_TITLE:
-            group_title = None
+        # 기본 그룹은 서로 다른 모델을 담을 수 있으므로 저장된 제목과 관계없이 모델 이름으로 추정하지 않는다.
+        group_title = None if model.get("registry_key") == "default" else model.get("group_title")
         display = {
             "display_name": model.get("offering_title") or (group_title if visible else None),
             "usage_description": model.get("offering_description") or
