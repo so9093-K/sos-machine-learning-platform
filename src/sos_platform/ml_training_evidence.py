@@ -25,7 +25,7 @@ def training_score_summary(
     """학습 입력 점수의 분포와 상위 5% 임계값.
 
     점수는 배치로 계산해 Stage의 점수 파일에 쓰고, 요약·임계값·Histogram은 그 파일에서 계산한다.
-    학습 행 수와 관계없이 점수를 메모리에 모으지 않으며 의미는 `evaluate_anomaly_scores`와 같다.
+    학습 행 수와 관계없이 점수를 메모리에 모으지 않으며 Dataset Scoring과 같은 집계 함수를 사용한다.
 
     Args:
         model: 학습한 모델 어댑터.

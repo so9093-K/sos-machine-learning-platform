@@ -11,7 +11,6 @@ import pytest
 from pydantic import ValidationError
 
 from sos_platform import ml_scoring
-from sos_platform.ml_anomaly import evaluate_anomaly_scores, quantile_threshold
 from sos_platform.ml_outputs import ISOLATION_FOREST_OUTPUT
 from sos_platform.schemas import MLScoringRequest
 from sos_platform.score_files import quantile_threshold_file, summarize_scores
@@ -355,8 +354,8 @@ def test_all_missing_nullable_integer_scoring_chunk_is_valid(scoring_env, monkey
     assert pl.read_parquet(tmp_path / "emptyints.parquet")["anomaly_score"].to_list() == [0.0, 0.0]
 
 
-def test_policy_reads_verified_scoring_file_with_in_memory_semantics(scoring_env, monkeypatch, tmp_path):
-    """Policy/Evaluation은 검증한 결과 파일을 순회·외부 정렬하며 메모리 계산과 같은 값을 낸다."""
+def test_policy_reads_verified_scoring_file(scoring_env, monkeypatch, tmp_path):
+    """Policy/Evaluation은 검증한 결과 파일을 순회·외부 정렬하며 전체 행의 점수를 집계한다."""
     import hashlib
     import shutil
 
@@ -385,13 +384,16 @@ def test_policy_reads_verified_scoring_file_with_in_memory_semantics(scoring_env
         "row_count": result["row_count"], "owner_actor": "researcher",
     }
     with ml_decision._verified_scoring(store, scoring, _stage_owner(store)) as (path, budget):
-        scores = pl.read_parquet(path)["anomaly_score"].to_list()
         threshold = quantile_threshold_file(path, 0.01, budget)
-        assert threshold == quantile_threshold(scores, 0.01)
-        assert summarize_scores(path, threshold=threshold) == evaluate_anomaly_scores(
-            scores, threshold=threshold
-        )
-    assert len(scores) == 20_021
+        # 0~20.020 사이의 20,021개 점수: 99% 위치는 19,819.8번째(0부터).
+        assert threshold == pytest.approx(19.8198)
+        summary = summarize_scores(path, threshold=threshold)
+        assert summary["score_count"] == 20_021
+        assert summary["score_min"] == 0.0
+        assert summary["score_max"] == pytest.approx(20.020)
+        assert summary["score_mean"] == pytest.approx(10.010)
+        assert summary["predicted_anomalies"] == 201
+        assert summary["alert_rate"] == pytest.approx(201 / 20_021)
     row = ml_decision._verified_scoring_row(store, scoring, 20_011, _stage_owner(store))
     assert row["row_index"] == 20_011
     assert row["features"]["count"] == pytest.approx(20_011.0)

@@ -3,8 +3,8 @@
 Scoring 결과·학습 점수·생산 Pipeline의 평가 점수는 모두 Parquet의 `anomaly_score`(선택적으로 `label`)
 열로 남긴다. 분포 요약과 임계값 판정은 배치를 한 번 순회하며 계산하고, 순서가 필요한 분위수 임계값과
 순위 지표(Average Precision·ROC-AUC)는 DuckDB 외부 정렬·집계 결과를 순회한다. 어느 계산도 전체 점수를
-메모리에 모으지 않으며, 결과의 의미는 메모리 내 함수(`ml_anomaly`)와 같다. 메모리·Stage로 수용할 수
-없을 때만 `SpillBudget`의 오류로 보고한다.
+메모리에 모으지 않으며, 점수 방향·임계값 보간·집계 의미는 `ml_anomaly`의 공통 계약을 따른다.
+메모리·Stage로 수용할 수 없을 때만 `SpillBudget`의 오류로 보고한다.
 """
 
 import math
@@ -66,9 +66,10 @@ def _finite(values: np.ndarray) -> np.ndarray:
 
 
 def summarize_scores(path: Path, *, threshold: float | None = None, labeled: bool = False) -> dict:
-    """`evaluate_anomaly_scores`와 같은 요약을 한 번의 배치 순회로 만든다.
+    """점수·판정·평가 요약을 한 번의 배치 순회로 만든다.
 
     평균은 모든 점수의 정확 합(fsum)이며, 레이블은 0/1만 허용한다.
+    레이블 없는 결과에는 감독 평가 지표를 만들지 않고, 정의할 수 없는 지표는 None으로 반환한다.
 
     Raises:
         ValueError: 점수가 없거나 유한하지 않거나, 레이블이 0/1이 아니거나, 임계값 없이 레이블 평가를 요청했다.
@@ -118,7 +119,7 @@ def summarize_scores(path: Path, *, threshold: float | None = None, labeled: boo
 def score_histogram_file(
     path: Path, *, low: float, high: float, expected_rows: int, bins: int = 32,
 ) -> dict:
-    """`score_histogram`과 같은 고정 폭 구간 빈도. 구간은 이미 계산한 최솟값·최댓값으로 정한다."""
+    """고정 폭 구간의 정확한 빈도. 구간은 이미 계산한 최솟값·최댓값으로 정한다."""
     edges = histogram_edges(low, high, bins=bins)
     counts = np.zeros(bins, dtype=np.int64)
     inspected = 0
@@ -142,7 +143,10 @@ def _readable(path: Path, budget: SpillBudget) -> list[Path]:
 
 
 def quantile_threshold_file(path: Path, alert_fraction: float, budget: SpillBudget) -> float:
-    """`quantile_threshold`와 같은 보간 임계값. 외부 정렬한 점수에서 필요한 두 순위만 읽는다."""
+    """보간 임계값을 산출한다. 외부 정렬한 점수에서 필요한 두 순위만 읽는다.
+
+    동점과 보간으로 실제 검토 비율은 목표 비율과 다를 수 있다.
+    """
     with pq.ParquetFile(path) as reader:
         count = reader.metadata.num_rows
     if not count:
