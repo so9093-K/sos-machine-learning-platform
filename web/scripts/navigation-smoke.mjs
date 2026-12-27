@@ -189,6 +189,13 @@ try {
   assert.equal(shiftDecimal("3", 6), "3000000");
   assert.equal(shiftDecimal("0x10", 3), "");
   assert.equal(shiftDecimal(shiftDecimal("9007199254740991", -3), 3), "9007199254740991");
+  // 분석 결과의 탐색 범위와 판정 기준의 목표 검토량은 같은 비율에서 같은 건수를 쓴다.
+  const { topFractionCount } = await vite.ssrLoadModule("/src/score-distribution.ts");
+  const { rankScopeCount } = await vite.ssrLoadModule("/src/ScoringRankScope.tsx");
+  assert.equal(topFractionCount(490765, 0.05), 24538);
+  assert.equal(rankScopeCount({ mode: "percent", value: 5 }, 490765), 24538);
+  assert.equal(topFractionCount(543490, 12 / 543490), 12);
+  assert.equal(topFractionCount(20, 0.01), 1);
 
   assert.notEqual(...formatFeaturePair("Bwd Bytes/Bulk Avg", 12345.6, 12345.7));
   const { createStep } = await vite.ssrLoadModule("/src/feature-utils.ts");

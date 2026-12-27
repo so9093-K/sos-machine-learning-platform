@@ -182,6 +182,8 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
     setBusy(null); setPendingJob(null);
     setFields(initial); setBaseline(initial); setInputName(label); setOrigin(source ?? null);
     setFocusFeature(undefined); setError(""); setNotice(""); setExplainId("");
+    // 새 입력값이 정해진 뒤 숫자 칸을 다시 만들어 표시 단위를 그 값에 맞춘다.
+    setRestoreSequence(value => value + 1);
     const saved = source?.originalScore != null ? {
       id: "source:" + source.id, label,
       modelRevisionId: model.id, features: asValues(source.fields), score: source.originalScore,

@@ -595,7 +595,7 @@ button.scoring-observation-choice { display:flex; gap:10px; justify-content:spac
 /* 관측값 목록은 사용자가 접어 상세 분석에 넓은 공간을 쓸 수 있다. */
 .scoring-observation-list-panel[hidden] { display:none; }
 .scoring-observation-list-title { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
-.scoring-observation-list-title button { font-size:12px; padding:4px 0; }
+.scoring-observation-list-title .ghost { font-size:12px; padding:4px 0; }
 .scoring-observation-workspace.list-collapsed { grid-template-columns:minmax(0,1fr); }
 .scoring-observation-compact-nav { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 14px;
   border:1px solid var(--sos-border); border-radius:12px; background:var(--sos-raised); }
@@ -1161,7 +1161,8 @@ input[type="range"]::-moz-range-thumb { width:12px; height:12px; border-radius:5
 .scoring-optional-settings[open] > summary { margin-bottom:10px; }
 .scoring-observation-options { display:grid; gap:6px; padding-bottom:12px; }
 .scoring-observation-options label { display:grid; gap:5px; }
-.scoring-observation-options button { justify-self:start; color:var(--sos-accent); padding:4px 0; }
+.scoring-observation-options button { justify-self:start; }
+.scoring-observation-options .ghost { color:var(--sos-accent); padding:4px 0; }
 
 .pg-compact-summary { display:none; justify-content:space-between; align-items:center; gap:8px; padding:8px 12px; background:var(--sos-panel); border-radius:9px; border:1px solid var(--sos-border); font-size:var(--sos-caption-size); color:var(--sos-muted); }
 .pg-compact-summary strong { color:var(--sos-text); margin-left:6px; font-size:var(--sos-value-size); font-variant-numeric:tabular-nums; }
