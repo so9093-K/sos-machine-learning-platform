@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from sos_platform.ml_capabilities import MAX_SHAP_FEATURES, ExplanationMethod, explanation_methods
 from sos_platform.ml_explanation import _permutation_shap_result, explain_scored_row
 from sos_platform.ml_outputs import ISOLATION_FOREST_OUTPUT
 from sos_platform.schemas import MLExplanationRequest
@@ -86,9 +87,11 @@ def test_permutation_shap_includes_missing_value_preprocessing():
 
 
 def test_explanation_method_contract(monkeypatch, tmp_path: Path):
-    assert MLExplanationRequest(scoring_result_id="s", row_index=0).method == (
-        "median_reference_feature_replacement"
-    )
+    with pytest.raises(ValueError):
+        MLExplanationRequest(scoring_result_id="s", row_index=0)
+    assert MLExplanationRequest(
+        scoring_result_id="s", row_index=0, method="median_reference_feature_replacement"
+    ).method == ExplanationMethod.MEDIAN_REPLACEMENT
     assert MLExplanationRequest(
         scoring_result_id="s", row_index=0, method="permutation_shap_median_v1"
     ).method == "permutation_shap_median_v1"
@@ -132,10 +135,39 @@ def test_explanation_method_contract(monkeypatch, tmp_path: Path):
     }
 
 
+def test_wide_scoring_retains_explicit_feature_replacement(monkeypatch, tmp_path):
+    """SHAP의 입력 한도를 넘은 기존 Scoring도 특성 치환 점수 차이를 계산한다."""
+    from sos_platform import ml_explanation
+    n_features = MAX_SHAP_FEATURES + 1
+    names = [f"x{i}" for i in range(n_features)]
+    model = {
+        "id": "wide", "features": names,
+        "runtime": {"feature_reference_medians": [0.0] * n_features,
+                    "output": ISOLATION_FOREST_OUTPUT.record()},
+    }
+    scoring = {"id": "s", "owner_actor": "owner", "model_revision_id": "wide", "score_summary": {}}
+    row = {"anomaly_score": float(n_features), "features": dict.fromkeys(names, 1.0)}
+    store = SimpleNamespace(get_scoring_result=lambda _: scoring,
+                            get_model_revision=lambda _: model, home=tmp_path)
+    runtime = SimpleNamespace(score_anomalies=lambda matrix: tuple(np.sum(matrix, axis=1)))
+    monkeypatch.setattr(ml_explanation, "_verified_scoring_row", lambda *_: row)
+    monkeypatch.setattr(ml_explanation, "load_model_revision", lambda *_: runtime)
+    assert explanation_methods(model) == [ExplanationMethod.MEDIAN_REPLACEMENT.value]
+    spec = {"scoring_result_id": "s", "source_owner_actor": "owner", "row_index": 0}
+    result = explain_scored_row(
+        store, {**spec, "method": ExplanationMethod.MEDIAN_REPLACEMENT.value}, _stage_owner(store),
+    )
+    assert result["score"] == n_features
+    assert len(result["feature_sensitivities"]) == n_features
+    assert result["feature_sensitivities"][0]["anomaly_score_delta"] == 1.0
+    with pytest.raises(ValueError, match="does not support"):
+        explain_scored_row(store, {**spec, "method": ExplanationMethod.SHAP.value}, _stage_owner(store))
+
+
 def test_explanation_request_requires_exactly_one_input_source():
     from pydantic import ValidationError
-    assert MLExplanationRequest(playground_job_id="job-1").row_index is None
-    assert MLExplanationRequest(scoring_result_id="scoring-1", row_index=0).playground_job_id is None
+    assert MLExplanationRequest(playground_job_id="job-1", method=ExplanationMethod.SHAP).row_index is None
+    assert MLExplanationRequest(scoring_result_id="scoring-1", row_index=0, method=ExplanationMethod.SHAP).playground_job_id is None
     for invalid in (
         {},
         {"scoring_result_id": "s"},
@@ -143,7 +175,7 @@ def test_explanation_request_requires_exactly_one_input_source():
         {"playground_job_id": "p", "scoring_result_id": "s", "row_index": 0},
     ):
         with pytest.raises(ValidationError):
-            MLExplanationRequest(**invalid)
+            MLExplanationRequest(**invalid, method=ExplanationMethod.SHAP)
 
 
 def test_playground_explanation_reuses_real_score_and_methods(monkeypatch, tmp_path):
@@ -266,6 +298,9 @@ def test_playground_explanation_api_checks_source_authority_and_status(tmp_path,
                "Idempotency-Key": "explain-test-id-1"}
     payload = {"playground_job_id": source["id"],
                "method": "permutation_shap_median_v1"}
+    assert client.post("/api/ml/explanations/jobs", json={"playground_job_id": source["id"]},
+                       headers=headers).status_code == 422
+    assert not calls
     response = client.post("/api/ml/explanations/jobs", json=payload, headers=headers)
     assert response.status_code == 202, response.text
     assert calls[-1]["dataset_id"] is None

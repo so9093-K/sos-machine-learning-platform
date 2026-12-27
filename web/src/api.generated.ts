@@ -587,7 +587,7 @@ export interface paths {
         put?: never;
         /**
          * 모델 설명 작업 제출
-         * @description Scoring 결과 행 또는 성공한 단일 입력 Job을 설명합니다. Feature 민감도와 SHAP은 실제 이상 사건의 인과 원인이 아닙니다.
+         * @description Scoring 결과 행 또는 성공한 단일 입력 Job을 지정한 방법으로 설명합니다. 치환 민감도와 SHAP은 서로 다른 계산이며 인과 원인이 아닙니다.
          */
         post: operations["create_explanation_job_api_ml_explanations_jobs_post"];
         delete?: never;
@@ -1771,6 +1771,12 @@ export interface components {
             /** Scoring Result Id */
             scoring_result_id: string;
         };
+        /**
+         * ExplanationMethod
+         * @description 새 설명 작업에서 명시적으로 선택할 계산 방법.
+         * @enum {string}
+         */
+        ExplanationMethod: "permutation_shap_median_v1" | "median_reference_feature_replacement";
         /** ExplanationResultOut */
         ExplanationResultOut: {
             /** Attempt Id */
@@ -2205,12 +2211,8 @@ export interface components {
          * @description Scoring 행 또는 완료된 Playground Job 하나만 설명 대상으로 지정한다.
          */
         MLExplanationRequest: {
-            /**
-             * Method
-             * @default median_reference_feature_replacement
-             * @enum {string}
-             */
-            method: "median_reference_feature_replacement" | "permutation_shap_median_v1";
+            /** @description 실제로 계산할 설명 방법. 의미가 달라 명시적으로 선택한다. */
+            method: components["schemas"]["ExplanationMethod"];
             /** Playground Job Id */
             playground_job_id?: string | null;
             /** Row Index */

@@ -5,7 +5,7 @@ import type { TaxonomyLinks } from "./ModelLabGuide";
 
 export type WorkspaceTab =
   | "overview" | "understanding" | "preview" | "profile" | "preparation"
-  | "learning" | "task" | "topic" | "ml" | "playground" | "scoring" | "policies" | "evaluations" | "explanations"
+  | "learning" | "task" | "topic" | "ml" | "playground" | "scoring" | "policies" | "evaluations"
   | "jobs" | "ml-jobs" | "serving" | "storage" | "audit";
 export type MLResourceKind = "model" | "scoring" | "policy" | "evaluation" | "explanation";
 export type ResourceRoute = { kind: MLResourceKind; id: string } | null;
@@ -33,7 +33,7 @@ const DATA_TABS: ReadonlyArray<WorkspaceTab> = ["understanding", "preparation", 
 const TAXONOMY_TABS: ReadonlyArray<WorkspaceTab> = ["learning", "task"];
 
 function isDecisionTab(tab: WorkspaceTab): boolean {
-  return tab === "policies" || tab === "evaluations" || tab === "explanations";
+  return tab === "policies" || tab === "evaluations";
 }
 
 function inputDatasetContext(params: URLSearchParams): MLNavigationContext {
@@ -108,7 +108,7 @@ const paths: Record<WorkspaceTab, string> = {
   learning: "/learning-types", task: "/tasks",
   topic: "/topics", ml: "/models", playground: "/playground",
   scoring: "/scoring", policies: "/policies",
-  evaluations: "/evaluations", explanations: "/explanations",
+  evaluations: "/evaluations",
   jobs: "/activity/jobs", "ml-jobs": "/activity/ml", serving: "/operations/serving", storage: "/operations/storage", audit: "/operations/audit",
 };
 const resourcePaths: Record<MLResourceKind, { base: string; tab: WorkspaceTab }> = {
@@ -116,7 +116,7 @@ const resourcePaths: Record<MLResourceKind, { base: string; tab: WorkspaceTab }>
   scoring: { base: "/scoring/results", tab: "scoring" },
   policy: { base: "/policies", tab: "policies" },
   evaluation: { base: "/evaluations", tab: "evaluations" },
-  explanation: { base: "/explanations", tab: "explanations" },
+  explanation: { base: "/explanations", tab: "scoring" },
 };
 export function resourcePath(kind: MLResourceKind, id: string, context: MLNavigationContext = {}): string {
   const path = `${resourcePaths[kind].base}/${encodeURIComponent(id)}`;
@@ -154,10 +154,6 @@ export function routeAt(pathname: string, search: string): WorkspaceRoute {
         catch { break; }
       }
     }
-  }
-  if (pathname === paths.explanations) {
-    const scoringId = new URLSearchParams(search).get("scoring");
-    return { tab: "scoring", resource: scoringId ? { kind: "scoring", id: scoringId } : null, context: {} };
   }
   if (pathname === paths.topic) return { tab: "ml", resource: null, context: inputDatasetContext(new URLSearchParams(search)) };
   const tab = (Object.keys(paths) as WorkspaceTab[]).find(key => paths[key] === pathname);
@@ -297,7 +293,7 @@ const modelTools: ReadonlyArray<NavItem> = [
   { tab: "evaluations", label: "평가" },
 ];
 export function isModelsArea(tab: WorkspaceTab): boolean {
-  return ["ml", "explanations", ...modelTools.map(item => item.tab)].includes(tab);
+  return ["ml", ...modelTools.map(item => item.tab)].includes(tab);
 }
 
 /** 모델 적용 이후의 결과 도구는 모델 활용 문맥 안에서 제공한다. */
@@ -310,7 +306,9 @@ export function ModelAreaNavigation({ active, context, resource, onNavigate, onO
 }) {
   const scoringId = resource?.kind === "scoring" ? resource.id : context.scoringId;
   const link = (item: NavItem, current: boolean) => <a key={item.tab}
-    href={item.tab === "scoring" && scoringId ? resourcePath("scoring", scoringId) : contextPath(item.tab, nextNavigationContext({ tab: active, resource, context }, item.tab))}
+    href={item.tab === "scoring" && scoringId ? resourcePath("scoring", scoringId)
+      : contextPath(item.tab, scoringId && isDecisionTab(item.tab) ? { scoringId }
+        : nextNavigationContext({ tab: active, resource, context }, item.tab))}
     aria-current={current ? "page" : undefined} className="model-area-link"
     onClick={event => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -321,7 +319,7 @@ export function ModelAreaNavigation({ active, context, resource, onNavigate, onO
   // 분석 전에는 결과 도구를 숨기고 결과 상세에서 해당 점수를 연결한다.
   if (active === "ml" || (active === "scoring" && !resource)) return null;
   return <nav className="model-area-navigation model-tools" aria-label="모델 적용과 결과 도구">
-    {modelTools.map(item => link(item, active === item.tab))}
+    {modelTools.map(item => link(item, active === item.tab && resource?.kind !== "explanation"))}
   </nav>;
 }
 
@@ -344,7 +342,7 @@ export function PlatformNavigation({ active, onNavigate, canInspectStorage, canV
   const isCurrent = (tab: WorkspaceTab) =>
     tab === "understanding" ? ["understanding", "preview", "profile"].includes(active)
       : tab === "ml" ? active === "ml" || (active === "playground" && !context.topicId)
-      : tab === "scoring" ? ["scoring", "policies", "evaluations", "explanations"].includes(active)
+      : tab === "scoring" ? ["scoring", "policies", "evaluations"].includes(active)
       : tab === "jobs" ? ["jobs", "ml-jobs"].includes(active) : active === tab;
   // 실행할 수 없는 기능의 메뉴는 표시하지 않는다. 서버 권한 검사는 별도로 유지된다.
   const visible = (item: NavItem) =>

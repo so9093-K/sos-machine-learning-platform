@@ -1,4 +1,4 @@
-"""Isolation Forest의 점수 민감도와 선택적 Permutation SHAP 설명.
+"""보존된 이상 점수에 대한 명시적 치환 민감도와 Permutation SHAP 설명.
 
 선택한 모델·Scoring의 실제 점수 함수를 설명하며 결과의 방법별 의미를 구별한다.
 """
@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .ml_capabilities import MAX_SHAP_FEATURES
+from .ml_capabilities import MAX_SHAP_FEATURES, ExplanationMethod, explanation_methods
 from .ml_decision import _verified_scoring_row
 from .ml_input import ordered_playground_input
 from .ml_outputs import ANOMALY_SCORE_V1, require_output_contract
@@ -29,41 +29,23 @@ def explain_scored_row(store, spec: dict, stage_owner: Path) -> dict:
     Raises:
         ValueError: 입력·판본·결과 불일치 또는 SHAP 설명 검증 실패.
     """
-    method = spec["method"]
-    if method not in ("median_reference_feature_replacement", "permutation_shap_median_v1"):
-        raise ValueError("Unsupported explanation method")
+    method = ExplanationMethod(spec["method"])
     if spec.get("playground_job_id"):
-        return explain_playground_job(store, spec)
+        return _explain_playground_job(store, spec, method)
     scoring = store.get_scoring_result(spec["scoring_result_id"])
     if scoring is None or scoring["owner_actor"] != spec["source_owner_actor"]:
         raise ValueError("Scoring Result is unavailable")
     model = store.get_model_revision(scoring["model_revision_id"])
     if model is None:
         raise ValueError("Model Revision is unavailable")
-    reference = model["runtime"].get("feature_reference_medians")
-    names = model["features"]
-    if not isinstance(reference, list) or len(reference) != len(names):
-        raise ValueError("Model training reference values are unavailable")
-    if any(not isinstance(x, (int, float)) or not math.isfinite(x) for x in reference):
-        raise ValueError("Model reference values are invalid")
     selected = spec["row_index"]
     item = _verified_scoring_row(store, scoring, selected, stage_owner)
     struct = item["features"]
-    original = np.asarray([struct[name] for name in names], dtype=np.float64)
-    model_runtime = load_model_revision(model, store.home / "cache")
-    saved_score = float(item["anomaly_score"])
-    recomputed = model_runtime.score_anomalies(original.reshape(1, -1))[0]
-    if not math.isclose(saved_score, recomputed, rel_tol=1e-9, abs_tol=1e-10):
-        raise ValueError("Scoring Result and model output disagree")
-    if method == "permutation_shap_median_v1":
-        result = _permutation_shap_result(
-            scoring["id"], model, selected, original, reference, saved_score, model_runtime
-        )
-    else:
-        result = _median_reference_result(
-            model, original, reference, saved_score, model_runtime,
-            scoring_result_id=scoring["id"], row_index=selected,
-        )
+    original = np.asarray([struct[name] for name in model["features"]], dtype=np.float64)
+    result = _calculate_explanation(
+        store, model, method, original, float(item["anomaly_score"]),
+        scoring_result_id=scoring["id"], row_index=selected,
+    )
     identity = scoring.get("score_summary", {}).get("observation_identity")
     if identity is not None:
         if (
@@ -82,6 +64,29 @@ def explain_scored_row(store, spec: dict, stage_owner: Path) -> dict:
     return result
 
 
+def _calculate_explanation(
+    store, model: dict, method: ExplanationMethod, original: np.ndarray, saved_score: float,
+    *, scoring_result_id: str | None = None, row_index: int | None = None,
+) -> dict:
+    """출처별로 읽은 불변 입력과 점수에서 같은 설명 계약을 실행한다."""
+    if method.value not in explanation_methods(model):
+        raise ValueError("Model revision does not support the selected explanation method")
+    reference = model["runtime"]["feature_reference_medians"]
+    model_runtime = load_model_revision(model, store.home / "cache")
+    recalculated = float(model_runtime.score_anomalies(original.reshape(1, -1))[0])
+    if not math.isclose(saved_score, recalculated, rel_tol=1e-9, abs_tol=1e-10):
+        raise ValueError("Stored score and model output disagree")
+    if method == ExplanationMethod.SHAP:
+        return _permutation_shap_result(
+            scoring_result_id, model, row_index, original, reference, saved_score, model_runtime,
+        )
+    if method == ExplanationMethod.MEDIAN_REPLACEMENT:
+        return _median_reference_result(
+            model, original, reference, saved_score, model_runtime,
+            scoring_result_id=scoring_result_id, row_index=row_index,
+        )
+    raise ValueError("Unsupported explanation method")
+
 
 def _median_reference_result(
     model: dict, original: np.ndarray, reference: list[float],
@@ -97,7 +102,7 @@ def _median_reference_result(
         "scoring_result_id": scoring_result_id,
         "model_revision_id": model["id"],
         "row_index": row_index,
-        "method": "median_reference_feature_replacement",
+        "method": ExplanationMethod.MEDIAN_REPLACEMENT.value,
         "score": saved_score,
         "feature_sensitivities": [
             {
@@ -115,7 +120,7 @@ def _median_reference_result(
     }
 
 
-def explain_playground_job(store, spec: dict) -> dict:
+def _explain_playground_job(store, spec: dict, method: ExplanationMethod) -> dict:
     """성공한 독립 점수화 Job의 불변 입력·실제 점수로 설명을 계산한다.
 
     화면의 편집값 대신 원본 Job을 다시 조회하며, 출처·모델·점수 일치성을 검증한다.
@@ -133,13 +138,6 @@ def explain_playground_job(store, spec: dict) -> dict:
         or model["lifecycle_state"] != "Active"
     ):
         raise ValueError("Playground explanation model is unavailable")
-    reference = model["runtime"].get("feature_reference_medians")
-    names = model["features"]
-    if not isinstance(reference, list) or len(reference) != len(names):
-        raise ValueError("Model training reference values are unavailable")
-    if any(not isinstance(x, (int, float)) or not math.isfinite(x) for x in reference):
-        raise ValueError("Model reference values are invalid")
-
     original = np.asarray(
         ordered_playground_input(model, source["spec"]["features"]), dtype=np.float64
     )
@@ -149,28 +147,13 @@ def explain_playground_job(store, spec: dict) -> dict:
         saved_result.get("model_revision_id") != model["id"]
         or saved_result.get("score_direction") != contract.score_direction
         or saved_result.get("score_scale") != contract.score_scale
-        or saved_result.get("feature_count") != len(names)
+        or saved_result.get("feature_count") != len(model["features"])
     ):
         raise ValueError("Playground score provenance and model revision disagree")
     score = saved_result.get("anomaly_score")
     if type(score) not in (int, float) or not math.isfinite(score):
         raise ValueError("Playground stored model score is unavailable")
-    model_runtime = load_model_revision(model, store.home / "cache")
-    recalculated = float(model_runtime.score_anomalies(original.reshape(1, -1))[0])
-    if not math.isclose(float(score), recalculated, rel_tol=1e-9, abs_tol=1e-10):
-        raise ValueError("Playground result and model output disagree")
-
-    method = spec["method"]
-    if method == "permutation_shap_median_v1":
-        result = _permutation_shap_result(
-            None, model, None, original, reference, float(score), model_runtime
-        )
-    elif method == "median_reference_feature_replacement":
-        result = _median_reference_result(
-            model, original, reference, float(score), model_runtime
-        )
-    else:
-        raise ValueError("Unsupported explanation method")
+    result = _calculate_explanation(store, model, method, original, float(score))
     return {**result, "playground_job_id": source["id"]}
 
 
@@ -214,7 +197,7 @@ def _permutation_shap_result(
         "scoring_result_id": scoring_result_id,
         "model_revision_id": model["id"],
         "row_index": row_index,
-        "method": "permutation_shap_median_v1",
+        "method": ExplanationMethod.SHAP.value,
         "score": saved_score,
         "baseline_score": baseline_score,
         "reconstructed_score": reconstructed_score,

@@ -1,7 +1,10 @@
 /** 저장된 설명의 대상과 SHAP 출력 계약. UI와 Job 전송에 의존하지 않는다. */
 import type { ExplanationResult, Job, ModelRevision } from "./types";
+import type { components } from "./api.generated";
 
-export const SHAP_METHOD = "permutation_shap_median_v1";
+type ExplanationMethod = components["schemas"]["ExplanationMethod"];
+export const SHAP_METHOD: ExplanationMethod = "permutation_shap_median_v1";
+export const MEDIAN_REPLACEMENT_METHOD: ExplanationMethod = "median_reference_feature_replacement";
 export type ShapContribution = { feature: string; shap_value: number; actual_value: number | null;
   reference_median: number; missing_imputed: boolean };
 

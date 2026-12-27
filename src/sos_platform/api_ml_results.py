@@ -243,7 +243,7 @@ def ml_results_router(store: Store, access: ResourceAccess) -> APIRouter:
         "/api/ml/explanations/jobs",
         tags=["Explanations"],
         summary="모델 설명 작업 제출",
-        description="Scoring 결과 행 또는 성공한 단일 입력 Job을 설명합니다. Feature 민감도와 SHAP은 실제 이상 사건의 인과 원인이 아닙니다.",
+        description="Scoring 결과 행 또는 성공한 단일 입력 Job을 지정한 방법으로 설명합니다. 치환 민감도와 SHAP은 서로 다른 계산이며 인과 원인이 아닙니다.",
         status_code=202,
         response_model=JobOut,
     )
@@ -279,7 +279,7 @@ def ml_results_router(store: Store, access: ResourceAccess) -> APIRouter:
             source_spec = {
                 "playground_job_id": source["id"],
                 "source_owner_actor": source["owner_actor"],
-                "method": body.method,
+                "method": body.method.value,
             }
         else:
             score = required_scoring_result(body.scoring_result_id, actor)
@@ -293,9 +293,9 @@ def ml_results_router(store: Store, access: ResourceAccess) -> APIRouter:
                 "scoring_result_id": score["id"],
                 "source_owner_actor": score["owner_actor"],
                 "row_index": body.row_index,
-                "method": body.method,
+                "method": body.method.value,
             }
-        if model is None or body.method not in explanation_methods(model):
+        if model is None or body.method.value not in explanation_methods(model):
             raise HTTPException(status_code=422, detail="이 모델 판본에서 지원하지 않는 설명 방법입니다.")
         access.require_submission_key(idempotency_key)
         return store.create_job(
