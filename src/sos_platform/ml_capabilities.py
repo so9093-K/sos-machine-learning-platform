@@ -2,12 +2,19 @@
 
 import math
 from collections.abc import Mapping
+from enum import StrEnum
 
 from .ml_input import MAX_PLAYGROUND_FEATURES, NUMERIC_DTYPE_NAMES
 from .ml_outputs import ANOMALY_SCORE_V1, revision_output_contract
 
-SENSITIVITY_METHOD = "median_reference_feature_replacement"
-SHAP_METHOD = "permutation_shap_median_v1"
+
+class ExplanationMethod(StrEnum):
+    """새 설명 작업에서 명시적으로 선택할 계산 방법."""
+
+    SHAP = "permutation_shap_median_v1"
+    MEDIAN_REPLACEMENT = "median_reference_feature_replacement"
+
+
 # 직접 입력의 지원 범위와 동일한 SHAP 입력 수를 지원한다. 실제 비용은 Worker 실행 예산으로 제어한다.
 MAX_SHAP_FEATURES = MAX_PLAYGROUND_FEATURES
 
@@ -42,7 +49,7 @@ def explanation_methods(model: Mapping) -> list[str]:
             or not isinstance(reference, list) or len(reference) != len(names)
             or not all(type(x) in (int, float) and math.isfinite(x) for x in reference)):
         return []
-    methods = [SENSITIVITY_METHOD]
-    if len(names) <= MAX_SHAP_FEATURES:
-        methods.append(SHAP_METHOD)
-    return methods
+    # SHAP은 가법 기여도, 치환 민감도는 한 특성의 실제 점수 변화다.
+    # 직접 입력 한도를 넘는 기존 Scoring 모델도 치환 설명을 요청할 수 있다.
+    methods = [ExplanationMethod.SHAP.value] if len(names) <= MAX_SHAP_FEATURES else []
+    return [*methods, ExplanationMethod.MEDIAN_REPLACEMENT.value]

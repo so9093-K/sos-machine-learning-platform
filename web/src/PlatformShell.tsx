@@ -21,7 +21,6 @@ const pageLabels: Record<WorkspaceTab, { title: string }> = {
   scoring: { title: "분석 결과" },
   policies: { title: "판정 기준" },
   evaluations: { title: "평가 결과" },
-  explanations: { title: "점수 설명" },
   jobs: { title: "작업 이력" },
   "ml-jobs": { title: "작업 이력" },
   serving: { title: "추론 서비스" },
@@ -66,7 +65,7 @@ export function PlatformShell({ actor, section, pageTitle, onNavigate, onSignOut
   useEffect(() => {
     document.title = `${title} · ${brandName}`;
   }, [section, title, brandName]);
-  return <div className={"shell" + (sidebarCollapsed ? " sidebar-collapsed" : "") + (section === "topic" || section === "playground" ? " experience-shell" : ["scoring", "policies", "evaluations", "explanations"].includes(section) ? " analysis-shell" : "")}>
+  return <div className={"shell" + (sidebarCollapsed ? " sidebar-collapsed" : "") + (section === "topic" || section === "playground" ? " experience-shell" : ["scoring", "policies", "evaluations"].includes(section) ? " analysis-shell" : "")}>
     <aside className="sidebar" id="workspace-sidebar">
       <div className="sidebar-top">
         <InstanceBrand canEdit={canConfigure} brandName={brandName}

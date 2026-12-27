@@ -12,10 +12,10 @@ import { PolicyRuleEditor, type PolicyMode } from "./PolicyRuleEditor";
 import { producedThreshold } from "./ModelCreationEvidence";
 import { readReusablePolicy, ReusablePolicyPicker, SelectedPolicyPreview } from "./ReusablePolicyPicker";
 
-export type DecisionView = "policy" | "evaluation" | "explanation";
+export type DecisionView = "policy" | "evaluation";
 type Props = {
   scoring: ScoringResult;
-  view: Exclude<DecisionView, "explanation">;
+  view: DecisionView;
   canRun: boolean;
   canCancel: boolean;
   initialFraction?: number; initialPolicyId?: string;

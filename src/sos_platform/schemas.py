@@ -17,7 +17,7 @@ from pydantic import (
 )
 
 from .analysis_topics import topic
-from .ml_capabilities import explanation_methods, playground_supported
+from .ml_capabilities import ExplanationMethod, explanation_methods, playground_supported
 from .ml_input import MAX_PLAYGROUND_FEATURES
 from .ml_outputs import revision_output_contract
 from .model_use import use_blocked
@@ -375,9 +375,7 @@ class MLExplanationRequest(BaseModel):
     scoring_result_id: str | None = None
     row_index: int | None = Field(default=None, strict=True, ge=0, le=2**63 - 1)
     playground_job_id: str | None = None
-    method: Literal[
-        "median_reference_feature_replacement", "permutation_shap_median_v1"
-    ] = "median_reference_feature_replacement"
+    method: ExplanationMethod = Field(description="실제로 계산할 설명 방법. 의미가 달라 명시적으로 선택한다.")
 
     @model_validator(mode="after")
     def validate_source(self):

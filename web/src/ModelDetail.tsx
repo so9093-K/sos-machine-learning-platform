@@ -5,6 +5,7 @@ import type { MLResourceKind } from "./PlatformNavigation";
 import { algorithmLabel, explanationMethodLabel, formatDtype, isAnomalyScoreOutput, modelLifecycleLabel, modelOutputLabel, modelOutputSummary, modelTitle, modelVersionLabel } from "./display-format";
 import { featureLabel, featureUnit, modelFeatureContext } from "./feature-presentation";
 import { belongsToTopic } from "./ModelLabTaxonomy";
+import { MEDIAN_REPLACEMENT_METHOD } from "./explanation-contract";
 import { analysisTopicGuide } from "./ModelLabGuide";
 import { modelCreatedLabel, ModelCreationEvidence } from "./ModelCreationEvidence";
 import { ModelEvaluationEvidence } from "./ModelEvaluationEvidence";
@@ -233,7 +234,7 @@ export function ModelDetail({ model, topics, offeringState, datasetName, canRun,
         </section>
         <InputSchema model={model} topicId={matchedTopic?.id} />
         {model.explanation_methods.length > 0 && <section className="md-surface"><h3>결과 해석</h3><ul className="md-methods">
-          {model.explanation_methods.map(method => <li key={method}>{explanationMethodLabel(method)}</li>)}</ul></section>}
+          {model.explanation_methods.map(method => <li key={method}>{explanationMethodLabel(method)}{method === MEDIAN_REPLACEMENT_METHOD ? " · API" : ""}</li>)}</ul></section>}
       </>}
       {view === "evaluation" && <>
         {published.length > 0 && <section className="md-surface">

@@ -1,5 +1,6 @@
 /** API 식별자·엔진 표기를 사용자 화면 표기와 분리한다. 원본 값은 title 등 기술 근거로 남긴다. */
 import type { ModelRevision } from "./types";
+import { MEDIAN_REPLACEMENT_METHOD, SHAP_METHOD } from "./explanation-contract";
 
 const jobStatusLabels: Record<string, string> = {
   Queued: "대기 중", Running: "진행 중", Succeeded: "완료", Failed: "실패", Cancelled: "취소됨",
@@ -91,8 +92,8 @@ export function modelLifecycleLabel(model: Pick<ModelRevision, "lifecycle_state"
 
 const algorithmLabels: Record<string, string> = { isolation_forest: "Isolation Forest" };
 const explanationMethodLabels: Record<string, string> = {
-  permutation_shap_median_v1: "특성별 점수 기여도 (SHAP)",
-  median_reference_feature_replacement: "특성 변경 민감도",
+  [SHAP_METHOD]: "특성별 점수 기여도 (SHAP)",
+  [MEDIAN_REPLACEMENT_METHOD]: "특성 치환 민감도",
 };
 const policyModeLabels: Record<string, string> = {
   fixed: "고정 임계값", quantile: "경보 비율 기준 분위수",

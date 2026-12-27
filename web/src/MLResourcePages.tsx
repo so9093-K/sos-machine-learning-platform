@@ -6,7 +6,7 @@ import { usePagedJobs, useDecisionJobs } from "./usePagedJobs";
 import { MLScoringPanel } from "./MLScoringPanel";
 import { ScoringObservationExplorer } from "./ScoringObservationExplorer";
 import { ShapContributionChart } from "./ShapExplanation";
-import { explanationSourceMatches, SHAP_METHOD } from "./explanation-contract";
+import { explanationSourceMatches, MEDIAN_REPLACEMENT_METHOD, SHAP_METHOD } from "./explanation-contract";
 import { SensitivityChart } from "./FeatureSensitivity";
 import { MLDecisionPanel, type DecisionView } from "./MLDecisionPanel";
 import { ModelAreaNavigation, type MLNavigationContext, type MLResourceKind, type WorkspaceTab } from "./PlatformNavigation";
@@ -28,9 +28,8 @@ import {
 
 type OpenResource = (kind: MLResourceKind, id: string) => void;
 const resultConfig = {
-  policy: { title: "판정 기준", api: "/api/ml/policies", field: "policy_revision_id" },
-  evaluation: { title: "평가", api: "/api/ml/evaluations", field: "evaluation_revision_id" },
-  explanation: { title: "설명", api: "/api/ml/explanations", field: "explanation_result_id" },
+  policy: { title: "판정 기준", field: "policy_revision_id" },
+  evaluation: { title: "평가", field: "evaluation_revision_id" },
 } as const;
 
 function amount(n: unknown): string {
@@ -65,7 +64,7 @@ function useDatasetName(id: string | null | undefined): string {
 /** 설명 방법별 출력 계약에 따라 동일한 결과 판본을 표시한다. */
 function ExplanationEvidence({ result }: { result: ExplanationResult }) {
   const supported = result.method === SHAP_METHOD ||
-    result.method === "median_reference_feature_replacement";
+    result.method === MEDIAN_REPLACEMENT_METHOD;
   if (!supported) return <p role="alert">
     설명 방법 미지원 · 계산 결과와 설명 방법 확인
   </p>;
@@ -79,7 +78,7 @@ function ExplanationEvidence({ result }: { result: ExplanationResult }) {
     설명 대상과 분석 결과 불일치
     다른 분석의 설명으로 표시하지 않습니다.
   </p>;
-  if (result.method === "median_reference_feature_replacement") {
+  if (result.method === MEDIAN_REPLACEMENT_METHOD) {
     const entries = result.output.feature_sensitivities;
     const valid = Array.isArray(entries) && entries.length > 0 && entries.every(item =>
       item && typeof item === "object" &&
@@ -155,8 +154,8 @@ export function MLResourceDetail({ kind, id, onNavigateResult, onOpenResource, o
   // 화면 제목은 셸이 보이므로 여기서는 생성 시각만 덧붙인다.
   return <section className={kind === "model" ? "ml-resource-detail md-resource" : "panel ml-resource-detail" + (kind === "scoring" ? " scoring-detail" : "")}>
     {scoringId && (kind === "evaluation" || kind === "policy" || kind === "explanation") &&
-      <ModelAreaNavigation active={kind === "evaluation" ? "evaluations" : kind === "policy" ? "policies" : "explanations"}
-        resource={{ kind: "scoring", id: scoringId }} context={{ scoringId }}
+      <ModelAreaNavigation active={kind === "evaluation" ? "evaluations" : kind === "policy" ? "policies" : "scoring"}
+        resource={{ kind, id }} context={{ scoringId }}
         onOpenScoring={id => onOpenResource("scoring", id)}
         onNavigate={tab => tab === "scoring" ? onOpenResource("scoring", scoringId) : onNavigateResult(tab, { scoringId })} />}
     {kind !== "model" && kind !== "scoring" && <p className="ml-resource-created">생성 {formatRecordedAt(data.created_at)}</p>}
@@ -231,7 +230,8 @@ export function MLResourceDetail({ kind, id, onNavigateResult, onOpenResource, o
           <Field label="방법">{explanationMethodLabel(r.method)}</Field>
           {r.scoring_result_id ? <Field label="출처"><ResourceLink label="점수 결과 상세"
             id={r.scoring_result_id} onOpen={() => onOpenResource("scoring", r.scoring_result_id!)} /></Field>
-            : <Field label="출처">단일 이상 점수 · {shortId(r.playground_job_id ?? "출처 없음")}</Field>}
+            : <Field label="출처">{r.playground_job_id ? <ResourceLink label="입력 실험 기록" id={r.playground_job_id}
+              onOpen={() => onNavigateResult("ml-jobs", { mlJobId: r.playground_job_id! })} /> : "출처 없음"}</Field>}
           <Field label="모델 버전"><ResourceLink label="모델 버전 상세" id={r.model_revision_id}
             onOpen={() => onOpenResource("model", r.model_revision_id)} /></Field>
           {r.row_index !== null && r.row_index !== undefined &&
@@ -390,7 +390,7 @@ export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets,
 /** Scoring Result를 직접 선택해 정책·평가·설명을 독립 실행한다. */
 export function DecisionWorkspace({ view, preferredScoringId, preferredFraction, preferredPolicyId, canRun, canCancel,
   onOpenResource, onScoringSelected, onNavigate, onEvaluatePolicy, datasets = [] }: {
-  view: Exclude<DecisionView, "explanation">; preferredScoringId: string; datasets?: Dataset[];
+  view: DecisionView; preferredScoringId: string; datasets?: Dataset[];
   preferredFraction?: number; preferredPolicyId?: string;
   onEvaluatePolicy: (scoringId:string,policyId?:string)=>void;
   canRun: boolean; canCancel: boolean; onOpenResource: OpenResource;
