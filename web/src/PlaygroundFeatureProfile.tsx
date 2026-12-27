@@ -3,7 +3,7 @@ import { ChevronDown, Pencil } from "lucide-react";
 import { featureLabel, formatFeaturePair, formatFeatureValue } from "./feature-presentation";
 import { featureRangePosition, featureRangeRelation, referenceMedian, trainingFeatureRanges, type TrainingFeatureRange } from "./feature-reference";
 import { FeatureRangePosition, FeatureContributionBar, ObservationFeatureComparison, type FeatureValues } from "./ObservationFeatureComparison";
-import type { ShapContributionData } from "./ShapExplanation";
+import type { ShapContributionData } from "./explanation-contract";
 import type { ModelRevision } from "./types";
 import "./playground-feature-profile.css";
 

@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Pencil } from "lucide-react";
 import { featureLabel, formatFeaturePair, formatFeatureValue, modelFeatureContext } from "./feature-presentation";
 import { changedFeatureNames, profileFeatureNames, trainingFeatureRanges, featureRangePosition, featureRangeRelation, referenceMedian, type TrainingFeatureRange } from "./feature-reference";
-import type { ShapContribution, ShapContributionData } from "./ShapExplanation";
+import type { ShapContribution, ShapContributionData } from "./explanation-contract";
 import type { ModelRevision } from "./types";
 import { scoreText } from "./ScoreDistribution";
 import "./observation-features.css";

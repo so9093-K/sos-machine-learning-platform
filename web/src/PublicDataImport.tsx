@@ -1,10 +1,10 @@
+import { isTerminalJobStatus, readJob } from "./job-client";
 import { useEffect, useRef, useState } from "react";
 import { formatError, request, submitJob } from "./api";
 import { jobStatusLabel } from "./display-format";
 import type { Dataset, Job, PublicSource } from "./types";
 
 type PartState = { job: Job | null; error: string };
-const TERMINAL = new Set(["Succeeded", "Failed", "Cancelled"]);
 
 const mebibytes = (size: number) => Math.round(size / (1024 * 1024));
 
@@ -47,12 +47,12 @@ export function PublicDataImport({ topicId, onImported }: {
     return () => { active = false; };
   }, [retry]);
   // 진행 중인 가져오기만 상태를 다시 확인한다. 완료되면 결과 Dataset을 한 번만 알린다.
-  const running = Object.entries(parts).filter(([, state]) => state.job && !TERMINAL.has(state.job.status));
+  const running = Object.entries(parts).filter(([, state]) => state.job && !isTerminalJobStatus(state.job.status));
   useEffect(() => {
     if (!running.length) return;
     const timer = window.setTimeout(() => {
       for (const [key, state] of running) {
-        void request<Job>(`/api/jobs/${encodeURIComponent(state.job!.id)}`)
+        void readJob(state.job!.id)
           .then(job => setParts(current => ({ ...current, [key]: { job, error: "" } })))
           .catch(cause => setParts(current => ({ ...current, [key]: { ...current[key], error: formatError(cause) } })));
       }
@@ -113,7 +113,7 @@ export function PublicDataImport({ topicId, onImported }: {
           const key = `${source.id}:${part.id}`;
           const state = parts[key];
           const job = state?.job ?? null;
-          const busy = Boolean(state && !state.error && (!job || !TERMINAL.has(job.status)));
+          const busy = Boolean(state && !state.error && (!job || !isTerminalJobStatus(job.status)));
           return <li key={part.id}>
             <div>
               <strong>{part.title}</strong>

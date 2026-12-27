@@ -6,6 +6,7 @@ import { usePagedJobs, useDecisionJobs } from "./usePagedJobs";
 import { MLScoringPanel } from "./MLScoringPanel";
 import { ScoringObservationExplorer } from "./ScoringObservationExplorer";
 import { ShapContributionChart } from "./ShapExplanation";
+import { explanationSourceMatches, SHAP_METHOD } from "./explanation-contract";
 import { SensitivityChart } from "./FeatureSensitivity";
 import { MLDecisionPanel, type DecisionView } from "./MLDecisionPanel";
 import { ModelAreaNavigation, type MLNavigationContext, type MLResourceKind, type WorkspaceTab } from "./PlatformNavigation";
@@ -61,23 +62,9 @@ function useDatasetName(id: string | null | undefined): string {
   return name?.id === id ? name.name : shortId(id);
 }
 
-/** 설명 결과의 외부 출처와 실제 계산 입력 출처가 정확히 하나로 일치해야 한다. */
-export function explanationSourceMatches(result: ExplanationResult): boolean {
-  const scoringId = result.scoring_result_id ?? null;
-  const playgroundId = result.playground_job_id ?? null;
-  const row = result.row_index ?? null;
-  if ((scoringId === null) === (playgroundId === null)) return false;
-  if (scoringId !== null) {
-    return row !== null && result.output.scoring_result_id === scoringId &&
-      result.output.row_index === row && result.output.playground_job_id == null;
-  }
-  return row === null && result.output.playground_job_id === playgroundId &&
-    result.output.scoring_result_id == null && result.output.row_index == null;
-}
-
 /** 설명 방법별 출력 계약에 따라 동일한 결과 판본을 표시한다. */
 function ExplanationEvidence({ result }: { result: ExplanationResult }) {
-  const supported = result.method === "permutation_shap_median_v1" ||
+  const supported = result.method === SHAP_METHOD ||
     result.method === "median_reference_feature_replacement";
   if (!supported) return <p role="alert">
     설명 방법 미지원 · 계산 결과와 설명 방법 확인
@@ -106,7 +93,7 @@ function ExplanationEvidence({ result }: { result: ExplanationResult }) {
       특성별 민감도 결과 확인 불가
     </p>;
   }
-  return result.method === "permutation_shap_median_v1"
+  return result.method === SHAP_METHOD
     ? <ShapContributionChart result={result} headingLevel={3} /> : <SensitivityChart result={result} headingLevel={3} />;
 }
 

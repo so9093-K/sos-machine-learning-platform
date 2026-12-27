@@ -1,4 +1,5 @@
 /** 한 모델의 입력을 탐색하고 실제 응답을 비교하는 작업 공간. */
+import { isTerminalJobStatus, readJob, cancelJob } from "./job-client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { RotateCcw, ArrowRight, Play, History, Check } from "lucide-react";
 import "./model-workbench.css";
@@ -13,8 +14,8 @@ import { profileFeatureNames } from "./feature-reference";
 import { usePlaygroundScoreReference } from "./usePlaygroundScoreReference";
 import { PlaygroundEmptyResult, PlaygroundResult, formatPlaygroundScore } from "./PlaygroundResult";
 import type { Job, ModelRevision, Prediction, ServingEndpoint } from "./types";
+import { SHAP_METHOD } from "./explanation-contract";
 
-const TERMINAL = new Set(["Succeeded", "Failed", "Cancelled"]);
 type Purpose = "run" | "live" | "save" | "explain";
 type SourceKind = "observation" | "reference" | "manual";
 
@@ -101,7 +102,7 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
   const invalid = model.features.filter((name, index) => !playgroundFieldValid(fields[name] ?? "", dtypes[index] ?? ""));
   const changed = playgroundChangedFeatures(fields, baseline, model.features);
   const fast = Boolean(canInfer && endpoint?.ready && endpoint.active_model_revision_id === model.id);
-  const explanationAvailable = model.explanation_methods.includes("permutation_shap_median_v1");
+  const explanationAvailable = model.explanation_methods.includes(SHAP_METHOD);
   const editing = current && !playgroundInputMatchesResult(fields, current.features, model.features);
   const referenceInput = !origin && !!reference && playgroundChangedFeatures(baseline, reference, model.features).length === 0;
   const sourceKind: SourceKind = origin ? "observation" : referenceInput ? "reference" : "manual";
@@ -135,11 +136,11 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
     if (signal.aborted) throw new Error("작업을 떠났습니다.");
     setPendingJob(job);
     let failures = 0;
-    while (!TERMINAL.has(job.status)) {
+    while (!isTerminalJobStatus(job.status)) {
       await new Promise(resolve => setTimeout(resolve, 700));
       if (signal.aborted) throw new Error("작업을 떠났습니다.");
       try {
-        job = await request<Job>("/api/jobs/" + encodeURIComponent(job.id), { signal });
+        job = await readJob(job.id, signal);
       } catch (cause) {
         if (signal.aborted) throw cause;
         if (++failures >= 3) throw new Error("연결이 끊겼습니다. 제출한 계산은 작업 이력에서 다시 확인할 수 있습니다.");
@@ -222,7 +223,7 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
     if (!pendingJob || cancelBusy) return;
     setCancelBusy(true);
     try {
-      setPendingJob(await request<Job>("/api/jobs/" + encodeURIComponent(pendingJob.id) + "/cancel", { method: "POST" }));
+      setPendingJob(await cancelJob(pendingJob.id));
       setNotice("계산 취소를 요청했습니다.");
     } catch (cause) { setError(formatError(cause)); }
     finally { setCancelBusy(false); }
@@ -301,7 +302,7 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
           {!current.job && <button type="button" className="secondary" disabled={!!busy} title="실험 입력 및 결과 저장" onClick={() => void execute("save")}>실험 저장</button>}
           {current.job && <span className="muted pg-saved"><Check size={14} aria-hidden="true" /> 저장됨</span>}
         </div>}
-        {pendingJob && canCancel && !TERMINAL.has(pendingJob.status) && <button type="button" className="ghost" disabled={cancelBusy || pendingJob.cancel_requested}
+        {pendingJob && canCancel && !isTerminalJobStatus(pendingJob.status) && <button type="button" className="ghost" disabled={cancelBusy || pendingJob.cancel_requested}
           onClick={() => void cancel()}>계산 취소</button>}
         {notice && <p role="status" className="hint">{notice}</p>}
         {error && <p role="alert" className="pg-error">{error}</p>}

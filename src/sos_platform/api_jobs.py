@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from .api_access import ResourceAccess
 from .errors import PlatformError
 from .pagination import decode_cursor, page_from_rows
-from .schemas import ExplorationJobRequest, JobKind, JobOut, JobPageOut, WorkRequest
+from .schemas import ExplorationJobRequest, JobKind, JobOut, JobPageOut, JobStatus, WorkRequest
 from .security import Actor, require
 from .store import Store
 from .store_jobs import FeatureRetirementCancellationConflict, IcebergCancellationConflict
@@ -31,7 +31,9 @@ def job_router(store: Store, access: ResourceAccess) -> APIRouter:
         description="모든 종류의 Job을 최신순으로 조회합니다. `kind`를 반복 지정하면 그 종류만, "
         "`model_revision_id`를 지정하면 제출 명세에 그 모델 판본 ID를 직접 지정한 Job(Scoring·단일 입력 "
         "점수 계산)만 조회합니다. 다른 결과를 거쳐 모델을 간접 참조하는 Job은 포함하지 않습니다. "
-        "`scoring_result_id`는 제출 명세가 직접 참조하는 점수 결과의 Job만 조회합니다.",
+        "`scoring_result_id`는 제출 명세가 직접 참조하는 점수 결과의 Job만 조회합니다. "
+        "`row_index`·`playground_job_id`·`explanation_method`는 설명 Job의 대상 및 방법을 조회하며, "
+        "`status`를 반복 지정하면 해당 상태의 Job만 반환합니다.",
         response_model=JobPageOut,
     )
     def list_jobs(
@@ -40,8 +42,16 @@ def job_router(store: Store, access: ResourceAccess) -> APIRouter:
         kind: list[JobKind] | None = KIND_FILTER,
         model_revision_id: str | None = Query(default=None, min_length=36, max_length=36),
         scoring_result_id: str | None = Query(default=None, min_length=36, max_length=36),
+        row_index: int | None = Query(default=None, ge=0, le=2**63 - 1),
+        playground_job_id: str | None = Query(default=None, min_length=36, max_length=36),
+        explanation_method: str | None = Query(default=None, min_length=1, max_length=128),
+        status: list[JobStatus] | None = Query(default=None),
         actor: Actor = READ_JOB_DEP,
     ):
+        if row_index is not None and scoring_result_id is None:
+            raise HTTPException(status_code=422, detail="설명 행 조회에는 점수 결과 ID가 필요합니다.")
+        if playground_job_id is not None and scoring_result_id is not None:
+            raise HTTPException(status_code=422, detail="설명 대상은 점수 결과 또는 단일 입력 Job 중 하나입니다.")
         rows = store.jobs(
             limit=limit + 1,
             before=decode_cursor(cursor, "Job"),
@@ -49,6 +59,10 @@ def job_router(store: Store, access: ResourceAccess) -> APIRouter:
             kinds=kind,
             model_revision_id=model_revision_id,
             scoring_result_id=scoring_result_id,
+            row_index=row_index,
+            playground_job_id=playground_job_id,
+            explanation_method=explanation_method,
+            statuses=status,
         )
         return page_from_rows(rows, limit)
 

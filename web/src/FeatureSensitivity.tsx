@@ -1,9 +1,16 @@
 import { CHART_COLORS, DataChart } from "./DataChart";
 import { FeatureResultDetails } from "./FeatureResultDetails";
 import { featureLabel } from "./feature-presentation";
-import { escapeShapTooltipText } from "./ShapExplanation";
 import type { ExplanationResult } from "./types";
 const numeric = (value: unknown): number | null => typeof value === "number" && Number.isFinite(value) ? value : null;
+
+/** ECharts 기본 HTML 툴팁에 Dataset/모델 Feature 이름을 직접 삽입하지 않는다. */
+export function escapeSensitivityTooltipText(text: string): string {
+  const entities: Record<string, string> = {
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  };
+  return text.replace(/[&<>"']/g, char => entities[char]);
+}
 
 const formatSensitivityValue = (value: number) =>
   value !== 0 && Math.abs(value) < 1e-8 ? value.toExponential(3)
@@ -26,7 +33,7 @@ export function SensitivityChart({ result, headingLevel = 6 }: {
     aria: { enabled: true },
     tooltip: { trigger: "axis", formatter: (params: Array<{ dataIndex: number }>) => {
       const item = shown[params[0]?.dataIndex ?? -1];
-      return item ? `${escapeShapTooltipText(featureLabel(String(item.feature)))}<br/>점수 차이 ${formatSensitivityValue(Number(item.anomaly_score_delta))}` : "";
+      return item ? `${escapeSensitivityTooltipText(featureLabel(String(item.feature)))}<br/>점수 차이 ${formatSensitivityValue(Number(item.anomaly_score_delta))}` : "";
     } },
     grid: { left: 210, right: 35, top: 18, bottom: 40 },
     xAxis: { type: "value" as const, name: "점수 차이", nameLocation: "middle" as const, nameGap: 28,

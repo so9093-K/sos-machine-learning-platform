@@ -1,3 +1,4 @@
+import { readJob } from "./job-client";
 import { featureLabel, formatFeatureValue, modelFeatureContext } from "./feature-presentation";
 import { useEffect, useState } from "react";
 import { Database, History, ChartNoAxesCombined } from "lucide-react";
@@ -8,13 +9,13 @@ import { observationInputForPlayground, scoringReferenceFor, type ObservationExp
 import { formatRecordedAt } from "./display-format";
 import { checkModelDatasetInput, ModelDatasetCompatibility } from "./ModelDatasetCompatibility";
 import { schemaColumns } from "./ModelInputPreparation";
-import type { Dataset, Job, JobSummary, JobPage, ModelRevision, Preview, ScoringObservations, ScoringResult } from "./types";
+import type { Dataset, JobSummary, JobPage, ModelRevision, Preview, ScoringObservations, ScoringResult } from "./types";
 
 /** 저장 실험을 URL과 입력 선택기 양쪽에서 동일한 계약으로 복원한다. */
 export async function loadPlaygroundExperiment(model: ModelRevision, jobId: string): Promise<ObservationExperiment> {
-  const detail = await request<Job>("/api/jobs/" + encodeURIComponent(jobId));
+  const detail = await readJob(jobId);
   const score = detail.result?.anomaly_score;
-  if (detail.id !== jobId || detail.kind !== "ml_playground" || detail.status !== "Succeeded" ||
+  if (detail.kind !== "ml_playground" || detail.status !== "Succeeded" ||
       detail.spec.model_revision_id !== model.id || typeof score !== "number" || !Number.isFinite(score))
     throw new Error("이 모델의 완료된 입력을 확인하지 못했습니다.");
   const values = detail.spec.features;
@@ -34,7 +35,7 @@ function useCompletedJobs(modelId: string, kind: JobKind, enabled: boolean) {
   const [more, setMore] = useState(false);
   const [retry, setRetry] = useState(0);
   const key = modelId + ":" + kind;
-  const path = "/api/jobs?kind=" + kind + "&model_revision_id=" + encodeURIComponent(modelId) + "&limit=20";
+  const path = "/api/jobs?kind=" + kind + "&model_revision_id=" + encodeURIComponent(modelId) + "&status=Succeeded&limit=20";
   useEffect(() => {
     if (!enabled) return;
     let active = true;
@@ -57,7 +58,7 @@ function useCompletedJobs(modelId: string, kind: JobKind, enabled: boolean) {
     } catch (cause) { setState(previous => previous.key === key ? { ...previous, error: formatError(cause) } : previous); }
     finally { setMore(false); }
   }
-  return { items: current?.page?.items.filter(item => item.status === "Succeeded") ?? [],
+  return { items: current?.page?.items ?? [],
     loading: enabled && (!current || (!current.page && !current.error)), error: current?.error ?? "",
     reload: () => setRetry(value => value + 1), cursor: current?.page?.next_cursor, loadMore, more };
 }

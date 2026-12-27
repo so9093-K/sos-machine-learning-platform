@@ -1,51 +1,12 @@
-/** 기존 독립 설명 Job을 SHAP 방법으로 요청하고 해당 결과를 탐구한다. */
+/** 저장된 SHAP 설명 결과를 표시한다. 실행과 조회는 별도 훅에서 담당한다. */
 import { featureLabel, formatFeatureValue } from "./feature-presentation";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { FeatureResultDetails } from "./FeatureResultDetails";
 import { EvidenceFacts } from "./EvidenceFacts";
-
-
-import { formatError, request, submitJob } from "./api";
-import type { MLResourceKind } from "./PlatformNavigation";
-import type { ExplanationResult, Job, JobPage } from "./types";
-
-/** ECharts 기본 HTML 툴팁에 Dataset/모델 Feature 이름을 직접 삽입하지 않는다. */
-export function escapeShapTooltipText(text: string): string {
-  const entities: Record<string, string> = {
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-  };
-  return text.replace(/[&<>"']/g, char => entities[char]);
-}
-
-const METHOD = "permutation_shap_median_v1";
-const terminal = new Set(["Succeeded", "Failed", "Cancelled"]);
-export type ShapContribution = { feature: string; shap_value: number; actual_value: number | null;
-  reference_median: number; missing_imputed: boolean };
+import type { ExplanationResult } from "./types";
+import { readShapContributionData } from "./explanation-contract";
 
 const numeric = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
-
-/** 동일한 불변 설명 출력을 조사 화면과 Playground가 같은 기준으로 읽는다. */
-export function readShapContributionData(result: ExplanationResult) {
-  const output = result.output;
-  const values = Array.isArray(output.feature_contributions) ? output.feature_contributions as ShapContribution[] : [];
-  const baseline = output.baseline_score, score = output.score;
-  const reconstructed = output.reconstructed_score, residual = output.additivity_residual;
-  const valid = values.length > 0 && values.every(item => item &&
-    typeof item.feature === "string" && item.feature.length > 0 &&
-    numeric(item.shap_value) && numeric(item.reference_median) &&
-    (item.actual_value === null || numeric(item.actual_value)));
-  const sum = valid ? values.reduce((total, item) => total + item.shap_value, 0) : NaN;
-  const tolerance = 1e-7;
-  if (!(output.method === METHOD && output.additive_attribution === true &&
-    output.model_output === "negative_sklearn_score_samples" &&
-    output.baseline_row_count === 1 && valid &&
-    numeric(baseline) && numeric(score) && numeric(reconstructed) && numeric(residual) &&
-    Math.abs(baseline + sum - score) <= tolerance &&
-    Math.abs(reconstructed - score) <= tolerance &&
-    Math.abs(residual - (score - reconstructed)) <= tolerance)) return null;
-  return { values, baseline, score, sum, reconstructed, residual };
-}
-export type ShapContributionData = NonNullable<ReturnType<typeof readShapContributionData>>;
 
 export function ShapContributionChart({ result, valueLabel = "관측값",
   headingLevel = 6 }: {
@@ -146,7 +107,7 @@ export function ShapContributionChart({ result, valueLabel = "관측값",
           <Heading>설명 방법과 기준</Heading>
           <EvidenceFacts facts={[
             { label: "설명 방법", value: "Permutation SHAP" },
-            { label: "모델 점수 출력", value: "-score_samples" },
+            { label: "모델 점수 척도", value: String(output.model_output) },
             { label: "기준 배경", value: `합성 관측값 ${key(output.baseline_row_count)}개` },
           ]} />
           <p className="hint">점수 합산 잔차: {key(residual)} · 기준 점수와 기여도 합의 재구성 오차</p>
@@ -168,116 +129,4 @@ export function ShapContributionChart({ result, valueLabel = "관측값",
         ] }))} />
     </details>
   </section>;
-}
-
-/** 관측의 기존 설명을 우선 재사용하고, 명시적으로 요청한 때에만 새 계산을 접수한다. */
-export function ScoringFeatureExplanation({
-  candidate, scoringResultId, modelRevisionId, canRun, canCancel, onOpenResource, children,
-}: {
-  candidate: { row_index: number; anomaly_score: number; features: Record<string, number | null> };
-  scoringResultId: string; modelRevisionId: string;
-  canRun: boolean; canCancel: boolean;
-  onOpenResource: (kind: MLResourceKind, id: string) => void;
-  children: (attribution: ShapContributionData | null) => ReactNode;
-}) {
-  const [job,setJob]=useState<Job|null>(null);
-  const [result,setResult]=useState<{id:string; data:ShapContributionData}|null>(null);
-  const [busy,setBusy]=useState(false);
-  const [searched,setSearched]=useState(false);
-  const [error,setError]=useState("");
-  const [retry,setRetry]=useState(0);
-  const mounted=useRef(true);
-  const inFlight=useRef(false);
-  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
-
-  async function start(recalculate=false) {
-    if(inFlight.current || job && !terminal.has(job.status))return;
-    inFlight.current=true;setBusy(true);setError("");
-    try {
-      if(!recalculate) {
-        const page=await request<JobPage>("/api/jobs?kind=ml_explain&limit=100&scoring_result_id="+encodeURIComponent(scoringResultId));
-        if(!mounted.current)return;
-        const prior=page.items.find(item=>item.spec.scoring_result_id===scoringResultId&&
-          item.spec.row_index===candidate.row_index&&item.spec.method===METHOD);
-        setSearched(true);
-        if(prior && !["Failed","Cancelled"].includes(prior.status)) {
-          const existing=await request<Job>("/api/jobs/"+encodeURIComponent(prior.id));
-          if(!mounted.current)return;
-          if(existing.spec.scoring_result_id!==scoringResultId||existing.spec.row_index!==candidate.row_index||
-            existing.spec.method!==METHOD)throw new Error("선택한 관측과 설명 작업이 일치하지 않습니다.");
-          setJob(existing);return;
-        }
-      }
-      if(!canRun||!mounted.current)return;
-      setJob(null);setResult(null);
-      const next=await submitJob<Job>("/api/ml/explanations/jobs",{
-        scoring_result_id:scoringResultId,row_index:candidate.row_index,method:METHOD,
-      });
-      if(mounted.current)setJob(next);
-    }catch(cause){if(mounted.current)setError(formatError(cause));}
-    finally{inFlight.current=false;if(mounted.current)setBusy(false);}
-  }
-  useEffect(()=>{
-    if(!job||terminal.has(job.status)||error)return;
-    let active=true;
-    const timer=setTimeout(()=>{
-      void request<Job>("/api/jobs/"+encodeURIComponent(job.id)).then(next=>{if(active)setJob(next);})
-        .catch(cause=>{if(active)setError(formatError(cause));});
-    },1000);
-    return()=>{active=false;clearTimeout(timer);};
-  },[job,error,retry]);
-  useEffect(()=>{
-    if(job?.status!=="Succeeded")return;
-    const id=job.result?.explanation_result_id;
-    if(typeof id!=="string"){setError("기여도 결과를 찾지 못했습니다.");return;}
-    let active=true;
-    void request<ExplanationResult>("/api/ml/explanations/"+encodeURIComponent(id)).then(next=>{
-      if(!active)return;
-      const parsed=readShapContributionData(next);
-      if(next.id!==id||next.scoring_result_id!==scoringResultId||next.row_index!==candidate.row_index||
-         next.model_revision_id!==modelRevisionId||next.method!==METHOD||
-         next.output.scoring_result_id!==scoringResultId||next.output.row_index!==candidate.row_index||
-         next.output.model_revision_id!==modelRevisionId||next.playground_job_id!=null||
-         !parsed||Math.abs(parsed.score-candidate.anomaly_score)>1e-10+1e-9*Math.abs(candidate.anomaly_score)||
-         parsed.values.length!==Object.keys(candidate.features).length||
-         new Set(parsed.values.map(item=>item.feature)).size!==parsed.values.length||
-         parsed.values.some(item=>!Object.prototype.hasOwnProperty.call(candidate.features,item.feature)||candidate.features[item.feature]!==item.actual_value)){
-        throw new Error("선택한 관측과 다른 기여도 결과입니다.");
-      }
-      setResult({id,data:parsed});setError("");
-    }).catch(cause=>{if(active)setError(formatError(cause));});
-    return()=>{active=false;};
-  },[job?.id,job?.status,job?.result?.explanation_result_id,retry,scoringResultId,candidate.row_index,candidate.anomaly_score,modelRevisionId]);
-  async function cancel(){
-    if(!job||terminal.has(job.status)||job.cancel_requested||busy||!canCancel)return;
-    setBusy(true);setError("");
-    try{
-      const next=await request<Job>("/api/jobs/"+encodeURIComponent(job.id)+"/cancel",{method:"POST"});
-      if(mounted.current)setJob(next);
-    }catch(cause){if(mounted.current)setError(formatError(cause));}
-    finally{if(mounted.current)setBusy(false);}
-  }
-  const running=Boolean(job&&!terminal.has(job.status));
-  return <div className="observation-feature-explanation">
-    <div className="observation-feature-heading">
-      <h5>특성과 점수</h5>
-      <div className="observation-feature-actions">
-        {result?<button type="button" className="ghost" onClick={()=>onOpenResource("explanation",result.id)}>기여도 상세 →</button>:
-          !running&&<button type="button" className="secondary" disabled={busy||job?.status==="Succeeded"}
-            onClick={()=>void start(false)}>{busy?"기여도 조회 중":canRun?"기여도 계산":"기여도 조회"}</button>}
-        {running&&canCancel&&<button type="button" className="secondary" disabled={busy||job?.cancel_requested}
-          onClick={()=>void cancel()}>{job?.cancel_requested?"취소 요청됨":"계산 취소"}</button>}
-      </div>
-    </div>
-    {running&&<p className="muted" role="status">{job?.status==="Queued"?"기여도 계산 대기 중":"기여도 계산 중"}</p>}
-    {job?.status==="Succeeded"&&!result&&!error&&<p role="status">기여도 결과 조회 중</p>}
-    {job?.status==="Failed"&&!error&&<p role="alert">{job.error??"기여도 계산 실패"}</p>}
-    {job?.status==="Cancelled"&&<p role="status">기여도 계산 취소</p>}
-    {searched&&!canRun&&!job&&!busy&&!error&&<p className="muted">저장된 최근 기여도 결과 없음</p>}
-    {error&&<div role="alert" className="observation-explain-error"><p>{error}</p>
-      {job&&<button type="button" className="secondary" onClick={()=>{setError("");setRetry(n=>n+1);}}>다시 조회</button>}
-    </div>}
-    {children(result?.data??null)}
-    {result&&canRun&&<button type="button" className="ghost observation-recompute" disabled={busy} onClick={()=>void start(true)}>기여도 재계산</button>}
-  </div>;
 }

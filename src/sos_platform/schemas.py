@@ -1051,6 +1051,7 @@ JobKind = Literal[
 
 
 StoredJobKind = Annotated[str, Field(description="Job 종류. 폐기된 기능이 남긴 이력의 종류도 그대로 반환한다")]
+JobStatus = Literal["Queued", "Running", "Succeeded", "Failed", "Cancelled"]
 
 
 class JobOut(BaseModel):
@@ -1058,7 +1059,7 @@ class JobOut(BaseModel):
     kind: StoredJobKind
     dataset_id: str | None
     spec: dict[str, object]
-    status: Literal["Queued", "Running", "Succeeded", "Failed", "Cancelled"]
+    status: JobStatus
     cancel_requested: bool
     result: dict[str, object] | None
     error: str | None
@@ -1129,7 +1130,7 @@ class JobSummaryOut(BaseModel):
     kind: StoredJobKind
     dataset_id: str | None
     spec: dict[str, object]
-    status: Literal["Queued", "Running", "Succeeded", "Failed", "Cancelled"]
+    status: JobStatus
     cancel_requested: bool
     result: dict[str, object] | None
     error: str | None

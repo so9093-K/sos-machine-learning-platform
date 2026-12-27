@@ -1,3 +1,4 @@
+import { isTerminalJobStatus, readJob, cancelJob } from "./job-client";
 import { useEffect, useRef, useState } from "react";
 import { formatError, request, submitJob } from "./api";
 import type {
@@ -22,7 +23,6 @@ type Props = {
   onOpenResult: (kind: DecisionView | "scoring", id: string) => void;
 };
 
-const DONE = new Set(["Succeeded", "Failed", "Cancelled"]);
 
 /** null은 명시적 기준 미사용, undefined는 조회가 필요한 선택이다. */
 export function evaluationPolicyId(selection: string, loadedId: string | undefined, loading: boolean) {
@@ -67,10 +67,10 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
 
   // 사용자가 별도 작업을 시작하는 동안에도 각 Job의 상태를 독립적으로 갱신한다.
   useEffect(() => {
-    if (!policyJob || DONE.has(policyJob.status)) return;
+    if (!policyJob || isTerminalJobStatus(policyJob.status)) return;
     let active = true;
     const timer = setInterval(() => {
-      void request<Job>(`/api/jobs/${policyJob.id}`)
+      void readJob(policyJob.id)
         .then(j => { if (active) setPolicyJob(j); })
         .catch(e => { if (active) setError(formatError(e)); });
     }, 1500);
@@ -78,10 +78,10 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
   }, [policyJob?.id, policyJob?.status]);
 
   useEffect(() => {
-    if (!evaluationJob || DONE.has(evaluationJob.status)) return;
+    if (!evaluationJob || isTerminalJobStatus(evaluationJob.status)) return;
     let active = true;
     const timer = setInterval(() => {
-      void request<Job>(`/api/jobs/${evaluationJob.id}`)
+      void readJob(evaluationJob.id)
         .then(j => { if (active) setEvaluationJob(j); })
         .catch(e => { if (active) setError(formatError(e)); });
     }, 1500);
@@ -100,11 +100,11 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
   }, [evaluationJob?.status, evaluationJob?.result?.evaluation_revision_id]);
 
   useEffect(() => {
-    if (policyJob && DONE.has(policyJob.status)) { void appliedPolicies.refresh(); onHistoryRefresh(); }
+    if (policyJob && isTerminalJobStatus(policyJob.status)) { void appliedPolicies.refresh(); onHistoryRefresh(); }
   }, [policyJob?.id, policyJob?.status]);
 
   useEffect(() => {
-    if (evaluationJob && DONE.has(evaluationJob.status)) {
+    if (evaluationJob && isTerminalJobStatus(evaluationJob.status)) {
       onHistoryRefresh();
       void appliedPolicies.refresh();
     }
@@ -136,29 +136,23 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
   }
 
   async function cancelPolicy() {
-    if (!canCancel || !policyJob || DONE.has(policyJob.status)) return;
+    if (!canCancel || !policyJob || isTerminalJobStatus(policyJob.status)) return;
     try {
-      const updated = await request<Job>(
-        `/api/jobs/${encodeURIComponent(policyJob.id)}/cancel`,
-        { method: "POST" },
-      );
+      const updated = await cancelJob(policyJob.id);
       setPolicyJob(current => current?.id === updated.id ? updated : current);
     } catch (e) { setError(formatError(e)); }
   }
 
   async function cancelEvaluation() {
-    if (!canCancel || !evaluationJob || DONE.has(evaluationJob.status)) return;
+    if (!canCancel || !evaluationJob || isTerminalJobStatus(evaluationJob.status)) return;
     try {
-      const updated = await request<Job>(
-        `/api/jobs/${encodeURIComponent(evaluationJob.id)}/cancel`,
-        { method: "POST" },
-      );
+      const updated = await cancelJob(evaluationJob.id);
       setEvaluationJob(current => current?.id === updated.id ? updated : current);
     } catch (e) { setError(formatError(e)); }
   }
 
   async function createPolicy() {
-    if (!canRun || policySubmitting || (policyJob && !DONE.has(policyJob.status))) return;
+    if (!canRun || policySubmitting || (policyJob && !isTerminalJobStatus(policyJob.status))) return;
     setError(""); setPolicySubmitting(true);
     try {
       const job = await submitJob<Job>("/api/ml/policies/jobs", {
@@ -173,7 +167,7 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
   }
 
   const selectedPolicyId = evaluationPolicyId(selection, policy?.id, loadingPolicy);
-  const evaluationBusy = submitting || (evaluationJob !== null && !DONE.has(evaluationJob.status));
+  const evaluationBusy = submitting || (evaluationJob !== null && !isTerminalJobStatus(evaluationJob.status));
   const sameScopeReview=policy?.scoring_result_id===scoring.id;
   const canEvaluate = canRun && !evaluationBusy && selectedPolicyId !== undefined &&
     (labeled || Boolean(selectedPolicyId && !sameScopeReview));
@@ -200,14 +194,14 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
     {error && <p role="alert">{error}</p>}
     {view === "policy" && <>
     <PolicyRuleEditor scoring={scoring} mode={mode} setMode={setMode} fixed={fixed} setFixed={setFixed}
-      fraction={fraction} setFraction={setFraction} produced={produced} disabled={policySubmitting || Boolean(policyJob && !DONE.has(policyJob.status))} />
-    <button className="primary-action" disabled={!canRun || policySubmitting || (policyJob !== null && !DONE.has(policyJob.status)) ||
+      fraction={fraction} setFraction={setFraction} produced={produced} disabled={policySubmitting || Boolean(policyJob && !isTerminalJobStatus(policyJob.status))} />
+    <button className="primary-action" disabled={!canRun || policySubmitting || (policyJob !== null && !isTerminalJobStatus(policyJob.status)) ||
       (mode === "fixed" ? !Number.isFinite(fixed) : mode === "produced" ? !produced : !(fraction > 0 && fraction < 1))}
       onClick={() => void createPolicy()}>{policySubmitting ? "저장 요청 중…" : "판정 기준 저장"}</button>
     {policyJob && <p role="status">판정 기준 · {jobStatusLabel(policyJob.status)}
       {policyJob.cancel_requested && policyJob.status === "Running" && " · 취소 요청됨"}
     </p>}
-    {canCancel && policyJob && !DONE.has(policyJob.status) && !policyJob.cancel_requested &&
+    {canCancel && policyJob && !isTerminalJobStatus(policyJob.status) && !policyJob.cancel_requested &&
       <button className="secondary" onClick={() => void cancelPolicy()}>판정 기준 생성 취소</button>}
     {policyJob?.status === "Failed" && <p role="alert">기준 생성 실패 · {policyJob.error ?? policyJob.error_code}</p>}
     {latestPolicy && <div className="decision-saved" role="status"><div><span>저장된 기준 · {policyConditionLabel(latestPolicy.policy)}</span>
@@ -235,7 +229,7 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
     {evaluationJob && <p role="status">평가 작업 · {jobStatusLabel(evaluationJob.status)}
       {evaluationJob.cancel_requested && evaluationJob.status === "Running" && " · 취소 요청됨"}
     </p>}
-    {canCancel && evaluationJob && !DONE.has(evaluationJob.status) && !evaluationJob.cancel_requested &&
+    {canCancel && evaluationJob && !isTerminalJobStatus(evaluationJob.status) && !evaluationJob.cancel_requested &&
       <button className="secondary" onClick={() => void cancelEvaluation()}>평가 취소 요청</button>}
     {evaluationJob?.status === "Failed" && <p role="alert">평가 실패 · {evaluationJob.error ?? evaluationJob.error_code}</p>}
     {evaluation && <div className="decision-evaluation-result">

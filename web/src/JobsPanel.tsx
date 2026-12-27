@@ -1,12 +1,12 @@
+import { isTerminalJobStatus, readJob, cancelJob } from "./job-client";
 import { useEffect, useRef, useState } from "react";
-import { request, formatError } from "./api";
+import { formatError } from "./api";
 import { explorationCategory, explorationValue, explorationMetricLabel } from "./exploration-format";
 import { AnalysisEvidence, analysisScopeLabel, dataSelectionLabel } from "./AnalysisEvidence";
 import type { Dataset, Job, JobSummary } from "./types";
 import { formatRecordedAt, jobStatusLabel } from "./display-format";
 
 type JobKind = "data" | "exploration";
-const TERMINAL = new Set(["Succeeded", "Failed", "Cancelled"]);
 
 function dataJobLabel(job: Pick<JobSummary, "kind" | "spec">): string {
   if (job.kind === "profile") return job.spec.mode === "understanding"
@@ -95,12 +95,12 @@ export function JobsPanel({ jobs, datasets, busy, canCancel, selectedJobId, sele
     setDetail(previous => previous?.key === key ? { ...previous, error: "" } : { key, job: null, error: "" });
     async function load() {
       try {
-        const next = await request<Job>("/api/jobs/" + encodeURIComponent(selectedJobId!));
+        const next = await readJob(selectedJobId!);
         if (!active) return;
-        if (next.id !== selectedJobId || (next.kind === "exploration") !== (selectedJobKind === "exploration"))
-          throw new Error("조회한 작업과 선택한 작업의 종류·식별자가 일치하지 않습니다.");
+        if ((next.kind === "exploration") !== (selectedJobKind === "exploration"))
+          throw new Error("선택한 작업과 조회 결과의 종류가 일치하지 않습니다.");
         setDetail({ key, job: next, error: "" });
-        if (!TERMINAL.has(next.status)) timer = setTimeout(() => void load(), 2000);
+        if (!isTerminalJobStatus(next.status)) timer = setTimeout(() => void load(), 2000);
       } catch (cause) {
         if (active) setDetail(previous => ({ key, job: previous?.key === key ? previous.job : null, error: formatError(cause) }));
       }
@@ -119,10 +119,10 @@ export function JobsPanel({ jobs, datasets, busy, canCancel, selectedJobId, sele
     return () => cancelAnimationFrame(frame);
   }, [key]);
   async function cancel() {
-    if (!job || !canCancel || TERMINAL.has(job.status) || job.cancel_requested || cancelling || job.kind === "feature_retire") return;
+    if (!job || !canCancel || isTerminalJobStatus(job.status) || job.cancel_requested || cancelling || job.kind === "feature_retire") return;
     setCancelling(true);
     try {
-      const updated = await request<Job>("/api/jobs/" + encodeURIComponent(job.id) + "/cancel", { method: "POST" });
+      const updated = await cancelJob(job.id);
       setDetail(previous => previous?.key === key ? { key, job: updated, error: "" } : previous);
       setRetry(value => value + 1); onRefresh();
     } catch (cause) { setDetail(previous => previous?.key === key ? { ...previous, error: formatError(cause) } : previous); }
@@ -180,10 +180,10 @@ export function JobsPanel({ jobs, datasets, busy, canCancel, selectedJobId, sele
             {job.kind === "feature_register" && typeof job.result.feature_service === "string" && <p>등록 특성 서비스 · {job.result.feature_service}</p>}
             {job.kind === "feature_retire" && <p>특성 서비스 등록 폐기 완료</p>}
           </>}
-          {canCancel && !TERMINAL.has(job.status) && job.kind !== "feature_retire" &&
+          {canCancel && !isTerminalJobStatus(job.status) && job.kind !== "feature_retire" &&
             !(job.kind === "iceberg_import" && job.status === "Running") &&
             <button type="button" className="secondary" disabled={cancelling || job.cancel_requested} onClick={() => void cancel()}>취소 요청</button>}
-          {job.kind === "feature_retire" && !TERMINAL.has(job.status) && <p className="hint">등록 폐기는 취소할 수 없습니다. 작업 상태를 확인하세요.</p>}
+          {job.kind === "feature_retire" && !isTerminalJobStatus(job.status) && <p className="hint">등록 폐기는 취소할 수 없습니다. 작업 상태를 확인하세요.</p>}
           <details><summary>작업 설정·결과·실행 기록</summary>
             <dl className="evidence-facts"><div><dt>작업 ID</dt><dd>{job.id}</dd></div></dl>
             <pre>{JSON.stringify({ spec: job.spec, result: job.result, attempts: job.attempts,

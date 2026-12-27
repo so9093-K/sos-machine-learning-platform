@@ -221,7 +221,7 @@ try {
   assert.deepEqual(routeAt("/activity/jobs", jobPath.slice(jobPath.indexOf("?"))).context, jobContext);
   assert.equal(nextNavigationContext(routeAt("/activity/jobs", jobPath.slice(jobPath.indexOf("?"))), "preview").dataJobId, undefined);
   // 다른 Scoring·관측 행·입력 Job의 설명을 현재 결과로 표시하지 않는다.
-  const { explanationSourceMatches } = await vite.ssrLoadModule("/src/MLResourcePages.tsx");
+  const { explanationSourceMatches, explanationJobMatches, shapDataForTarget, SHAP_METHOD } = await vite.ssrLoadModule("/src/explanation-contract.ts");
   const shapResult = {
     scoring_result_id: "score-v1", model_revision_id: "model-v1", row_index: 7,
     output: { scoring_result_id: "score-v1", model_revision_id: "model-v1", row_index: 7 },
@@ -245,8 +245,22 @@ try {
     ...shapResult, output: { ...shapResult.output,
       playground_job_id: "unexpected-playground-job" },
   }), false);
-  const { escapeShapTooltipText } = await vite.ssrLoadModule("/src/ShapExplanation.tsx");
-  assert.equal(escapeShapTooltipText('<img src=x onerror="test()">&'),
+  const source = { scoring_result_id: "score-v1", row_index: 7 };
+  const job = { id: "job-v1", kind: "ml_explain", spec: { ...source, method: SHAP_METHOD }, result: { explanation_result_id: "explanation-v1" } };
+  const output = { ...shapResult.output, method: SHAP_METHOD, additive_attribution: true,
+    model_output: "negative_sklearn_score_samples", baseline_row_count: 1, baseline_score: 0.4,
+    score: 0.6, reconstructed_score: 0.6, additivity_residual: 0,
+    feature_contributions: [{ feature: "a", actual_value: 3, reference_median: 1, shap_value: 0.2, missing_imputed: false }] };
+  const explained = { ...shapResult, id: "explanation-v1", job_id: job.id, method: SHAP_METHOD, output };
+  const target = { source, modelRevisionId: "model-v1", scoreScale: "negative_sklearn_score_samples", score: 0.6, features: {a: 3} };
+  assert.equal(explanationJobMatches(job, source), true);
+  assert.equal(explanationJobMatches(job, {...source, row_index: 8}), false);
+  assert.ok(shapDataForTarget(explained, job, target));
+  assert.equal(shapDataForTarget(explained, job, {...target, features: {a: 4}}), null);
+  assert.equal(shapDataForTarget({...explained, job_id: "other-job"}, job, target), null);
+  assert.equal(shapDataForTarget(explained, job, {...target, scoreScale: "other_scale"}), null);
+  const { escapeSensitivityTooltipText } = await vite.ssrLoadModule("/src/FeatureSensitivity.tsx");
+  assert.equal(escapeSensitivityTooltipText('<img src=x onerror="test()">&'),
     '&lt;img src=x onerror=&quot;test()&quot;&gt;&amp;');
   // 입력을 바꾸거나 관측값을 가져온 뒤 이전 계산 결과를 재사용하지 않는다.
   // 알려진 특성만 의미와 단위를 표시하고, 모델 분류와 새로운 원시 키를 혼동하지 않는다.

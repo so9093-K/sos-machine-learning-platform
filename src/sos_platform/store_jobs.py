@@ -330,8 +330,12 @@ class JobStoreMixin:
         kinds: Sequence[str] | None = None,
         model_revision_id: str | None = None,
         scoring_result_id: str | None = None,
+        row_index: int | None = None,
+        playground_job_id: str | None = None,
+        explanation_method: str | None = None,
+        statuses: Sequence[str] | None = None,
     ) -> list[dict]:
-        """Job 페이지와 각 Job의 마지막 Attempt 요약. `kinds`가 있으면 그 종류만 반환한다."""
+        """Job 페이지와 마지막 Attempt 요약. 대상·종류·상태 필터는 페이지네이션 전에 적용한다."""
         if not 1 <= limit <= 101:
             raise InvalidRequestError("Job 조회 개수가 허용 범위를 벗어났습니다.")
         filters = []
@@ -348,6 +352,16 @@ class JobStoreMixin:
             filters.append("(spec::jsonb ->> 'model_revision_id')=:model_revision_id")
         if scoring_result_id is not None:
             filters.append("(spec::jsonb ->> 'scoring_result_id')=:scoring_result_id")
+        if row_index is not None or playground_job_id is not None or explanation_method is not None:
+            filters.append("kind='ml_explain'")
+        if row_index is not None:
+            filters.append("(spec::jsonb ->> 'row_index')=:row_index")
+        if playground_job_id is not None:
+            filters.append("(spec::jsonb ->> 'playground_job_id')=:playground_job_id")
+        if explanation_method is not None:
+            filters.append("(spec::jsonb ->> 'method')=:explanation_method")
+        if statuses:
+            filters.append("status = ANY(:statuses)")
         predicate = ("WHERE " + " AND ".join(filters)) if filters else ""
         query = text(
             f"SELECT * FROM jobs {predicate} ORDER BY created_at DESC, id DESC LIMIT :limit"
@@ -358,6 +372,10 @@ class JobStoreMixin:
             "kinds": list(kinds or ()),
             "model_revision_id": model_revision_id,
             "scoring_result_id": scoring_result_id,
+            "row_index": str(row_index) if row_index is not None else None,
+            "playground_job_id": playground_job_id,
+            "explanation_method": explanation_method,
+            "statuses": list(statuses or ()),
             **(before or {}),
         }
         with self.connection() as db:
