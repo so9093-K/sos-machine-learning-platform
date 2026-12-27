@@ -5,7 +5,6 @@
 """
 
 import math
-from bisect import bisect_right
 from collections.abc import Sequence
 
 from .ml_outputs import ISOLATION_FOREST_OUTPUT
@@ -62,24 +61,6 @@ def histogram_edges(low: float, high: float, *, bins: int = 32) -> list[float]:
     return edges
 
 
-def score_histogram(values: Sequence[float], *, bins: int = 32) -> dict:
-    """Train 점수로 정확한 구간 빈도를 계산하되 원래 점수와 판정 의미는 변경하지 않는다."""
-    checked = _finite_scores(values)
-    low, high = min(checked), max(checked)
-    edges = histogram_edges(low, high, bins=bins)
-    counts = [0] * bins
-    for score in checked:
-        slot = min(max(bisect_right(edges, score) - 1, 0), bins - 1)
-        counts[slot] += 1
-    return {
-        "method": "equal_width_exact_v1",
-        "bin_edges": edges,
-        "bin_counts": counts,
-        "score_count": len(checked),
-        "constant_scores": low == high,
-    }
-
-
 def checked_alert_fraction(alert_fraction: object) -> float:
     if isinstance(alert_fraction, bool) or not isinstance(alert_fraction, (int, float)):
         raise ValueError("Alert fraction must be numeric")
@@ -89,25 +70,13 @@ def checked_alert_fraction(alert_fraction: object) -> float:
 
 
 def quantile_position(count: int, alert_fraction: float) -> tuple[int, int, float]:
-    """오름차순 점수에서 임계값을 보간할 두 순위와 보간 위치. 파일·메모리 계산이 같이 쓴다."""
+    """오름차순 점수에서 임계값을 보간할 두 순위와 보간 위치."""
     position = (count - 1) * (1 - checked_alert_fraction(alert_fraction))
     return math.floor(position), math.ceil(position), position
 
 
 def interpolate_threshold(lower_value: float, upper_value: float, lower: int, position: float) -> float:
     return lower_value + (upper_value - lower_value) * (position - lower)
-
-
-def quantile_threshold(reference_scores: Sequence[float], alert_fraction: float) -> float:
-    """독립 참조 집합의 상위 점수 비율에 대응하는 보간 임계값을 산출한다.
-
-    동점과 보간 때문에 실제 판정 비율이 alert_fraction과 같다는 보장은 없다.
-    운영 시 참조 집합의 판본·선정 기준을 정책과 함께 보존해야 한다.
-    """
-    checked_alert_fraction(alert_fraction)
-    ordered = sorted(_finite_scores(reference_scores))
-    lower, upper, position = quantile_position(len(ordered), alert_fraction)
-    return interpolate_threshold(ordered[lower], ordered[upper], lower, position)
 
 
 def checked_threshold(threshold: object) -> float | None:
@@ -130,7 +99,7 @@ def anomaly_score_summary(
     predicted: int | None = None,
     confusion: tuple[int, int, int, int] | None = None,
 ) -> dict:
-    """점수 집계에서 판정·평가 결과를 만든다. 메모리 내 점수와 파일 순회가 같은 의미를 쓴다.
+    """점수 파일의 집계에서 판정·평가 결과를 만든다.
 
     Args:
         count: 점수 수.
@@ -176,37 +145,3 @@ def anomaly_score_summary(
         f1=f1,
     )
     return result
-
-
-def evaluate_anomaly_scores(
-    scores: Sequence[float],
-    *,
-    threshold: float | None = None,
-    labels: Sequence[int] | None = None,
-) -> dict:
-    """높을수록 이상인 점수의 판정 결과와 가능한 범위의 근거만 반환한다.
-
-    레이블이 없는 결과에 Precision·Recall 등 감독 지표를 만들지 않는다.
-    레이블이 있는 경우에도 양성 또는 예측 양성이 없으면 미정의 지표는 None이다.
-    """
-    checked = _finite_scores(scores)
-    threshold = checked_threshold(threshold)
-    predicted = (
-        sum(score >= threshold for score in checked) if threshold is not None else None
-    )
-    confusion = None
-    if labels is not None:
-        if threshold is None:
-            raise ValueError("Labeled decision evaluation requires a threshold")
-        if len(labels) != len(checked) or any(label not in (0, 1) for label in labels):
-            raise ValueError("Labels must be binary and match the score count")
-        pairs = tuple(zip(checked, labels, strict=True))
-        tp = sum(score >= threshold and label == 1 for score, label in pairs)
-        fp = sum(score >= threshold and label == 0 for score, label in pairs)
-        fn = sum(score < threshold and label == 1 for score, label in pairs)
-        confusion = (tp, fp, len(checked) - tp - fp - fn, fn)
-    return anomaly_score_summary(
-        count=len(checked), score_min=min(checked), score_max=max(checked),
-        score_mean=math.fsum(checked) / len(checked),
-        threshold=threshold, predicted=predicted, confusion=confusion,
-    )
