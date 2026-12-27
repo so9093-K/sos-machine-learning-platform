@@ -126,3 +126,12 @@ def test_extreme_finite_training_values_yield_finite_medians():
 def test_mixed_boolean_and_float_list_is_not_implicitly_cast():
     with pytest.raises(ValueError, match="Boolean"):
         fit_if_median_imputer([[True, 1.0], [False, 3.0]], feature_names=["a", "b"])
+
+
+def test_numeric_batch_does_not_round_mixed_integer_before_conversion():
+    import polars as pl
+    from sos_platform.ml_numeric_matrix import feature_matrix
+
+    raw = pl.DataFrame({"count": [2**53 + 1], "rate": [1.5]})
+    with pytest.raises(ValueError, match="exact float64"):
+        feature_matrix(raw, ["count", "rate"], missing_policy="train_median")

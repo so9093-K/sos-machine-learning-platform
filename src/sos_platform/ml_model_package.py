@@ -24,7 +24,7 @@ from .feature_metadata import feature_metadata as normalize_feature_metadata
 from .ml_if_config import IsolationForestConfig
 from .ml_if_preprocessing import FittedIFMedianImputer
 from .ml_if_runtime import PREPROCESSING_MODE, load_skops_estimator
-from .ml_input import NUMERIC_DTYPE_NAMES
+from .ml_input import MAX_EXACT_FLOAT64_INTEGER, NUMERIC_DTYPE_NAMES
 from .ml_isolation_forest import TrainedIsolationForest
 from .ml_outputs import ANOMALY_SCORE_V1, ISOLATION_FOREST_OUTPUT, OutputContract
 
@@ -50,12 +50,12 @@ _TRAINING_KEYS = {"producer", "data_reference", "data_sha256", "rows", "evaluati
 def _number(value: object) -> bool:
     # JSON 정수는 크기 제한이 없으므로 float 변환 전에 범위를 본다.
     if type(value) is int:
-        return abs(value) <= 2**53
+        return abs(value) <= MAX_EXACT_FLOAT64_INTEGER
     return type(value) is float and math.isfinite(value)
 
 
 def _count(value: object, *, minimum: int = 0) -> bool:
-    return type(value) is int and minimum <= value <= 2**53
+    return type(value) is int and minimum <= value <= MAX_EXACT_FLOAT64_INTEGER
 
 
 def _validate_features(manifest: dict) -> list[str]:

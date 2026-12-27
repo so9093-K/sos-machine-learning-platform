@@ -14,10 +14,10 @@ from ray import serve
 from starlette.requests import Request
 
 from .ml_inference import score_observations
+from .ml_input import MAX_ONLINE_INFERENCE_ROWS
 from .ml_outputs import ANOMALY_SCORE_V1, output_records, require_output_contract
 from .ml_runtime import load_model_revision
 
-MAX_ROWS = 100
 
 
 @serve.deployment(name="model")
@@ -50,7 +50,7 @@ class ModelServer:
         body = await request.json()
         rows = body.get("rows") if isinstance(body, dict) else None
         width = len(self._revision["features"])
-        if (not isinstance(rows, list) or not 1 <= len(rows) <= MAX_ROWS
+        if (not isinstance(rows, list) or not 1 <= len(rows) <= MAX_ONLINE_INFERENCE_ROWS
                 or any(not isinstance(row, list) or len(row) != width for row in rows)):
             raise ValueError("Inference rows do not match the model input signature")
         scores = score_observations(self._adapter, rows)

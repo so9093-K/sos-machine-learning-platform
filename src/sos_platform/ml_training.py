@@ -14,7 +14,8 @@ from .execution_budget import ExecutionBudget
 from .feature_metadata import dataset_feature_metadata, merge_feature_metadata
 from .ml_if_config import IsolationForestConfig
 from .ml_if_training import fit_isolation_forest_bundle
-from .ml_input import INTEGER_DTYPES, NUMERIC, TRAINING_SELECTION
+from .ml_input import NUMERIC, TRAINING_SELECTION
+from .ml_numeric_matrix import feature_matrix
 from .ml_sampling import canonical_sorted_batches
 from .ml_staged_matrix import write_feature_matrix
 from .ml_temporal_split import split_training_source
@@ -103,24 +104,7 @@ def training_matrix(
         try:
             for frame in frames:
                 source_rows += frame.height
-                if missing_policy == "reject" and any(frame.null_count().row(0)):
-                    raise ValueError("Training features contain null values")
-                for name in features:
-                    if schema[name] in INTEGER_DTYPES:
-                        values = frame[name]
-                        maximum, minimum = values.max(), values.min()
-                        # 전부 null인 Batch는 극값이 None이다. Train 전체에는 값이
-                        # 있을 수 있으므로 전처리 단계에서 결측 정책을 판단한다.
-                        if (
-                            (maximum is not None and maximum > 2**53)
-                            or (minimum is not None and minimum < -(2**53))
-                        ):
-                            raise ValueError("Integer feature exceeds the exact float64 range")
-                matrix = np.asarray(frame.to_numpy(), dtype=np.float64)
-                if missing_policy == "reject" and not np.isfinite(matrix).all():
-                    raise ValueError("Training features must be finite numeric values")
-                if missing_policy == "train_median" and np.isinf(matrix).any():
-                    raise ValueError("Training features contain infinity")
+                matrix = feature_matrix(frame, features, missing_policy=missing_policy)
                 priority = rng.integers(
                     0, np.iinfo(np.uint64).max, size=frame.height, dtype=np.uint64
                 )
@@ -236,7 +220,7 @@ def staged_all_training_matrix(
                 raise ValueError("Only numeric training features are supported")
             raw_path = stage / "input.float64"
             raw = write_feature_matrix(
-                source, features, schema, raw_path, missing_policy=missing_policy,
+                source, features, raw_path, missing_policy=missing_policy,
             )
             count = raw.shape[0]
         # all_rows_v1은 전체 행렬을 Feature 순서로 정렬한 뒤 학습한다.

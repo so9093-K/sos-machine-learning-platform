@@ -14,7 +14,8 @@ import pyarrow.parquet as pq
 
 from .datasets import pinned_scan_dataset
 from .duckdb_spill import SpillBudget
-from .ml_input import INTEGER_DTYPES, dataset_model_input_report, input_report_issues
+from .ml_input import dataset_model_input_report, input_report_issues
+from .ml_numeric_matrix import feature_matrix
 from .ml_observation_identity import validate_observation_identity
 from .ml_outputs import ANOMALY_SCORE_V1, require_output_contract
 from .ml_runtime import load_model_revision
@@ -178,18 +179,8 @@ def run_dataset_scoring(store, dataset: dict, spec: dict, pending: Path) -> dict
                     frame = pl.from_arrow(batch)
                     if frame.height == 0:
                         continue
-                    if not supports_missing and any(frame.select(features).null_count().row(0)):
-                        raise ValueError("Scoring features contain null values")
-                    for name in features:
-                        if schema[name] in INTEGER_DTYPES:
-                            series = frame[name]
-                            maximum, minimum = series.max(), series.min()
-                            if (
-                                (maximum is not None and maximum > 2**53)
-                                or (minimum is not None and minimum < -(2**53))
-                            ):
-                                raise ValueError("Integer feature exceeds the exact float64 range")
-                    matrix = frame.select(features).to_numpy()
+                    matrix = feature_matrix(frame, features,
+                                            missing_policy="train_median" if supports_missing else "reject")
                     scores = model_adapter.score_anomalies(matrix)
                     if not all(math.isfinite(s) for s in scores):
                         raise ValueError("Non-finite anomaly scores")

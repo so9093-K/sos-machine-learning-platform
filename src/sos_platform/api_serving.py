@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field, StrictFloat, StrictInt
 
 from .api_access import ResourceAccess
 from .errors import InvalidRequestError, PlatformError
-from .ml_input import ordered_playground_input
+from .ml_input import MAX_ONLINE_INFERENCE_ROWS, ordered_playground_input
 from .ml_outputs import response_matches, revision_output_contract
 from .model_use import use_blocked
 from .security import Actor, require
@@ -37,7 +37,6 @@ from .store_serving import ServingChangeRejected
 READ_JOB = Depends(require("job.read"))
 MANAGE_MODEL = Depends(require("model.manage"))
 INFER = Depends(require("model.infer"))
-MAX_INPUTS = 100
 # 실행 상태 조회와 복제본 준비 확인을 동시에 실행하는 수. Runtime이 응답하지 않아도 목록 응답이
 # Endpoint 수만큼 늘지 않게 하되, 한 요청이 Runtime에 보내는 동시 요청은 이 수로 제한한다.
 RUNTIME_CHECK_CONCURRENCY = 8
@@ -93,7 +92,7 @@ class PredictionRequest(BaseModel):
         description="지정하면 활성 판본이 달라진 경우 계산하지 않습니다.",
     )
     inputs: list[dict[str, StrictFloat | StrictInt | None]] = Field(
-        min_length=1, max_length=MAX_INPUTS,
+        min_length=1, max_length=MAX_ONLINE_INFERENCE_ROWS,
         description="관측값별 모델 입력 Feature. 이름은 모델 입력 서명과 같아야 하며 null은 결측이다.",
     )
 

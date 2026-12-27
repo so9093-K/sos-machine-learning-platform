@@ -17,7 +17,6 @@ from tempfile import TemporaryDirectory
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-import numpy as np
 import polars as pl
 from pydantic import Field
 
@@ -41,16 +40,13 @@ from sos_platform.ml_if_config import (
     IsolationForestConfig,
 )
 from sos_platform.ml_input import NUMERIC
-from sos_platform.ml_isolation_forest import TrainedIsolationForest, train_isolation_forest
+from sos_platform.ml_if_training import fit_if_training
+from sos_platform.ml_isolation_forest import TrainedIsolationForest
+from sos_platform.ml_numeric_matrix import feature_matrix
 from sos_platform.ml_model_package import ESTIMATOR_FILE, MANIFEST_FILE, package_isolation_forest
 from sos_platform.ml_outputs import ANOMALY_SCORE_V1
-from sos_platform.ml_staged_matrix import (
-    fit_staged_medians,
-    staged_model_input,
-    write_feature_matrix,
-)
+from sos_platform.ml_staged_matrix import write_feature_matrix
 from sos_platform.ml_temporal_split import select_temporal_partition, utc_observation_time
-from sos_platform.ml_training_evidence import feature_training_profile, training_score_summary
 from sos_platform.mlflow_config import MLflowSettings
 from sos_platform.mlflow_errors import MLflowDeliveryError
 from sos_platform.mlflow_tracking import MLflowClient
@@ -137,9 +133,10 @@ def _score_partition(model: TrainedIsolationForest, scan: pl.LazyFrame, path: Pa
         for frame in scan.select(features).collect_batches(
             chunk_size=8192, maintain_order=True,
         ):
-            values = np.asarray(frame.to_numpy(), dtype=np.float64)
-            if np.isinf(values).any():
-                raise Failure("입력 Feature에 무한값이 있습니다. 결측으로 바꾼 뒤 다시 실행하세요.")
+            try:
+                values = feature_matrix(frame, features, missing_policy="train_median")
+            except ValueError as exc:
+                raise Failure(f"입력 Feature: {exc}") from exc
             writer.write(model.score_anomalies(values))
     return writer.count
 
@@ -211,7 +208,7 @@ def train_and_evaluate(context: OpExecutionContext, config: ProductionConfig) ->
             calibration_scan, _ = select_temporal_partition(staged, partition="calibration", **bounds)
             test_scan, _ = select_temporal_partition(staged, partition="test", **bounds)
             train = write_feature_matrix(
-                train_scan, features, schema, stage / "train.float64", missing_policy="train_median",
+                train_scan, features, stage / "train.float64", missing_policy="train_median",
             )
         except ValueError as exc:
             raise Failure(f"시간 분할 실패: {exc}") from exc
@@ -219,21 +216,15 @@ def train_and_evaluate(context: OpExecutionContext, config: ProductionConfig) ->
         config_params = IsolationForestConfig(
             n_estimators=config.n_estimators, random_state=config.random_state,
         )
-        preprocessing = fit_staged_medians(train, features)
-        transformed = staged_model_input(train, preprocessing, stage=stage)
-        trained = train_isolation_forest(transformed, config_params)
-        summary, _ = training_score_summary(trained, transformed, budget)
-        profile = feature_training_profile(transformed, features)
-        model = TrainedIsolationForest(
-            trained.estimator, config_params, len(features), preprocessing=preprocessing,
-        )
+        fitted = fit_if_training(train, features, config_params, budget, staged=True)
+        model, summary, profile = fitted.model, fitted.score_summary, fitted.feature_profile
         _score_partition(model, calibration_scan, stage / "calibration-scores.parquet", features)
         threshold = quantile_threshold_file(
             stage / "calibration-scores.parquet", config.alert_fraction, budget,
         )
         _score_partition(model, test_scan, stage / "test-scores.parquet", features)
         test_evaluation = summarize_scores(stage / "test-scores.parquet", threshold=threshold)
-        del train, transformed
+        del train
     rows = {key: split[f"{key}_rows"] for key in ("train", "calibration", "test")}
     files = package_isolation_forest(
         model,

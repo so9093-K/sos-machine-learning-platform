@@ -10,6 +10,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .ml_input import MAX_EXACT_FLOAT64_INTEGER
+
 
 def _numeric_matrix(data: object, *, n_features: int) -> np.ndarray:
     """결측 NaN만 허용하는 2차원 숫자 입력을 검사하고 복사한다."""
@@ -23,7 +25,7 @@ def _numeric_matrix(data: object, *, n_features: int) -> np.ndarray:
         raise ValueError("Feature matrix must be nonempty and match the input signature")
     if raw.dtype.kind not in "fiu":
         raise ValueError("Features must be numeric; strings, booleans and objects are unsupported")
-    if raw.dtype.kind in "iu" and (raw.max() > 2**53 or raw.min() < -(2**53)):
+    if raw.dtype.kind in "iu" and (raw.max() > MAX_EXACT_FLOAT64_INTEGER or raw.min() < -(MAX_EXACT_FLOAT64_INTEGER)):
         raise ValueError("Integer features exceed exact float64 range")
     # 혼합 Python 리스트는 np.asarray 이전의 큰 정수를 float로 반올림할 수 있다.
     # ndarray의 변환 이전 정밀도는 호출 측 입력 서명에서 보장해야 한다.
@@ -32,7 +34,7 @@ def _numeric_matrix(data: object, *, n_features: int) -> np.ndarray:
             for value in row:
                 if isinstance(value, (bool, np.bool_)):
                     raise ValueError("Boolean features are not supported")
-                if isinstance(value, (int, np.integer)) and abs(int(value)) > 2**53:
+                if isinstance(value, (int, np.integer)) and abs(int(value)) > MAX_EXACT_FLOAT64_INTEGER:
                     raise ValueError("Integer features exceed exact float64 range")
     with np.errstate(over="ignore", invalid="ignore"):
         matrix = np.asarray(raw, dtype=np.float64)
