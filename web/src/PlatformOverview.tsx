@@ -1,6 +1,7 @@
 /** 서비스의 목적과 사용 흐름을 소개한다. 자원 목록이나 작업 이력을 복제하지 않는다. */
 import { ArrowRight, Boxes, Database, ChartNoAxesCombined, Workflow } from "lucide-react";
-import { topicGuides, taskGuides } from "./ModelLabGuide";
+import { analysisTopicSummary } from "./ModelLabGuide";
+import { taskTypeLabel } from "./display-format";
 import type { AnalysisTopic } from "./types";
 import type { WorkspaceTab } from "./PlatformNavigation";
 import "./platform-overview.css";
@@ -32,8 +33,8 @@ export function PlatformOverview({ brandName, topics, canViewModels, onNavigate,
       <header><h3>분석 주제</h3><p>해결하려는 문제에 맞는 모델과 활용 방법</p></header>
       <div className="service-topic-grid">
         {topics.map(topic=><button type="button" className="surface-button service-topic" key={topic.id} onClick={()=>onOpenTopic(topic.id)}>
-          <div><span className="service-eyebrow">{taskGuides[topic.task_type]?.title ?? topic.task_type}</span>
-            <h4>{topic.name}</h4><p>{topicGuides[topic.id]?.summary ?? taskGuides[topic.task_type]?.summary ?? "모델의 입력과 결과를 탐색합니다."}</p></div><ArrowRight size={20} aria-hidden="true"/>
+          <div><span className="service-eyebrow">{taskTypeLabel(topic.task_type)}</span>
+            <h4>{topic.name}</h4><p>{analysisTopicSummary(topic)}</p></div><ArrowRight size={20} aria-hidden="true"/>
         </button>)}
       </div>
     </section>}

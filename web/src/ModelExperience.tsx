@@ -7,15 +7,14 @@ import { PlaygroundSourcePicker, loadPlaygroundExperiment } from "./PlaygroundSo
 import { useOfferedModels } from "./useOfferedModels";
 import { useModelRevision } from "./ModelInputPreparation";
 import { formatError, request } from "./api";
-import { modelDisplayName, modelTitle, modelVersionLabel } from "./display-format";
+import { formatRecordedAt, modelDisplayName, modelTitle, modelUsageSummary, modelVersionLabel } from "./display-format";
 import { ModelLabPlayground } from "./ModelLabPlayground";
 import { exampleValues, observationInputForPlayground, scoringReferenceFor, type ObservationExperiment, type PlaygroundRun } from "./playground-input-contract";
 import { ModelApiUsage, servesModel } from "./ModelApiUsage";
 import { canApplyModel, modelAvailableForNewWork, useModelOffering } from "./ModelOffering";
 import { belongsToTopic } from "./ModelLabTaxonomy";
-import { topicGuides, topicTree, TaxonomyTrail, type useTopicCatalog,
+import { analysisTopicSummary, topicGuides, topicTree, TaxonomyTrail, type useTopicCatalog,
   type TaxonomyLinks } from "./ModelLabGuide";
-import { formatRecordedAt } from "./display-format";
 import type { MLResourceKind } from "./PlatformNavigation";
 import type { Dataset, ModelRevision, ScoringObservations, ScoringResult, ServingEndpoint } from "./types";
 
@@ -205,10 +204,10 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
           제공 모델 중에서 다시 선택</button>}
       </div>}
       {selection.state === "none" && offered !== null && topicReady && <section className="model-selection-section">
-        <div><h2>모델 선택</h2><p className="muted">{guide?.summary ?? "모델을 선택하면 Playground에서 입력값과 모델 응답을 탐색할 수 있습니다."}</p></div>
+        <div><h2>모델 선택</h2><p className="muted">{topic ? analysisTopicSummary(topic) : "모델을 선택하면 Playground에서 입력값과 모델 응답을 탐색할 수 있습니다."}</p></div>
         {models.length > 0 ? <div className="model-selection-list">{models.map(item =>
           <button className="surface-button model-selection-row" key={item.model.id} type="button" onClick={() => onSelectModel(item.model.id)}>
-            <span><strong>{modelDisplayName(item.model)}</strong><small>{item.model.usage_description || guide?.summary || (item.model.output_type === "anomaly_score_v1" ? "입력의 이례성을 점수로 계산합니다." : "모델 입력과 출력 조건을 확인할 수 있습니다.")}</small></span>
+            <span><strong>{modelDisplayName(item.model)}</strong><small>{modelUsageSummary(item.model)}</small></span>
             <span className="model-selection-meta">{item.model.features.length}개 특성 · 제공 {formatRecordedAt(item.offered_at)}</span>
             <ArrowRight size={16} aria-hidden="true" />
           </button>)}</div> : <div className="model-selection-empty">
@@ -230,7 +229,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
               {!topicId && matchedTopic && <span className="muted">{matchedTopic.name}</span>}
               {endpoint && <span className={onlineReady ? "chip chip-ready" : "chip"}>{onlineReady ? "온라인 추론" : "온라인 추론 준비 중"}</span>}
             </div>
-            <p className="model-usage-description">{chosen.model.usage_description || guide?.summary || (chosen.model.output_type === "anomaly_score_v1" ? "학습된 패턴에서 벗어난 입력을 점수로 살펴봅니다." : "모델의 입력과 출력을 직접 탐색합니다.")}</p>
+            <p className="model-usage-description">{modelUsageSummary(chosen.model)}</p>
           </div>
           <div className="model-usage-actions">
             {models.some(item => item.model.id !== chosen.model.id) && <WorkbenchSelect label="다른 모델 선택" value={chosen.model.id} disabled={experimentBusy}
@@ -307,7 +306,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
       <p>{guide.input.summary}</p>
       {guide.input.steps && <ul className="experience-guide-list">{guide.input.steps.map(item =>
         <li key={item.title}><strong>{item.title}</strong><p>{item.text}</p></li>)}</ul>}
-      {guide.publicData && <p>{guide.publicData}</p>}
+      {guide.analysisExample && <p>{guide.analysisExample}</p>}
       <button type="button" className="secondary" onClick={onOpenData}>데이터 탐색 →</button>
     </details>}
   </div>;

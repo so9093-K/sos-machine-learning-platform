@@ -1,13 +1,12 @@
 /** 분석 주제 카탈로그의 독립 분류 차원을 사용자에게 읽을 수 있게 표시한다. */
 import type { AnalysisTopic, ModelRevision } from "./types";
+import { learningTypeLabel, taskTypeLabel } from "./display-format";
 
 /** 주제 연결은 서버가 기록한 분석 목적이다. 실행 가능 여부나 입력 호환성의 판정이 아니다. */
 export function belongsToTopic(model: Pick<ModelRevision, "topic_id">, topic: Pick<AnalysisTopic, "id">): boolean {
   return model.topic_id === topic.id;
 }
 
-const learningTypes: Record<string, string> = { unsupervised: "비지도 학습" };
-const taskTypes: Record<string, string> = { anomaly_detection: "이상 탐지" };
 /** 표시용 트리는 등록된 독립 분류 속성의 뷰일 뿐 영속적인 부모·자식 계약이 아니다. */
 type ModelLabTopic = Pick<AnalysisTopic, "id" | "name" | "learning_type" | "task_type">;
 export type ModelLabTree = Array<{
@@ -28,10 +27,10 @@ export function modelLabTree(definitions: readonly ModelLabTopic[]): ModelLabTre
     a.label.localeCompare(b.label, "ko");
   return [...learning.entries()].map(([id, tasks]) => ({
     id,
-    label: learningTypes[id] ?? id,
+    label: learningTypeLabel(id),
     tasks: [...tasks.entries()].map(([taskId, topicsForTask]) => ({
       id: taskId,
-      label: taskTypes[taskId] ?? taskId,
+      label: taskTypeLabel(taskId),
       topics: [...topicsForTask].sort((a, b) =>
         a.name.localeCompare(b.name, "ko")),
     })).sort(byLabel),

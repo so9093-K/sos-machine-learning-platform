@@ -1,11 +1,11 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ArrowRight, Box, Braces, Columns3, Database, Play, Search } from "lucide-react";
 import type { AnalysisTopic, ModelRevision } from "./types";
 import type { MLResourceKind } from "./PlatformNavigation";
-import { algorithmLabel, explanationMethodLabel, formatDtype, modelTitle, modelVersionLabel } from "./display-format";
+import { algorithmLabel, explanationMethodLabel, formatDtype, isAnomalyScoreOutput, modelLifecycleLabel, modelOutputLabel, modelOutputSummary, modelTitle, modelVersionLabel } from "./display-format";
 import { featureLabel, featureUnit, modelFeatureContext } from "./feature-presentation";
 import { belongsToTopic } from "./ModelLabTaxonomy";
-import { topicGuides, taskGuides } from "./ModelLabGuide";
+import { analysisTopicGuide } from "./ModelLabGuide";
 import { modelCreatedLabel, ModelCreationEvidence } from "./ModelCreationEvidence";
 import { ModelEvaluationEvidence } from "./ModelEvaluationEvidence";
 import { canApplyModel, ModelOfferingPanel, type useModelOffering } from "./ModelOffering";
@@ -21,7 +21,6 @@ type DetailProps = {
   topics: readonly AnalysisTopic[] | null;
   offeringState: ReturnType<typeof useModelOffering>;
   datasetName: string | null;
-  canReadCreation: boolean;
   canRun: boolean;
   canManageModel: boolean;
   isAdministrator: boolean;
@@ -32,9 +31,6 @@ type DetailProps = {
   onOpenCatalog: () => void;
   onOpenServing: () => void;
 };
-function outputLabel(type: string): string {
-  return type === "anomaly_score_v1" ? "이상 점수" : type;
-}
 
 function InputSchema({ model, topicId }: { model: ModelRevision;topicId?:string|null }) {
   const presentationTopic=modelFeatureContext(model,topicId);
@@ -79,7 +75,7 @@ function InputSchema({ model, topicId }: { model: ModelRevision;topicId?:string|
 function ModelIO({ model, compact = false }: {
   model: ModelRevision; compact?: boolean;
 }) {
-  const anomaly = model.output_type === "anomaly_score_v1";
+  const anomaly = isAnomalyScoreOutput(model.output_type);
   return <div className="md-io">
     <article className="md-io-card">
       <div className="md-io-label"><Columns3 size={17} aria-hidden="true" /><span>입력</span></div>
@@ -90,8 +86,8 @@ function ModelIO({ model, compact = false }: {
     <div className="md-io-arrow" aria-hidden="true"><ArrowRight size={22} /></div>
     <article className="md-io-card">
       <div className="md-io-label"><Braces size={17} aria-hidden="true" /><span>출력</span></div>
-      <strong className="md-io-value">{outputLabel(model.output_type)}</strong>
-      <p>{anomaly ? "관측당 점수 1개 · 높을수록 이례적" : "모델에 기록된 출력 형식"}</p>
+      <strong className="md-io-value">{modelOutputLabel(model.output_type)}</strong>
+      <p>{modelOutputSummary(model)}</p>
       {!compact && <code>{anomaly ? "anomaly_score: number" : model.output_type}</code>}
     </article>
   </div>;
@@ -134,7 +130,7 @@ function ModelTopicEditor({model, topics, onSaved}: {
   </form>;
 }
 
-export function ModelDetail({ model, topics, offeringState, datasetName, canReadCreation, canRun,
+export function ModelDetail({ model, topics, offeringState, datasetName, canRun,
   canManageModel, isAdministrator, onTryModel, onModelUpdated, onScoring, onOpenResource, onOpenCatalog, onOpenServing }: DetailProps) {
   const [view, setView] = useState<DetailView>("overview");
   const tabsId = useId();
@@ -143,18 +139,35 @@ export function ModelDetail({ model, topics, offeringState, datasetName, canRead
   const manage = canManageModel && (offering?.owned === true || isAdministrator);
   const manageServing = manage && Boolean(offering) && !error && !loading;
   const matchedTopic = topics?.find(item => belongsToTopic(model, item));
-  const guide = matchedTopic && topicGuides[matchedTopic.id];
-  const task = matchedTopic && taskGuides[matchedTopic.task_type];
-  const anomaly = model.output_type === "anomaly_score_v1";
-  const title = modelTitle({ ...model, display_name: offering?.title ?? model.display_name });
-  const usage = offering?.description ?? model.usage_description;
+  const guide = matchedTopic && analysisTopicGuide(matchedTopic);
+  const anomaly = isAnomalyScoreOutput(model.output_type);
+  const title = modelTitle(model);
+  const usage = model.usage_description?.trim();
   const published = offering?.published_evaluations ?? [];
   const tabs: ReadonlyArray<[DetailView,string]> = [
     ["overview", "개요"], ["io", "입출력"], ["evaluation", "평가"], ["information", "모델 정보"],
     ["service", manage ? "연동 및 관리" : "서비스 연동"],
   ];
-  const lifecycle = model.lifecycle_state === "Deleted" ? "삭제됨" : model.lifecycle_state === "Deleting" ? "삭제 중"
-    : model.archived_at || model.group_archived_at ? "보관됨" : null;
+  const lifecycle = model.new_work_block_reason ? modelLifecycleLabel(model) : null;
+  const [modelInfoError, setModelInfoError] = useState("");
+  const refreshVersion = useRef(0);
+  useEffect(() => () => { refreshVersion.current += 1; }, []);
+
+  /** 제공 정보는 관리용 응답이다. 표시 이름·활용 설명은 변경 뒤 모델 조회의 권한별 투영을 다시 읽는다. */
+  async function refreshModelInfo() {
+    const version = ++refreshVersion.current;
+    setModelInfoError("");
+    try {
+      const updated = await request<ModelRevision>(`/api/ml/models/${encodeURIComponent(model.id)}`);
+      if (version === refreshVersion.current) onModelUpdated(updated);
+    } catch (cause) {
+      if (version === refreshVersion.current) setModelInfoError(formatError(cause));
+    }
+  }
+  function refreshOfferingAndModel() {
+    reload();
+    void refreshModelInfo();
+  }
   return <div className="md-page">
     <header className="md-header">
       <div className="md-identity">
@@ -173,12 +186,16 @@ export function ModelDetail({ model, topics, offeringState, datasetName, canRead
     </header>
     {(error || loading || lifecycle || !canRun || (offering && !available)) &&
       <div className="md-status-line" role={error ? "alert" : "status"}>
-        {error ? <><span>모델 상태 조회 실패 · {error}</span><button className="secondary" type="button" onClick={reload}>다시 조회</button></>
+        {error ? <><span>모델 상태 조회 실패 · {error}</span><button className="secondary" type="button" onClick={refreshOfferingAndModel}>다시 조회</button></>
           : loading ? "모델 상태 조회 중"
           : lifecycle ? "새 실행 불가 · 기존 결과 조회"
           : offering && !available ? "이 모델의 새 실행 제한"
           : !canRun ? "조회 전용 계정" : null}
       </div>}
+    {modelInfoError && <div className="md-status-line" role="alert">
+      <span>모델 정보 갱신 실패 · {modelInfoError}</span>
+      <button className="secondary" type="button" onClick={() => void refreshModelInfo()}>모델 정보 다시 조회</button>
+    </div>}
     <nav className="md-tabs" role="tablist" aria-label="모델 상세 영역">
       {tabs.map(([key,label], index) => <button type="button" key={key} id={tabsId+"-"+key} role="tab"
         aria-selected={view === key} aria-controls={tabsId+"-panel"} tabIndex={view === key ? 0 : -1}
@@ -194,16 +211,15 @@ export function ModelDetail({ model, topics, offeringState, datasetName, canRead
       {view === "overview" && <>
         {usage && <section className="md-surface"><h3>활용 목적</h3><p className="md-description">{usage}</p></section>}
         <section className="md-surface">
-          <div className="md-section-title"><div><h3>입출력 구조</h3>
-            <p>{anomaly ? "입력 관측마다 학습 패턴과 다른 정도를 점수로 계산합니다." : "모델 입력 특성과 출력 형식"}</p></div>
+          <div className="md-section-title"><h3>입출력 구조</h3>
             <button type="button" className="ghost" onClick={() => setView("io")}>입출력 상세 <ArrowRight size={15} aria-hidden="true" /></button></div>
           <ModelIO model={model} compact />
         </section>
-        {matchedTopic && (guide || task) && <section className="md-surface">
-          <div className="md-section-title"><div><h3>활용 분야</h3><p>{matchedTopic.name}</p></div>
+        {matchedTopic && guide && <section className="md-surface">
+          <div className="md-section-title"><div><h3>주제 활용 예시</h3><p>{matchedTopic.name}</p></div>
             </div>
-          <p className="md-topic-summary">{guide?.summary ?? task?.summary}</p>
-          <div className="md-use-grid">{(guide?.uses ?? task?.uses ?? []).map((item,index) =>
+          <p className="md-topic-summary">{guide.summary}</p>
+          <div className="md-use-grid">{guide.uses.map((item,index) =>
             <article key={item.title}><span className="md-use-index">{String(index+1).padStart(2,"0")}</span>
               <strong>{item.title}</strong><p>{item.text}</p></article>)}</div>
         </section>}
@@ -226,7 +242,7 @@ export function ModelDetail({ model, topics, offeringState, datasetName, canRead
         </section>}
         <section className="md-surface">
           <ModelEvaluationEvidence key={model.id} modelId={model.id} onOpenResource={onOpenResource}
-            supplierEvidenceVisible={isAdministrator ? true : offering ? offering.owned : null} />
+            isAdministrator={isAdministrator} />
         </section>
       </>}
       {view === "information" && <>
@@ -234,11 +250,11 @@ export function ModelDetail({ model, topics, offeringState, datasetName, canRead
           <div className="md-section-title"><h3>분석 주제</h3></div>
           {manage && topics && model.lifecycle_state === "Active"
             ? <ModelTopicEditor key={model.id + ":" + (model.topic_id ?? "")} model={model} topics={topics}
-                onSaved={onModelUpdated} />
+                onSaved={updated => { refreshVersion.current += 1; setModelInfoError(""); onModelUpdated(updated); }} />
             : <p>{matchedTopic?.name ?? (model.topic_id ? model.topic_id : "미지정")}</p>}
         </section>
         <section className="md-surface">
-          <ModelCreationEvidence model={model} datasetName={datasetName} canReadCreation={canReadCreation} />
+          <ModelCreationEvidence model={model} datasetName={datasetName} />
         </section>
       </>}
       {view === "service" && <>
@@ -247,7 +263,11 @@ export function ModelDetail({ model, topics, offeringState, datasetName, canRead
         </section>
         <section className="md-surface">
           <ModelOfferingPanel model={model} offering={offering} error={error} loading={loading} canManage={manage}
-            onRetry={reload} onSaved={value => { accept(value); reload(); }} onOpenCatalog={onOpenCatalog} />
+            onRetry={refreshOfferingAndModel} onSaved={value => {
+              accept(value);
+              reload();
+              if (value.title !== offering?.title || value.description !== offering?.description) void refreshModelInfo();
+            }} onOpenCatalog={onOpenCatalog} />
         </section>
       </>}
     </div>

@@ -20,8 +20,8 @@ import { PlatformOverview } from "./PlatformOverview";
 import { PlatformShell } from "./PlatformShell";
 import { ActivityWorkspace } from "./ActivityWorkspace";
 import { ModelExperience } from "./ModelExperience";
-import { AnalysisTaskPage, LearningTypePage, learningTypeGuides, taskGuides,
-  useTopicCatalog, type TaxonomyLinks } from "./ModelLabGuide";
+import { AnalysisTaskPage, LearningTypePage, useTopicCatalog, type TaxonomyLinks } from "./ModelLabGuide";
+import { learningTypeLabel, taskTypeLabel } from "./display-format";
 import { DataSourceBar } from "./DataSourceBar";
 import { ModelCatalog } from "./ModelCatalog";
 import { belongsToTopic } from "./ModelLabTaxonomy";
@@ -289,8 +289,8 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
   }
 
   return <PlatformShell actor={actor} section={tab} modelContext={context}
-    pageTitle={tab === "learning" ? learningTypeGuides[context.taxonomyId ?? ""]?.title
-      : tab === "task" ? taskGuides[context.taxonomyId ?? ""]?.title
+    pageTitle={tab === "learning" ? (context.taxonomyId ? learningTypeLabel(context.taxonomyId) : undefined)
+      : tab === "task" ? (context.taxonomyId ? taskTypeLabel(context.taxonomyId) : undefined)
       : tab === "topic" ? topicCatalog.items?.find(item => item.id === topicId)?.name
       : resource ? { model: "모델 상세", scoring: "점수 결과", policy: "판정 기준",
         evaluation: "평가 결과", explanation: "설명 결과" }[resource.kind] : undefined}
