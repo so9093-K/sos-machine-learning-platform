@@ -224,6 +224,8 @@ Feast는 등록 Entity·Feature View·Feature Service와 Historical Retrieval의
 
 - **단계 재사용:** 이미 계산된 모델 점수를 다른 Threshold Policy에 적용하거나 설명을 별도로 생성할 때 불필요하게 다시 학습하지 않는다. 실제 재사용 가능 범위는 입력·모델·방법·Runtime 계약으로 판단한다.
 
+재사용 가능한 기준은 `GET /api/ml/scoring/results/{result_id}/reusable-policies`에서 조회한다. 적합성은 평가 접수·실행과 동일한 점수 계약 함수로 판정하며 산정 기준·점수·Dataset의 접근 권한을 각각 유지한다. 현재 대상의 적용 기록이 없다면 실제 검토량은 제공하지 않는다. 산정 원본의 검토량과 현재 평가 결과를 혼동하지 않는다.
+
 <a name="wiki-observations"></a>
 <a name="관측치-식별과-순위-탐색"></a>
 

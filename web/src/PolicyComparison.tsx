@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { describeError, type ErrorNotice as Notice } from "./api";
 import { ErrorNotice } from "./ErrorNotice";
-import { policyConditionLabel, policyMetrics } from "./analysis-history";
+import { policyConditionLabel, policyMetrics, policySourceName } from "./analysis-history";
 import { formatRecordedAt } from "./display-format";
 import { scoreText } from "./ScoreDistribution";
 import { usePagedList } from "./usePagedList";
@@ -52,7 +52,7 @@ export function PolicyComparison({ scoring, policies, onOpenResult, onEvaluate, 
     {!loaded && !error && <p role="status">판정 기준 조회 중</p>}
     {loaded && !items.length && <p className="muted">저장된 판정 기준 없음</p>}
     {items.length > 0 && <div className={"policy-comparison-list"+(labeled?" has-labels":"")}>
-      {items.map(({ policy, review, evaluation }) => {
+      {items.map(({ policy, review, evaluation, source }) => {
         const metrics = policyMetrics(evaluation, scoring);
         const relation = evaluation?.decision_metrics.policy_reference_relation;
         const alertRate=review.alert_rate;
@@ -60,7 +60,9 @@ export function PolicyComparison({ scoring, policies, onOpenResult, onEvaluate, 
           <div className="policy-condition">
             <button type="button" className="ghost policy-condition-link" onClick={()=>onOpenResult("policy",policy.id)}>{policyConditionLabel(policy)} →</button>
             <span>경계 <strong title={String(policy.threshold)}>{scoreText(policy.threshold)}</strong> · {formatRecordedAt(policy.created_at)}</span>
-            {policy.scoring_result_id!==scoring.id&&<button type="button" className="ghost" onClick={()=>onOpenResult("scoring",policy.scoring_result_id)}>다른 분석에서 산정 ↗</button>}
+            {policy.scoring_result_id!==scoring.id&&(source
+              ? <button type="button" className="ghost" onClick={()=>onOpenResult("scoring",policy.scoring_result_id)}>{policySourceName(source)} ↗</button>
+              : <span>별도 산정 분석</span>)}
           </div>
           <div className="policy-review-amount">
             <span>실제 검토량</span>
