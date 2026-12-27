@@ -1,4 +1,5 @@
-import { isTerminalJobStatus, readJob, cancelJob } from "./job-client";
+import { useJobPolling } from "./useJobPolling";
+import { isTerminalJobStatus, readJob, cancelJob, latestJobSnapshot } from "./job-client";
 import { useEffect, useRef, useState } from "react";
 import { formatError, request, submitJob, uploadFile } from "./api";
 import type { ModelInputReport } from "./types";
@@ -65,6 +66,7 @@ export function MLScoringPanel({
   const [resultRetry, setResultRetry] = useState(0);
   const resultRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState("");
+  const [jobReadError, setJobReadError] = useState("");
   const [historyError, setHistoryError] = useState("");
   const [loadingHistoryId, setLoadingHistoryId] = useState<string | null>(null);
   const historySelectionRequest = useRef(0);
@@ -98,29 +100,16 @@ export function MLScoringPanel({
     return () => { alive = false; };
   }, [datasetId, model.id, columnsRetry]);
 
-  useEffect(() => {
-    if (!selectedJob || isTerminalJobStatus(selectedJob.status)) return;
-    let alive = true;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const poll = async () => {
-      try {
-        const next = await readJob(selectedJob.id);
-        if (alive) {
-          setSelectedJob(next);
-          setError("");
-          if (isTerminalJobStatus(next.status)) {
-            if (historyOpen) void refresh().catch(e => { if (alive) setHistoryError(formatError(e)); });
-          }
-        }
-      } catch (e) {
-        if (alive) setError(formatError(e));
-      } finally {
-        if (alive) timer = setTimeout(() => void poll(), 2500);
-      }
-    };
-    timer = setTimeout(() => void poll(), 1500);
-    return () => { alive = false; if (timer) clearTimeout(timer); };
-  }, [selectedJob?.id, selectedJob?.status, historyOpen]);
+  useJobPolling(selectedJob?.id, {
+    enabled: Boolean(selectedJob && !isTerminalJobStatus(selectedJob.status)), intervalMs:2500,initialDelayMs:1500,
+    onSnapshot: next => {
+      setSelectedJob(current=>current?.id===next.id?latestJobSnapshot(current,next):current);
+      setJobReadError("");
+      if (historyOpen && isTerminalJobStatus(next.status)) void refresh().catch(e=>setHistoryError(formatError(e)));
+    },
+    onReadError: e => { setJobReadError(formatError(e)); return true; },
+  });
+  useEffect(()=>setJobReadError(""),[selectedJob?.id]);
 
   useEffect(() => {
     let alive = true;
@@ -239,7 +228,7 @@ export function MLScoringPanel({
     if (!selectedJob || !canCancel) return;
     try {
       const updated = await cancelJob(selectedJob.id);
-      setSelectedJob(current => current?.id === updated.id ? updated : current);
+      setSelectedJob(current => current?.id === updated.id ? latestJobSnapshot(current,updated) : current);
     } catch (e) {
       setError(formatError(e));
     }
@@ -268,6 +257,7 @@ export function MLScoringPanel({
         안내 닫기
       </button>
     </div>}
+    {jobReadError && <p role="status" className="hint">작업 상태 연결 오류 · 재조회 중</p>}
     {error && <div role="alert" className="notice-blocked">
       <strong>모델 점수 계산 또는 상태 확인에 문제가 생겼습니다.</strong>
       <details><summary>요청 오류와 복구 정보</summary><p>{error}</p></details>

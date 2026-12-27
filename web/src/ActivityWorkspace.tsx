@@ -10,7 +10,7 @@ type ActivityProps = { onChange: (view: ActivityView) => void } & (
   { active: "data"; children: ReactNode } |
   { active: "ml"; onOpenExperiment: (modelId: string, jobId: string) => void;
     onOpenResource: (kind: MLResourceKind, id: string) => void; datasets: Dataset[];
-    canCancel: boolean; selectedMLJobId?: string; onSelectMLJob: (id: string) => void }
+    canCancel: boolean; canManageModel?:boolean; selectedMLJobId?: string; onSelectMLJob: (id: string) => void }
 );
 
 export function ActivityWorkspace(props: ActivityProps) {
@@ -23,11 +23,11 @@ export function ActivityWorkspace(props: ActivityProps) {
       </button>
       <button type="button" aria-current={active === "ml" ? "page" : undefined}
         className="secondary" onClick={() => onChange("ml")}>
-        모델 적용 작업
+        모델 작업
       </button>
     </nav>
     {props.active === "data" ? props.children :
-      <MLActivityPanel onOpenExperiment={props.onOpenExperiment} onOpenResource={props.onOpenResource} canCancel={props.canCancel}
+      <MLActivityPanel onOpenExperiment={props.onOpenExperiment} onOpenResource={props.onOpenResource} canCancel={props.canCancel} canManageModel={props.canManageModel}
         datasets={props.datasets} selectedJobId={props.selectedMLJobId} onSelectJob={props.onSelectMLJob} />}
   </div>;
 }

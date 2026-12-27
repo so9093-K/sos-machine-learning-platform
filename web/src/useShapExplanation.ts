@@ -1,7 +1,8 @@
 /** Scoring 관측과 저장한 입력 실험이 공유하는 설명 Job의 조회·실행·취소·결과 처리. */
 import { useEffect, useRef, useState } from "react";
 import { formatError, request, submitJob } from "./api";
-import { cancelJob, isTerminalJobStatus, readJob } from "./job-client";
+import { cancelJob, isTerminalJobStatus, readJob, latestJobSnapshot } from "./job-client";
+import { useJobPolling } from "./useJobPolling";
 import { explanationJobMatches, SHAP_METHOD, shapDataForTarget, type ShapContributionData, type ShapTarget } from "./explanation-contract";
 import type { ExplanationResult, Job, JobPage } from "./types";
 
@@ -53,7 +54,8 @@ export function useShapExplanation(target: ShapTarget | null, { canRun, canCance
 
   function patch(id: string, values: Partial<Entry>) {
     if (mounted.current) setEntries(previous => ({
-      ...previous, [id]: { ...(previous[id] ?? empty), ...values },
+      ...previous, [id]: { ...(previous[id] ?? empty), ...values,
+        ...(values.job ? {job:latestJobSnapshot(previous[id]?.job??null,values.job)} : {}) },
     }));
   }
 
@@ -81,32 +83,28 @@ export function useShapExplanation(target: ShapTarget | null, { canRun, canCance
     if (autoStart && key && !entry.loading && !entry.searched && !entry.error && !job) void start();
   }, [autoStart, key, entry.loading, entry.searched, entry.error, job]);
 
+  useJobPolling(job?.id,{
+    enabled:Boolean(target&&job&&!isTerminalJobStatus(job.status)&&!entry.error&&!entry.cancelling),
+    intervalMs:1000, revision:key,
+    onSnapshot: next=>{
+      if(!target||!explanationJobMatches(next,target.source))throw new Error("설명 대상과 작업이 일치하지 않습니다.");
+      patch(key,{job:next});
+    },
+    onReadError: cause=>{patch(key,{error:formatError(cause)});return false;},
+  });
   useEffect(() => {
-    if (!target || !job || entry.error || entry.result || entry.cancelling) return;
-    const id = key;
-    let active = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const fail = (cause: unknown) => { if (active) patch(id, { error: formatError(cause) }); };
-    if (job.status === "Succeeded") {
-      const resultId = job.result?.explanation_result_id;
-      if (typeof resultId !== "string") { fail(new Error("기여도 결과를 찾지 못했습니다.")); }
-      else void request<ExplanationResult>("/api/ml/explanations/" + encodeURIComponent(resultId))
-        .then(result => {
-          if (!active) return;
-          const data = shapDataForTarget(result, job, target);
-          if (!data) throw new Error("선택한 입력과 다른 기여도 결과입니다.");
-          patch(id, { result: { id: resultId, data }, error: "" });
-        }).catch(fail);
-    } else if (!isTerminalJobStatus(job.status)) {
-      timer = setTimeout(() => {
-        void readJob(job.id).then(next => {
-          if (!active) return;
-          if (!explanationJobMatches(next, target.source)) throw new Error("설명 대상과 작업이 일치하지 않습니다.");
-          patch(id, { job: next });
-        }).catch(fail);
-      }, 1000);
-    }
-    return () => { active = false; clearTimeout(timer); };
+    if (!target || !job || job.status !== "Succeeded" || entry.error || entry.result || entry.cancelling) return;
+    const id = key, resultId=job.result?.explanation_result_id;
+    let active=true;
+    const fail=(cause:unknown)=>{if(active)patch(id,{error:formatError(cause)});};
+    if(typeof resultId!=="string")fail(new Error("기여도 결과를 찾지 못했습니다."));
+    else void request<ExplanationResult>("/api/ml/explanations/"+encodeURIComponent(resultId)).then(result=>{
+      if(!active)return;
+      const data=shapDataForTarget(result,job,target);
+      if(!data)throw new Error("선택한 입력과 다른 기여도 결과입니다.");
+      patch(id,{result:{id:resultId,data},error:""});
+    }).catch(fail);
+    return ()=>{active=false;};
   }, [key, job, entry.error, entry.result, entry.cancelling]);
 
   async function cancel() {
