@@ -68,7 +68,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
   const [rankScope, setRankScope] = useState<RankScope>({mode:"all"});
   const [comparison,setComparison]=useState<RankedObservation|null>(null);
   const modelState=useModelRevision(result.model_revision_id);
-  const presentationTopic=modelFeatureContext(modelState.model);
+  const presentation=modelFeatureContext(modelState.model);
   const [rowLimit, setRowLimit] = useState(() =>
     observationPageSize(typeof window === "undefined" ? Infinity : window.innerWidth));
   const [error, setError] = useState("");
@@ -244,7 +244,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
           <p>{availableCount.toLocaleString("ko-KR")}건 · {loaded?.items.length ? `전체 순위 ${(firstRank + 1).toLocaleString("ko-KR")}–${(firstRank + loaded.items.length).toLocaleString("ko-KR")}` : loading ? "조회 중" : "조회 대상 없음"}</p>
           {featureNames.length > 0 && <div className="scoring-scope-control"><span>관심 특성</span>
             <WorkbenchSelect label="관심 특성" value={interestFeature}
-              options={[{value:"",label:"선택 안 함"},...featureNames.map(name=>({value:name,label:featureLabel(name,presentationTopic)}))]} onChange={setInterest}/>
+              options={[{value:"",label:"선택 안 함"},...featureNames.map(name=>({value:name,label:featureLabel(name,presentation)}))]} onChange={setInterest}/>
           </div>}
           <div className="observation-table-head" aria-hidden="true"><span>순위</span><span>관측값</span><span>이상 점수</span></div>
         </div>
@@ -275,7 +275,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
                   {item.observation_id ? "관측 ID " + item.observation_id.slice(0, 8) + "… · " : ""}
                   결과 행 #{item.row_index.toLocaleString("ko-KR")}</small>}
                 {comparison?.observation.row_index===item.row_index&&<span className="scoring-reference-pill">비교 기준</span>}
-                {interestFeature && <small title={interestFeature}>{featureLabel(interestFeature,presentationTopic)} · {typeof item.features[interestFeature] === "number" ? formatFeatureValue(interestFeature,item.features[interestFeature] as number,4,presentationTopic) : "결측값"}</small>}
+                {interestFeature && <small title={interestFeature}>{featureLabel(interestFeature,presentation)} · {typeof item.features[interestFeature] === "number" ? formatFeatureValue(interestFeature,item.features[interestFeature] as number,4,presentation) : "결측값"}</small>}
               </span>
               <span className="scoring-observation-score">
                 <strong title={String(item.anomaly_score)}>{summaryScore(item.anomaly_score)}</strong>

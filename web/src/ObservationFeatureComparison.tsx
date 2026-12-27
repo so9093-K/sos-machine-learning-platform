@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Pencil } from "lucide-react";
-import { featureLabel, formatFeaturePair, formatFeatureValue, modelFeatureContext } from "./feature-presentation";
+import { featureLabel, formatFeaturePair, formatFeatureValue, modelFeatureContext, type FeaturePresentationContext } from "./feature-presentation";
 import { changedFeatureNames, profileFeatureNames, trainingFeatureRanges, featureRangePosition, featureRangeRelation, referenceMedian, type TrainingFeatureRange } from "./feature-reference";
 import type { ShapContribution, ShapContributionData } from "./explanation-contract";
 import type { ModelRevision } from "./types";
@@ -12,11 +12,11 @@ const finite = (value: unknown): value is number => typeof value === "number" &&
 const signed = (value: number) => (value > 0 ? "+" : value < 0 ? "−" : "") + scoreText(Math.abs(value));
 
 /** 구간은 기록된 원본 수치만 배치한다. 범위 밖 마커는 경계에 표시하고 실제 값과 구별한다. */
-export function FeatureRangePosition({ name, topicId, range, reference, current, comparison, hasComparison, comparisonLabel, showBounds, showQuantiles = true }: {
-  name: string; topicId?:string|null; range?: TrainingFeatureRange; reference: number | null;
+export function FeatureRangePosition({ name, presentation, range, reference, current, comparison, hasComparison, comparisonLabel, showBounds, showQuantiles = true }: {
+  name: string; presentation?: FeaturePresentationContext; range?: TrainingFeatureRange; reference: number | null;
   current: number | null | undefined; comparison?: number | null; hasComparison: boolean; comparisonLabel: string; showBounds: boolean; showQuantiles?:boolean;
 }) {
-  const valueLabel = (n: number) => formatFeatureValue(name,n,4,topicId);
+  const valueLabel = (n: number) => formatFeatureValue(name,n,4,presentation);
   if (!range) return <div className="pgf-range-unavailable">
     <span>학습 중앙값</span><strong>{reference === null ? "기록 없음" : valueLabel(reference)}</strong>
   </div>;
@@ -49,21 +49,20 @@ export function FeatureRangePosition({ name, topicId, range, reference, current,
       <span className="pgf-range-relation">{relation(current)}</span>}
   </div>;
 }
-export function FeatureContributionBar({ item, maximum, topicId }: {item:ShapContribution; maximum:number;topicId?:string|null}) {
+export function FeatureContributionBar({ item, maximum, presentation }: {item:ShapContribution; maximum:number;presentation?: FeaturePresentationContext}) {
   const value=item.shap_value, extent=maximum>0?Math.abs(value)/maximum*50:0;
   return <div className="pgf-impact">
     <div className="pgf-impact-label"><span>점수 기여도</span><strong className={value>0?"positive":value<0?"negative":""}>{signed(value)}</strong></div>
-    <div className="pgf-impact-track" role="img" aria-label={featureLabel(item.feature,topicId)+" 점수 기여 "+signed(value)}>
+    <div className="pgf-impact-track" role="img" aria-label={featureLabel(item.feature,presentation)+" 점수 기여 "+signed(value)}>
       <span className="pgf-impact-zero" />
       {extent>0 && <span className={value>0?"positive":"negative"} style={{left:(value>0?50:50-extent)+"%",width:extent+"%"}}/>}
     </div>
-    {item.missing_imputed && <small>결측 입력 · 대체값 {formatFeatureValue(item.feature,item.reference_median,4,topicId)}</small>}
+    {item.missing_imputed && <small>결측 입력 · 대체값 {formatFeatureValue(item.feature,item.reference_median,4,presentation)}</small>}
   </div>;
 }
 
-export function ObservationFeatureComparison({ model, topicId, values, comparisonValues, comparisonLabel = "기준", draftChanges, attribution, onEdit }: {
+export function ObservationFeatureComparison({ model, values, comparisonValues, comparisonLabel = "기준", draftChanges, attribution, onEdit }: {
   model:ModelRevision;
-  topicId?:string|null;
   values:FeatureValues;
   comparisonValues?:FeatureValues;
   comparisonLabel?:string;
@@ -71,7 +70,7 @@ export function ObservationFeatureComparison({ model, topicId, values, compariso
   attribution?:ShapContributionData|null;
   onEdit?:(feature?:string)=>void;
 }) {
-  const presentationTopic=modelFeatureContext(model,topicId);
+  const presentation=modelFeatureContext(model);
   const [filter,setFilter]=useState<"top"|"changed"|"all">("top");
   const [search,setSearch]=useState("");
   const [showBounds,setShowBounds]=useState(false);
@@ -91,10 +90,10 @@ export function ObservationFeatureComparison({ model, topicId, values, compariso
   const activeFilter=filter==="changed" && !hasChangeFilter?"top":filter;
   const term=search.trim().toLocaleLowerCase();
   const names=(activeFilter==="all"?model.features:activeFilter==="changed"?changed:order)
-    .filter(name=>!term || [name,featureLabel(name,presentationTopic)].some(value=>value.toLocaleLowerCase().includes(term)));
+    .filter(name=>!term || [name,featureLabel(name,presentation)].some(value=>value.toLocaleLowerCase().includes(term)));
   const shown=activeFilter==="top"&&!term?names.slice(0,6):names;
   const maximum=Math.max(0,...(attribution?.values.map(item=>Math.abs(item.shap_value))??[]));
-  const label=(name:string,value:number|null|undefined)=>finite(value)?formatFeatureValue(name,value,4,presentationTopic):value===null?"결측값":"—";
+  const label=(name:string,value:number|null|undefined)=>finite(value)?formatFeatureValue(name,value,4,presentation):value===null?"결측값":"—";
   return <section className={"pgf-comparison"+(attribution?" has-impact":"")} aria-label={attribution?"특성별 학습 데이터 및 점수 비교":"현재 입력 특성과 학습 데이터 비교"}>
     {attribution && <div className="pgf-attribution-summary">
       <div><span>학습 중앙값 입력 점수</span><strong>{scoreText(attribution.baseline)}</strong></div>
@@ -126,21 +125,21 @@ export function ObservationFeatureComparison({ model, topicId, values, compariso
         const prior=comparisonValues?.[name];
         const changedRow=changed.includes(name);
         const pair=comparisonValues&&value!==undefined&&prior!==undefined
-          ? formatFeaturePair(name,prior,value,presentationTopic):null;
+          ? formatFeaturePair(name,prior,value,presentation):null;
         return <article className="pgf-row" key={name}>
           <div className="pgf-row-heading">
             {onEdit ? <button type="button" className="ghost pgf-feature-name" onClick={()=>onEdit(name)} title={name}>
-              <strong>{featureLabel(name,presentationTopic)}</strong><Pencil size={13} aria-hidden="true"/><span className="sr-only"> 편집</span></button>
-              : <span className="pgf-feature-name" title={name}><strong>{featureLabel(name,presentationTopic)}</strong></span>}
+              <strong>{featureLabel(name,presentation)}</strong><Pencil size={13} aria-hidden="true"/><span className="sr-only"> 편집</span></button>
+              : <span className="pgf-feature-name" title={name}><strong>{featureLabel(name,presentation)}</strong></span>}
             <div className="pgf-values" title={value===undefined?"미입력 또는 유효하지 않은 값":String(value)}>
               {comparisonValues && changedRow && <span className="pgf-prior-value">{pair?pair[0]:label(name,prior)} →</span>}
               <strong className={value===undefined?"pgf-unentered":undefined}>{pair?pair[1]:label(name,value)}</strong>
             </div>
           </div>
           <div className="pgf-row-graphics">
-            <FeatureRangePosition topicId={presentationTopic} name={name} range={range} reference={item?.reference_median??referenceMedian(model,name)}
+            <FeatureRangePosition presentation={presentation} name={name} range={range} reference={item?.reference_median??referenceMedian(model,name)}
               current={value} comparison={prior} hasComparison={Boolean(comparisonValues)} comparisonLabel={comparisonLabel} showBounds={showBounds} />
-            {item && <FeatureContributionBar topicId={presentationTopic} item={item} maximum={maximum}/>}
+            {item && <FeatureContributionBar presentation={presentation} item={item} maximum={maximum}/>}
           </div>
         </article>;
       })}

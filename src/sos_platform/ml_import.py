@@ -11,6 +11,7 @@ import io
 from pathlib import Path
 
 from .errors import PlatformError
+from .feature_metadata import merge_feature_metadata
 from .ml_model_package import (
     ESTIMATOR_FILE,
     MANIFEST_FILE,
@@ -75,6 +76,8 @@ def import_registered_model(spec: dict, artifact: Path) -> dict:
     try:
         manifest = read_manifest(raw.getvalue())
         produced = manifest["runtime"]
+        metadata = merge_feature_metadata(manifest.get("feature_metadata"),
+                                          spec.get("feature_metadata"), manifest["features"])
         revision = {
             "algorithm": manifest["algorithm"],
             "features": manifest["features"],
@@ -84,6 +87,7 @@ def import_registered_model(spec: dict, artifact: Path) -> dict:
                 "loading": SAFE_LOADING,
                 "output": output_contract_for_training(manifest["algorithm"]).record(),
                 "feature_dtypes": manifest["feature_dtypes"],
+                **({"feature_metadata": metadata} if metadata else {}),
                 "feature_reference_medians": manifest["preprocessing"]["medians"],
                 "feature_training_profile": manifest["feature_training_profile"],
                 "preprocessing_mode": PREPROCESSING_MODE,

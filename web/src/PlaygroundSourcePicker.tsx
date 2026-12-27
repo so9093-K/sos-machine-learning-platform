@@ -1,5 +1,5 @@
 import { readJob } from "./job-client";
-import { featureLabel, formatFeatureValue, modelFeatureContext } from "./feature-presentation";
+import { featureLabel, formatFeatureValue, modelFeatureContext, type FeaturePresentationContext } from "./feature-presentation";
 import { useEffect, useState } from "react";
 import { Database, History, ChartNoAxesCombined } from "lucide-react";
 import { playgroundSummaryNames } from "./playground-presentation";
@@ -63,11 +63,11 @@ function useCompletedJobs(modelId: string, kind: JobKind, enabled: boolean) {
     reload: () => setRetry(value => value + 1), cursor: current?.page?.next_cursor, loadMore, more };
 }
 
-function rowSummary(model: ModelRevision, row: Record<string, unknown>,topicId?:string|null) {
-  return playgroundSummaryNames(model, topicId, 4).map(name => {
+function rowSummary(model: ModelRevision, row: Record<string, unknown>,presentation?: FeaturePresentationContext) {
+  return playgroundSummaryNames(model, 4).map(name => {
     const value = row[name];
-    return featureLabel(name,topicId) + " " + (typeof value === "number" && Number.isFinite(value)
-      ? formatFeatureValue(name,value,4,topicId) : value === null ? "결측" : "—");
+    return featureLabel(name,presentation) + " " + (typeof value === "number" && Number.isFinite(value)
+      ? formatFeatureValue(name,value,4,presentation) : value === null ? "결측" : "—");
   }).join(" · ");
 }
 
@@ -77,16 +77,16 @@ function resultId(job: JobSummary): string {
 }
 
 /** 실행 없이 기존의 읽기 허용된 자원에서 실제 입력을 고른다. 레이블은 선택 조건이 아니다. */
-export function PlaygroundSourcePicker({ model, topicId, datasets, selectedDatasetId, hasMoreDatasets, onLoadMoreDatasets,
+export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, hasMoreDatasets, onLoadMoreDatasets,
   onSelectInput, onDirect, onOpenData, onPrepareData, initialMode }: {
   initialMode?: SourceMode;
-  model: ModelRevision; topicId?:string|null; datasets: readonly Dataset[]; selectedDatasetId?: string;
+  model: ModelRevision; datasets: readonly Dataset[]; selectedDatasetId?: string;
   hasMoreDatasets: boolean; onLoadMoreDatasets: () => Promise<void>;
   onSelectInput: (input: ObservationExperiment) => void;
   onDirect: (mode: "empty" | "reference") => void;
   onOpenData: () => void; onPrepareData?: (datasetId: string) => void;
 }) {
-  const presentationTopic=modelFeatureContext(model,topicId);
+  const presentation=modelFeatureContext(model);
   const [mode, setMode] = useState<SourceMode>(initialMode ?? (datasets.length || selectedDatasetId ? "dataset" : "observations"));
   const scores = useCompletedJobs(model.id, "ml_score", mode === "observations");
   const history = useCompletedJobs(model.id, "ml_playground", mode === "history");
@@ -202,7 +202,7 @@ export function PlaygroundSourcePicker({ model, topicId, datasets, selectedDatas
                   sourceName: datasets.find(item => item.id === scoreState.result!.dataset_id)?.name,
                   originalScore: row.anomaly_score, fields: prepared.fields });
               }}>
-              <span><strong>결과 행 #{row.row_index}</strong><small>{rowSummary(model, row.features,presentationTopic)}</small>
+              <span><strong>결과 행 #{row.row_index}</strong><small>{rowSummary(model, row.features,presentation)}</small>
               {!prepared.fields && <small>입력 자료형 확인 필요</small>}</span>
               <strong>{row.anomaly_score.toFixed(4)}</strong><span aria-hidden="true">→</span>
             </button>;
@@ -237,7 +237,7 @@ export function PlaygroundSourcePicker({ model, topicId, datasets, selectedDatas
         {dataState.data.rows.map((row,index) => {
           const prepared = observationInputForPlayground(model,row);
           return <button type="button" className="source-row" key={index} disabled={!prepared.fields} onClick={() => datasetInput(row,index)}>
-            <span><strong>미리보기 {index+1}행</strong><small>{rowSummary(model,row,presentationTopic)}</small>
+            <span><strong>미리보기 {index+1}행</strong><small>{rowSummary(model,row,presentation)}</small>
               {!prepared.fields && <small>입력 자료형 확인 필요</small>}</span><span>선택 →</span>
           </button>;
         })}
@@ -251,7 +251,7 @@ export function PlaygroundSourcePicker({ model, topicId, datasets, selectedDatas
       <div className="source-observations">{history.items.map(item => <button type="button" className="source-row" disabled={Boolean(historyBusy)}
         key={item.id} onClick={() => void historyInput(item)}>
         <span><strong>{formatRecordedAt(item.created_at)}</strong><small>{item.spec.features && typeof item.spec.features === "object" && !Array.isArray(item.spec.features)
-          ? rowSummary(model, item.spec.features as Record<string, unknown>,presentationTopic) : "저장된 입력"}</small></span>
+          ? rowSummary(model, item.spec.features as Record<string, unknown>,presentation) : "저장된 입력"}</small></span>
         <strong>{typeof item.result?.anomaly_score === "number" ? item.result.anomaly_score.toFixed(4) : "—"}</strong><span>선택 →</span>
       </button>)}</div>
       {!history.loading && !history.items.length && <p className="muted">저장된 실험 없음</p>}

@@ -13,10 +13,12 @@ import numpy as np
 import polars as pl
 import sklearn
 
+from .cic_ids2017 import CIC_RECIPE_VERSION, CIC_SOURCE_ID, cic_feature_metadata
 from .datasets import pinned_scan_dataset
 from .duckdb_spill import SpillBudget, directory_bytes
 from .errors import PlatformError
 from .execution_budget import ExecutionBudget
+from .feature_metadata import merge_feature_metadata
 from .ml_if_config import IsolationForestConfig
 from .ml_if_preprocessing import fit_if_median_imputer
 from .ml_input import INTEGER_DTYPES, NUMERIC, TRAINING_SELECTION
@@ -285,6 +287,18 @@ def train_dataset(store, dataset: dict, spec: dict, pending: Path) -> dict:
     if spec["algorithm"] != "isolation_forest":
         raise ValueError("Unsupported model algorithm")
     features = spec["features"]
+    source_metadata = {}
+    if dataset.get("source_job_id"):
+        origin = store.get_job(dataset["source_job_id"])
+        result = (origin or {}).get("result") or {}
+        source = result.get("public_source") or {}
+        if ((origin or {}).get("kind") == "public_import"
+                and (origin or {}).get("status") == "Succeeded"
+                and result.get("dataset_id") == dataset["id"]
+                and source.get("id") == CIC_SOURCE_ID
+                and source.get("recipe_version") == CIC_RECIPE_VERSION):
+            source_metadata = cic_feature_metadata(features)
+    metadata = merge_feature_metadata(source_metadata, spec.get("feature_metadata"), features)
     config = IsolationForestConfig(**spec["params"])
     input_policy = MLTrainingInputPolicy.model_validate(spec["training_input"])
     temporal_spec = (
@@ -350,6 +364,7 @@ def train_dataset(store, dataset: dict, spec: dict, pending: Path) -> dict:
             # 판본이 내는 출력의 의미. 알고리즘의 출력이 나중에 바뀌어도 이 판본은 이 계약을 따른다.
             "output": output_contract_for_training("isolation_forest").record(),
             "feature_dtypes": feature_dtypes,
+            **({"feature_metadata": metadata} if metadata else {}),
             "feature_reference_medians": list(preprocessing.medians),
             "feature_training_profile": profile,
             "preprocessing_mode": "train_median_v1",

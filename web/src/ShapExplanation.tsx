@@ -1,5 +1,5 @@
 /** 저장된 SHAP 설명 결과를 표시한다. 실행과 조회는 별도 훅에서 담당한다. */
-import { featureLabel, formatFeatureValue } from "./feature-presentation";
+import { featureLabel, formatFeatureValue, type FeaturePresentationContext } from "./feature-presentation";
 import { useMemo, useState } from "react";
 import { FeatureResultDetails } from "./FeatureResultDetails";
 import { EvidenceFacts } from "./EvidenceFacts";
@@ -8,9 +8,9 @@ import { readShapContributionData } from "./explanation-contract";
 
 const numeric = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
-export function ShapContributionChart({ result, valueLabel = "관측값",
+export function ShapContributionChart({ result, presentation, valueLabel = "관측값",
   headingLevel = 6 }: {
-  result: ExplanationResult; valueLabel?: string;
+  result: ExplanationResult; presentation?: FeaturePresentationContext; valueLabel?: string;
   /** 놓이는 화면의 제목 단계에 맞춘다. 결과 상세처럼 상위 제목이 h2이면 3을 쓴다. */
   headingLevel?: 3 | 4 | 5 | 6;
 }) {
@@ -76,7 +76,7 @@ export function ShapContributionChart({ result, valueLabel = "관측값",
               return <button key={item.feature} type="button" className="shap-contribution-row surface-button"
                 aria-pressed={selected.feature === item.feature} title={item.feature}
                 onClick={() => setFeatureSelection({ resultId: result.id, feature: item.feature })}>
-                <span className="shap-contribution-name">{featureLabel(item.feature)}</span>
+                <span className="shap-contribution-name">{featureLabel(item.feature,presentation)}</span>
                 <span className="shap-contribution-track" aria-hidden="true"><span className="shap-zero-line" />
                   <span className={positive ? "shap-contribution-increase" : "shap-contribution-decrease"}
                     style={{ left: positive ? "50%" : `${50 - extent}%`, width: `${extent}%` }} /></span>
@@ -85,11 +85,11 @@ export function ShapContributionChart({ result, valueLabel = "관측값",
             })}
           </div>
           <div className="shap-feature-focus" aria-label="선택 특성 상세" aria-live="polite">
-            <strong title={selected.feature}>{featureLabel(selected.feature)}</strong>
+            <strong title={selected.feature}>{featureLabel(selected.feature,presentation)}</strong>
             <dl className="shap-feature-values">
               <div><dt>{valueLabel}</dt>
-                <dd>{selected.missing_imputed ? "결측 대체" : selected.actual_value === null ? "결측" : formatFeatureValue(selected.feature, selected.actual_value)}</dd></div>
-              <div><dt>학습 중앙값</dt><dd>{formatFeatureValue(selected.feature, selected.reference_median)}</dd></div>
+                <dd>{selected.missing_imputed ? "결측 대체" : selected.actual_value === null ? "결측" : formatFeatureValue(selected.feature, selected.actual_value,4,presentation)}</dd></div>
+              <div><dt>학습 중앙값</dt><dd>{formatFeatureValue(selected.feature, selected.reference_median,4,presentation)}</dd></div>
               <div><dt>점수 기여</dt><dd>{signed(selected.shap_value)}</dd></div>
             </dl>
           </div>
@@ -122,10 +122,10 @@ export function ShapContributionChart({ result, valueLabel = "관측값",
           ]} />
         </section>
       </div>
-      <FeatureResultDetails key={result.id} summary={`특성별 상세 · ${contributions.length}개 항목`}
+      <FeatureResultDetails presentation={presentation} key={result.id} summary={`특성별 상세 · ${contributions.length}개 항목`}
         columns={["관측값", "학습 중앙값", "점수 기여"]}
         rows={contributions.map(item => ({ feature: item.feature, values: [
-          item.missing_imputed ? "결측 대체" : key(item.actual_value), key(item.reference_median), key(item.shap_value),
+          item.missing_imputed ? "결측 대체" : item.actual_value === null ? "결측값" : formatFeatureValue(item.feature,item.actual_value,4,presentation), formatFeatureValue(item.feature,item.reference_median,4,presentation), key(item.shap_value),
         ] }))} />
     </details>
   </section>;

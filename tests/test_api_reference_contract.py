@@ -346,6 +346,7 @@ def test_model_training_evidence_is_private_in_detail_and_offering_list(tmp_path
              "location": "s3://models/artifact", "sha256": "abc", "features": ["a"], "params": {},
              "training_score_summary": {"score_count": 10000, "histogram": {"bin_counts": [6000, 4000]}},
              "runtime": {"feature_dtypes": ["Float64"], "feature_reference_medians": [5.0], "output": ISOLATION_FOREST_OUTPUT.record(),
+                         "feature_metadata": {"a": {"unit": "ms", "label": "지속 시간"}},
                          "training_selection": {"source_rows": 20000, "selected_rows": 10000},
                          "training_missing_policy": "train_median", "preprocessing_mode": "train_median_v1",
                          "feature_retrieval": {"retrieval_job_id": "private-job"},
@@ -377,6 +378,8 @@ def test_model_training_evidence_is_private_in_detail_and_offering_list(tmp_path
             assert result["features"] == ["a"]
             assert result["runtime"]["feature_dtypes"] == ["Float64"]
             assert result["runtime"]["feature_reference_medians"] == [5.0]
+            assert result["feature_metadata"]["a"]["unit"] == "ms"
+            assert result["feature_metadata"]["a"]["label"] == "지속 시간"
             assert result["playground_supported"] is True
             assert "permutation_shap_median_v1" in result["explanation_methods"]
             assert result["new_work_block_reason"] is None
@@ -388,14 +391,14 @@ def test_model_training_evidence_is_private_in_detail_and_offering_list(tmp_path
             else:
                 assert set(result) == {"id", "algorithm", "source_kind", "features", "created_at", "registry_version",
                                        "lifecycle_state", "archived_at", "group_archived_at",
-                                       "creation_evidence_visible", "output_type",
+                                       "creation_evidence_visible", "output_type", "feature_metadata",
                                        "playground_supported", "explanation_methods", "new_work_block_reason",
                                        "training_score_summary", "runtime", "display_name", "usage_description", "topic_id"}
                 assert not {"dataset_id", "dataset_version", "job_id", "attempt_id", "location", "sha256", "params",
                             "source"}.intersection(result)
                 assert result["training_score_summary"] == {}
                 assert set(result["runtime"]) == {"feature_dtypes", "feature_reference_medians",
-                                                  "feature_training_profile", "output"}
+                                                  "feature_training_profile", "output", "feature_metadata"}
                 assert set(result["runtime"]["feature_training_profile"]) == {"method", "input_space", "features"}
                 assert set(result["runtime"]["feature_training_profile"]["features"]["a"]) == {"min", "p10", "p50", "p90", "max"}
     assert model == original  # 응답 투영이 Worker·추론에 전달할 원본을 바꾸지 않는다.

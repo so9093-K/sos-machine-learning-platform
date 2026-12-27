@@ -33,18 +33,18 @@ type DetailProps = {
   onOpenServing: () => void;
 };
 
-function InputSchema({ model, topicId }: { model: ModelRevision;topicId?:string|null }) {
-  const presentationTopic=modelFeatureContext(model,topicId);
+function InputSchema({ model }: { model: ModelRevision }) {
+  const presentation=modelFeatureContext(model);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
   const searchId = useId();
   const dtypes = Array.isArray(model.runtime.feature_dtypes) ? model.runtime.feature_dtypes : [];
   const rows = model.features.map((name, index) => ({
-    name, index, description: featureLabel(name,presentationTopic), unit: featureUnit(name,presentationTopic),
+    name, index, description: featureLabel(name,presentation), meaning: model.feature_metadata?.[name]?.description, unit: featureUnit(name,presentation),
     dtype: typeof dtypes[index] === "string" ? formatDtype(dtypes[index]) : "미기록",
   }));
   const term = search.trim().toLocaleLowerCase();
-  const matched = rows.filter(row => [row.name, row.description, row.dtype].some(value => value.toLocaleLowerCase().includes(term)));
+  const matched = rows.filter(row => [row.name, row.description, row.meaning ?? "", row.dtype].some(value => value.toLocaleLowerCase().includes(term)));
   const size = 12;
   const count = Math.max(1, Math.ceil(matched.length / size));
   const current = Math.min(page, count - 1);
@@ -60,7 +60,7 @@ function InputSchema({ model, topicId }: { model: ModelRevision;topicId?:string|
     <div className="table-scroll md-schema-scroll" tabIndex={0} role="region" aria-label="모델 입력 특성 표">
       <table><thead><tr><th scope="col">#</th><th scope="col">특성</th><th scope="col">입력 이름</th><th scope="col">자료형</th><th scope="col">단위</th></tr></thead>
         <tbody>{matched.slice(current * size, (current + 1) * size).map(row => <tr key={row.name}>
-          <td>{row.index + 1}</td><td>{row.description}</td><td><code>{row.name}</code></td><td>{row.dtype}</td><td>{row.unit || "—"}</td>
+          <td>{row.index + 1}</td><td>{row.description}{row.meaning && <small className="muted">{row.meaning}</small>}</td><td><code>{row.name}</code></td><td>{row.dtype}</td><td>{row.unit || "—"}</td>
         </tr>)}</tbody></table>
       {!matched.length && <p className="md-empty">일치하는 특성 없음</p>}
     </div>
@@ -232,7 +232,7 @@ export function ModelDetail({ model, topics, offeringState, datasetName, canRun,
           {model.runtime.preprocessing_mode === "train_median_v1" && <p className="md-caption">결측 입력: 학습 중앙값으로 대체</p>}
           {anomaly && <p className="md-caption">같은 모델의 점수를 비교해 검토 순서를 정합니다. 판정은 분석 결과에서 별도 기준으로 설정합니다.</p>}
         </section>
-        <InputSchema model={model} topicId={matchedTopic?.id} />
+        <InputSchema model={model} />
         {model.explanation_methods.length > 0 && <section className="md-surface"><h3>결과 해석</h3><ul className="md-methods">
           {model.explanation_methods.map(method => <li key={method}>{explanationMethodLabel(method)}{method === MEDIAN_REPLACEMENT_METHOD ? " · API" : ""}</li>)}</ul></section>}
       </>}

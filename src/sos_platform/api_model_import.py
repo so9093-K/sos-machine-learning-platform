@@ -48,6 +48,8 @@ def model_import_router(store: Store, access: ResourceAccess) -> APIRouter:
                 "mlflow_model": body.mlflow_model,
                 "mlflow_version": body.mlflow_version,
                 "registry_key": body.registry_key,
+                **({"feature_metadata": body.model_dump(mode="json", exclude_none=True)["feature_metadata"]}
+                   if body.feature_metadata is not None else {}),
                 **({"topic_id": body.topic_id} if body.topic_id is not None else {}),
             },
             owner_actor=actor.id,

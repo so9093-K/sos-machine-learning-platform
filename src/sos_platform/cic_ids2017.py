@@ -99,6 +99,83 @@ CIC_FLOW_FEATURES = (
 )
 
 
+# 준비 판본에서 확인된 원본 단위. 알 수 없는 단위는 기록하지 않는다.
+_CIC_UNITS = {
+    "Flow Duration": "µs",
+    "Total TCP Flow Time": "µs",
+    "Total Fwd Packet": "개",
+    "Total Bwd packets": "개",
+    "Total Length of Fwd Packet": "B",
+    "Total Length of Bwd Packet": "B",
+    "Fwd Act Data Pkts": "개",
+    "Subflow Fwd Packets": "개",
+    "Subflow Fwd Bytes": "B",
+    "Subflow Bwd Packets": "개",
+    "Subflow Bwd Bytes": "B",
+    "Flow Bytes/s": "B/s",
+    "Flow Packets/s": "개/s",
+    "Fwd Packets/s": "개/s",
+    "Bwd Packets/s": "개/s",
+    "Fwd Packet Length Max": "B",
+    "Fwd Packet Length Min": "B",
+    "Fwd Packet Length Mean": "B",
+    "Fwd Packet Length Std": "B",
+    "Bwd Packet Length Max": "B",
+    "Bwd Packet Length Min": "B",
+    "Bwd Packet Length Mean": "B",
+    "Bwd Packet Length Std": "B",
+    "Packet Length Min": "B",
+    "Packet Length Max": "B",
+    "Packet Length Mean": "B",
+    "Packet Length Std": "B",
+    "Average Packet Size": "B",
+    "Fwd Segment Size Avg": "B",
+    "Bwd Segment Size Avg": "B",
+    "Fwd Seg Size Min": "B",
+    "Flow IAT Mean": "µs",
+    "Flow IAT Std": "µs",
+    "Flow IAT Max": "µs",
+    "Flow IAT Min": "µs",
+    "Fwd IAT Total": "µs",
+    "Fwd IAT Mean": "µs",
+    "Fwd IAT Std": "µs",
+    "Fwd IAT Max": "µs",
+    "Fwd IAT Min": "µs",
+    "Bwd IAT Total": "µs",
+    "Bwd IAT Mean": "µs",
+    "Bwd IAT Std": "µs",
+    "Bwd IAT Max": "µs",
+    "Bwd IAT Min": "µs",
+    "Fwd PSH Flags": "개",
+    "Bwd PSH Flags": "개",
+    "Fwd RST Flags": "개",
+    "Bwd RST Flags": "개",
+    "FIN Flag Count": "개",
+    "SYN Flag Count": "개",
+    "RST Flag Count": "개",
+    "PSH Flag Count": "개",
+    "ACK Flag Count": "개",
+    "CWR Flag Count": "개",
+    "ECE Flag Count": "개",
+    "Fwd Header Length": "B",
+    "Bwd Header Length": "B",
+    "FWD Init Win Bytes": "B",
+    "Bwd Init Win Bytes": "B",
+    "Active Mean": "µs",
+    "Active Std": "µs",
+    "Active Max": "µs",
+    "Active Min": "µs",
+    "Idle Mean": "µs",
+    "Idle Std": "µs",
+    "Idle Max": "µs",
+    "Idle Min": "µs",
+}
+
+def cic_feature_metadata(features: list[str]) -> dict[str, dict[str, str]]:
+    """준비 판본의 실제 입력 특성에 해당하는 단위만 반환한다."""
+    return {name: {"unit": _CIC_UNITS[name]} for name in features if name in _CIC_UNITS}
+
+
 def _flows(path: Path) -> pl.LazyFrame:
     """원본 흐름 CSV. 관측 시각은 문서상 UTC이며 시간대 표기가 없어 UTC로 명시한다."""
     frame = pl.scan_csv(path, infer_schema_length=None)

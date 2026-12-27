@@ -20,7 +20,7 @@ type Purpose = "run" | "live" | "save" | "explain";
 type SourceKind = "observation" | "reference" | "manual";
 
 export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoint, onRecheckEndpoint,
-  selection, sourcePicker, onBackToAnalysis, onLatestRun, onAnalyze, onBusyChange, topicId }: {
+  selection, sourcePicker, onBackToAnalysis, onLatestRun, onAnalyze, onBusyChange }: {
   model: ModelRevision; canRun: boolean; canCancel: boolean; canInfer: boolean;
   endpoint: ServingEndpoint | null; onRecheckEndpoint: () => void;
   selection: { id: string; input?: ObservationExperiment | null; mode: "empty" | "reference" };
@@ -29,18 +29,17 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
   onLatestRun: (run: PlaygroundRun | null) => void;
   onAnalyze: (datasetId?: string) => void;
   onBusyChange: (busy: boolean) => void;
-  topicId?: string;
 }) {
   const reference = exampleValues(model);
   const dtypes = model.runtime.feature_dtypes as string[];
   const defaultFields = () => selection.input?.fields ??
     (selection.mode === "reference" ? reference : null) ??
     Object.fromEntries(model.features.map(name => [name, ""]));
-  const presentationTopic=modelFeatureContext(model,topicId);
-  const suggestedInterests=playgroundSummaryNames(model,presentationTopic);
+  const presentation=modelFeatureContext(model);
+  const suggestedInterests=playgroundSummaryNames(model);
   const [interests,setInterests]=useState(suggestedInterests);
   const [profileFocus,setProfileFocus]=useState<string>();
-  useEffect(()=>{setInterests(suggestedInterests);setProfileFocus(undefined);},[model.id,presentationTopic]);
+  useEffect(()=>{setInterests(suggestedInterests);setProfileFocus(undefined);},[model.id]);
   const [fields, setFields] = useState(defaultFields);
   const [baseline, setBaseline] = useState(defaultFields);
   const [inputName, setInputName] = useState("");
@@ -277,7 +276,7 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
         </div>
         {fast && <label className="pg-live-mode"><input type="checkbox" checked={liveEnabled}
           onChange={event=>setLiveEnabled(event.target.checked)}/> 즉시 계산</label>}
-        <PlaygroundInput model={model} topicId={presentationTopic} fields={fields} baseline={baseline}
+        <PlaygroundInput model={model} presentation={presentation} fields={fields} baseline={baseline}
           changed={changed} invalid={invalid} reference={reference}
           pins={interests} setPins={setInterests} suggested={suggestedInterests} activeInterest={activeInterest}
           sourceKind={sourceKind}
@@ -289,14 +288,14 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
           focusFeature={focusFeature} selectionKey={selection.id + ":" + restoreSequence} />
       </section>
       <section className="pg-output model-lab-results-pane" ref={outputRef} tabIndex={-1} aria-label="모델 출력">
-        {current ? <PlaygroundResult model={model} topicId={presentationTopic} scoreReference={scoreReference} run={current} comparison={comparison} editing={Boolean(editing)}
+        {current ? <PlaygroundResult model={model} presentation={presentation} scoreReference={scoreReference} run={current} comparison={comparison} editing={Boolean(editing)}
           onEdit={editFeature} compareControl={compareControl} actions={outputActions}
           draftFeatures={draftFeatures} draftChanges={draftChanges}
           interests={interests} activeInterest={activeInterest} onInterestFocus={setProfileFocus}
           explanationSource={current.job && explainId === current.id ? current.job : undefined}
           canRun={canRun} canCancel={canCancel} explainDisabled={!!busy || Boolean(editing)}
           onExplain={explanationAvailable ? () => current.job ? setExplainId(current.id) : void execute("explain") : undefined} /> :
-          <PlaygroundEmptyResult model={model} topicId={presentationTopic} scoreReference={scoreReference} busy={calculating} actions={outputActions}
+          <PlaygroundEmptyResult model={model} presentation={presentation} scoreReference={scoreReference} busy={calculating} actions={outputActions}
             draftFeatures={draftFeatures} draftChanges={draftChanges} interests={interests} activeInterest={activeInterest} onInterestFocus={setProfileFocus} onEdit={editFeature} comparison={comparison} compareControl={compareControl}/>}
         {current && <div className="pg-actions pg-result-actions">
           {!current.job && <button type="button" className="secondary" disabled={!!busy} title="실험 입력 및 결과 저장" onClick={() => void execute("save")}>실험 저장</button>}

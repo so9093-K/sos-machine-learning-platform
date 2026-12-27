@@ -57,6 +57,8 @@ def training_router(store: Store, access: ResourceAccess) -> APIRouter:
                 "experiment_title": body.experiment_title.strip(),
                 "dataset_version": dataset["version"],
                 "features": body.features,
+                **({"feature_metadata": body.model_dump(mode="json", exclude_none=True)["feature_metadata"]}
+                   if body.feature_metadata is not None else {}),
                 "params": body.params.model_dump(),
                 "training_input": body.training_input.model_dump(),
                 "missing_policy": body.missing_policy,
@@ -123,6 +125,8 @@ def training_router(store: Store, access: ResourceAccess) -> APIRouter:
                 "experiment_title": source["spec"]["experiment_title"],
                 "dataset_version": source["spec"]["dataset_version"],
                 "features": source["spec"]["features"],
+                **({"feature_metadata": source["spec"]["feature_metadata"]}
+                   if "feature_metadata" in source["spec"] else {}),
                 "params": params,
                 "training_input": MLTrainingInputPolicy.model_validate(
                     source["spec"]["training_input"]

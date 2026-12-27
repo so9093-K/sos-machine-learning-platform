@@ -89,6 +89,7 @@ def supply(client: httpx.Client, args: argparse.Namespace, description: str) -> 
     """
     identity = checked(client.get("/api/v2/auth/me"))
     path = args.state_file
+    requested_metadata = args.feature_metadata
     api = str(client.base_url).rstrip("/")
     source = ({"file": str(args.dataset_file.resolve())} if args.dataset_file else
               {"id": args.dataset_id} if args.dataset_id else
@@ -118,6 +119,8 @@ def supply(client: httpx.Client, args: argparse.Namespace, description: str) -> 
                 save_state(path, state)
             else:
                 fail("상태 파일의 분석 주제와 다릅니다. 새 공급에는 새 상태 파일을 사용하세요.")
+        if requested_metadata is not None and requested_metadata != state.get("feature_metadata"):
+            fail("상태 파일의 입력 정의와 다릅니다. 새 공급에는 새 상태 파일을 사용하세요.")
         saved_features = state.get("training_request", {}).get("features") or state.get("features")
         if args.features is not None and args.features != saved_features:
             fail("상태 파일의 입력 특성과 다릅니다. 새 학습에는 새 상태 파일을 사용하세요.")
@@ -136,8 +139,11 @@ def supply(client: httpx.Client, args: argparse.Namespace, description: str) -> 
         }
         if args.topic is not None:
             state["topic"] = args.topic
+        if requested_metadata is not None:
+            state["feature_metadata"] = requested_metadata
         if "mlflow_model" in source:
-            state["import_request"] = {**source, **({"topic_id": args.topic} if args.topic else {})}
+            state["import_request"] = {**source, **({"topic_id": args.topic} if args.topic else {}),
+                                       **({"feature_metadata": requested_metadata} if requested_metadata is not None else {})}
         else:
             if not args.topic and not args.features:
                 fail("Dataset 학습에는 --topic 또는 --feature가 필요합니다.")
@@ -210,6 +216,7 @@ def train_from_dataset(client: httpx.Client, args: argparse.Namespace, state: di
     if not state.get("training_request"):
         state["training_request"] = {
             "dataset_id": state["dataset_id"], "features": features,
+            **({"feature_metadata": state["feature_metadata"]} if "feature_metadata" in state else {}),
             **({"topic_id": state["topic"]} if state.get("topic") else {}),
             "params": PARAMS, "training_input": state["training_input"],
             "missing_policy": "train_median", "experiment_title": "제공 모델",
@@ -294,6 +301,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="이상 탐지 주제 모델 공급(SOS 학습 또는 MLflow 버전 연결)·재개")
     parser.add_argument("--topic", help="학습·MLflow 연결 모델의 분석 주제 ID")
     parser.add_argument("--feature", dest="features", action="append", help="Dataset 학습 입력 특성 (반복 지정, 생략하면 주제의 기본 예시)")
+    parser.add_argument("--feature-metadata", type=Path, help="입력 키별 label·unit·description JSON 파일")
     parser.add_argument("--state-file", type=Path, required=True,
                         help="Dataset·학습 키·Job·Model ID를 보관할 공급 상태 JSON")
     source = parser.add_mutually_exclusive_group()
@@ -312,6 +320,13 @@ def main() -> None:
     parser.add_argument("--endpoint", help="공급한 판본을 배포하거나 전환할 온라인 서빙 Endpoint 이름")
     args = parser.parse_args()
     args.state_file = args.state_file.resolve()
+    if args.feature_metadata is not None:
+        try:
+            args.feature_metadata = json.loads(args.feature_metadata.read_text(encoding="utf-8"))
+            if not isinstance(args.feature_metadata, dict):
+                raise ValueError("객체 형식 필요")
+        except (OSError, ValueError) as exc:
+            parser.error(f"입력 정의 JSON 파일을 읽을 수 없습니다: {exc}")
     if args.title is not None:
         args.title = args.title.strip()
         if not 1 <= len(args.title) <= 80:

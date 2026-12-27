@@ -1,24 +1,24 @@
-import { featureLabel, featureUnit, formatFeatureValue } from "./feature-presentation";
+import { featureLabel, featureUnit, formatFeatureValue, type FeaturePresentationContext } from "./feature-presentation";
 import type { CSSProperties } from "react";
 import { featureSliderStops, nearestStop, type FeatureRange } from "./feature-scale";
 
 type Props = {
-  name: string; topicId?: string | null; value: string; dtype: string; range?: FeatureRange; reference?: string;
+  name: string; presentation?: FeaturePresentationContext; value: string; dtype: string; range?: FeatureRange; reference?: string;
   onChange: (value: string) => void; showIdentity?: boolean;
 };
 
 /** 현재 행의 보조 조절기. 숫자 입력 자체는 행에서 한 번만 제공한다.
  * 학습 분위수는 편집 참고점이며 모델 입력의 허용 범위를 의미하지 않는다.
  */
-export function FeatureReferenceControl({ name, value, dtype, range, reference, onChange, showIdentity = true, topicId }: Props) {
-  const label = featureLabel(name,topicId);
-  const unit = featureUnit(name,topicId);
+export function FeatureReferenceControl({ name, value, dtype, range, reference, onChange, showIdentity = true, presentation }: Props) {
+  const label = featureLabel(name,presentation);
+  const unit = featureUnit(name,presentation);
   const actual = value.trim() !== "" && value !== "null" && Number.isFinite(Number(value)) ? Number(value) : null;
   const stops = range ? featureSliderStops(range, /^U?Int/.test(dtype)) : [];
   const movable = stops.length > 1;
   const position = (v: number) => nearestStop(stops, v) / (stops.length - 1) * 100;
   const outside = range && actual !== null && (actual < range.p10 || actual > range.p90);
-  const format = (v: number) => formatFeatureValue(name, v,4,topicId);
+  const format = (v: number) => formatFeatureValue(name, v,4,presentation);
   return <div className="feature-reference">
     <div className="feature-reference-heading">
       {showIdentity ? <span>{name} · {dtype}{unit ? " · " + unit : ""}</span> : <span>학습 참고 범위</span>}

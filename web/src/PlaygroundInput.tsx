@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode, type Dispatch, type SetStateAction } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { ArrowRight, Braces, ChevronDown, Pin, Plus, RotateCcw, Search, X, PencilLine } from "lucide-react";
-import { featureLabel, featureUnit, formatFeatureValue, groupFeatures } from "./feature-presentation";
+import { featureLabel, featureUnit, formatFeatureValue, groupFeatures, type FeaturePresentationContext } from "./feature-presentation";
 import { trainingFeatureRanges } from "./feature-reference";
 import { FeatureReferenceControl } from "./FeatureControl";
 import { WorkbenchSelect } from "./WorkbenchSelect";
@@ -12,7 +12,7 @@ import "./playground-input.css";
 
 type InputValues = Record<string, string>;
 type Props = {
-  model: ModelRevision; topicId?: string | null; fields: InputValues; baseline: InputValues;
+  model: ModelRevision; presentation?: FeaturePresentationContext; fields: InputValues; baseline: InputValues;
   changed: readonly string[]; invalid: readonly string[]; reference: InputValues | null;
   sourceControl: ReactNode; sourceKind: "observation" | "reference" | "manual";
   sourceLabel: string; sourceActions?: ReactNode;
@@ -25,14 +25,14 @@ type Props = {
 function rawText(value?: string): string {
   return value === "null" ? "결측값" : value || "미입력";
 }
-function formatInputValue(name: string, value?: string, topicId?: string | null): string {
+function formatInputValue(name: string, value?: string, presentation?: FeaturePresentationContext): string {
   return value && value !== "null" && Number.isFinite(Number(value))
-    ? formatFeatureValue(name, Number(value),4,topicId) : rawText(value);
+    ? formatFeatureValue(name, Number(value),4,presentation) : rawText(value);
 }
 
-export function PlaygroundInput({ model, topicId, fields, baseline, changed, invalid, reference,
+export function PlaygroundInput({ model, presentation, fields, baseline, changed, invalid, reference,
   sourceControl, sourceKind, sourceLabel, sourceActions, onChange, onReplaceFields, focusFeature, selectionKey, pins, setPins, suggested, activeInterest }: Props) {
-  const valueText=(name:string,value?:string)=>formatInputValue(name,value,topicId);
+  const valueText=(name:string,value?:string)=>formatInputValue(name,value,presentation);
   const [selected, setSelected] = useState<{name:string; location:"interest"|"all"} | null>(null);
   const [interestOpen, setInterestOpen] = useState(false);
   const [interestSearch, setInterestSearch] = useState("");
@@ -46,17 +46,17 @@ export function PlaygroundInput({ model, topicId, fields, baseline, changed, inv
   const [notice, setNotice] = useState("");
   const dtype = (name: string) => String((model.runtime?.feature_dtypes as string[] | undefined)?.[model.features.indexOf(name)] ?? "");
   const ranges = trainingFeatureRanges(model);
-  const allGroups = groupFeatures(Object.fromEntries(model.features.map(name => [name, null])), topicId);
+  const allGroups = groupFeatures(Object.fromEntries(model.features.map(name => [name, null])));
   const labels = Object.fromEntries(allGroups.flatMap(item => item.entries.map(([name]) => [name, item.title])));
   const orderedNames = allGroups.flatMap(item => item.entries.map(([name]) => name));
   const term = search.trim().toLocaleLowerCase();
   const displayed = orderedNames.filter(name =>
     (!group || allGroups.find(item => item.id === group)?.entries.some(([key]) => key === name)) &&
-    (!term || [name, featureLabel(name,topicId), labels[name]].some(value => value?.toLocaleLowerCase().includes(term))) &&
+    (!term || [name, featureLabel(name,presentation), labels[name]].some(value => value?.toLocaleLowerCase().includes(term))) &&
     (scope === "all" || scope === "changed" && changed.includes(name) || scope === "invalid" && invalid.includes(name) ||
       scope === "pinned" && pins.includes(name)));
 
-  useEffect(() => { setSelected(null); }, [model.id, topicId]);
+  useEffect(() => { setSelected(null); }, [model.id]);
   useEffect(() => {
     setSelected(null); setSearch(""); setGroup(""); setScope("all"); setNotice("");
     setAllOpen(sourceKind === "manual");
@@ -121,7 +121,7 @@ export function PlaygroundInput({ model, topicId, fields, baseline, changed, inv
   }
 
   const interestTerm=interestSearch.trim().toLocaleLowerCase();
-  const interestMatches=orderedNames.filter(name=>!interestTerm || [name,featureLabel(name,topicId),labels[name]].some(value=>value?.toLocaleLowerCase().includes(interestTerm)));
+  const interestMatches=orderedNames.filter(name=>!interestTerm || [name,featureLabel(name,presentation),labels[name]].some(value=>value?.toLocaleLowerCase().includes(interestTerm)));
   function editor(name:string, location:"interest"|"all", expanded:boolean) {
     const value=fields[name] ?? "";
     const id=controlId(name,location);
@@ -129,11 +129,11 @@ export function PlaygroundInput({ model, topicId, fields, baseline, changed, inv
     const toggleMissing=()=>onChange(name,value==="null" ? (baseline[name]!=="null" ? baseline[name] || reference?.[name] || "" : reference?.[name] || "") : "null");
     return <>
       <div className="pg-inline-value">
-        {value==="null" ? <button type="button" id={id+"-missing"} className="secondary pg-inline-missing" onClick={toggleMissing} aria-label={featureLabel(name,topicId)+" 결측값 해제"}>결측값 <PencilLine size={13} aria-hidden="true"/></button>
-          : <PlaygroundNumericInput key={name+":"+selectionKey+":"+(topicId??"")} topicId={topicId} id={id} name={name} value={value} invalid={invalid.includes(name)} onChange={raw=>onChange(name,raw)}/>}
+        {value==="null" ? <button type="button" id={id+"-missing"} className="secondary pg-inline-missing" onClick={toggleMissing} aria-label={featureLabel(name,presentation)+" 결측값 해제"}>결측값 <PencilLine size={13} aria-hidden="true"/></button>
+          : <PlaygroundNumericInput key={name+":"+selectionKey+":"+model.id} presentation={presentation} id={id} name={name} value={value} invalid={invalid.includes(name)} onChange={raw=>onChange(name,raw)}/>}
       </div>
       {expanded && <div className="pg-inline-detail">
-        <div className="pg-inline-meta"><span title={name}>{name} · {dtype(name)}{featureUnit(name,topicId) ? " · "+featureUnit(name,topicId) : ""}</span>
+        <div className="pg-inline-meta"><span title={name}>{name} · {dtype(name)}{featureUnit(name,presentation) ? " · "+featureUnit(name,presentation) : ""}</span>
           <span>원본값 <strong title={rawText(baseline[name])}>{valueText(name,baseline[name])}</strong></span></div>
         <div className="pg-interest-edit-actions">
           <button type="button" className="ghost" aria-pressed={value==="null"} onClick={toggleMissing}>결측값</button>
@@ -144,7 +144,7 @@ export function PlaygroundInput({ model, topicId, fields, baseline, changed, inv
             if(next)select(next);
           }}>다음 입력 <ArrowRight size={13} aria-hidden="true"/></button>}
         </div>
-        {(ranges?.[name] || reference?.[name]!==undefined) && <FeatureReferenceControl topicId={topicId} name={name} value={value} dtype={dtype(name)}
+        {(ranges?.[name] || reference?.[name]!==undefined) && <FeatureReferenceControl presentation={presentation} name={name} value={value} dtype={dtype(name)}
           range={ranges?.[name]} reference={reference?.[name]} showIdentity={false} onChange={raw=>onChange(name,raw)}/>}
         {invalid.includes(name) && <small className="pg-input-invalid">입력값 또는 자료형 확인</small>}
       </div>}
@@ -171,7 +171,7 @@ export function PlaygroundInput({ model, topicId, fields, baseline, changed, inv
                 <Dialog.Close className="ghost pg-picker-close" aria-label="관심 특성 닫기"><X size={18} aria-hidden="true"/></Dialog.Close></div>
               <label className="pg-feature-search"><Search size={15} aria-hidden="true"/><input type="search" aria-label="관심 특성 검색" placeholder="특성 이름 또는 그룹" value={interestSearch} onChange={e=>setInterestSearch(e.target.value)}/></label>
               <div className="pg-interest-options">{interestMatches.map(name=><button type="button" key={name} className="ghost pg-interest-option" aria-pressed={pins.includes(name)} onClick={()=>togglePin(name)}>
-                <span><strong>{featureLabel(name,topicId)}</strong><small>{labels[name]}</small></span><span>{valueText(name,fields[name])}</span><Pin size={15} aria-hidden="true"/></button>)}
+                <span><strong>{featureLabel(name,presentation)}</strong><small>{labels[name]}</small></span><span>{valueText(name,fields[name])}</span><Pin size={15} aria-hidden="true"/></button>)}
                 {!interestMatches.length&&<p className="pg-interest-none">해당하는 특성 없음</p>}</div>
               <div className="pg-interest-dialog-footer"><small>{pins.length}개 선택</small><button type="button" className="ghost" onClick={()=>setPins(suggested)}>추천 특성 복원</button><Dialog.Close>완료</Dialog.Close></div>
             </Dialog.Popup>
@@ -183,8 +183,8 @@ export function PlaygroundInput({ model, topicId, fields, baseline, changed, inv
           const expanded=selected?.name===name&&selected.location==="interest";
           const id=controlId(name,"interest");
           return <div key={name} id={id+"-row"} className="pg-interest-item" data-profile-focus={activeInterest===name||undefined} data-selected={expanded||undefined} data-changed={changed.includes(name)||undefined}>
-            <div className="pg-inline-heading"><label htmlFor={fields[name]==="null"?id+"-missing":id}>{featureLabel(name,topicId)}</label>
-              <button type="button" className="ghost pg-inline-expand" aria-expanded={expanded} aria-label={featureLabel(name,topicId)+" 학습 참고 및 편집 옵션"}
+            <div className="pg-inline-heading"><label htmlFor={fields[name]==="null"?id+"-missing":id}>{featureLabel(name,presentation)}</label>
+              <button type="button" className="ghost pg-inline-expand" aria-expanded={expanded} aria-label={featureLabel(name,presentation)+" 학습 참고 및 편집 옵션"}
                 onClick={()=>setSelected(expanded?null:{name,location:"interest"})}><ChevronDown size={15} aria-hidden="true" className={expanded?"":"collapsed"}/></button>
             </div>
             {editor(name,"interest",expanded)}
@@ -246,11 +246,11 @@ export function PlaygroundInput({ model, topicId, fields, baseline, changed, inv
               <div className="pg-all-row-main">
                 <button type="button" className="ghost pg-all-name" aria-expanded={expanded}
                   onClick={()=>expanded?setSelected(null):select(name,"all",false)}>
-                  <span><strong>{featureLabel(name,topicId)}</strong><small>{labels[name]} · {featureUnit(name,topicId)||dtype(name)}</small></span>
+                  <span><strong>{featureLabel(name,presentation)}</strong><small>{labels[name]} · {featureUnit(name,presentation)||dtype(name)}</small></span>
                   {!expanded&&<span title={rawText(fields[name])}>{valueText(name,fields[name])}<PencilLine size={13} aria-hidden="true"/></span>}
                   <ChevronDown size={13} aria-hidden="true" className={expanded?"":"collapsed"}/>
                 </button>
-                <button type="button" className="ghost pg-all-pin" title="관심 특성" aria-label={featureLabel(name,topicId)+" 관심 특성"}
+                <button type="button" className="ghost pg-all-pin" title="관심 특성" aria-label={featureLabel(name,presentation)+" 관심 특성"}
                   aria-pressed={pins.includes(name)} onClick={()=>togglePin(name)}><Pin size={14} aria-hidden="true"/></button>
               </div>
               {expanded&&<div className="pg-all-inline">{editor(name,"all",true)}</div>}
