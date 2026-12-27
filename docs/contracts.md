@@ -132,7 +132,7 @@ Feast는 등록 Entity·Feature View·Feature Service와 Historical Retrieval의
 - **기본 생산 예시:** 주제 카탈로그와 독립된 생산 설정을 `GET /api/topics`의 `starter_features`·`starter_output_type`으로 투영한다. 기본 예시가 없는 주제도 존재할 수 있으며 CLI·Dagster에서는 입력 특성을 직접 명시한다. 기본 예시의 변경은 원본 데이터 소스의 준비 컬럼·해석을 변경하지 않는다. 준비 판본은 원본 추출 도구의 의미·설정·헤더를 보존하고 새 준비 방식은 별도 판본으로 기록한다.
 - **입력 의미:** 생산자가 명시한 특성별 이름 설명·원본 단위는 모델 판본의 Runtime 기록에 고정한다. 직접 준비한 CIC 원본처럼 고정 소스의 의미를 확인할 수 있는 경우 기존 기록을 활용한다. Web은 모델 판본의 단위를 기준으로 표시·편집하며 주제나 이름으로 단위를 추정하지 않는다. 미기록 정의는 원래 수치를 사용한다.
 - **입력 호환성:** 선택한 모델·Dataset의 컬럼 응답과 미리보기에서 동일한 서버 입력 비교를 제공하며, 양쪽에서 알려진 단위가 다르면 적용 전에 구분한다. 단위를 알 수 없는 입력은 그 이유만으로 실행을 막지 않는다. 모델의 주제 소속과 별도로 각 판본의 입력 이름·자료형·전처리 조건 및 실제 출력 계약만으로 데이터 적용·계산 가능 여부를 판단한다. 주제 변경은 모델·아티팩트·실행 결과를 변경하지 않는다. 같은 출력 종류라도 점수 척도가 다를 수 있으므로 점수는 같은 판본끼리 비교한다.
-- **출력 계약:** 판본은 학습 또는 외부 생산 패키지에서 확정한 출력 계약(`output_type`·점수 방향·척도)을 Runtime 기록에 남기고, 모델 응답과 Scoring·Playground·온라인 추론·설명은 그 기록을 따른다. 같은 알고리즘의 출력이 나중에 바뀌어도 기존 판본의 의미는 바뀌지 않는다. 이전 v1 외부 생산 패키지는 형식에 고정된 IF 출력 계약을 따른다. v2부터 패키지가 생산 시점의 출력 계약을 명시한다. 현재 `isolation_forest`는 관측마다 이상 점수 하나(`anomaly_score_v1`, 높을수록 이상)를 낸다.
+- **출력 계약:** 판본은 학습 또는 외부 생산 패키지에서 확정한 출력 계약(`output_type`·점수 방향·척도)을 Runtime 기록에 남기고, 모델 응답과 Scoring·Playground·온라인 추론·설명은 그 기록을 따른다. 같은 알고리즘의 출력이 나중에 바뀌어도 기존 판본의 의미는 바뀌지 않는다. 외부 생산 패키지는 생산 시점의 출력 계약을 명시한 v2 형식만 연결한다. 현재 `isolation_forest`는 관측마다 이상 점수 하나(`anomaly_score_v1`, 높을수록 이상)를 낸다.
 
 <a name="wiki-training"></a>
 <a name="학습과-검증"></a>
@@ -164,7 +164,7 @@ Feast는 등록 Entity·Feature View·Feature Service와 Historical Retrieval의
 ### 5.3.1 모델 출처와 연결
 
 - **출처:** Model Revision의 `source_kind`는 `sos_training`(SOS가 Dataset 판본으로 학습) 또는 `mlflow_registry`(외부 생산 Pipeline이 MLflow에 등록한 고정 버전을 연결)다. SOS 학습 판본은 학습 Dataset·판본을, 연결한 판본은 `source`(MLflow 모델·버전·Run, 생산 측 학습 근거)를 갖는다. `job_id`·`attempt_id`는 판본을 게시한 SOS Job(학습 또는 연결)이다.
-- **모델 패키지:** 연결 대상 버전의 아티팩트 위치에는 `sos_model.json`과 `estimator.skops`가 있어야 한다(`ml_model_package.py`). `sos_model.json`은 입력 Feature·자료형, 학습 중앙값 전처리, 매개변수, 학습 점수 요약·입력 분포, 선택적인 입력 의미·단위, 생산 시 확정한 출력 계약(v2), 생산 Runtime(Python·numpy·scikit-learn·skops), 생산 측 학습 근거, 검증 표본(입력·점수)을 담는다.
+- **모델 패키지:** 연결 대상 버전의 아티팩트 위치에는 `sos_model.json`과 `estimator.skops`가 있어야 한다(`ml_model_package.py`). `sos_model.json`은 입력 Feature·자료형, 학습 중앙값 전처리, 매개변수, 학습 점수 요약·입력 분포, 선택적인 입력 의미·단위, 생산 시 확정한 출력 계약, 생산 Runtime(Python·numpy·scikit-learn·skops), 생산 측 학습 근거, 검증 표본(입력·점수)을 담는다.
 - **연결 검증:** 연결 Job은 버전이 READY인지, 패키지 구조·값 범위, 생산 Runtime 호환성, 허용 타입만 있는 skops 복원, 서명·매개변수 일치, 검증 표본 점수의 SOS Runtime 재현을 확인한 뒤에만 게시한다. 전처리는 역직렬화하지 않고 기록한 중앙값으로 다시 구성한다. 버전은 번호로 고정하며 SOS 모델 그룹(`sos-if-*`)의 버전은 연결하지 않는다.
 - **연결 후:** 아티팩트는 게시 Attempt의 SOS 저장 위치로 옮기고 판본은 소유자의 SOS 모델 그룹에 속한다. SOS 그룹 이름으로 MLflow에 등록 기록을 남기며(원본 모델·버전·Run은 `sos.source_*` 태그), 이 기록은 사용 조건이 아니다. 제공·Scoring·Playground·온라인 서빙·삭제는 SOS 학습 판본과 같다. 연결한 판본은 SOS 학습 Dataset이 없으므로 학습 시간 경계를 재사용하는 시간 구간 Scoring은 쓸 수 없다.
 

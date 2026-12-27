@@ -49,7 +49,7 @@ from sos_platform.ml_staged_matrix import write_feature_matrix
 from sos_platform.ml_temporal_split import select_temporal_partition, utc_observation_time
 from sos_platform.mlflow_config import MLflowSettings
 from sos_platform.mlflow_errors import MLflowDeliveryError
-from sos_platform.mlflow_tracking import MLflowClient
+from sos_platform.mlflow_client import MLflowClient
 from sos_platform.production_presets import default_production
 from sos_platform.score_files import ScoreWriter, quantile_threshold_file, summarize_scores
 

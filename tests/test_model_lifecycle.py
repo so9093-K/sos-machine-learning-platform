@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from sos_platform import model_deletion
 from sos_platform.mlflow_errors import MLflowDeliveryError
 from sos_platform.mlflow_registry import registered_model_name
-from sos_platform.mlflow_tracking import MLflowClient
+from sos_platform.mlflow_client import MLflowClient
 from sos_platform.object_store import ObjectStore
 from sos_platform.security import Actor
 

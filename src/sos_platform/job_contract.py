@@ -1,6 +1,20 @@
 """Job 입력 참조 및 실행 단계에서 지켜야 하는 공통 계약."""
 
 from collections.abc import Mapping
+from pathlib import Path
+
+from .model_artifacts import JOBLIB, SKOPS
+
+MODEL_ARTIFACT_JOB_FORMATS = {"ml_train": JOBLIB, "ml_import": SKOPS}
+
+
+def attempt_payload_path(kind: str, pending: Path) -> Path:
+    """실행·게시·정리에서 같은 Attempt의 실제 산출 파일을 선택한다."""
+    if kind in MODEL_ARTIFACT_JOB_FORMATS:
+        return pending.with_suffix("." + MODEL_ARTIFACT_JOB_FORMATS[kind])
+    if kind == "ml_score":
+        return pending.with_suffix(".scores.parquet")
+    return pending
 
 
 class IcebergCancellationConflict(Exception):

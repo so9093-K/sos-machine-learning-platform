@@ -7,7 +7,7 @@ from .errors import RuntimeConfigurationError
 from .mlflow_config import MLflowSettings
 from .mlflow_errors import MLflowDeliveryError
 from .mlflow_read import read_experiments, read_runs
-from .mlflow_tracking import MLflowClient
+from .mlflow_client import MLflowClient
 from .schemas import (
     MLflowExperimentPageOut,
     MLflowExportStatusOut,

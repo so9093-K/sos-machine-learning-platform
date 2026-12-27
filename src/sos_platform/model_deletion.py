@@ -13,7 +13,8 @@ from sqlalchemy import text
 
 from .mlflow_errors import MLflowDeliveryError
 from .model_artifacts import revision_artifact_key
-from .mlflow_tracking import MLflowClient, destination_fingerprint
+from .mlflow_client import MLflowClient
+from .mlflow_tracking import destination_fingerprint
 from .mlflow_registry import delete_registered_versions
 from .mlflow_config import MLflowSettings
 from .errors import RuntimeConfigurationError
@@ -85,6 +86,10 @@ def begin_delete(store: Store, model_id: str, actor: Actor,
         ), {"id": model_id}).scalar_one_or_none()
         if offered:
             raise HTTPException(status_code=409, detail="제공 중인 모델입니다. 먼저 모델 제공을 중단하세요.")
+        try:
+            revision_artifact_key({**row, "runtime": json.loads(row["runtime"])})
+        except (ValueError, TypeError, KeyError) as exc:
+            raise HTTPException(status_code=409, detail="모델 아티팩트 형식이 명시적으로 기록되지 않았습니다.") from exc
         if row["lifecycle_state"] == "Active":
             if export and export["state"] == "Sending":
                 raise HTTPException(status_code=409, detail="MLflow 등록 기록을 전송하고 있습니다. "

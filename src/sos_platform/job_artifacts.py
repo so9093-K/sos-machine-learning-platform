@@ -7,7 +7,8 @@ from pathlib import Path
 from .datasets import cleanup_iceberg_staging, iceberg_staging_bytes
 from .execution_budget import ExecutionLimitExceeded
 from .ml_training_staging import cleanup_training_stage, training_stage_bytes
-from .model_artifacts import JOBLIB, SKOPS, model_artifact_key
+from .job_contract import MODEL_ARTIFACT_JOB_FORMATS, attempt_payload_path
+from .model_artifacts import model_artifact_key
 from .object_store import ObjectStore
 from .observability import emit
 from .result_staging import cleanup_result_stage, result_parts_dir, result_stage_bytes
@@ -46,14 +47,11 @@ class ResultPublication:
         attempt_id = job["attempts"][-1]["id"]
         stem = f"results/{job['id']}/{attempt_id}"
         # 모델 판본의 아티팩트 위치는 형식별 규칙(model_artifacts)을 게시·복원·삭제가 함께 쓴다.
-        outputs = {
-            "ml_train": (".joblib", model_artifact_key(job["id"], attempt_id, JOBLIB)),
-            "ml_import": (".skops", model_artifact_key(job["id"], attempt_id, SKOPS)),
-            "ml_score": (".scores.parquet", stem + ".scores.parquet"),
-        }
-        if job["kind"] in outputs:
-            suffix, key = outputs[job["kind"]]
-            artifact = pending.with_suffix(suffix)
+        kind = job["kind"]
+        if kind in MODEL_ARTIFACT_JOB_FORMATS or kind == "ml_score":
+            key = (model_artifact_key(job["id"], attempt_id, MODEL_ARTIFACT_JOB_FORMATS[kind])
+                   if kind in MODEL_ARTIFACT_JOB_FORMATS else stem + ".scores.parquet")
+            artifact = attempt_payload_path(kind, pending)
             if not artifact.is_file():
                 raise RuntimeError("Execution completed without its model or score artifact")
             self.payload = {**value, **self._upload(store, job, key, artifact)}
@@ -114,7 +112,7 @@ _RESULT_STAGE_LIMITS = {
 
 def result_stage_owner(kind: str, pending: Path) -> Path:
     """Scoring은 결과 파일, 그 밖의 연산은 Attempt 결과 경로가 Stage를 소유한다."""
-    return pending.with_suffix(".scores.parquet") if kind == "ml_score" else pending
+    return attempt_payload_path("ml_score", pending) if kind == "ml_score" else pending
 
 
 def enforce_stage_limit(store: Store, job: dict, pending: Path, max_stage_mib: int) -> None:
@@ -141,7 +139,7 @@ def cleanup_recovered_results(store: Store, interrupted: list[tuple[str, str]]) 
         output, pending, completed = attempt_result_paths(store, job_id, attempt_id)
         failures = _remove_result_files(output, pending, completed)
         # 복구 시점에는 Job 종류를 묻지 않는다. 두 소유 경로의 Stage를 모두 회수한다.
-        for owner in (pending.with_suffix(".scores.parquet"), pending):
+        for owner in (attempt_payload_path("ml_score", pending), pending):
             try:
                 cleanup_result_stage(owner)
             except (OSError, ValueError) as exc:
@@ -159,9 +157,9 @@ def _remove_result_files(
         ("result.output", output),
         ("result.pending", pending),
         ("result.completed", completed),
-        ("result.model", pending.with_suffix(".joblib")),
-        ("result.imported_model", pending.with_suffix(".skops")),
-        ("result.scores", pending.with_suffix(".scores.parquet")),
+        ("result.model", attempt_payload_path("ml_train", pending)),
+        ("result.imported_model", attempt_payload_path("ml_import", pending)),
+        ("result.scores", attempt_payload_path("ml_score", pending)),
     ):
         try:
             path.unlink(missing_ok=True)
