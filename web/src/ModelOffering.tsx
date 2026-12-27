@@ -46,6 +46,7 @@ function OfferingEditor({ model, offering, disabled, statusError, onSaved, onRet
   model: ModelRevision; offering: ModelOfferingState; disabled: boolean; statusError: boolean;
   onSaved: (value: ModelOfferingState) => void; onRetry: () => void;
 }) {
+  const [title, setTitle] = useState(offering.title ?? model.display_name ?? "");
   const [description, setDescription] = useState(offering.description ?? "");
   const [operation, setOperation] = useState<"save" | "withdraw" | null>(null);
   const [error, setError] = useState("");
@@ -60,22 +61,24 @@ function OfferingEditor({ model, offering, disabled, statusError, onSaved, onRet
     return () => { mounted.current = false; };
   }, []);
   useEffect(() => { setDescription(offering.description ?? ""); }, [offering.description]);
+  useEffect(() => { setTitle(offering.title ?? model.display_name ?? ""); }, [offering.title, model.display_name]);
   useEffect(() => { if (!offering.offered) setConfirmWithdrawal(false); }, [offering.offered]);
   // 조회에 성공해야 새 상태 객체가 오며, 실패한 재조회는 이전 객체를 유지한다.
   // 새로 확인한 서버 상태가 있으면 이전 요청의 확인 실패는 더 이상 현재 상황이 아니다.
   useEffect(() => { setError(""); }, [offering]);
   const length = Array.from(description.trim()).length;
+  const validTitle = Array.from(title.trim()).length > 0 && Array.from(title.trim()).length <= 80;
   const eligible = modelAvailableForNewWork(model);
   const verb = offering.offered ? "저장" : "제공";
   async function change(action: "save" | "withdraw") {
-    if (disabled || busy.current || (action === "save" && (!eligible || length < 1 || length > 1000)) ||
+    if (disabled || busy.current || (action === "save" && (!eligible || !validTitle || length < 1 || length > 1000)) ||
       (action === "withdraw" && (!offering.offered || !confirmWithdrawal))) return;
     busy.current = true; setOperation(action); setError(""); setNotice("");
     try {
       const next = await request<ModelOfferingState>(`/api/ml/models/${encodeURIComponent(model.id)}/offering`, {
         method: action === "save" ? "PUT" : "DELETE",
         ...(action === "save" ? { headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ description: description.trim() }) } : {}),
+          body: JSON.stringify({ title: title.trim(), description: description.trim() }) } : {}),
       });
       if (!mounted.current) return;
       setConfirmWithdrawal(false);
@@ -90,6 +93,11 @@ function OfferingEditor({ model, offering, disabled, statusError, onSaved, onRet
     }
   }
   const form = <form onSubmit={event => { event.preventDefault(); void change("save"); }}>
+    <label htmlFor={`${fieldId}-title`}>모델 이름</label>
+    <input id={`${fieldId}-title`} value={title} required maxLength={80}
+      aria-describedby={`${fieldId}-title-guide`} disabled={disabled || Boolean(operation)}
+      onChange={event => setTitle(event.target.value)} />
+    <p id={`${fieldId}-title-guide`} className="md-caption">모델 이용자에게 표시되는 이름 · 저장 시 제공</p>
     <label htmlFor={fieldId}>모델 사용 안내</label>
     <p id={`${fieldId}-guide`} className="md-caption">사용 목적, 적용할 데이터 및 환경, 주의사항 · 모델 이용자에게 표시</p>
     <textarea id={fieldId} value={description} rows={5} required
@@ -99,8 +107,8 @@ function OfferingEditor({ model, offering, disabled, statusError, onSaved, onRet
       {length > 1000 ? " · 1,000자 이하로 줄여야 합니다" : ""}</span>
     {!eligible && <p className="hint">삭제됐거나 삭제 중인 버전, 보관된 버전 또는 보관된 모델 그룹의 버전은 제공할 수 없습니다.</p>}
     <div className="model-offering-submit">
-      <button type="submit" disabled={disabled || Boolean(operation) || !eligible || length < 1 || length > 1000}>
-        {operation === "save" ? "제공 상태 저장 중…" : offering.offered ? "제공 설명 저장"
+      <button type="submit" disabled={disabled || Boolean(operation) || !eligible || !validTitle || length < 1 || length > 1000}>
+        {operation === "save" ? "제공 상태 저장 중…" : offering.offered ? "제공 정보 저장"
           : offering.withdrawn_at ? "모델 다시 제공" : "모델 제공"}
       </button>
       {eligible && length < 1 && <span className="md-caption">사용 안내 입력 후 {verb}</span>}
@@ -108,7 +116,7 @@ function OfferingEditor({ model, offering, disabled, statusError, onSaved, onRet
   </form>;
   return <div className="model-offering-management">
     {offering.offered
-      ? <details><summary>제공 설명 수정</summary>{form}</details>
+      ? <details><summary>모델 제공 정보 수정</summary>{form}</details>
       : <><h4>{offering.withdrawn_at ? "모델 다시 제공" : "모델 제공 등록"}</h4>{form}</>}
     {offering.offered && <div className="model-offering-withdraw">
       <button ref={withdrawalTrigger} type="button" className="secondary" disabled={disabled || Boolean(operation)}

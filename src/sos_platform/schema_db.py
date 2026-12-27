@@ -3,8 +3,8 @@
 from sqlalchemy import (
     BigInteger,
     Boolean,
-    Column,
     CheckConstraint,
+    Column,
     Float,
     ForeignKey,
     Index,
@@ -241,6 +241,7 @@ model_offerings = Table(
         "model_revision_id", String(36), ForeignKey("model_revisions.id"), primary_key=True
     ),
     Column("description", Text, nullable=False),
+    Column("title", Text),
     Column("offered_by", Text, nullable=False),
     Column("offered_at", Text, nullable=False),
     Column("withdrawn_by", Text),

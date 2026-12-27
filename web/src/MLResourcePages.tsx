@@ -14,7 +14,7 @@ import type {
   ExplanationResult,
 } from "./types";
 import {
-  algorithmLabel, explanationMethodLabel, formatRecordedAt, jobStatusLabel, modelVersionLabel,
+  explanationMethodLabel, formatRecordedAt, jobStatusLabel, modelDisplayName,
   scoreDirectionLabel,
 } from "./display-format";
 import { ModelDetail } from "./ModelDetail";
@@ -154,7 +154,7 @@ export function MLResourceDetail({ kind, id, onNavigateResult, onOpenResource, o
   const datasetName = useDatasetName(kind === "scoring" || (kind === "model" && canReadCreation)
     ? sourceDatasetId : null);
   const scoringModelId = kind === "scoring" ? (current?.data as ScoringResult | null)?.model_revision_id : null;
-  const scoringModelName = useModelNames([scoringModelId ?? null], null);
+  const scoringModelName = useModelNames([scoringModelId ?? null]);
   if (current?.error) return <section className="panel">
     <h2>결과 조회 실패</h2>
     <ErrorNotice title="요청한 결과를 열 수 없습니다" notice={current.error}>
@@ -276,8 +276,7 @@ function JobRowSummary({ job, subject, detail }: { job: JobRow; subject: string;
 /** 특정 학습 화면을 거치지 않고 Model Revision과 Dataset으로 Scoring한다. */
 export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets, preferredModelId, canRun, canCancel,
   onOpenResource, onModelSelected, onNavigate, onTryModel, isAdministrator = false,
-  hasMoreDatasets = false, onLoadMoreDatasets, canUpload = false, onDatasetRegistered, onPrepareInput, topics }: {
-  topics: readonly AnalysisTopic[] | null;
+  hasMoreDatasets = false, onLoadMoreDatasets, canUpload = false, onDatasetRegistered, onPrepareInput }: {
   selectedDatasetId?: string; onSelectDataset?: (id: string) => void;
   datasets: Dataset[]; preferredModelId: string; canRun: boolean; canCancel: boolean; isAdministrator?: boolean;
   onOpenResource: OpenResource; onModelSelected: (id: string) => void;
@@ -291,7 +290,7 @@ export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets,
   const offered = offeredModels.items ?? [];
   const offeredCursor = offeredModels.nextCursor;
   const scores = usePagedJobs("ml_score");
-  const modelName = useModelNames(scores.items.map(jobModelId), topics);
+  const modelName = useModelNames(scores.items.map(jobModelId));
   const [model, setModel] = useState<ModelRevision | null>(null);
   const [error, setError] = useState("");
   const [resultFocused, setResultFocused] = useState(false);
@@ -321,7 +320,7 @@ export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets,
   const collapsed = resultFocused && !showSetup;
   return <div className="ml-resource-workspace">
     {resultFocused && current && <div className="model-lab-result-toolbar">
-      <span>{algorithmLabel(current.algorithm)} · {modelVersionLabel(current)} · 데이터셋 분석 결과</span>
+      <span>{modelDisplayName(current)} · 데이터셋 분석 결과</span>
       <button type="button" className="secondary" aria-expanded={showSetup}
         onClick={() => setShowSetup(value => !value)}>
         {showSetup ? "모델 선택 닫기" : "모델 선택 변경"}</button>
@@ -335,17 +334,17 @@ export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets,
           onChange={event => onModelSelected(event.target.value)}>
           <option value="">모델 선택</option>
           {preferredModelId && !listed && <option value={preferredModelId}>{current
-            ? `${algorithmLabel(current.algorithm)} · ${modelVersionLabel(current)} · ${state && !state.offered
+            ? `${modelDisplayName(current)} · ${state && !state.offered
               ? "제공되지 않은 버전" : "목록 밖 버전"}` : "선택한 모델"}</option>}
           {offered.map(item => <option key={item.model.id} value={item.model.id}>
-            {algorithmLabel(item.model.algorithm)} · {modelVersionLabel(item.model)} · 제공 {formatRecordedAt(item.offered_at)}
+            {modelDisplayName(item.model)} · 제공 {formatRecordedAt(item.offered_at)}
           </option>)}
         </select>
       </label>
       {offeredCursor && <button type="button" className="secondary" disabled={offeredModels.loadingMore} onClick={() => void offeredModels.loadMore()}>
         모델 추가 조회</button>}
       {current && <div className="model-choice-summary">
-        <p>{algorithmLabel(current.algorithm)} · {modelVersionLabel(current)} · {modelCreatedLabel(current)} {formatRecordedAt(current.created_at)}
+        <p>{modelDisplayName(current)} · {modelCreatedLabel(current)} {formatRecordedAt(current.created_at)}
           · 입력 특성 {current.features.length}개
           {" "}<button type="button" className="ghost" onClick={() => onOpenResource("model", current.id)}>모델 상세 →</button></p>
         {description && <details><summary>모델 제공 설명</summary><p className="model-offering-description">{description}</p></details>}
@@ -403,8 +402,7 @@ export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets,
 
 /** Scoring Result를 직접 선택해 정책·평가·설명을 독립 실행한다. */
 export function DecisionWorkspace({ view, preferredScoringId, preferredFraction, preferredPolicyId, canRun, canCancel,
-  onOpenResource, onScoringSelected, onNavigate, onEvaluatePolicy, datasets = [], topics }: {
-  topics: readonly AnalysisTopic[] | null;
+  onOpenResource, onScoringSelected, onNavigate, onEvaluatePolicy, datasets = [] }: {
   view: Exclude<DecisionView, "explanation">; preferredScoringId: string; datasets?: Dataset[];
   preferredFraction?: number; preferredPolicyId?: string;
   onEvaluatePolicy: (scoringId:string,policyId:string)=>void;
@@ -420,7 +418,7 @@ export function DecisionWorkspace({ view, preferredScoringId, preferredFraction,
   const [showSelection, setShowSelection] = useState(!preferredScoringId);
   const [scoringLookupRevision, retryScoringLookup] = useState(0);
   const [scoring, setScoring] = useState<ScoringResult | null>(null);
-  const modelName = useModelNames([...scores.items.map(jobModelId), scoring?.model_revision_id ?? null], topics);
+  const modelName = useModelNames([...scores.items.map(jobModelId), scoring?.model_revision_id ?? null]);
   const [error, setError] = useState("");
   const [lookupError, setLookupError] = useState("");
   useEffect(() => {

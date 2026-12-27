@@ -10,6 +10,11 @@ from .model_use import GROUP_ARCHIVED, GROUP_JOIN, USABLE_SQL, locked_model, use
 from .store_administration import now
 
 MODEL_JSON_FIELDS = ("features", "params", "training_score_summary", "runtime")
+# 조회에만 필요한 이름·설명. 모델 실행 원본과 제공 범위의 판정은 변경하지 않는다.
+MODEL_DISPLAY_FIELDS = (
+    "g.title AS group_title, g.description AS group_description, "
+    "o.title AS offering_title, o.description AS offering_description"
+)
 
 
 class ModelOfferingUnavailable(Exception):
@@ -82,7 +87,8 @@ class ModelStoreMixin:
         """실행 파일을 로딩하지 않고 모델 메타데이터만 조회한다."""
         with self.connection() as db:
             row = db.execute(text(
-                f"SELECT m.*, {GROUP_ARCHIVED} FROM model_revisions m {GROUP_JOIN} WHERE m.id=:id"
+                f"SELECT m.*, {GROUP_ARCHIVED}, {MODEL_DISPLAY_FIELDS} FROM model_revisions m "
+                f"{GROUP_JOIN} LEFT JOIN model_offerings o ON o.model_revision_id=m.id WHERE m.id=:id"
             ), {"id": revision_id}).mappings().first()
         return None if row is None else _model_item(row)
 
@@ -104,7 +110,7 @@ class ModelStoreMixin:
             params.update(created_at=before["created_at"], id=before["id"])
         with self.connection() as db:
             rows = db.execute(text(
-                f"SELECT o.description AS offering_description, o.offered_by, o.offered_at, m.*, "
+                f"SELECT o.offered_by, o.offered_at, m.*, {MODEL_DISPLAY_FIELDS}, "
                 f"{GROUP_ARCHIVED} FROM model_offerings o JOIN model_revisions m "
                 f"ON m.id=o.model_revision_id {GROUP_JOIN} "
                 "WHERE " + " AND ".join(filters) + " "
@@ -113,7 +119,7 @@ class ModelStoreMixin:
         items = []
         for row in rows:
             model = _model_item({key: value for key, value in row.items()
-                                 if key not in ("offering_description", "offered_by", "offered_at")})
+                                 if key not in ("offered_by", "offered_at")})
             # 페이지 커서는 제공 시각과 판본 ID를 사용한다.
             items.append({
                 "id": model["id"], "created_at": row["offered_at"], "model": model,
@@ -124,7 +130,7 @@ class ModelStoreMixin:
 
     def offer_model(
         self, revision_id: str, *, description: str, actor_id: str, actor_type: str,
-        owner_actor: str | None,
+        owner_actor: str | None, title: str | None = None,
     ) -> dict:
         """모델 행을 잠근 상태에서 소유·사용 가능 상태를 다시 확인하고 제공 기록을 갱신한다.
 
@@ -140,11 +146,12 @@ class ModelStoreMixin:
             at = now()
             db.execute(text(
                 "INSERT INTO model_offerings"
-                "(model_revision_id,description,offered_by,offered_at,withdrawn_by,withdrawn_at) "
-                "VALUES(:id,:description,:actor,:at,NULL,NULL) "
+                "(model_revision_id,description,title,offered_by,offered_at,withdrawn_by,withdrawn_at) "
+                "VALUES(:id,:description,:title,:actor,:at,NULL,NULL) "
                 "ON CONFLICT (model_revision_id) DO UPDATE SET description=:description,"
+                "title=COALESCE(:title,model_offerings.title),"
                 "offered_by=:actor,offered_at=:at,withdrawn_by=NULL,withdrawn_at=NULL"
-            ), {"id": revision_id, "description": description, "actor": actor_id, "at": at})
+            ), {"id": revision_id, "description": description, "title": title, "actor": actor_id, "at": at})
             self._audit(
                 db, actor_id=actor_id, actor_type=actor_type, action="model.offer",
                 resource_type="model", resource_id=revision_id,

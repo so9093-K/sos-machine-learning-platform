@@ -5,6 +5,7 @@ import logging
 from fastapi import HTTPException
 
 from .errors import PlatformError
+from .model_use import DEFAULT_GROUP_TITLE
 from .observability import emit
 from .security import Actor, resource_allowed
 from .store import Store
@@ -89,15 +90,25 @@ class ResourceAccess:
     def model_response(self, model: dict, actor: Actor) -> dict:
         """조회 응답만 Actor에 맞게 투영한다. Worker·추론의 원본 판본은 변경하지 않는다."""
         visible = actor.privileged or model.get("owner_actor") == actor.id
+        # 제공 이름은 공급자가 명시적으로 지정한다. 그룹 이름·설명은 소유자/관리자만 이용한다.
+        # 기본 그룹은 서로 다른 모델을 담을 수 있으므로 모델 이름으로 추정하지 않는다.
+        group_title = model.get("group_title")
+        if model.get("registry_key") == "default" and group_title == DEFAULT_GROUP_TITLE:
+            group_title = None
+        display = {
+            "display_name": model.get("offering_title") or (group_title if visible else None),
+            "usage_description": model.get("offering_description") or
+            ((model.get("group_description") or None) if visible else None),
+        }
         if visible:
-            return {**model, "creation_evidence_visible": True}
+            return {**model, **display, "creation_evidence_visible": True}
         # 최상위도 허용한 사용 정보만 반환한다. 새 내부 필드를 자동 공개하지 않는다.
         # 생산 방식(source_kind)은 공개하되 출처 상세(source·Dataset·Job)는 공개하지 않는다.
         response = {key: model[key] for key in (
             "id", "algorithm", "source_kind", "features", "created_at", "registry_version",
             "lifecycle_state", "archived_at", "group_archived_at",
         ) if key in model}
-        response["creation_evidence_visible"] = False
+        response.update(display, creation_evidence_visible=False)
         runtime = model["runtime"]
         # 소비자에게 필요한 입력·출력·실행 호환 정보만 허용한다. 내부 선택 정책은 포함하지 않는다.
         public_runtime = {key: runtime[key] for key in (

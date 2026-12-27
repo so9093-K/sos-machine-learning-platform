@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import { ArrowRight, Box, Braces, Columns3, Database, Play, Search } from "lucide-react";
 import type { AnalysisTopic, ModelRevision } from "./types";
 import type { MLResourceKind } from "./PlatformNavigation";
-import { algorithmLabel, explanationMethodLabel, formatDtype, formatRecordedAt, modelVersionLabel } from "./display-format";
+import { algorithmLabel, explanationMethodLabel, formatDtype, formatRecordedAt, modelTitle, modelVersionLabel } from "./display-format";
 import { activityFeatureLabel, featureUnit } from "./feature-presentation";
 import { isTopicCompatible } from "./ModelLabTaxonomy";
 import { topicGuides, taskGuides } from "./ModelLabGuide";
@@ -105,7 +105,8 @@ export function ModelDetail({ model, topics, offeringState, datasetName, canRead
   const guide = matchedTopic && topicGuides[matchedTopic.id];
   const task = matchedTopic && taskGuides[matchedTopic.task_type];
   const anomaly = model.output_type === "anomaly_score_v1";
-  const title = algorithmLabel(model.algorithm);
+  const title = modelTitle({ ...model, display_name: offering?.title ?? model.display_name });
+  const usage = offering?.description ?? model.usage_description;
   const published = offering?.published_evaluations ?? [];
   const tabs: ReadonlyArray<[DetailView,string]> = [
     ["overview", "개요"], ["io", "입출력"], ["evaluation", "평가"], ["information", "모델 정보"],
@@ -118,7 +119,7 @@ export function ModelDetail({ model, topics, offeringState, datasetName, canRead
       <div className="md-identity">
         <span className="md-model-icon"><Box size={26} aria-hidden="true" /></span>
         <div><div className="md-heading-line"><h2>{title}</h2><span className="md-tag">{modelVersionLabel(model)}</span></div>
-          <div className="md-meta">{matchedTopic && <span>{matchedTopic.name}</span>}<span>{modelCreatedLabel(model)} 모델</span>
+          <div className="md-meta">{matchedTopic && <span>{matchedTopic.name}</span>}<span>{algorithmLabel(model.algorithm)}</span><span>{modelCreatedLabel(model)} 모델</span>
           {lifecycle && <span className="md-status-blocked">{lifecycle}</span>}
           {offering?.offered && !lifecycle && <span className="md-status-available">제공 중</span>}</div></div>
       </div>
@@ -150,6 +151,7 @@ export function ModelDetail({ model, topics, offeringState, datasetName, canRead
     </nav>
     <div className="md-content" id={tabsId+"-panel"} role="tabpanel" aria-labelledby={tabsId+"-"+view} tabIndex={0}>
       {view === "overview" && <>
+        {usage && <section className="md-surface"><h3>활용 목적</h3><p className="md-description">{usage}</p></section>}
         <section className="md-surface">
           <div className="md-section-title"><div><h3>입출력 구조</h3>
             <p>{anomaly ? "입력 관측마다 학습 패턴과 다른 정도를 점수로 계산합니다." : "모델 입력 특성과 출력 형식"}</p></div>
@@ -164,9 +166,6 @@ export function ModelDetail({ model, topics, offeringState, datasetName, canRead
             <article key={item.title}><span className="md-use-index">{String(index+1).padStart(2,"0")}</span>
               <strong>{item.title}</strong><p>{item.text}</p></article>)}</div>
         </section>}
-        {offering?.description && <details className="md-disclosure" open={!matchedTopic}>
-          <summary>모델 사용 안내</summary><p className="md-description">{offering.description}</p>
-        </details>}
       </>}
       {view === "io" && <>
         <section className="md-surface"><div className="md-section-title"><h3>입출력 구조</h3></div>

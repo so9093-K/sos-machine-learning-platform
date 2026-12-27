@@ -615,6 +615,8 @@ class ModelRevisionBaseOut(BaseModel):
         default=None, description="모델 그룹 보관 시각. 보관된 그룹의 판본은 새 사용에서 제외된다"
     )
     id: str
+    display_name: str | None = Field(default=None, description="권한 범위에서 선택한 모델 이름. 미지정이면 null")
+    usage_description: str | None = Field(default=None, description="권한 범위에서 선택한 모델 활용 설명")
     algorithm: str
     source_kind: Literal["sos_training", "mlflow_registry"] = Field(
         description="생산 방식. sos_training: SOS가 Dataset으로 학습. mlflow_registry: 외부 생산 Pipeline이 "
@@ -677,6 +679,7 @@ class PublicModelRevisionOut(ModelRevisionBaseOut):
 class ModelOfferingRequest(BaseModel):
     """다른 Actor가 모델을 고를 때 읽는 목적·적용 대상·한계 설명."""
 
+    title: ModelGroupTitle | None = Field(default=None, description="이용자에게 표시할 이름. 생략하면 기존 이름 유지")
     description: str = Field(min_length=1, max_length=1000)
 
     @model_validator(mode="after")
@@ -733,6 +736,7 @@ class ModelOfferingStateOut(BaseModel):
     """현재 Actor가 본 모델 판본의 제공 상태. 학습 데이터 접근 권한은 포함하지 않는다."""
 
     offered: bool
+    title: str | None = None
     description: str | None = None
     offered_by: str | None = None
     offered_at: str | None = None

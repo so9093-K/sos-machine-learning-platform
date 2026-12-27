@@ -2515,6 +2515,11 @@ export interface components {
         ModelOfferingRequest: {
             /** Description */
             description: string;
+            /**
+             * Title
+             * @description 이용자에게 표시할 이름. 생략하면 기존 이름 유지
+             */
+            title?: string | null;
         };
         /**
          * ModelOfferingStateOut
@@ -2541,6 +2546,8 @@ export interface components {
              * @description 공급자가 공개한 기준 데이터 평가 요약. 사용자 데이터의 성능이 아니다
              */
             published_evaluations?: components["schemas"]["PublishedEvaluationOut"][];
+            /** Title */
+            title?: string | null;
             /** Withdrawn At */
             withdrawn_at?: string | null;
         };
@@ -2573,6 +2580,11 @@ export interface components {
             dataset_id: string | null;
             /** Dataset Version */
             dataset_version: string | null;
+            /**
+             * Display Name
+             * @description 권한 범위에서 선택한 모델 이름. 미지정이면 null
+             */
+            display_name?: string | null;
             /**
              * Explanation Methods
              * @description 현재 출력·학습 기준값으로 지원되는 설명 방법.
@@ -2647,6 +2659,11 @@ export interface components {
             training_score_summary: {
                 [key: string]: unknown;
             };
+            /**
+             * Usage Description
+             * @description 권한 범위에서 선택한 모델 활용 설명
+             */
+            usage_description?: string | null;
         };
         /**
          * PolicyReviewOut
@@ -2787,6 +2804,11 @@ export interface components {
              */
             creation_evidence_visible: false;
             /**
+             * Display Name
+             * @description 권한 범위에서 선택한 모델 이름. 미지정이면 null
+             */
+            display_name?: string | null;
+            /**
              * Explanation Methods
              * @description 현재 출력·학습 기준값으로 지원되는 설명 방법.
              */
@@ -2843,6 +2865,11 @@ export interface components {
             training_score_summary: {
                 [key: string]: unknown;
             };
+            /**
+             * Usage Description
+             * @description 권한 범위에서 선택한 모델 활용 설명
+             */
+            usage_description?: string | null;
         };
         /** PublicPartOut */
         PublicPartOut: {

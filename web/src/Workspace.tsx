@@ -492,7 +492,7 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
         onTryObservation={(modelId, datasetId, scoringId, observationRow) =>
           navigateWithContext("playground", { modelId, datasetId, scoringId, observationRow })} />}
       {tab === "scoring" && !resource && <ScoringWorkspace
-        datasets={datasets} topics={topicCatalog.items} preferredModelId={context.modelId ?? ""}
+        datasets={datasets} preferredModelId={context.modelId ?? ""}
         onTryModel={tryModel}
         selectedDatasetId={context.datasetId ?? ""}
         onSelectDataset={datasetId => selectContext({ ...context, datasetId })}
@@ -508,7 +508,7 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
           onScoringSelected={scoringId => selectContext({ scoringId })}
           onEvaluatePolicy={(scoringId,policyId)=>navigateWithContext("evaluations",{scoringId,policyId})}
           onNavigate={setTab} canRun={canRun} canCancel={canCancel}
-          onOpenResource={openResource} datasets={datasets} topics={topicCatalog.items} />}
+          onOpenResource={openResource} datasets={datasets} />}
       {actor.capabilities.includes("model.manage") && tab === "serving" && <ServingOperations onOpenResource={openResource}
         canOpenOperatorTools={canInspectStorage || canViewAudit} />}
       {canInspectStorage && tab === "storage" && <StoragePanel />}
@@ -517,7 +517,7 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
         active={tab === "ml-jobs" ? "ml" : "data"}
         onChange={view => setTab(view === "ml" ? "ml-jobs" : "jobs")}
         onOpenResource={openResource} onOpenExperiment={(modelId, playgroundJobId) => navigateWithContext("playground", { modelId, playgroundJobId })} datasets={datasets}
-        topics={topicCatalog.items} canCancel={canCancel} selectedMLJobId={context.mlJobId} onSelectMLJob={id => selectContext({ mlJobId: id })}>
+        canCancel={canCancel} selectedMLJobId={context.mlJobId} onSelectMLJob={id => selectContext({ mlJobId: id })}>
         {tab === "jobs" && <JobsPanel jobs={[...dataJobs.jobs, ...dataJobs.explorations].sort((a, b) =>
           b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id))}
           datasets={datasets} busy={busy} canCancel={canCancel}
