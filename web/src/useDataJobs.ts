@@ -1,7 +1,6 @@
-import { isTerminalJobStatus } from "./job-client";
 import { useEffect, useState } from "react";
 import { formatError } from "./api";
-import { usePagedJobs } from "./usePagedJobs";
+import { useActiveJobHistory, usePagedJobs } from "./usePagedJobs";
 
 
 /** 데이터 작업(일반·탐색) 이력. 조회 실패는 실행 실패와 구분하고 진행 중인 작업만 다시 조회한다. */
@@ -25,13 +24,8 @@ export function useDataJobs(historyOpen: boolean) {
     .catch(e => setExplorationsError(formatError(e)));
 
   useEffect(() => { if (historyOpen) void refreshAll(); }, [historyOpen]);
-  useEffect(() => {
-    const handle = window.setInterval(() => {
-      if (jobs.items.some(j => !isTerminalJobStatus(j.status))) void retryJobs();
-      if (explorations.items.some(j => !isTerminalJobStatus(j.status))) void retryExplorations();
-    }, 2000);
-    return () => window.clearInterval(handle);
-  }, [jobs.items, explorations.items]);
+  useActiveJobHistory(jobs.items, retryJobs);
+  useActiveJobHistory(explorations.items, retryExplorations);
 
   return {
     jobs: jobs.items, jobsCursor: jobs.nextCursor, refreshJobs: jobs.refresh, loadOlderJobs: jobs.loadMore,

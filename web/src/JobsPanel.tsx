@@ -1,4 +1,5 @@
-import { isTerminalJobStatus, readJob, cancelJob } from "./job-client";
+import { useJobPolling } from "./useJobPolling";
+import { isTerminalJobStatus, latestJobSnapshot, cancelJob } from "./job-client";
 import { useEffect, useRef, useState } from "react";
 import { formatError } from "./api";
 import { explorationCategory, explorationValue, explorationMetricLabel } from "./exploration-format";
@@ -88,26 +89,17 @@ export function JobsPanel({ jobs, datasets, busy, canCancel, selectedJobId, sele
   const heading = useRef<HTMLHeadingElement>(null);
   const job = detail?.key === key ? detail.job : null;
   const error = detail?.key === key ? detail.error : "";
-  useEffect(() => {
-    if (!selectedJobId) return;
-    let active = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    setDetail(previous => previous?.key === key ? { ...previous, error: "" } : { key, job: null, error: "" });
-    async function load() {
-      try {
-        const next = await readJob(selectedJobId!);
-        if (!active) return;
-        if ((next.kind === "exploration") !== (selectedJobKind === "exploration"))
-          throw new Error("선택한 작업과 조회 결과의 종류가 일치하지 않습니다.");
-        setDetail({ key, job: next, error: "" });
-        if (!isTerminalJobStatus(next.status)) timer = setTimeout(() => void load(), 2000);
-      } catch (cause) {
-        if (active) setDetail(previous => ({ key, job: previous?.key === key ? previous.job : null, error: formatError(cause) }));
-      }
-    }
-    void load();
-    return () => { active = false; if (timer) clearTimeout(timer); };
-  }, [key, retry]);
+  useJobPolling(selectedJobId, { revision: key + ":" + retry, initialDelayMs: 0,
+    onSnapshot: next => {
+      if ((next.kind === "exploration") !== (selectedJobKind === "exploration"))
+        throw new Error("선택한 작업과 조회 결과의 종류가 일치하지 않습니다.");
+      setDetail(previous=>({key,job:latestJobSnapshot(previous?.key===key?previous.job:null,next),error:""}));
+    },
+    onReadError: cause => {
+      setDetail(previous=>({key,job:previous?.key===key?previous.job:null,error:formatError(cause)}));
+      return false;
+    },
+  });
   useEffect(() => {
     if (!selectedJobId) return;
     const frame = requestAnimationFrame(() => {
@@ -123,7 +115,7 @@ export function JobsPanel({ jobs, datasets, busy, canCancel, selectedJobId, sele
     setCancelling(true);
     try {
       const updated = await cancelJob(job.id);
-      setDetail(previous => previous?.key === key ? { key, job: updated, error: "" } : previous);
+      setDetail(previous => previous?.key === key ? { key, job: latestJobSnapshot(previous.job,updated), error: "" } : previous);
       setRetry(value => value + 1); onRefresh();
     } catch (cause) { setDetail(previous => previous?.key === key ? { ...previous, error: formatError(cause) } : previous); }
     finally { setCancelling(false); }

@@ -1,5 +1,5 @@
 /** 한 모델의 입력을 탐색하고 실제 응답을 비교하는 작업 공간. */
-import { isTerminalJobStatus, readJob, cancelJob } from "./job-client";
+import { isTerminalJobStatus, pollJob, cancelJob, latestJobSnapshot } from "./job-client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { RotateCcw, ArrowRight, Play, History, Check } from "lucide-react";
 import "./model-workbench.css";
@@ -135,18 +135,12 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
     if (signal.aborted) throw new Error("작업을 떠났습니다.");
     setPendingJob(job);
     let failures = 0;
-    while (!isTerminalJobStatus(job.status)) {
-      await new Promise(resolve => setTimeout(resolve, 700));
-      if (signal.aborted) throw new Error("작업을 떠났습니다.");
-      try {
-        job = await readJob(job.id, signal);
-      } catch (cause) {
-        if (signal.aborted) throw cause;
-        if (++failures >= 3) throw new Error("연결이 끊겼습니다. 제출한 계산은 작업 이력에서 다시 확인할 수 있습니다.");
-        setNotice("작업 상태를 다시 확인하고 있습니다.");
-        continue;
-      }
-      failures = 0; setPendingJob(job); setNotice("");
+    if (!isTerminalJobStatus(job.status)) {
+      job = await pollJob(job.id,{signal,intervalMs:700,
+        onSnapshot: next=>{failures=0;setPendingJob(previous=>latestJobSnapshot(previous,next));setNotice("");},
+        onReadError: ()=>{if(++failures>=3)throw new Error("연결이 끊겼습니다. 제출한 계산은 작업 이력에서 다시 확인할 수 있습니다.");
+          setNotice("작업 상태를 다시 확인하고 있습니다.");return true;},
+      });
     }
     if (job.status === "Cancelled") throw new Error("계산이 취소되었습니다.");
     const score = job.result?.anomaly_score;
@@ -222,7 +216,8 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
     if (!pendingJob || cancelBusy) return;
     setCancelBusy(true);
     try {
-      setPendingJob(await cancelJob(pendingJob.id));
+      const updated=await cancelJob(pendingJob.id);
+      setPendingJob(previous=>previous?.id===updated.id?latestJobSnapshot(previous,updated):previous);
       setNotice("계산 취소를 요청했습니다.");
     } catch (cause) { setError(formatError(cause)); }
     finally { setCancelBusy(false); }

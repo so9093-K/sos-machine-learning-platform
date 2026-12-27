@@ -1,4 +1,5 @@
-import { isTerminalJobStatus, readJob, cancelJob } from "./job-client";
+import { useJobPolling } from "./useJobPolling";
+import { isTerminalJobStatus, cancelJob, latestJobSnapshot } from "./job-client";
 import { useEffect, useRef, useState } from "react";
 import { formatError, request, submitJob } from "./api";
 import type {
@@ -65,28 +66,20 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
     return () => { alive = false; };
   }, [scoring.model_revision_id, view]);
 
-  // 사용자가 별도 작업을 시작하는 동안에도 각 Job의 상태를 독립적으로 갱신한다.
-  useEffect(() => {
-    if (!policyJob || isTerminalJobStatus(policyJob.status)) return;
-    let active = true;
-    const timer = setInterval(() => {
-      void readJob(policyJob.id)
-        .then(j => { if (active) setPolicyJob(j); })
-        .catch(e => { if (active) setError(formatError(e)); });
-    }, 1500);
-    return () => { active = false; clearInterval(timer); };
-  }, [policyJob?.id, policyJob?.status]);
-
-  useEffect(() => {
-    if (!evaluationJob || isTerminalJobStatus(evaluationJob.status)) return;
-    let active = true;
-    const timer = setInterval(() => {
-      void readJob(evaluationJob.id)
-        .then(j => { if (active) setEvaluationJob(j); })
-        .catch(e => { if (active) setError(formatError(e)); });
-    }, 1500);
-    return () => { active = false; clearInterval(timer); };
-  }, [evaluationJob?.id, evaluationJob?.status]);
+  const [policyReadError,setPolicyReadError]=useState("");
+  const [evaluationReadError,setEvaluationReadError]=useState("");
+  useJobPolling(policyJob?.id,{
+    enabled:Boolean(policyJob&&!isTerminalJobStatus(policyJob.status)),intervalMs:1500,
+    onSnapshot: next=>{setPolicyJob(current=>current?.id===next.id?latestJobSnapshot(current,next):current);setPolicyReadError("");},
+    onReadError: e=>{setPolicyReadError(formatError(e));return true;},
+  });
+  useJobPolling(evaluationJob?.id,{
+    enabled:Boolean(evaluationJob&&!isTerminalJobStatus(evaluationJob.status)),intervalMs:1500,
+    onSnapshot: next=>{setEvaluationJob(current=>current?.id===next.id?latestJobSnapshot(current,next):current);setEvaluationReadError("");},
+    onReadError: e=>{setEvaluationReadError(formatError(e));return true;},
+  });
+  useEffect(()=>setPolicyReadError(""),[policyJob?.id]);
+  useEffect(()=>setEvaluationReadError(""),[evaluationJob?.id]);
 
   useEffect(() => {
     let alive = true;
@@ -139,7 +132,7 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
     if (!canCancel || !policyJob || isTerminalJobStatus(policyJob.status)) return;
     try {
       const updated = await cancelJob(policyJob.id);
-      setPolicyJob(current => current?.id === updated.id ? updated : current);
+      setPolicyJob(current => current?.id === updated.id ? latestJobSnapshot(current,updated) : current);
     } catch (e) { setError(formatError(e)); }
   }
 
@@ -147,7 +140,7 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
     if (!canCancel || !evaluationJob || isTerminalJobStatus(evaluationJob.status)) return;
     try {
       const updated = await cancelJob(evaluationJob.id);
-      setEvaluationJob(current => current?.id === updated.id ? updated : current);
+      setEvaluationJob(current => current?.id === updated.id ? latestJobSnapshot(current,updated) : current);
     } catch (e) { setError(formatError(e)); }
   }
 
@@ -192,6 +185,7 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
       <span className="chip">{labeled?"레이블 포함":"레이블 미포함"}</span>
       {view==="policy"&&<button type="button" className="secondary" disabled={!canRun} onClick={()=>onEvaluatePolicy()}>기존 기준 적용 →</button>}</div>
     {error && <p role="alert">{error}</p>}
+    {(policyReadError || evaluationReadError) && <p role="status" className="hint">작업 상태 연결 오류 · 재조회 중</p>}
     {view === "policy" && <>
     <PolicyRuleEditor scoring={scoring} mode={mode} setMode={setMode} fixed={fixed} setFixed={setFixed}
       fraction={fraction} setFraction={setFraction} produced={produced} disabled={policySubmitting || Boolean(policyJob && !isTerminalJobStatus(policyJob.status))} />

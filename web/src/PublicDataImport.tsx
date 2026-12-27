@@ -1,4 +1,4 @@
-import { isTerminalJobStatus, readJob } from "./job-client";
+import { isTerminalJobStatus, pollJob, latestJobSnapshot } from "./job-client";
 import { useEffect, useRef, useState } from "react";
 import { formatError, request, submitJob } from "./api";
 import { jobStatusLabel } from "./display-format";
@@ -46,19 +46,22 @@ export function PublicDataImport({ topicId, onImported }: {
       .catch(cause => { if (active) setLoadError(formatError(cause)); });
     return () => { active = false; };
   }, [retry]);
-  // 진행 중인 가져오기만 상태를 다시 확인한다. 완료되면 결과 Dataset을 한 번만 알린다.
-  const running = Object.entries(parts).filter(([, state]) => state.job && !isTerminalJobStatus(state.job.status));
-  useEffect(() => {
-    if (!running.length) return;
-    const timer = window.setTimeout(() => {
-      for (const [key, state] of running) {
-        void readJob(state.job!.id)
-          .then(job => setParts(current => ({ ...current, [key]: { job, error: "" } })))
-          .catch(cause => setParts(current => ({ ...current, [key]: { ...current[key], error: formatError(cause) } })));
-      }
-    }, 2500);
-    return () => window.clearTimeout(timer);
-  }, [parts]);
+  // 가져오기별 Job 상태를 독립적으로 조회하고, 떠난 화면의 요청은 중단한다.
+  const running = Object.entries(parts).filter(([,state])=>state.job&&!isTerminalJobStatus(state.job.status));
+  const runningSignature=JSON.stringify(running.map(([key,state])=>[key,state.job!.id]));
+  useEffect(()=>{
+    const controller=new AbortController();
+    for(const [key,state] of running){
+      const id=state.job!.id;
+      void pollJob(id,{signal:controller.signal,intervalMs:2500,
+        onSnapshot: job=>setParts(current=>current[key]?.job?.id===id?
+          {...current,[key]:{job:latestJobSnapshot(current[key].job,job),error:""}}:current),
+        onReadError: cause=>{setParts(current=>current[key]?.job?.id===id?
+          {...current,[key]:{...current[key],error:formatError(cause)}}:current);return true;},
+      }).catch(()=>undefined);
+    }
+    return ()=>controller.abort();
+  },[runningSignature]);
   useEffect(() => {
     for (const state of Object.values(parts)) {
       const datasetId = state.job?.status === "Succeeded" ? state.job.result?.dataset_id : null;

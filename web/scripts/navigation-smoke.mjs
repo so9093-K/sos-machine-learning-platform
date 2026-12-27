@@ -148,6 +148,12 @@ try {
   ]);
   assert.deepEqual(pendingInputSteps(floats, floatColumns, [{op:"cast",column:"a",dtype:"Float64"}],floatReport),
     [{op:"cast",column:"b",dtype:"Float64"}]);
+  const {latestJobSnapshot} = await vite.ssrLoadModule("/src/job-client.ts");
+  const runningJob = {id:"job",status:"Running",updated_at:"2026-12-26T10:00:00Z",cancel_requested:false};
+  const cancellingJob = {...runningJob,updated_at:"2026-12-26T10:00:01Z",cancel_requested:true};
+  const finishedJob = {...cancellingJob,status:"Cancelled",updated_at:"2026-12-26T10:00:02Z"};
+  assert.equal(latestJobSnapshot(cancellingJob,runningJob),cancellingJob);
+  assert.equal(latestJobSnapshot(finishedJob,cancellingJob),finishedJob);
   // 치우친 분포에서도 P50 근처를 고를 수 있고, 정수 입력은 한 칸마다 값이 바뀐다.
   const { featureSliderStops, nearestStop } = await vite.ssrLoadModule("/src/feature-scale.ts");
   for (const [range, integer] of [

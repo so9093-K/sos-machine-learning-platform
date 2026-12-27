@@ -146,7 +146,7 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
       {tab === "ml-jobs" && <ActivityWorkspace active="ml"
         onChange={view => setTab(view === "ml" ? "ml-jobs" : "jobs")}
         onOpenResource={openResource} onOpenExperiment={(modelId, playgroundJobId) => navigateWithContext("playground", { modelId, playgroundJobId })}
-        datasets={datasets} canCancel={canCancel} selectedMLJobId={context.mlJobId}
+        datasets={datasets} canCancel={canCancel} canManageModel={actor.capabilities.includes("model.manage")} selectedMLJobId={context.mlJobId}
         onSelectMLJob={id => selectContext({ mlJobId: id })} />}
   </PlatformShell>;
 }
