@@ -439,7 +439,7 @@ button.surface-button[aria-pressed="true"] {
 .scoring-has-result .scoring-result-first { margin-top:0; }
 .scoring-next-analysis { margin-top:20px; border-top:1px solid var(--sos-border); padding-top:14px; }
 
-.scoring-next-analysis-body { display:grid; gap:12px; margin-top:16px; }
+.scoring-next-analysis-body { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; margin-top:16px; }
 .observation-source-missing { display:grid; gap:6px; margin:0; padding:10px 12px;
   border:1px solid var(--sos-border); border-radius:8px; color:var(--sos-muted); font-size:12px; }
 .observation-source-missing strong { color:var(--sos-text); font-size:13px; font-variant-numeric:tabular-nums; }
