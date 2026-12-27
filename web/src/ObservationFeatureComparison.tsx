@@ -75,7 +75,7 @@ export function ObservationFeatureComparison({ model, values, comparisonValues, 
   const [search,setSearch]=useState("");
   const [showBounds,setShowBounds]=useState(false);
   const ranges=trainingFeatureRanges(model);
-  const sampled=ranges && (model.runtime.feature_training_profile as {method?:string})?.method==="sampled_linear_quantiles_v1";
+  const sampled=ranges && model.runtime.feature_training_profile?.method==="sampled_linear_quantiles_v1";
   const byContribution=useMemo(()=>new Map(attribution?.values.map(item=>[item.feature,item])??[]),[attribution]);
   const changed=comparisonValues ? changedFeatureNames(model,values,comparisonValues)
     : model.features.filter(name=>draftChanges?.includes(name));

@@ -106,10 +106,10 @@ export function DataWorkspace({ navigation, catalog, canWrite, canRun, canCancel
   const { overview, overviewStatus, overviewError, retryOverview } =
     useDatasetOverview(isDataArea ? selected : "", reloadRevision);
   const { preview, profile, previewStatus, profileStatus, previewError, profileError } =
-    useDatasetInspection(selected, reloadRevision, tab);
+    useDatasetInspection(selected, reloadRevision, tab, preparingModelId);
   const columnNames = preview ? Object.keys(preview.schema) : [];
   const editor = useFeatureEditor({
-    datasetId: selected, revision: reloadRevision, preview, onError: setError, withFeedback,
+    datasetId: selected, revision: reloadRevision, preview, modelId: preparingModelId, onError: setError, withFeedback,
   });
   const { steps, orderBy, transform, setColumn } = editor;
   const {
@@ -290,6 +290,7 @@ export function DataWorkspace({ navigation, catalog, canWrite, canRun, canCancel
       {preparingModelId && <ModelInputBanner model={preparingModel.model} loading={preparingModel.loading}
         error={preparingModel.error} onRetry={preparingModel.retry}
         columns={isDataArea && dataset && preview ? schemaColumns(preview.schema) : undefined}
+        report={preview?.model_input}
         datasetSelected={Boolean(selected)} waitingForJob={tab === "jobs"}
         onReturn={() => { if (preparingModel.model) onStartScoring(preparingModel.model.id, selected); }}
         onDismiss={() => selectContext({ ...context, modelId: undefined, preparationFocus: undefined })} />}
@@ -375,9 +376,10 @@ export function DataWorkspace({ navigation, catalog, canWrite, canRun, canCancel
               데이터 준비 미리보기 다시 시도
             </button>
           </section>}
-          {preview && preparingModel.model && <ModelInputPreparation model={preparingModel.model}
-            columns={schemaColumns(preview.schema)} steps={steps}
+          {preview && preparingModel.model && preview.model_input?.model_revision_id === preparingModel.model.id && <ModelInputPreparation model={preparingModel.model}
+            columns={schemaColumns(preview.schema)} report={preview.model_input} steps={steps}
             transformed={editor.featurePreview ? schemaColumns(editor.featurePreview.schema) : null}
+            transformedReport={editor.featurePreview?.model_input}
             onAddSteps={editor.appendSteps} />}
           {canRun && preview && <ObservationIdPreparation key={selected} columnNames={columnNames}
             focus={context.preparationFocus==="observation"} busy={busy} onCreate={column=>void createObservationIds(column)}/>}

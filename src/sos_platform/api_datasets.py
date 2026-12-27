@@ -362,10 +362,15 @@ def dataset_router(store: Store, access: ResourceAccess, upload_policy: UploadPo
         budget = FeaturePreviewBudget.from_env()
         with reserve_execution_memory(store, budget.memory_mib):
             dataset = access.dataset(body.dataset_id, actor)
+            model = access.readable_model(body.model_revision_id, actor) if body.model_revision_id else None
             with pinned_scan_dataset(store, dataset) as lf:
-                return {"sampled": False, **bounded_feature_preview(
+                result = {"sampled": False, **bounded_feature_preview(
                     lf, body.transform, max_seconds=budget.max_seconds,
                     memory_mib=budget.memory_mib,
                 ), "column_metadata": transformed_column_metadata(dataset, body.transform)}
+            if model is not None:
+                result["model_input"] = dataset_model_input_report(
+                    {"column_metadata": result["column_metadata"]}, model, result["schema"])
+            return result
 
     return router

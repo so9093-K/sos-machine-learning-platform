@@ -7,6 +7,7 @@ from unicodedata import category
 from pydantic import (
     AfterValidator,
     BaseModel,
+    ConfigDict,
     Field,
     StrictFloat,
     StrictInt,
@@ -15,6 +16,8 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+
+from typing_extensions import TypedDict
 
 from .analysis_topics import topic
 from .feature_metadata import FeatureMetadata, FeatureMetadataMap, feature_metadata
@@ -576,6 +579,25 @@ class MLScoringRequest(BaseModel):
         return self
 
 
+class ScoreHistogramOut(TypedDict, total=False):
+    __pydantic_config__ = ConfigDict(extra="allow")
+    method: str
+    score_count: int
+    bin_edges: list[float]
+    bin_counts: list[int]
+
+
+class ScoreSummaryOut(TypedDict, total=False):
+    __pydantic_config__ = ConfigDict(extra="allow")
+    score_count: int
+    score_mean: float
+    score_min: float
+    score_max: float
+    score_scale: str
+    histogram: ScoreHistogramOut
+    training_data_reused: bool
+
+
 class ScoringResultOut(BaseModel):
     id: str
     job_id: str
@@ -588,7 +610,7 @@ class ScoringResultOut(BaseModel):
     row_count: int
     score_direction: str
     feature_names: list[str]
-    score_summary: dict[str, object]
+    score_summary: ScoreSummaryOut
     ranking_metrics: dict[str, object] | None
     label_column: str | None
     created_at: str
@@ -661,6 +683,44 @@ class MLTrainRequest(BaseModel):
         return self
 
 
+class ModelOutputRecord(TypedDict):
+    output_type: str
+    score_direction: str
+    score_scale: str
+
+
+class TrainingFeatureRangeOut(TypedDict):
+    __pydantic_config__ = ConfigDict(extra="allow")
+    min: float
+    p10: float
+    p50: float
+    p90: float
+    max: float
+
+
+class TrainingFeatureProfileOut(TypedDict, total=False):
+    __pydantic_config__ = ConfigDict(extra="allow")
+    method: str
+    input_space: str
+    row_count: int
+    sample_rows: int
+    sampling_seed: int | None
+    features: dict[str, TrainingFeatureRangeOut]
+
+
+class ModelRuntimeOut(TypedDict, total=False):
+    """사용 화면과 실행이 공유하는 입력·출력 기록. 생산별 상세 기록은 별도로 보존한다."""
+    __pydantic_config__ = ConfigDict(extra="allow")
+    feature_dtypes: list[str]
+    feature_reference_medians: list[float]
+    feature_training_profile: TrainingFeatureProfileOut
+    output: ModelOutputRecord
+    preprocessing_mode: str
+    model_format: str
+    artifact_schema: str
+    loading: str
+
+
 class ModelRevisionBaseOut(BaseModel):
     """소비자와 공급자가 공유하는 모델 사용 계약."""
 
@@ -682,8 +742,8 @@ class ModelRevisionBaseOut(BaseModel):
         "만들어 MLflow에서 연결. 출처 상세(source·Dataset)는 소유자·관리자 응답에만 있다"
     )
     features: list[str]
-    training_score_summary: dict[str, object]
-    runtime: dict[str, object]
+    training_score_summary: ScoreSummaryOut
+    runtime: ModelRuntimeOut
     created_at: str
 
     @computed_field
@@ -843,6 +903,7 @@ class WorkRequest(BaseModel):
 class FeaturePreview(BaseModel):
     dataset_id: str
     transform: Transform
+    model_revision_id: str | None = None
 
 
 class IcebergImport(BaseModel):
@@ -1046,6 +1107,7 @@ class DatasetPreviewOut(PreviewOut):
 
 class FeaturePreviewOut(PreviewOut):
     sampled: bool
+    model_input: ModelInputReportOut | None = None
 
 
 class ColumnProfileOut(BaseModel):
@@ -1095,14 +1157,40 @@ StoredJobKind = Annotated[str, Field(description="Job 종류. 폐기된 기능�
 JobStatus = Literal["Queued", "Running", "Succeeded", "Failed", "Cancelled"]
 
 
+class JobSpecOut(TypedDict, total=False):
+    """작업 이력에서 직접 사용하는 불변 자원 참조. 업무별 제출 명세는 유지한다."""
+    __pydantic_config__ = ConfigDict(extra="allow")
+    model_revision_id: str | None
+    scoring_result_id: str | None
+    policy_revision_id: str | None
+    playground_job_id: str | None
+    dataset_version: str | None
+    row_index: int | None
+    mode: str
+    threshold: float | None
+    alert_fraction: float | None
+
+
+class JobResultOut(TypedDict, total=False):
+    __pydantic_config__ = ConfigDict(extra="allow")
+    dataset_id: str | None
+    model_revision_id: str | None
+    scoring_result_id: str | None
+    policy_revision_id: str | None
+    evaluation_revision_id: str | None
+    explanation_result_id: str | None
+    anomaly_score: float
+    row_count: int
+
+
 class JobOut(BaseModel):
     id: str
     kind: StoredJobKind
     dataset_id: str | None
-    spec: dict[str, object]
+    spec: JobSpecOut
     status: JobStatus
     cancel_requested: bool
-    result: dict[str, object] | None
+    result: JobResultOut | None
     error: str | None
     error_code: str | None = None
     failure_stage: str | None = None
@@ -1171,10 +1259,10 @@ class JobSummaryOut(BaseModel):
     id: str
     kind: StoredJobKind
     dataset_id: str | None
-    spec: dict[str, object]
+    spec: JobSpecOut
     status: JobStatus
     cancel_requested: bool
-    result: dict[str, object] | None
+    result: JobResultOut | None
     error: str | None
     error_code: str | None = None
     failure_stage: str | None = None

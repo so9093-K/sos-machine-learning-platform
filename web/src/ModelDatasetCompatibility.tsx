@@ -21,22 +21,18 @@ function normalizedFeatureName(name: string): string {
   return name.trim().toLowerCase().replace(/[\s-]+/g, "_");
 }
 
-/** 서버 입력 비교를 사용한다. 편집 중 스키마는 이름·자료형 미리보기만 계산한다.
+/** 서버 입력 비교를 받아 화면의 이름 변경·자료형 변환 제안을 구성한다.
  *
  *  불일치는 사용자가 할 수 있는 다음 행동별로 나눈다.
  *  - `castable`: 데이터 준비의 실수형 변환으로 맞출 수 있는 자료형 불일치
  *  - `renamed`: 정확한 이름은 없지만 정규화 이름이 같은 컬럼이 하나뿐인 Feature. 자동으로 바꾸지 않는다.
  */
 export function checkModelDatasetInput(model: Pick<ModelRevision, "features" | "runtime">,
-  columns: Columns, report?: ModelInputReport | null) {
+  columns: Columns, report: ModelInputReport) {
   // 판본은 학습·연결 때 Feature 순서별 수치 자료형을 항상 기록한다.
-  const types = model.runtime.feature_dtypes as string[];
-  const missing = report?.missing ?? model.features.filter(name => !columns.some(column => column.name === name));
-  const mismatches: TypeMismatch[] = report?.mismatches ?? model.features.flatMap((name, index) => {
-    const column = columns.find(item => item.name === name);
-    const expected = String(types[index]);
-    return column && column.dtype !== expected ? [{ name, expected, actual: column.dtype }] : [];
-  });
+  const types = model.runtime.feature_dtypes ?? [];
+  const missing = report.missing;
+  const mismatches = report.mismatches;
   const renamed: RenameCandidate[] = missing.flatMap(name => {
     const candidates = columns.filter(column => !model.features.includes(column.name) &&
       normalizedFeatureName(column.name) === normalizedFeatureName(name));
@@ -44,9 +40,10 @@ export function checkModelDatasetInput(model: Pick<ModelRevision, "features" | "
       expected: String(types[model.features.indexOf(name)]), actualDtype: candidates[0].dtype }] : [];
   });
   const castable = mismatches.filter(item => preparationCastable(item.actual, item.expected));
-  const unitMismatches = report?.unit_mismatches ?? [];
+  const unitMismatches = report.unit_mismatches;
   return { missing, mismatches, renamed, castable, unitMismatches,
-    ready: report?.ready ?? (missing.length === 0 && mismatches.length === 0) };
+    ready: report.ready,
+    unmatchedCount: new Set([...missing,...mismatches.map(item=>item.name),...unitMismatches.map(item=>item.name)]).size };
 }
 
 /** 앞뒤 공백은 화면에서 보이지 않으므로 따옴표로 감싸 드러낸다. */
@@ -69,23 +66,15 @@ function NameList({ items }: { items: string[] }) {
 const typeChange = (item: TypeMismatch) =>
   `${item.name}: ${formatDtype(item.actual)} → ${formatDtype(item.expected)}`;
 
-export function ModelDatasetCompatibility({ model, columns, report, compact = false, onPrepare }: {
-  report?: ModelInputReport | null;
-  compact?: boolean;
+export function ModelDatasetCompatibility({ model, columns, report, onPrepare }: {
+  report: ModelInputReport;
   model: Pick<ModelRevision, "features" | "runtime">; columns: Columns;
   /** 데이터 준비로 맞출 수 있는 불일치가 있을 때 데이터 준비로 이동한다. */
   onPrepare?: () => void;
 }) {
   const input = checkModelDatasetInput(model, columns, report);
   if (input.ready) return <div className="scoring-input-ready" role="status">
-    <strong>{report ? "선택한 데이터 입력 구조 일치" : "이름·자료형 일치"}</strong>
-    {!compact && <p className="hint">이름·자료형 일치 · 값과 결측은 실행할 때 확인하며, 업무 적합성을 뜻하지는 않습니다.</p>}
-  </div>;
-  if (compact) return <div className="notice-blocked" role="status">
-    <strong>선택한 데이터에 적용할 수 없음</strong>
-    {input.missing.length > 0 && <p>필수 입력 항목 {input.missing.length}개 없음 · {input.missing.slice(0, 3).join(", ")}{input.missing.length > 3 ? " 외" : ""}</p>}
-    {input.mismatches.length > 0 && <p>자료형 불일치 {input.mismatches.length}개 · {input.mismatches.slice(0, 3).map(item =>
-      `${item.name}: 실제 ${item.actual} / 요구 ${item.expected}`).join(", ")}{input.mismatches.length > 3 ? " 외" : ""}</p>}
+    <strong>입력 구조 일치</strong>
   </div>;
   const renamedNames = new Set(input.renamed.map(item => item.name));
   const absent = input.missing.filter(name => !renamedNames.has(name));
@@ -97,12 +86,12 @@ export function ModelDatasetCompatibility({ model, columns, report, compact = fa
       !preparationCastable(item.actualDtype, item.expected))
       .map(item => ({ name: item.name, expected: item.expected, actual: item.actualDtype })),
   ];
-  const matched = model.features.length - input.missing.length - input.mismatches.length;
+  const matched = model.features.length - input.unmatchedCount;
   const inPreparation = input.renamed.length + input.castable.length;
-  const inSource = absent.length + sourceTypes.length + input.unitMismatches.length;
+  const inSource = new Set([...absent, ...sourceTypes.map(item=>item.name), ...input.unitMismatches.map(item=>item.name)]).size;
   return <div className="notice-blocked model-input-check" role="status">
     <strong>선택한 데이터에 적용할 수 없음</strong>
-    <p>필수 입력 항목 {model.features.length}개 중 이름·자료형 일치 {matched}개</p>
+    <p>필수 입력 항목 {model.features.length}개 중 입력 구조 일치 {matched}개</p>
     {inPreparation > 0 && <section className="input-fix" aria-label="데이터 준비에서 해결">
       <strong>데이터 준비에서 해결 · {inPreparation}개</strong>
       <p className="hint">원본은 그대로 두고 변환 결과를 새 데이터로 만듭니다.</p>

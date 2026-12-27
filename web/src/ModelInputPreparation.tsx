@@ -4,7 +4,7 @@ import { modelDisplayName } from "./display-format";
 import { MAX_TRANSFORM_STEPS, type FeatureStep } from "./feature-utils";
 import { checkModelDatasetInput, ModelDatasetCompatibility, PREPARATION_CAST_DTYPE,
   preparationCastable } from "./ModelDatasetCompatibility";
-import type { DatasetColumns, ModelRevision } from "./types";
+import type { DatasetColumns, ModelInputReport, ModelRevision } from "./types";
 
 type Columns = DatasetColumns["columns"];
 type InputModel = Pick<ModelRevision, "features" | "runtime">;
@@ -16,8 +16,8 @@ export function schemaColumns(schema: Record<string, string>): Columns {
 
 /** 데이터 준비로 맞출 수 있지만 아직 변환 목록에 없는 단계. 이름 변경을 먼저 두어,
  *  이름과 자료형이 모두 다른 컬럼은 바꾼 이름으로 실수형 변환한다. */
-export function pendingInputSteps(model: InputModel, columns: Columns, steps: FeatureStep[]): FeatureStep[] {
-  const input = checkModelDatasetInput(model, columns);
+export function pendingInputSteps(model: InputModel, columns: Columns, steps: FeatureStep[], report: ModelInputReport): FeatureStep[] {
+  const input = checkModelDatasetInput(model, columns, report);
   const hasCast = (column: string) => steps.some(step => step.op === "cast" && step.column === column &&
     step.dtype === PREPARATION_CAST_DTYPE);
   const renames: FeatureStep[] = input.renamed
@@ -51,18 +51,19 @@ export function useModelRevision(id?: string) {
 }
 
 /** 모델 적용에서 데이터 화면으로 온 목적을 유지하고, 준비한 Dataset으로 돌아가는 길을 보인다. */
-export function ModelInputBanner({ model, loading, error, onRetry, columns, datasetSelected,
+export function ModelInputBanner({ model, loading, error, onRetry, columns, report, datasetSelected,
   waitingForJob, onReturn, onDismiss }: {
   model: ModelRevision | null; loading: boolean; error: string; onRetry: () => void;
   /** 선택 Dataset의 현재 스키마. 미리보기가 없는 화면에서는 생략한다. */
   columns?: Columns;
+  report?: ModelInputReport | null;
   datasetSelected: boolean;
   /** 작업 이력처럼 결과 Dataset이 아직 선택되지 않은 화면. */
   waitingForJob: boolean;
   onReturn: () => void; onDismiss: () => void;
 }) {
-  const check = model && columns ? checkModelDatasetInput(model, columns) : null;
-  const blockers = check ? check.missing.length + check.mismatches.length : 0;
+  const check = model && columns && report?.model_revision_id === model.id ? checkModelDatasetInput(model, columns, report) : null;
+  const blockers = check ? check.unmatchedCount : 0;
   return <section className="model-input-banner" aria-label="모델 입력 변환">
     <div>
       <span className="eyebrow">모델 입력 변환</span>
@@ -90,33 +91,33 @@ export function ModelInputBanner({ model, loading, error, onRetry, columns, data
  *  자동 실행·자동 보정은 하지 않는다. 추가한 단계는 변환 목록에서 확인·수정하고,
  *  변환 미리보기 스키마로 결과가 입력 조건과 맞는지 실행 전에 다시 확인한다.
  */
-export function ModelInputPreparation({ model, columns, steps, transformed, onAddSteps }: {
-  model: ModelRevision; columns: Columns; steps: FeatureStep[];
+export function ModelInputPreparation({ model, columns, report, steps, transformed, transformedReport, onAddSteps }: {
+  model: ModelRevision; columns: Columns; report: ModelInputReport; steps: FeatureStep[];
   /** 현재 변환 단계의 미리보기 스키마. 미리보기 전이거나 단계가 바뀌면 null이다. */
   transformed: Columns | null;
+  transformedReport?: ModelInputReport | null;
   onAddSteps: (steps: FeatureStep[]) => void;
 }) {
-  const current = checkModelDatasetInput(model, columns);
-  const pending = pendingInputSteps(model, columns, steps);
+  const current = checkModelDatasetInput(model, columns, report);
+  const pending = pendingInputSteps(model, columns, steps, report);
   const capacity = Math.max(0, MAX_TRANSFORM_STEPS - steps.length);
-  const after = transformed ? checkModelDatasetInput(model, transformed) : null;
+  const after = transformed && transformedReport?.model_revision_id === model.id ? checkModelDatasetInput(model, transformed, transformedReport) : null;
   return <section className="panel model-input-preparation" aria-label="모델 입력 조건 변환">
     <div className="panel-head"><div><h3>모델 입력 조건 변환</h3>
-      <p>변환 결과가 모델의 특성 이름·자료형과 맞는지 미리보기로 확인한 뒤 전체 변환을 실행합니다.</p>
+      <p>모델 입력에 맞는 변환을 구성하고 결과 미리보기에서 확인합니다.</p>
     </div></div>
     {current.ready
       ? <div role="status">
         <p className="scoring-input-ready">현재 데이터셋 입력 구조 일치</p>
-        <p className="hint">이름·자료형은 맞습니다. 무한대처럼 정의되지 않은 값 때문에 점수 계산이 실패했다면
-          아래 변환에서 '무한값을 결측으로'를 해당 컬럼에 더합니다. 결측은 모델의 학습 기준값으로 대체됩니다.</p>
+        <p className="hint">필요한 경우 아래에서 변환할 항목을 선택할 수 있습니다.</p>
       </div>
       : after?.ready
         // 미리보기로 해결이 확인되면 결과를 먼저 보이고, 원본의 불일치 내역은 펼쳐 확인한다.
         ? <details className="input-fix-more">
-          <summary>원본 데이터의 입력 불일치 {current.missing.length + current.mismatches.length}개 보기</summary>
-          <ModelDatasetCompatibility model={model} columns={columns} />
+          <summary>원본 데이터의 입력 불일치 {current.unmatchedCount}개 보기</summary>
+          <ModelDatasetCompatibility model={model} columns={columns} report={report} />
         </details>
-        : <ModelDatasetCompatibility model={model} columns={columns} />}
+        : <ModelDatasetCompatibility model={model} columns={columns} report={report} />}
     {pending.length > 0 && <div className="model-input-actions">
       <button type="button" className="secondary" disabled={capacity === 0}
         onClick={() => onAddSteps(pending.slice(0, capacity))}>
@@ -125,10 +126,10 @@ export function ModelInputPreparation({ model, columns, steps, transformed, onAd
         ? `한 번의 변환은 최대 ${MAX_TRANSFORM_STEPS}단계입니다. 나머지 ${pending.length - capacity}개는 변환 결과 데이터셋에서 이어서 변환합니다.`
         : "추가한 단계는 아래 변환 목록에서 확인·수정할 수 있습니다."}</p>
     </div>}
-    {!current.ready && steps.length > 0 && (after
+    {steps.length > 0 && (after
       ? <p className={after.ready ? "scoring-input-ready" : "hint"} role="status">{after.ready
-        ? "변환 미리보기 기준 입력 구조 일치 · 전체 변환을 실행하면 결과 데이터셋을 이 모델에 적용할 수 있습니다."
-        : `변환 미리보기 기준 입력 구조 불일치 · ${after.missing.length + after.mismatches.length}개`}</p>
+        ? "변환 미리보기 · 입력 구조 일치"
+        : `변환 미리보기 기준 입력 구조 불일치 · ${after.unmatchedCount}개`}</p>
       : <p className="hint">변환 결과 미리보기로 입력 구조를 다시 확인할 수 있습니다.</p>)}
   </section>;
 }

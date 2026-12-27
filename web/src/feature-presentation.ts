@@ -197,18 +197,23 @@ export function featureUnit(name: string | undefined, presentation?: FeaturePres
 }
 
 /** 관심 항목은 실제 모델에 있는 대표 특성만 추천한다. 중요도나 입력 제약이 아니다. */
-export function featureOverviewNames(names: readonly string[]): string[] {
-  return names.map(name=>({name,order:definition(name)?.overview}))
+function suggestedDefinition(name: string, presentation?: FeaturePresentationContext): FeatureDefinition | undefined {
+  const known = definition(name), supplied = metadata(name,presentation)?.label;
+  return !supplied || known?.label === supplied ? known : undefined;
+}
+
+export function featureOverviewNames(names: readonly string[], presentation?: FeaturePresentationContext): string[] {
+  return names.map(name=>({name,order:suggestedDefinition(name,presentation)?.overview}))
     .filter(item=>item.order!==undefined).sort((a,b)=>a.order!-b.order!)
     .map(item=>item.name);
 }
 
 /** 실제 입력에 보존된 항목만 묶으며, 새 특성도 빠짐없이 남긴다. */
-export function groupFeatures(features: Record<string, number | null>) {
+export function groupFeatures(features: Record<string, number | null>, presentation?: FeaturePresentationContext) {
   const seen = new Set<string>();
   const groups = allGroups.map(group => {
     const entries = Object.keys(group.features)
-      .filter(name=>has(features,name) && !seen.has(name) && definition(name)===group.features[name])
+      .filter(name=>has(features,name) && !seen.has(name) && suggestedDefinition(name,presentation)===group.features[name])
       .map(name=>{seen.add(name);return [name,features[name]] as const;});
     return {id:group.id,title:group.title,description:group.description,entries};
   }).filter(group=>group.entries.length>0);

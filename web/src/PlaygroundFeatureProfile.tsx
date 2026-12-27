@@ -134,7 +134,7 @@ export function PlaygroundFeatureProfile({model,presentation,values,interests,ac
   const ranges=trainingFeatureRanges(model);
   const names=interests.filter(name=>model.features.includes(name));
   const active=activeInterest&&names.includes(activeInterest)?activeInterest:names[0];
-  const sampled=(model.runtime.feature_training_profile as {method?:string}|undefined)?.method==="sampled_linear_quantiles_v1";
+  const sampled=model.runtime.feature_training_profile?.method==="sampled_linear_quantiles_v1";
   const canPlot=!!ranges&&names.length>=3;
   // 복잡한 다축 패턴의 기본 화면은 정확한 값 비교에 적합한 범위 보기다.
   const activeView=canPlot?(view??(names.length>8?"ranges":"radar")):"ranges";

@@ -502,6 +502,15 @@ def test_selected_input_reports_known_unit_mismatch_before_scoring(tmp_path, mon
     report = client.get("/api/datasets/data/columns?model_revision_id=model").json()["model_input"]
     assert report["unit_mismatches"] == [{"name": "Flow Duration", "actual": "µs", "expected": "ms"}]
     assert not report["ready"]
+    from contextlib import nullcontext
+    import polars as pl
+    monkeypatch.setattr(api_datasets, "reserve_execution_memory", lambda *_, **__: nullcontext())
+    monkeypatch.setattr(api_datasets, "pinned_scan_dataset", lambda *_, **__: nullcontext(
+        pl.DataFrame({"Flow Duration": [1000.0]}).lazy()))
+    prepared = client.post("/api/features/preview", json={"dataset_id": "data", "model_revision_id": "model",
+        "transform": {"steps": [{"op": "cast", "column": "Flow Duration", "dtype": "Float64"}]}})
+    assert prepared.status_code == 200
+    assert prepared.json()["model_input"] == report
     assert client.get("/api/datasets/data/preview?model_revision_id=model").json()["model_input"] == report
     assert client.post("/api/ml/scoring/jobs", json={"dataset_id": "data", "model_revision_id": "model"}).status_code == 422
     model["runtime"].pop("feature_metadata")

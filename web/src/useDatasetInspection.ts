@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { formatError, request } from "./api";
-import type { Preview, Profile } from "./types";
+import type { DatasetModelPreview, Profile } from "./types";
 import type { WorkspaceTab } from "./PlatformNavigation";
 
 type InspectionResult<T> = { datasetId: string; revision: number; data: T };
@@ -8,9 +8,9 @@ type LoadStatus = "loading" | "ready" | "error";
 
 /** 필요 탭에서만 Preview·EDA Profile을 조회하며 데이터 귀속과 요청 경합을 관리한다. */
 export function useDatasetInspection(
-  datasetId: string, revision: number, tab: WorkspaceTab,
+  datasetId: string, revision: number, tab: WorkspaceTab, modelId?: string,
 ) {
-  const [previewState, setPreviewState] = useState<InspectionResult<Preview> | null>(null);
+  const [previewState, setPreviewState] = useState<(InspectionResult<DatasetModelPreview> & { modelId?: string }) | null>(null);
   const [profileState, setProfileState] = useState<InspectionResult<Profile> | null>(null);
   const [previewStatus, setPreviewStatus] = useState<LoadStatus>("loading");
   const [profileStatus, setProfileStatus] = useState<LoadStatus>("loading");
@@ -28,17 +28,19 @@ export function useDatasetInspection(
     if (!datasetId) return;
     let active = true;
     const key = datasetId + ":" + revision;
+    const previewRequestKey = key + ":" + (modelId ?? "");
     let previewStarted = false, previewSettled = false;
     let profileStarted = false, profileSettled = false;
-    if (["preview", "profile", "preparation"].includes(tab) && previewKey.current !== key) {
-      previewKey.current = key;
+    if (["preview", "profile", "preparation"].includes(tab) && previewKey.current !== previewRequestKey) {
+      previewKey.current = previewRequestKey;
       previewStarted = true;
       setPreviewStatus("loading"); setPreviewError("");
-      request<Preview>(`/api/datasets/${encodeURIComponent(datasetId)}/preview?limit=100`)
+      request<DatasetModelPreview>(`/api/datasets/${encodeURIComponent(datasetId)}/preview?limit=100` +
+        (modelId ? "&model_revision_id=" + encodeURIComponent(modelId) : ""))
         .then(data => {
           previewSettled = true;
           if (active) {
-            setPreviewState({ datasetId, revision, data }); setPreviewStatus("ready");
+            setPreviewState({ datasetId, revision, modelId, data }); setPreviewStatus("ready");
           }
         }).catch(error => {
           previewSettled = true;
@@ -62,12 +64,12 @@ export function useDatasetInspection(
     }
     return () => {
       active = false;
-      if (previewStarted && !previewSettled && previewKey.current === key) previewKey.current = "";
+      if (previewStarted && !previewSettled && previewKey.current === previewRequestKey) previewKey.current = "";
       if (profileStarted && !profileSettled && profileKey.current === key) profileKey.current = "";
     };
-  }, [datasetId, revision, tab]);
+  }, [datasetId, revision, tab, modelId]);
   return {
-    preview: previewState?.datasetId === datasetId && previewState.revision === revision
+    preview: previewState?.datasetId === datasetId && previewState.revision === revision && previewState.modelId === modelId
       ? previewState.data : null,
     profile: profileState?.datasetId === datasetId && profileState.revision === revision
       ? profileState.data : null,

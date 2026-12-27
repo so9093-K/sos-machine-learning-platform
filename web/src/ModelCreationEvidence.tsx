@@ -67,7 +67,7 @@ function ModelTrainingInput({ model }: { model: ModelRevision }) {
   if (imported) return <ProducedTrainingInput model={model} source={imported} />;
   const selection = model.runtime.training_selection as Record<string, unknown> | undefined;
   const split = selection?.temporal_split as Record<string, unknown> | undefined;
-  const profile = model.runtime.feature_training_profile as Record<string, unknown> | undefined;
+  const profile = model.runtime.feature_training_profile;
   const method = selection?.method === "all_rows" ? "대상 전체 행" : selection?.requested_rows != null ? "명시적 표본" : "기록 없음";
   return <div className="model-training-input">
     <dl className="execution-facts">

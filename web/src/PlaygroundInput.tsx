@@ -44,9 +44,9 @@ export function PlaygroundInput({ model, presentation, fields, baseline, changed
   const [pasteText, setPasteText] = useState("");
   const [pasteError, setPasteError] = useState("");
   const [notice, setNotice] = useState("");
-  const dtype = (name: string) => String((model.runtime?.feature_dtypes as string[] | undefined)?.[model.features.indexOf(name)] ?? "");
+  const dtype = (name: string) => String(model.runtime.feature_dtypes?.[model.features.indexOf(name)] ?? "");
   const ranges = trainingFeatureRanges(model);
-  const allGroups = groupFeatures(Object.fromEntries(model.features.map(name => [name, null])));
+  const allGroups = groupFeatures(Object.fromEntries(model.features.map(name => [name, null])),presentation);
   const labels = Object.fromEntries(allGroups.flatMap(item => item.entries.map(([name]) => [name, item.title])));
   const orderedNames = allGroups.flatMap(item => item.entries.map(([name]) => name));
   const term = search.trim().toLocaleLowerCase();

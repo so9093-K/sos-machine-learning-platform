@@ -5,9 +5,7 @@ const finite = (value: unknown): value is number => typeof value === "number" &&
 
 /** 실제 학습 때 기록한 분위수만 쓴다. 중앙값만 있는 판본에서 분포를 추정하지 않는다. */
 export function trainingFeatureRanges(model: ModelRevision): Record<string, TrainingFeatureRange> | null {
-  const profile = model.runtime.feature_training_profile as {
-    method?: unknown; input_space?: unknown; row_count?: unknown; sample_rows?: unknown; features?: Record<string, TrainingFeatureRange>;
-  } | undefined;
+  const profile = model.runtime.feature_training_profile;
   const quantitiesVisible = model.creation_evidence_visible !== false;
   if (!profile || !["linear_quantiles_v1", "sampled_linear_quantiles_v1"].includes(String(profile.method)) || profile.input_space !== "model_input_after_preprocessing" || !profile.features) return null;
   if (quantitiesVisible && (!finite(profile.row_count) || !Number.isInteger(profile.row_count) || profile.row_count < 1)) return null;

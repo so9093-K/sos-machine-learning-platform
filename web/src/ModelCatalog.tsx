@@ -1,10 +1,8 @@
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { Search, RefreshCw, ArrowRight, Box, Database, X } from "lucide-react";
 import { WorkbenchSelect } from "./WorkbenchSelect";
 import "./model-workbench.css";
-import { formatError, request } from "./api";
-import type { AnalysisTopic, DatasetColumns, ModelRevision } from "./types";
-import { checkModelDatasetInput, ModelDatasetCompatibility } from "./ModelDatasetCompatibility";
+import type { AnalysisTopic, ModelRevision } from "./types";
 import { algorithmLabel, modelOutputLabel, modelTitle, modelUsageSummary, modelVersionLabel, taskTypeLabel } from "./display-format";
 import { belongsToTopic } from "./ModelLabTaxonomy";
 import { analysisTopicSummary } from "./ModelLabGuide";
@@ -35,20 +33,8 @@ export function ModelCatalog({ onOpenModel, onScoreModel, onTryModel, canRun = f
   const offered = useOfferedModels();
   const { nextCursor: cursor, loading, loadingMore, error, loadMore } = offered;
   const items = offered.items ?? [];
-  const [revision, setRevision] = useState(0);
   const [search, setSearch] = useState("");
   const [topicFilter, setTopicFilter] = useState("");
-  const [schema, setSchema] = useState<{ id: string; columns: DatasetColumns["columns"] | null; error: string } | null>(null);
-  useEffect(() => {
-    if (!datasetId) { setSchema(null); return; }
-    let active = true;
-    setSchema({ id: datasetId, columns: null, error: "" });
-    void request<DatasetColumns>(`/api/datasets/${encodeURIComponent(datasetId)}/columns`)
-      .then(data => { if (active) setSchema({ id: datasetId, columns: data.columns, error: "" }); })
-      .catch(cause => { if (active) setSchema({ id: datasetId, columns: null, error: formatError(cause) }); });
-    return () => { active = false; };
-  }, [datasetId, revision]);
-  const currentSchema = schema?.id === datasetId ? schema : null;
   const topicFor = (model: ModelRevision) => topics?.find(topic => belongsToTopic(model, topic));
   const term = search.trim().toLocaleLowerCase();
   const shown = items.filter(item =>
@@ -61,16 +47,14 @@ export function ModelCatalog({ onOpenModel, onScoreModel, onTryModel, canRun = f
       <div className="model-catalog-heading">
         <div><h2 id="offered-models-heading">{title}</h2>
           <p>모델 정보, 입력 실험 및 데이터 분석</p></div>
-        <button type="button" className="secondary" onClick={() => { setRevision(x => x + 1); void offered.refresh(); }}>
+        <button type="button" className="secondary" onClick={() => { void offered.refresh(); }}>
           <RefreshCw size={15} aria-hidden="true" /> 새로고침
         </button>
       </div>
       {!canRun && <p className="hint">조회 전용 · 모델 정보와 입력 조건을 확인할 수 있습니다.</p>}
       {datasetId && <div className="catalog-dataset-context">
         <Database size={19} aria-hidden="true" />
-        <div><strong>{datasetName || "선택한 데이터"}</strong><small>선택 데이터의 입력 항목 이름·자료형을 대조합니다.</small>
-          {!currentSchema?.columns && !currentSchema?.error && <small role="status">데이터 구조 확인 중…</small>}
-          {currentSchema?.error && <small role="alert">데이터 구조 조회 실패 · {currentSchema.error}</small>}</div>
+        <div><strong>{datasetName || "선택한 데이터"}</strong><small>모델을 선택하면 이 데이터로 분석을 준비합니다.</small></div>
         {onClearDataset && <button type="button" className="ghost" onClick={onClearDataset}>선택 해제 <X size={14} aria-hidden="true" /></button>}
       </div>}
       <div className="model-catalog-tools">
@@ -93,7 +77,6 @@ export function ModelCatalog({ onOpenModel, onScoreModel, onTryModel, canRun = f
         {shown.map(item => {
           const topic = topicFor(item.model);
           const description = modelUsageSummary(item.model);
-          const blocked = Boolean(datasetId && (!currentSchema?.columns || !checkModelDatasetInput(item.model, currentSchema.columns).ready));
           return <article className="model-version-row catalog-model-row" key={item.model.id}
             aria-labelledby={`${headingPrefix}-${item.model.id}`} aria-describedby={`${headingPrefix}-${item.model.id}-purpose`}>
             <span className="catalog-model-icon"><Box size={20} aria-hidden="true" /></span>
@@ -105,12 +88,11 @@ export function ModelCatalog({ onOpenModel, onScoreModel, onTryModel, canRun = f
               <p id={`${headingPrefix}-${item.model.id}-purpose`} className="catalog-usage-purpose">{description}</p>
               <div className="catalog-model-metadata">{topic && <span>{topic.name}</span>}<span>{algorithmLabel(item.model.algorithm)}</span>
                 <span>{item.model.features.length}개 입력 특성</span><span>{modelOutputLabel(item.model.output_type)}</span></div>
-              {datasetId && currentSchema?.columns && <ModelDatasetCompatibility compact model={item.model} columns={currentSchema.columns} />}
             </div>
             <div className="model-index-actions">
               {onTryModel && item.model.playground_supported && <button type="button" className={canRun ? "" : "secondary"} onClick={() => onTryModel(item.model)}>
                 {canRun ? "Playground" : "Playground 정보"} <ArrowRight size={14} aria-hidden="true" /></button>}
-              <button className="secondary" type="button" disabled={!canRun || blocked}
+              <button className="secondary" type="button" disabled={!canRun}
                 onClick={() => onScoreModel(item.model)}>{datasetId ? "선택 데이터에 적용" : "데이터에 적용"} <ArrowRight size={14} aria-hidden="true" /></button>
               <button type="button" className="ghost" onClick={() => onOpenModel(item.model.id)}>상세</button>
             </div>
