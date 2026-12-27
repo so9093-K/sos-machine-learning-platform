@@ -11,7 +11,7 @@ import { modelDisplayName, modelTitle, modelVersionLabel } from "./display-forma
 import { ModelLabPlayground, exampleValues, observationInputForPlayground, type ObservationExperiment, type PlaygroundRun } from "./ModelLabPlayground";
 import { ModelApiUsage, servesModel } from "./ModelApiUsage";
 import { canApplyModel, modelAvailableForNewWork, useModelOffering } from "./ModelOffering";
-import { isTopicCompatible } from "./ModelLabTaxonomy";
+import { belongsToTopic } from "./ModelLabTaxonomy";
 import { topicGuides, topicTree, TaxonomyTrail, type useTopicCatalog,
   type TaxonomyLinks } from "./ModelLabGuide";
 import { formatRecordedAt } from "./display-format";
@@ -37,7 +37,7 @@ function servingFor(items: ServingEndpoint[], modelId: string): ServingEndpoint 
   return candidates.find(item => servesModel(item, modelId)) ?? candidates[0] ?? null;
 }
 
-/** Model Revision을 직접 체험하는 작업 공간. 주제는 호환 모델을 찾는 선택적 문맥이다.
+/** Model Revision을 직접 체험하는 작업 공간. 주제는 모델 활용 목적을 탐색하는 선택적 문맥이다.
  * 데이터 전체 분석은 별도의 Scoring 작업에서 이어지며 정답이나 Dataset 등록을 요구하지 않는다.
  */
 export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAdministrator,
@@ -75,7 +75,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
   const { items: offered, error: offeredError, nextCursor, loading: loadingModels } = catalogModels;
   const [lastRun, setLastRun] = useState<PlaygroundRun | null>(null);
   const models = topicReady && offered
-    ? offered.filter(item => !topic || isTopicCompatible(item.model, topic)) : [];
+    ? offered.filter(item => !topic || belongsToTopic(item.model, topic)) : [];
   const selectionId = preferredModelId || (topicReady && models.length === 1 ? models[0].model.id : "");
   const listed = selectionId ? models.find(item => item.model.id === selectionId) ?? null : null;
   const revision = useModelRevision(selectionId || undefined);
@@ -85,13 +85,13 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
     if (revision.error || chosenOffering.error) return { state: "blocked", reason: revision.error || chosenOffering.error };
     if (!revision.model || !chosenOffering.offering || (topicId && !topicReady)) return { state: "loading" };
     const model = revision.model, state = chosenOffering.offering;
-    if (topic && !isTopicCompatible(model, topic)) return { state: "blocked", reason: "선택한 주제의 입출력 조건과 모델이 일치하지 않습니다." };
+    if (topic && !belongsToTopic(model, topic)) return { state: "blocked", reason: "선택한 모델은 이 분석 주제에 속하지 않습니다." };
     if (!canApplyModel(state)) return { state: "blocked", reason:
       !modelAvailableForNewWork(model) ? "보관되었거나 삭제 중인 모델입니다." : "현재 제공되지 않는 모델입니다." };
     return { state: "ready", choice: { model, offered: state.offered } };
   })();
   const chosen = selection.state === "ready" ? selection.choice : null;
-  const matchedTopic = topic ?? (chosen && catalog.items?.find(item => isTopicCompatible(chosen.model, item)));
+  const matchedTopic = topic ?? (chosen && catalog.items?.find(item => belongsToTopic(chosen.model, item)));
   const guide = topicGuide ?? (matchedTopic ? topicGuides[matchedTopic.id] : undefined);
   const topicError = topicId ? catalog.error : "";
   // 선택한 판본의 온라인 API. 준비 중이면 준비될 때까지 다시 확인하고, 없거나 확인하지 못하면
@@ -195,9 +195,10 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
       {selection.state === "loading" && selectionId && topicReady &&
         <p role="status" className="muted">모델 조회 중</p>}
       {selection.state === "blocked" && <div className="playground-notice" role="alert">
-        <strong>선택한 모델을 사용할 수 없습니다</strong>
+        <strong>선택한 모델 확인</strong>
         <p>{selection.reason}</p>
         <button className="secondary" onClick={() => { revision.retry(); chosenOffering.reload(); }}>다시 확인</button>
+        {revision.model && <button className="secondary" onClick={() => onOpenResource("model", revision.model!.id)}>모델 상세</button>}
         {models.length > 0 && <button type="button" className="secondary" onClick={() => onSelectModel("")}>
           제공 모델 중에서 다시 선택</button>}
       </div>}
@@ -286,7 +287,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
           </div>}
           onLatestRun={setLastRun} onBusyChange={setExperimentBusy} onBackToAnalysis={onBackToResult}
           onAnalyze={datasetId => onAnalyze(chosen.model.id, datasetId ?? selectedDatasetId)} />}
-        {guide?.input.steps && <details className="guide-reference"><summary>입력 데이터 준비 방법</summary>
+        {guide?.input.steps && <details className="guide-reference"><summary>주제의 기본 데이터 준비 예시</summary>
           <ul className="experience-guide-list">{guide.input.steps.map(item => <li key={item.title}><strong>{item.title}</strong><p>{item.text}</p></li>)}</ul>
           <button type="button" className="ghost" onClick={onOpenData}>데이터 탐색 <ArrowRight size={14} aria-hidden="true" /></button>
         </details>}
@@ -298,7 +299,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
       </>}
     </section>
     {!chosen && guide && <details className="experience-meta" open>
-      <summary>모델 활용 및 입력 조건</summary>
+      <summary>주제 활용 및 기본 입력 예시</summary>
       <ul className="experience-guide-list">{guide.uses.map(item =>
         <li key={item.title}><strong>{item.title}</strong><p>{item.text}</p></li>)}</ul>
       <p>{guide.input.summary}</p>

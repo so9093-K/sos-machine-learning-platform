@@ -1,13 +1,9 @@
 /** 분석 주제 카탈로그의 독립 분류 차원을 사용자에게 읽을 수 있게 표시한다. */
 import type { AnalysisTopic, ModelRevision } from "./types";
 
-/** 모델이 주제의 입력·출력 계약을 따른다. 알고리즘과 모델 출처는 보지 않는다.
- *  입력은 Feature 이름으로 대응하므로 순서는 비교하지 않는다. */
-export function isTopicCompatible(model: Pick<ModelRevision, "features" | "output_type">,
-  topic: Pick<AnalysisTopic, "required_features" | "output_type">): boolean {
-  const required = new Set(topic.required_features);
-  return model.output_type === topic.output_type && model.features.length === required.size &&
-    model.features.every(feature => required.has(feature));
+/** 주제 연결은 서버가 기록한 분석 목적이다. 실행 가능 여부나 입력 호환성의 판정이 아니다. */
+export function belongsToTopic(model: Pick<ModelRevision, "topic_id">, topic: Pick<AnalysisTopic, "id">): boolean {
+  return model.topic_id === topic.id;
 }
 
 const learningTypes: Record<string, string> = { unsupervised: "비지도 학습" };

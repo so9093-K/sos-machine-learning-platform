@@ -4,13 +4,15 @@ import type { AnalysisTopic, ModelRevision } from "./types";
 import type { MLResourceKind } from "./PlatformNavigation";
 import { algorithmLabel, explanationMethodLabel, formatDtype, formatRecordedAt, modelTitle, modelVersionLabel } from "./display-format";
 import { activityFeatureLabel, featureUnit } from "./feature-presentation";
-import { isTopicCompatible } from "./ModelLabTaxonomy";
+import { belongsToTopic } from "./ModelLabTaxonomy";
 import { topicGuides, taskGuides } from "./ModelLabGuide";
 import { modelCreatedLabel, ModelCreationEvidence } from "./ModelCreationEvidence";
 import { ModelEvaluationEvidence } from "./ModelEvaluationEvidence";
 import { canApplyModel, ModelOfferingPanel, type useModelOffering } from "./ModelOffering";
 import { PublishedEvaluations } from "./PublishedEvaluations";
 import { ModelServingPanel } from "./ModelServingPanel";
+import { WorkbenchSelect } from "./WorkbenchSelect";
+import { formatError, request } from "./api";
 import "./model-detail.css";
 
 type DetailView = "overview" | "io" | "evaluation" | "information" | "service";
@@ -24,6 +26,7 @@ type DetailProps = {
   canManageModel: boolean;
   isAdministrator: boolean;
   onTryModel: (model: ModelRevision) => void;
+  onModelUpdated: (model: ModelRevision) => void;
   onScoring: (modelId: string) => void;
   onOpenResource: (kind: MLResourceKind, id: string) => void;
   onOpenCatalog: () => void;
@@ -72,15 +75,15 @@ function InputSchema({ model }: { model: ModelRevision }) {
   </section>;
 }
 
-function ModelIO({ model, matchedTopic, compact = false }: {
-  model: ModelRevision; matchedTopic: AnalysisTopic | undefined; compact?: boolean;
+function ModelIO({ model, compact = false }: {
+  model: ModelRevision; compact?: boolean;
 }) {
   const anomaly = model.output_type === "anomaly_score_v1";
   return <div className="md-io">
     <article className="md-io-card">
       <div className="md-io-label"><Columns3 size={17} aria-hidden="true" /><span>입력</span></div>
       <strong className="md-io-value">{model.features.length.toLocaleString("ko-KR")}<small>개 특성</small></strong>
-      <p>{matchedTopic?.name ? "관측 단위의 숫자형 특성" : "모델이 요구하는 특성 벡터"}</p>
+      <p>모델 판본의 입력 특성</p>
       {!compact && <span className="md-caption">관측 1건 × {model.features.length}개 입력 특성</span>}
     </article>
     <div className="md-io-arrow" aria-hidden="true"><ArrowRight size={22} /></div>
@@ -93,15 +96,52 @@ function ModelIO({ model, matchedTopic, compact = false }: {
   </div>;
 }
 
+/** 분류 변경은 모델 입출력과 별개의 관리 작업이다. */
+function ModelTopicEditor({model, topics, onSaved}: {
+  model: ModelRevision; topics: readonly AnalysisTopic[]; onSaved: (model: ModelRevision) => void;
+}) {
+  const [draft, setDraft] = useState(model.topic_id ?? "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const changed = draft !== (model.topic_id ?? "");
+  const known = topics.some(topic => topic.id === draft) || !draft;
+  async function save() {
+    if (saving || !changed || !known) return;
+    setSaving(true); setError("");
+    try {
+      const updated = await request<ModelRevision>(`/api/ml/models/${encodeURIComponent(model.id)}/topic`, {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ topic_id: draft || null }),
+      });
+      onSaved(updated);
+    } catch (cause) {
+      setError(formatError(cause));
+    } finally {
+      setSaving(false);
+    }
+  }
+  const options = [{value:"",label:"미지정"}, ...topics.map(t => ({value:t.id,label:t.name}))];
+  if (model.topic_id && !topics.some(t=>t.id===model.topic_id)) {
+    options.push({value:model.topic_id,label:model.topic_id});
+  }
+  return <form className="md-topic-editor" onSubmit={event=>{event.preventDefault();void save();}}>
+    <WorkbenchSelect label="분석 주제" options={options} value={draft} onChange={setDraft} disabled={saving} />
+    <button type="submit" className="secondary" disabled={saving || !changed || !known}>
+      {saving ? "저장 중" : "저장"}
+    </button>
+    {error && <p role="alert">{error}</p>}
+  </form>;
+}
+
 export function ModelDetail({ model, topics, offeringState, datasetName, canReadCreation, canRun,
-  canManageModel, isAdministrator, onTryModel, onScoring, onOpenResource, onOpenCatalog, onOpenServing }: DetailProps) {
+  canManageModel, isAdministrator, onTryModel, onModelUpdated, onScoring, onOpenResource, onOpenCatalog, onOpenServing }: DetailProps) {
   const [view, setView] = useState<DetailView>("overview");
   const tabsId = useId();
   const { offering, error, loading, reload, accept } = offeringState;
   const available = offering !== null && !loading && !error && canApplyModel(offering);
   const manage = canManageModel && (offering?.owned === true || isAdministrator);
   const manageServing = manage && Boolean(offering) && !error && !loading;
-  const matchedTopic = topics?.find(item => isTopicCompatible(model, item));
+  const matchedTopic = topics?.find(item => belongsToTopic(model, item));
   const guide = matchedTopic && topicGuides[matchedTopic.id];
   const task = matchedTopic && taskGuides[matchedTopic.task_type];
   const anomaly = model.output_type === "anomaly_score_v1";
@@ -156,7 +196,7 @@ export function ModelDetail({ model, topics, offeringState, datasetName, canRead
           <div className="md-section-title"><div><h3>입출력 구조</h3>
             <p>{anomaly ? "입력 관측마다 학습 패턴과 다른 정도를 점수로 계산합니다." : "모델 입력 특성과 출력 형식"}</p></div>
             <button type="button" className="ghost" onClick={() => setView("io")}>입출력 상세 <ArrowRight size={15} aria-hidden="true" /></button></div>
-          <ModelIO model={model} matchedTopic={matchedTopic} compact />
+          <ModelIO model={model} compact />
         </section>
         {matchedTopic && (guide || task) && <section className="md-surface">
           <div className="md-section-title"><div><h3>활용 분야</h3><p>{matchedTopic.name}</p></div>
@@ -169,8 +209,8 @@ export function ModelDetail({ model, topics, offeringState, datasetName, canRead
       </>}
       {view === "io" && <>
         <section className="md-surface"><div className="md-section-title"><h3>입출력 구조</h3></div>
-          <ModelIO model={model} matchedTopic={matchedTopic} />
-          {guide && <p className="md-caption">{guide.input.summary}</p>}
+          <ModelIO model={model} />
+
           {model.runtime.preprocessing_mode === "train_median_v1" && <p className="md-caption">결측 입력: 학습 중앙값으로 대체</p>}
           {anomaly && <p className="md-caption">같은 모델의 점수를 비교해 검토 순서를 정합니다. 판정은 분석 결과에서 별도 기준으로 설정합니다.</p>}
         </section>
@@ -188,9 +228,18 @@ export function ModelDetail({ model, topics, offeringState, datasetName, canRead
             supplierEvidenceVisible={isAdministrator ? true : offering ? offering.owned : null} />
         </section>
       </>}
-      {view === "information" && <section className="md-surface">
-        <ModelCreationEvidence model={model} datasetName={datasetName} canReadCreation={canReadCreation} />
-      </section>}
+      {view === "information" && <>
+        <section className="md-surface">
+          <div className="md-section-title"><h3>분석 주제</h3></div>
+          {manage && topics && model.lifecycle_state === "Active"
+            ? <ModelTopicEditor key={model.id + ":" + (model.topic_id ?? "")} model={model} topics={topics}
+                onSaved={onModelUpdated} />
+            : <p>{matchedTopic?.name ?? (model.topic_id ? model.topic_id : "미지정")}</p>}
+        </section>
+        <section className="md-surface">
+          <ModelCreationEvidence model={model} datasetName={datasetName} canReadCreation={canReadCreation} />
+        </section>
+      </>}
       {view === "service" && <>
         <section className="md-surface">
           <ModelServingPanel key={model.id} model={model} canManage={manageServing} onOpenServing={onOpenServing} />

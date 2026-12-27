@@ -110,6 +110,7 @@ def publish_model(
             "source_dataset_id": provenance["feature_dataset_id"],
             "source_dataset_version": provenance["feature_dataset_version"],
         }
+    spec = json.loads(row["spec"])
     item = {
         "id": str(uuid4()),
         "job_id": job_id,
@@ -117,9 +118,10 @@ def publish_model(
         "dataset_id": row["dataset_id"],
         "dataset_version": publication["dataset_version"],
         "algorithm": publication["algorithm"],
+        "topic_id": spec.get("topic_id"),
         "source_kind": "mlflow_registry" if imported else "sos_training",
         "source": json.dumps(publication["source"], allow_nan=False) if imported else None,
-        "registry_key": json.loads(row["spec"])["registry_key"],
+        "registry_key": spec["registry_key"],
         "location": publication["location"],
         "sha256": publication["sha256"],
         "features": json.dumps(publication["features"], allow_nan=False),
@@ -134,11 +136,11 @@ def publish_model(
     db.execute(
         text(
             "INSERT INTO model_revisions "
-            "(id,job_id,attempt_id,dataset_id,dataset_version,algorithm,source_kind,source,"
+            "(id,job_id,attempt_id,dataset_id,dataset_version,algorithm,topic_id,source_kind,source,"
             "location,sha256,features,params,training_score_summary,runtime,"
             "registry_key,owner_actor,created_at) "
             "VALUES (:id,:job_id,:attempt_id,:dataset_id,:dataset_version,"
-            ":algorithm,:source_kind,:source,:location,:sha256,:features,:params,"
+            ":algorithm,:topic_id,:source_kind,:source,:location,:sha256,:features,:params,"
             ":training_score_summary,:runtime,:registry_key,:owner_actor,:created_at)"
         ),
         item,

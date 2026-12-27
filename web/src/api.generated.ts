@@ -819,6 +819,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ml/models/{revision_id}/topic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 모델 분석 주제 지정
+         * @description 판본의 분석 목적만 변경합니다. 입력·출력·아티팩트·기존 계산 결과는 유지합니다.
+         */
+        put: operations["update_model_topic_api_ml_models__revision_id__topic_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ml/offered-models": {
         parameters: {
             query?: never;
@@ -1315,7 +1335,7 @@ export interface paths {
         };
         /**
          * 분석 주제 조회
-         * @description 제공하는 분석 주제의 분류·입력 Feature·출력 계약을 반환합니다. 주제에 맞는 모델은 알고리즘과 관계없이 입력 Feature 이름과 출력 계약(output_type)이 같은 모델입니다.
+         * @description 제공하는 분석 주제의 분류와 기본 생산 예시를 반환합니다. 모델의 주제는 명시적 topic_id로 연결합니다.
          */
         get: operations["list_topics_api_topics_get"];
         put?: never;
@@ -1399,15 +1419,15 @@ export interface components {
             /** Name */
             name: string;
             /**
-             * Output Type
-             * @description 주제가 기대하는 모델 출력 계약(모델의 output_type과 비교)
+             * Starter Features
+             * @description 기본 모델 생산 예시의 입력 Feature. 주제 소속 조건이 아니다
              */
-            output_type: string;
+            starter_features: string[];
             /**
-             * Required Features
-             * @description 주제의 입력 Feature. 이름이 모두 같은 모델이 이 주제의 입력을 받는다.
+             * Starter Output Type
+             * @description 기본 모델 생산 예시의 출력 종류. 실제 판본의 출력은 모델 조회에서 확인
              */
-            required_features: string[];
+            starter_output_type: string;
             /** Task Type */
             task_type: string;
         };
@@ -2185,6 +2205,11 @@ export interface components {
             params?: components["schemas"]["IsolationForestParameters"] | null;
             /** Registry Key */
             registry_key?: string | null;
+            /**
+             * Topic Id
+             * @description 생략하면 원래 학습 요청의 주제, null은 미지정
+             */
+            topic_id?: string | null;
         };
         /**
          * MLModelImportRequest
@@ -2207,6 +2232,11 @@ export interface components {
              * @default default
              */
             registry_key: string;
+            /**
+             * Topic Id
+             * @description 연결한 모델의 분석 목적. 생략하면 독립 모델
+             */
+            topic_id?: string | null;
         };
         /**
          * MLPlaygroundRequest
@@ -2313,6 +2343,11 @@ export interface components {
              */
             registry_key: string;
             temporal_split?: components["schemas"]["MLTemporalSplitSpec"] | null;
+            /**
+             * Topic Id
+             * @description 분석 목적. 생략해도 독립 모델로 학습 가능
+             */
+            topic_id?: string | null;
             training_input?: components["schemas"]["MLTrainingInputPolicy"];
         };
         /**
@@ -2655,6 +2690,11 @@ export interface components {
              * @enum {string}
              */
             source_kind: "sos_training" | "mlflow_registry";
+            /**
+             * Topic Id
+             * @description 명시적으로 연결한 분석 주제. 입력 호환성 조건이 아니다
+             */
+            topic_id?: string | null;
             /** Training Score Summary */
             training_score_summary: {
                 [key: string]: unknown;
@@ -2664,6 +2704,14 @@ export interface components {
              * @description 권한 범위에서 선택한 모델 활용 설명
              */
             usage_description?: string | null;
+        };
+        /**
+         * ModelTopicUpdate
+         * @description 모델의 분석 목적 변경. null은 주제 미지정이며 실행 판본을 바꾸지 않는다.
+         */
+        ModelTopicUpdate: {
+            /** Topic Id */
+            topic_id: string | null;
         };
         /**
          * PolicyReviewOut
@@ -2858,6 +2906,11 @@ export interface components {
              * @enum {string}
              */
             source_kind: "sos_training" | "mlflow_registry";
+            /**
+             * Topic Id
+             * @description 명시적으로 연결한 분석 주제. 입력 호환성 조건이 아니다
+             */
+            topic_id?: string | null;
             /**
              * Training Score Summary
              * @description 공급자 전용 집계이므로 빈 객체
@@ -5093,6 +5146,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModelOfferingStateOut"];
+                };
+            };
+            /** @description Structured API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemOut"];
+                };
+            };
+        };
+    };
+    update_model_topic_api_ml_models__revision_id__topic_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revision_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelTopicUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelRevisionOut"];
                 };
             };
             /** @description Structured API error */

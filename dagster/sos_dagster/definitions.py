@@ -55,8 +55,9 @@ TIMESTAMP = "ts"
 
 
 class ProductionConfig(Config):
-    topic: str = Field(description="입력 Feature를 정하는 SOS 분석 주제 ID")
-    data_path: str = Field(description="CSV·Parquet 경로. ts(UTC 오프셋 포함)와 주제의 입력 Feature가 필요하다.")
+    topic: str = Field(description="생산할 모델의 SOS 분석 주제 ID")
+    features: list[str] | None = Field(default=None, description="모델 입력 특성. 생략하면 주제의 기본 생산 예시")
+    data_path: str = Field(description="CSV·Parquet 경로. ts(UTC 오프셋 포함)와 선택한 입력 특성이 필요하다.")
     registered_model: str | None = Field(
         default=None, description="등록할 MLflow 모델 이름. 생략하면 <주제>-if(예: activity-anomaly-if)",
     )
@@ -78,12 +79,12 @@ class ProductionConfig(Config):
 
 
 def _production_topic(topic_id: str) -> dict:
-    """생산할 주제의 입력 계약과 기록 이름을 정한다."""
+    """주제의 기본 생산 예시와 기록 이름을 정한다."""
     found = analysis_topic(topic_id)
     if found is None:
         raise Failure(f"알 수 없는 분석 주제입니다: {topic_id}")
     # Isolation Forest는 이상 점수를 낸다. 다른 출력 계약의 주제에는 이 Pipeline을 쓰지 않는다.
-    if found["output_type"] != ANOMALY_SCORE_V1:
+    if found["starter_output_type"] != ANOMALY_SCORE_V1:
         raise Failure(f"이상 점수 주제가 아닙니다: {topic_id}")
     slug = topic_id.replace("_", "-")
     return {
@@ -150,7 +151,9 @@ def train_and_evaluate(context: OpExecutionContext, config: ProductionConfig) ->
     if config.train_fraction + config.calibration_fraction >= 1:
         raise Failure("train_fraction + calibration_fraction은 1보다 작아야 합니다.")
     production = _production_topic(config.topic)
-    features = list(production["required_features"])
+    features = list(production["starter_features"] if config.features is None else config.features)
+    if not features or len(set(features)) != len(features) or any(not name.strip() for name in features):
+        raise Failure("입력 특성은 비어 있지 않고 서로 달라야 합니다.")
     stage_root = os.getenv("SOS_PIPELINE_STAGE_DIR")
     if stage_root:
         Path(stage_root).mkdir(parents=True, exist_ok=True)
@@ -352,6 +355,7 @@ def register_in_mlflow(context: OpExecutionContext, produced: dict) -> dict:
     return {
         "registered_model": name, "version": version, "run_id": run_id,
         "connect_to_sos": produced["connect_to_sos"], "registry_key": produced["registry_key"],
+        "topic": produced["topic"],
     }
 
 
@@ -387,6 +391,7 @@ def connect_to_sos(context: OpExecutionContext, registered: dict) -> None:
         "mlflow_model": registered["registered_model"],
         "mlflow_version": registered["version"],
         "registry_key": registered["registry_key"],
+        "topic_id": registered["topic"],
     }, key=f"dagster-{registered['run_id']}")
     try:
         while item["status"] in ("Queued", "Running"):

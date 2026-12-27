@@ -6,18 +6,17 @@ import { formatError, request } from "./api";
 import type { AnalysisTopic, DatasetColumns, ModelRevision } from "./types";
 import { checkModelDatasetInput, ModelDatasetCompatibility } from "./ModelDatasetCompatibility";
 import { algorithmLabel, modelTitle, modelVersionLabel } from "./display-format";
-import { isTopicCompatible } from "./ModelLabTaxonomy";
+import { belongsToTopic } from "./ModelLabTaxonomy";
 import { topicGuides, taskGuides } from "./ModelLabGuide";
 import { useOfferedModels } from "./useOfferedModels";
 
 /** 모델 활용의 진입점. 개발·배포 과정이 제공한 모델 판본의 목적과 입력 조건을 먼저 보인다.
  *
- * 분석 주제 화면은 `accepts`로 해당 주제의 입력 계약에 맞는 판본만 보인다.
+ * 분석 주제 화면은 명시적으로 연결한 판본을 보인다.
  */
 export function ModelCatalog({ onOpenModel, onScoreModel, onTryModel, canRun = false, datasetId = "", datasetName, onClearDataset,
-  title = "모델 목록", accepts, emptyMessage, topics = null, topicsError = "", onRetryTopics, onOpenTopic, onOpenTask }: {
+  title = "모델 목록", emptyMessage, topics = null, topicsError = "", onRetryTopics, onOpenTopic, onOpenTask }: {
   title?: string;
-  accepts?: (model: ModelRevision) => boolean;
   emptyMessage?: string;
   canRun?: boolean;
   datasetId?: string;
@@ -50,14 +49,13 @@ export function ModelCatalog({ onOpenModel, onScoreModel, onTryModel, canRun = f
     return () => { active = false; };
   }, [datasetId, revision]);
   const currentSchema = schema?.id === datasetId ? schema : null;
-  const available = accepts ? items.filter(item => accepts(item.model)) : items;
-  const topicFor = (model: ModelRevision) => topics?.find(topic => isTopicCompatible(model, topic));
+  const topicFor = (model: ModelRevision) => topics?.find(topic => belongsToTopic(model, topic));
   const term = search.trim().toLocaleLowerCase();
-  const shown = available.filter(item =>
+  const shown = items.filter(item =>
     (!topicFilter || topicFor(item.model)?.id === topicFilter) &&
     [modelTitle(item.model), topicFor(item.model)?.name, algorithmLabel(item.model.algorithm), modelVersionLabel(item.model), item.model.usage_description, item.model.id]
       .some(value => value?.toLocaleLowerCase().includes(term)));
-  const loadedTopics = topics?.filter(topic => available.some(item => isTopicCompatible(item.model, topic))) ?? [];
+  const loadedTopics = topics?.filter(topic => items.some(item => belongsToTopic(item.model, topic))) ?? [];
   return <div className="model-discovery">
     <section className="model-version-panel" aria-labelledby="offered-models-heading">
       <div className="model-catalog-heading">
@@ -81,7 +79,7 @@ export function ModelCatalog({ onOpenModel, onScoreModel, onTryModel, canRun = f
             onChange={e => setSearch(e.target.value)} /></label>
         {loadedTopics.length > 0 && <WorkbenchSelect label="분석 주제로 필터" value={topicFilter} onChange={setTopicFilter}
           options={[{value:"",label:"모든 주제"}, ...loadedTopics.map(t => ({value:t.id,label:t.name}))]} />}
-        <span className="muted" role="status">{loading ? "조회 중" : `불러온 ${available.length}개 중 ${shown.length}개`}</span>
+        <span className="muted" role="status">{loading ? "조회 중" : `불러온 ${items.length}개 중 ${shown.length}개`}</span>
       </div>
       {loading && <p role="status">모델 목록 조회 중</p>}
       {error && <p role="alert">{error}</p>}
@@ -131,7 +129,7 @@ export function ModelCatalog({ onOpenModel, onScoreModel, onTryModel, canRun = f
         : <div className="model-discovery-topic-list">{topics.map(topic =>
           <article key={topic.id} className="model-discovery-topic">
             <div><h3>{topic.name}</h3>
-              <p>{topicGuides[topic.id]?.summary ?? taskGuides[topic.task_type]?.summary ?? topic.output_type}</p>
+              <p>{topicGuides[topic.id]?.summary ?? taskGuides[topic.task_type]?.summary ?? "모델 탐색 및 활용"}</p>
               {onOpenTask && taskGuides[topic.task_type] && <button type="button" className="ghost"
                 onClick={() => onOpenTask(topic.task_type)}>{taskGuides[topic.task_type].title} ↗</button>}
             </div>

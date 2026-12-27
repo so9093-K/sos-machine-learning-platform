@@ -108,15 +108,18 @@ def supply(client: httpx.Client, args: argparse.Namespace, description: str) -> 
         elif source is not None and source != state["source"]:
             fail("상태 파일의 입력과 다릅니다. 새 입력에는 새 상태 파일을 사용하세요.")
         require_capabilities(identity, state["source"])
-        if "mlflow_model" not in state["source"]:
-            saved_topic = state.get("topic")
-            if saved_topic and args.topic and saved_topic != args.topic:
-                fail("상태 파일의 분석 주제와 다릅니다. 새 학습에는 새 상태 파일을 사용하세요.")
-            if not saved_topic and not state.get("training_request"):
-                if not args.topic:
-                    fail("학습 요청 전 상태 파일이라 --topic으로 분석 주제를 지정해야 합니다.")
+        if args.topic is not None and args.topic != state.get("topic"):
+            if (state.get("topic") is None and not state.get("training_request")
+                    and not state.get("import_request") and not state.get("job_id")
+                    and "mlflow_model" not in state["source"]):
+                # 아직 학습 요청을 고정하지 않은 상태만 목적을 지정할 수 있다.
                 state["topic"] = args.topic
                 save_state(path, state)
+            else:
+                fail("상태 파일의 분석 주제와 다릅니다. 새 공급에는 새 상태 파일을 사용하세요.")
+        saved_features = state.get("training_request", {}).get("features") or state.get("features")
+        if args.features is not None and args.features != saved_features:
+            fail("상태 파일의 입력 특성과 다릅니다. 새 학습에는 새 상태 파일을 사용하세요.")
         training_input = state.get("training_input") or {}
         if args.sample_rows is not None and args.sample_rows != training_input.get("rows"):
             fail("상태 파일의 표본 행 수와 다릅니다.")
@@ -130,10 +133,15 @@ def supply(client: httpx.Client, args: argparse.Namespace, description: str) -> 
             "version": 1, "api": api, "actor_id": identity["actor_id"], "source": source,
             "submission_key": str(uuid.uuid4()),
         }
-        if "mlflow_model" not in source:
-            if not args.topic:
-                fail("Dataset 학습에는 --topic으로 분석 주제를 명시하세요.")
+        if args.topic is not None:
             state["topic"] = args.topic
+        if "mlflow_model" in source:
+            state["import_request"] = {**source, **({"topic_id": args.topic} if args.topic else {})}
+        else:
+            if not args.topic and not args.features:
+                fail("Dataset 학습에는 --topic 또는 --feature가 필요합니다.")
+            if args.features is not None:
+                state["features"] = args.features
             state["training_input"] = ({"mode": "sample", "rows": args.sample_rows,
                                         "seed": args.seed if args.seed is not None else 42}
                                        if args.sample_rows is not None else {"mode": "all"})
@@ -188,12 +196,16 @@ def train_from_dataset(client: httpx.Client, args: argparse.Namespace, state: di
     print(f"학습 Dataset · {state['dataset_id']}", flush=True)
 
     if not state.get("training_request"):
-        topic = next((item for item in checked(client.get("/api/topics"))
-                      if item["id"] == state.get("topic")), None)
-        if topic is None:
-            fail(f"분석 주제를 찾을 수 없습니다: {state.get('topic')}")
+        features = state.get("features")
+        if features is None:
+            topic = next((item for item in checked(client.get("/api/topics"))
+                          if item["id"] == state.get("topic")), None)
+            if topic is None:
+                fail(f"분석 주제를 찾을 수 없습니다: {state.get('topic')}")
+            features = topic["starter_features"]
         state["training_request"] = {
-            "dataset_id": state["dataset_id"], "features": topic["required_features"],
+            "dataset_id": state["dataset_id"], "features": features,
+            **({"topic_id": state["topic"]} if state.get("topic") else {}),
             "params": PARAMS, "training_input": state["training_input"],
             "missing_policy": "train_median", "experiment_title": "제공 모델",
         }
@@ -216,7 +228,7 @@ def connect_mlflow_version(client: httpx.Client, args: argparse.Namespace, state
                            path: Path) -> str:
     """외부 Pipeline이 MLflow에 등록한 고정 모델 버전을 다시 학습하지 않고 SOS 판본으로 연결한다."""
     if not state.get("job_id"):
-        job = checked(client.post("/api/ml/models/imports", json=state["source"],
+        job = checked(client.post("/api/ml/models/imports", json=state.get("import_request", state["source"]),
                       headers={"Idempotency-Key": state["submission_key"]}))
         state["job_id"] = job["id"]
         save_state(path, state)
@@ -275,7 +287,8 @@ def serve(client: httpx.Client, args: argparse.Namespace, state: dict, path: Pat
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="이상 탐지 주제 모델 공급(SOS 학습 또는 MLflow 버전 연결)·재개")
-    parser.add_argument("--topic", help="Dataset 학습 시 명시할 분석 주제 ID")
+    parser.add_argument("--topic", help="학습·MLflow 연결 모델의 분석 주제 ID")
+    parser.add_argument("--feature", dest="features", action="append", help="Dataset 학습 입력 특성 (반복 지정, 생략하면 주제의 기본 예시)")
     parser.add_argument("--state-file", type=Path, required=True,
                         help="Dataset·학습 키·Job·Model ID를 보관할 공급 상태 JSON")
     source = parser.add_mutually_exclusive_group()
@@ -302,8 +315,10 @@ def main() -> None:
         parser.error("--mlflow-model과 --mlflow-version은 함께 지정하세요.")
     if args.mlflow_version is not None and not re.fullmatch(r"[1-9][0-9]{0,9}", args.mlflow_version):
         parser.error("--mlflow-version은 모델 버전 번호여야 합니다.")
-    if args.mlflow_model is not None and (args.sample_rows is not None or args.seed is not None):
-        parser.error("MLflow 버전 연결은 다시 학습하지 않으므로 --sample-rows·--seed를 쓰지 않습니다.")
+    if args.features is not None and (len(set(args.features)) != len(args.features) or any(not name.strip() for name in args.features)):
+        parser.error("--feature는 비어 있지 않고 서로 달라야 합니다.")
+    if args.mlflow_model is not None and (args.features is not None or args.sample_rows is not None or args.seed is not None):
+        parser.error("MLflow 버전 연결은 다시 학습하지 않으므로 --feature·--sample-rows·--seed를 쓰지 않습니다.")
     if args.sample_rows is not None and args.sample_rows < 2:
         parser.error("--sample-rows는 2 이상이어야 합니다.")
     if args.seed is not None and not 0 <= args.seed <= 2**32 - 1:
