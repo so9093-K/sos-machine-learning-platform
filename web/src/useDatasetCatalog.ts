@@ -4,7 +4,7 @@ import { mergeById } from "./collections";
 import type { Dataset, DatasetPage } from "./types";
 
 /** 여러 화면이 공유하는 Dataset 목록. 페이지 병합과 오래된 응답의 덮어쓰기를 막는다. */
-export function useDatasetCatalog() {
+export function useDatasetCatalog(enabled = true) {
   const [datasets, setDatasets] = useState<Dataset[]>([]);
   const [loading, setLoading] = useState(true);
   const [readError, setReadError] = useState("");
@@ -49,7 +49,7 @@ export function useDatasetCatalog() {
     setDatasets(previous => [item, ...previous.filter(entry => entry.id !== item.id)]);
   }, []);
 
-  useEffect(() => { void retry(); }, []);
+  useEffect(() => { if (enabled) void retry(); }, [enabled]);
 
   return { datasets, loading, readError, nextCursor, refresh, retry, loadMore, upsert };
 }

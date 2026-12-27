@@ -203,6 +203,8 @@ try {
   // 모델 문맥은 명시적인 데이터 준비 이동에서만 만들고, 데이터 화면·작업 이력을 거쳐 적용 화면으로 돌아간다.
   const preparePath = contextPath("preparation", { datasetId: "source", modelId: "model / a" });
   assert.equal(preparePath, "/data/prepare?dataset=source&model=model+%2F+a");
+  const focusPath = contextPath("preparation", {datasetId:"source",modelId:"m",preparationFocus:"observation"});
+  assert.equal(routeFromPath(focusPath).context.preparationFocus,"observation");
   const preparing = routeAt("/data/prepare", preparePath.slice(preparePath.indexOf("?")));
   assert.deepEqual(preparing.context, { datasetId: "source", modelId: "model / a" });
   const preparingJobPath = contextPath("jobs", { datasetId: "source", dataJobId: "job-1", dataJobKind: "data",

@@ -17,6 +17,7 @@ export type MLNavigationContext = {
   mlJobId?: string;
   playgroundJobId?: string;
   dataJobKind?: "data" | "exploration";
+  preparationFocus?: "observation";
   /** 학습 유형·분석 과제 화면의 분류 ID. */
   taxonomyId?: string;
   /** 분석 주제 화면의 주제 ID(카탈로그 ID, 예: activity_anomaly). 주소에는 하이픈으로 표기한다. */
@@ -58,6 +59,7 @@ function contextAt(tab: WorkspaceTab, search: string): MLNavigationContext {
     return { datasetId: params.get("dataset") ?? "",
       // 모델 입력을 맞추려고 데이터 준비로 온 경우에만 적용할 모델이 남는다.
       ...(params.get("model") ? { modelId: params.get("model")! } : {}),
+      ...(tab === "preparation" && params.get("focus")==="observation" ? {preparationFocus:"observation" as const} : {}),
       ...(tab === "jobs" && params.get("job") ? {
         dataJobId: params.get("job")!,
         dataJobKind: params.get("type") === "exploration" ? "exploration" as const : "data" as const,
@@ -77,6 +79,7 @@ function contextAt(tab: WorkspaceTab, search: string): MLNavigationContext {
 export function contextPath(tab: WorkspaceTab, context: MLNavigationContext): string {
   const params = new URLSearchParams();
   if (DATA_TABS.includes(tab) && context.datasetId) params.set("dataset", context.datasetId);
+  if (tab === "preparation" && context.preparationFocus === "observation") params.set("focus", "observation");
   if (tab === "ml-jobs" && context.mlJobId) params.set("job", context.mlJobId);
   if (tab === "jobs" && context.dataJobId) {
     params.set("job", context.dataJobId);

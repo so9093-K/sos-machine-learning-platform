@@ -12,3 +12,9 @@ export function useDecisionJobs(kind: JobKind, scoringId?: string) {
   return usePagedList<JobSummary>(
     "/api/jobs?kind=" + kind + "&limit=20" + (scoringId ? "&scoring_result_id=" + encodeURIComponent(scoringId) : ""), job => job.id);
 }
+
+
+/** 결과를 선택하는 화면에서는 실제로 완료한 분석만 페이지 단위로 조회한다. */
+export function useCompletedScorings() {
+  return usePagedList<JobSummary>("/api/jobs?kind=ml_score&status=Succeeded&limit=20", job => job.id);
+}

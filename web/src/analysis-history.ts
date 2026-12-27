@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { request } from "./api";
 import { modelDisplayName, policyModeLabel } from "./display-format";
 import type {
-  DecisionPolicyRevision, EvaluationRevision, JobSummary, ModelEvaluation, ModelRevision, ReusablePolicy, ScoringResult,
+  Dataset, DecisionPolicyRevision, EvaluationRevision, JobSummary, ModelEvaluation, ModelRevision, ReusablePolicy, ScoringResult,
 } from "./types";
 
 type PolicyCondition = { mode?: unknown; alert_fraction?: unknown; threshold?: unknown };
@@ -115,5 +115,15 @@ export function useModelNames(ids: ReadonlyArray<string | null>): (id: string | 
   return id => {
     const model = id === null ? undefined : models[id];
     return !model ? null : model === "error" ? "모델 확인 불가" : modelDisplayName(model);
+  };
+}
+
+
+/** 이력 목록의 오래된 Dataset도 실제 권한 범위에서 이름을 조회한다. */
+export function useDatasetNames(ids: ReadonlyArray<string | null>): (id: string | null) => string | null {
+  const datasets = useRevisions<Dataset>("/api/datasets", ids);
+  return id => {
+    const dataset = id === null ? undefined : datasets[id];
+    return !dataset ? null : dataset === "error" ? "데이터 이름 조회 불가" : dataset.name;
   };
 }
