@@ -12,7 +12,8 @@ from .errors import RuntimeConfigurationError
 from .execution_budget import ExecutionBudget
 from .job_artifacts import cleanup_recovered_results, cleanup_recovered_staging
 from .mlflow_config import MLflowSettings
-from .mlflow_tracking import MLflowClient, run_tracking_once
+from .mlflow_client import MLflowClient
+from .mlflow_tracking import run_tracking_once
 from .observability import emit
 from .store import Store
 from .worker import cleanup_orphaned_cgroups_before_recovery, run_once

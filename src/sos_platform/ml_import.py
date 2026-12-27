@@ -25,7 +25,7 @@ from .ml_model_package import (
 from .ml_runtime import assert_model_runtime_compatible
 from .mlflow_config import MLflowSettings
 from .mlflow_errors import MLflowDeliveryError
-from .mlflow_tracking import MLflowClient
+from .mlflow_client import MLflowClient
 from .model_artifacts import SAFE_LOADING, SKOPS
 
 

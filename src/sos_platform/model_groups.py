@@ -13,7 +13,7 @@ from .errors import PlatformError, RuntimeConfigurationError
 from .mlflow_config import MLflowSettings
 from .mlflow_errors import MLflowDeliveryError
 from .mlflow_registry import registered_model_name
-from .mlflow_tracking import MLflowClient
+from .mlflow_client import MLflowClient
 from .model_use import locked_model
 from .schemas import (
     ModelArchiveOut,

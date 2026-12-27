@@ -328,8 +328,10 @@ def main() -> None:
             args.feature_metadata = json.loads(args.feature_metadata.read_text(encoding="utf-8"))
             if not isinstance(args.feature_metadata, dict):
                 raise ValueError("객체 형식 필요")
-            if "source" in args.feature_metadata and "parts" in args.feature_metadata:
-                args.feature_metadata = args.feature_metadata.get("feature_metadata", {})
+            if ("source" in args.feature_metadata and "parts" in args.feature_metadata
+                    and isinstance(args.feature_metadata.get("features"), list)
+                    and isinstance(args.feature_metadata.get("feature_metadata"), dict)):
+                args.feature_metadata = args.feature_metadata["feature_metadata"]
         except (OSError, ValueError) as exc:
             parser.error(f"입력 정의 JSON 파일을 읽을 수 없습니다: {exc}")
     if args.title is not None:

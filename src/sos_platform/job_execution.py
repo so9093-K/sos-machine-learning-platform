@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .errors import PlatformError
 from .execution_budget import ExecutionLimitExceeded
-from .job_contract import requires_dataset
+from .job_contract import attempt_payload_path, requires_dataset
 from .store import Store
 
 
@@ -23,7 +23,7 @@ def execute_job(store: Store, job: dict, pending: Path, set_stage: Callable[[str
         from .ml_import import import_registered_model
 
         set_stage("processing")
-        result = import_registered_model(job["spec"], pending.with_suffix(".skops"))
+        result = import_registered_model(job["spec"], attempt_payload_path(job["kind"], pending))
     elif job["kind"] == "public_import":
         from .public_datasets import import_part
 
@@ -134,13 +134,13 @@ def execute_job(store: Store, job: dict, pending: Path, set_stage: Callable[[str
         scratch.parent.mkdir(parents=True, exist_ok=True)
         scratch.mkdir(mode=0o700)
         os.environ["POLARS_TEMP_DIR"] = str(scratch)
-        result = train_dataset(store, dataset, job["spec"], pending.with_suffix(".joblib"))
+        result = train_dataset(store, dataset, job["spec"], attempt_payload_path(job["kind"], pending))
     elif job["kind"] == "ml_score":
         from .ml_scoring import run_dataset_scoring
 
         set_stage("processing")
         result = run_dataset_scoring(
-            store, dataset, job["spec"], pending.with_suffix(".scores.parquet")
+            store, dataset, job["spec"], attempt_payload_path(job["kind"], pending)
         )
     elif job["kind"] == "ml_policy":
         from .ml_decision import apply_scoring_policy

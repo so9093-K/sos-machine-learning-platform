@@ -17,14 +17,17 @@ _SUFFIXES = {JOBLIB: ".model.joblib", SKOPS: ".model.skops"}
 
 def model_artifact_key(job_id: str, attempt_id: str, model_format: str) -> str:
     """판본을 게시한 Attempt의 아티팩트 객체 키."""
+    if model_format not in _SUFFIXES:
+        raise ValueError("Unsupported or unrecorded model artifact format")
     return f"results/{job_id}/{attempt_id}{_SUFFIXES[model_format]}"
 
 
 def revision_artifact_key(revision: Mapping) -> str:
     """판본 기록이 가리켜야 하는 아티팩트 객체 키. 기록된 형식만 따른다."""
-    runtime = revision.get("runtime") or {}
-    return model_artifact_key(revision["job_id"], revision["attempt_id"],
-                              runtime.get("model_format", JOBLIB))
+    runtime = revision.get("runtime")
+    if not isinstance(runtime, Mapping) or not isinstance(runtime.get("model_format"), str):
+        raise ValueError("Model artifact format must be explicitly recorded")
+    return model_artifact_key(revision["job_id"], revision["attempt_id"], runtime["model_format"])
 
 
 def is_model_artifact_key(key: str) -> bool:
