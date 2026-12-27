@@ -11,7 +11,7 @@ import numpy as np
 import polars as pl
 
 from .ml_if_preprocessing import FittedIFMedianImputer, _train_median
-from .ml_input import INTEGER_DTYPES
+from .ml_numeric_matrix import feature_matrix
 
 _BATCH_ROWS = 8192
 
@@ -19,7 +19,6 @@ _BATCH_ROWS = 8192
 def write_feature_matrix(
     scan: pl.LazyFrame,
     features: list[str],
-    schema: dict,
     path: Path,
     *,
     missing_policy: str,
@@ -29,7 +28,6 @@ def write_feature_matrix(
     Args:
         scan: Feature 컬럼을 가진 입력(행 순서가 곧 기록 순서).
         features: 순서가 확정된 숫자형 Feature.
-        schema: 원본 Feature dtype을 포함한 Polars 스키마.
         path: 기록할 Memmap 파일.
         missing_policy: `reject`(결측 거부) 또는 `train_median`(NaN으로 보존, 무한대 거부).
 
@@ -53,24 +51,7 @@ def write_feature_matrix(
             n = frame.height
             if at + n > count:
                 raise ValueError("Dataset changed during pinned training read")
-            if missing_policy == "reject" and any(frame.null_count().row(0)):
-                raise ValueError("Training features contain null values")
-            for name in features:
-                if schema[name] in INTEGER_DTYPES:
-                    values = frame[name]
-                    maximum, minimum = values.max(), values.min()
-                    # 전부 null인 Batch는 극값이 None이다. 결측 정책은 전처리 단계에서 판단한다.
-                    if (
-                        (maximum is not None and maximum > 2**53)
-                        or (minimum is not None and minimum < -(2**53))
-                    ):
-                        raise ValueError("Integer feature exceeds the exact float64 range")
-            values = np.asarray(frame.to_numpy(), dtype=np.float64)
-            if missing_policy == "reject" and not np.isfinite(values).all():
-                raise ValueError("Training features must be finite numeric values")
-            if missing_policy == "train_median" and np.isinf(values).any():
-                raise ValueError("Training features contain infinity")
-            matrix[at:at + n] = values
+            matrix[at:at + n] = feature_matrix(frame, features, missing_policy=missing_policy)
             at += n
     finally:
         close = getattr(frames, "close", None)

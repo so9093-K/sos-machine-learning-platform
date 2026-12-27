@@ -32,15 +32,6 @@ ISOLATION_FOREST_OUTPUT = OutputContract(
     score_direction="higher_is_more_anomalous",
     score_scale="negative_sklearn_score_samples",
 )
-# 새로 학습하는 판본이 기록할 출력 계약. 알고리즘의 출력을 바꿀 때는 여기만 바꾼다.
-_FOR_NEW_REVISIONS = {"isolation_forest": ISOLATION_FOREST_OUTPUT}
-
-
-def output_contract_for_training(algorithm: str) -> OutputContract | None:
-    """새 판본이 학습 때 Runtime 기록에 남길 출력 계약. 모르는 알고리즘이면 None이다."""
-    return _FOR_NEW_REVISIONS.get(algorithm)
-
-
 def revision_output_contract(revision: Mapping) -> OutputContract:
     """판본이 학습·연결 때 Runtime에 기록한 출력 계약.
 

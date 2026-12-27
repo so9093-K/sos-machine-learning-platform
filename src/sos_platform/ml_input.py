@@ -73,6 +73,8 @@ TRAINING_SELECTION = "canonical_multiset_v1"
 # IEEE 754 binary32의 최대 유한값.
 FLOAT32_MAX = 3.4028234663852886e38
 MAX_PLAYGROUND_FEATURES = 256
+MAX_ONLINE_INFERENCE_ROWS = 100
+MAX_EXACT_FLOAT64_INTEGER = 2**53
 
 
 def ordered_playground_input(model: dict, values: dict) -> list[float]:
@@ -94,7 +96,7 @@ def ordered_playground_input(model: dict, values: dict) -> list[float]:
             ordered.append(float("nan"))
         elif isinstance(value, bool) or not isinstance(value, (float, int)):
             raise ValueError("Playground Features must be numeric or explicit missing")
-        elif isinstance(value, int) and abs(value) > 2**53:
+        elif (isinstance(value, int) or dtype.startswith(("Int", "UInt"))) and abs(value) > MAX_EXACT_FLOAT64_INTEGER:
             raise ValueError("Playground integer exceeds exact float64 range")
         elif not math.isfinite(value):
             raise ValueError("Non-finite Playground value")
