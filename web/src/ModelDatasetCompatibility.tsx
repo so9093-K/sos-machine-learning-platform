@@ -1,5 +1,5 @@
 import { formatDtype } from "./display-format";
-import type { DatasetColumns, ModelRevision } from "./types";
+import type { DatasetColumns, ModelInputReport, ModelRevision } from "./types";
 
 type Columns = DatasetColumns["columns"];
 type TypeMismatch = { name: string; expected: string; actual: string };
@@ -21,18 +21,18 @@ function normalizedFeatureName(name: string): string {
   return name.trim().toLowerCase().replace(/[\s-]+/g, "_");
 }
 
-/** Worker가 요구하는 Feature 이름·수치형·순서별 자료형만 비교한다. 값·성능 검증은 아니다.
+/** 서버 입력 비교를 사용한다. 편집 중 스키마는 이름·자료형 미리보기만 계산한다.
  *
  *  불일치는 사용자가 할 수 있는 다음 행동별로 나눈다.
  *  - `castable`: 데이터 준비의 실수형 변환으로 맞출 수 있는 자료형 불일치
  *  - `renamed`: 정확한 이름은 없지만 정규화 이름이 같은 컬럼이 하나뿐인 Feature. 자동으로 바꾸지 않는다.
  */
 export function checkModelDatasetInput(model: Pick<ModelRevision, "features" | "runtime">,
-  columns: Columns) {
+  columns: Columns, report?: ModelInputReport | null) {
   // 판본은 학습·연결 때 Feature 순서별 수치 자료형을 항상 기록한다.
   const types = model.runtime.feature_dtypes as string[];
-  const missing = model.features.filter(name => !columns.some(column => column.name === name));
-  const mismatches: TypeMismatch[] = model.features.flatMap((name, index) => {
+  const missing = report?.missing ?? model.features.filter(name => !columns.some(column => column.name === name));
+  const mismatches: TypeMismatch[] = report?.mismatches ?? model.features.flatMap((name, index) => {
     const column = columns.find(item => item.name === name);
     const expected = String(types[index]);
     return column && column.dtype !== expected ? [{ name, expected, actual: column.dtype }] : [];
@@ -44,8 +44,9 @@ export function checkModelDatasetInput(model: Pick<ModelRevision, "features" | "
       expected: String(types[model.features.indexOf(name)]), actualDtype: candidates[0].dtype }] : [];
   });
   const castable = mismatches.filter(item => preparationCastable(item.actual, item.expected));
-  return { missing, mismatches, renamed, castable,
-    ready: missing.length === 0 && mismatches.length === 0 };
+  const unitMismatches = report?.unit_mismatches ?? [];
+  return { missing, mismatches, renamed, castable, unitMismatches,
+    ready: report?.ready ?? (missing.length === 0 && mismatches.length === 0) };
 }
 
 /** 앞뒤 공백은 화면에서 보이지 않으므로 따옴표로 감싸 드러낸다. */
@@ -68,15 +69,16 @@ function NameList({ items }: { items: string[] }) {
 const typeChange = (item: TypeMismatch) =>
   `${item.name}: ${formatDtype(item.actual)} → ${formatDtype(item.expected)}`;
 
-export function ModelDatasetCompatibility({ model, columns, compact = false, onPrepare }: {
+export function ModelDatasetCompatibility({ model, columns, report, compact = false, onPrepare }: {
+  report?: ModelInputReport | null;
   compact?: boolean;
   model: Pick<ModelRevision, "features" | "runtime">; columns: Columns;
   /** 데이터 준비로 맞출 수 있는 불일치가 있을 때 데이터 준비로 이동한다. */
   onPrepare?: () => void;
 }) {
-  const input = checkModelDatasetInput(model, columns);
+  const input = checkModelDatasetInput(model, columns, report);
   if (input.ready) return <div className="scoring-input-ready" role="status">
-    <strong>선택한 데이터 입력 구조 일치</strong>
+    <strong>{report ? "선택한 데이터 입력 구조 일치" : "이름·자료형 일치"}</strong>
     {!compact && <p className="hint">이름·자료형 일치 · 값과 결측은 실행할 때 확인하며, 업무 적합성을 뜻하지는 않습니다.</p>}
   </div>;
   if (compact) return <div className="notice-blocked" role="status">
@@ -97,7 +99,7 @@ export function ModelDatasetCompatibility({ model, columns, compact = false, onP
   ];
   const matched = model.features.length - input.missing.length - input.mismatches.length;
   const inPreparation = input.renamed.length + input.castable.length;
-  const inSource = absent.length + sourceTypes.length;
+  const inSource = absent.length + sourceTypes.length + input.unitMismatches.length;
   return <div className="notice-blocked model-input-check" role="status">
     <strong>선택한 데이터에 적용할 수 없음</strong>
     <p>필수 입력 항목 {model.features.length}개 중 이름·자료형 일치 {matched}개</p>
@@ -123,6 +125,10 @@ export function ModelDatasetCompatibility({ model, columns, compact = false, onP
       {absent.length > 0 && <>
         <p className="input-fix-kind">누락된 입력 항목</p>
         <NameList items={absent} />
+      </>}
+      {input.unitMismatches.length > 0 && <>
+        <p className="input-fix-kind">원본 단위 차이</p>
+        <NameList items={input.unitMismatches.map(item => item.name + ": " + item.actual + " → " + item.expected)} />
       </>}
       {sourceTypes.length > 0 && <>
         <p className="input-fix-kind">자료형 변경</p>

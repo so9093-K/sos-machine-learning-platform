@@ -22,6 +22,7 @@ from .discovery import query_dataset
 from .errors import PlatformError
 from .file_formats import upload_options_from_mime
 from .ingestion import UploadPolicy
+from .ml_input import dataset_model_input_report
 from .pagination import decode_cursor, page_from_rows
 from .processing import bounded_feature_preview
 from .resource_admission import FeaturePreviewBudget, reserve_execution_memory
@@ -30,6 +31,7 @@ from .schemas import (
     DatasetOut,
     DatasetOverviewOut,
     DatasetPageOut,
+    DatasetPreviewOut,
     DatasetQuery,
     ExplorationOut,
     ExplorationRequest,
@@ -132,14 +134,21 @@ def dataset_router(store: Store, access: ResourceAccess, upload_policy: UploadPo
         tags=["Data Exploration"],
         summary="Dataset 데이터 미리보기",
         description="일부 행의 미리보기는 전체 Dataset의 대표 표본이나 전체 데이터 통계를 의미하지 않습니다.",
-        response_model=PreviewOut,
+        response_model=DatasetPreviewOut,
+        response_model_exclude_unset=True,
     )
     def dataset_preview(
         dataset_id: str,
         limit: int = Query(default=30, ge=1, le=100),
+        model_revision_id: str | None = None,
         actor: Actor = READ_DATASET_DEP,
     ):
-        return discovery_preview(store, access.dataset(dataset_id, actor), limit)
+        dataset = access.dataset(dataset_id, actor)
+        model = access.readable_model(model_revision_id, actor) if model_revision_id else None
+        result = discovery_preview(store, dataset, limit)
+        if model is not None:
+            result["model_input"] = dataset_model_input_report(store, dataset, model, result["schema"])
+        return result
 
     @router.post(
         "/api/datasets/{dataset_id}/query",
@@ -173,13 +182,25 @@ def dataset_router(store: Store, access: ResourceAccess, upload_policy: UploadPo
         tags=["Data Exploration"],
         summary="Dataset 컬럼 정보 조회",
         response_model=DatasetColumnsOut,
+        response_model_exclude_unset=True,
     )
     def dataset_columns(
         dataset_id: str,
         search: str = Query(default="", max_length=120),
+        model_revision_id: str | None = None,
         actor: Actor = READ_DATASET_DEP,
     ):
-        return discovery_columns(store, access.dataset(dataset_id, actor), search=search)
+        dataset = access.dataset(dataset_id, actor)
+        if not model_revision_id:
+            return discovery_columns(store, dataset, search=search)
+        model = access.readable_model(model_revision_id, actor)
+        result = discovery_columns(store, dataset)
+        result["model_input"] = dataset_model_input_report(
+            store, dataset, model, {column["name"]: column["dtype"] for column in result["columns"]})
+        if search:
+            result["columns"] = [column for column in result["columns"]
+                                 if search.casefold() in column["name"].casefold()]
+        return result
 
     @router.get(
         "/api/datasets/{dataset_id}/understanding",

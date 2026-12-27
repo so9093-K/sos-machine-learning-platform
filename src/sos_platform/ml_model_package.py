@@ -25,12 +25,14 @@ from .ml_if_config import IsolationForestConfig
 from .ml_if_preprocessing import FittedIFMedianImputer
 from .ml_input import NUMERIC_DTYPE_NAMES
 from .ml_isolation_forest import TrainedIsolationForest
-from .ml_outputs import ISOLATION_FOREST_OUTPUT
+from .ml_outputs import ANOMALY_SCORE_V1, ISOLATION_FOREST_OUTPUT, OutputContract
 from .ml_runtime import PREPROCESSING_MODE, load_skops_estimator
 
 MANIFEST_FILE = "sos_model.json"
 ESTIMATOR_FILE = "estimator.skops"
-MANIFEST_SCHEMA = "sos_model_v1"
+MANIFEST_SCHEMA = "sos_model_v2"
+# 이전 패키지 형식이 만들었던 실제 척도. 새 학습 기본값과 독립적이다.
+_V1_OUTPUT = OutputContract(ANOMALY_SCORE_V1, "higher_is_more_anomalous", "negative_sklearn_score_samples")
 MAX_MANIFEST_BYTES = 1_048_576
 MAX_ESTIMATOR_BYTES = 256 * 1024 * 1024
 MAX_FEATURES = 256
@@ -184,6 +186,18 @@ def _validate_verification(verification: object, n_features: int) -> None:
         raise ValueError("Model package verification sample is invalid")
 
 
+def manifest_output_contract(manifest: dict) -> OutputContract:
+    """생산 시점에 확정한 출력 의미. v1 패키지는 그 형식에 고정된 의미만 사용한다."""
+    if manifest["schema"] == "sos_model_v1":
+        return _V1_OUTPUT
+    recorded = manifest.get("output")
+    if not isinstance(recorded, dict) or set(recorded) != {"output_type", "score_direction", "score_scale"}:
+        raise ValueError("Model package output contract is invalid")
+    if not all(isinstance(value, str) for value in recorded.values()):
+        raise ValueError("Model package output contract is invalid")
+    return OutputContract(**recorded)
+
+
 def read_manifest(raw: bytes) -> dict:
     """`sos_model.json`을 읽고 SOS가 게시할 수 있는 구조인지 확인한다.
 
@@ -200,14 +214,18 @@ def read_manifest(raw: bytes) -> dict:
         manifest = json.loads(raw, parse_constant=reject_constant)
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ValueError("Model package manifest is not valid JSON") from exc
-    if not isinstance(manifest, dict) or set(manifest) - {"feature_metadata"} != {
+    if not isinstance(manifest, dict) or set(manifest) - {"feature_metadata", "output"} != {
         "schema", "algorithm", "features", "feature_dtypes", "preprocessing", "params",
         "runtime", "training_score_summary", "feature_training_profile", "training",
         "verification",
     }:
         raise ValueError("Model package manifest fields are invalid")
-    if manifest["schema"] != MANIFEST_SCHEMA or manifest["algorithm"] != "isolation_forest":
+    if (manifest["schema"] not in ("sos_model_v1", MANIFEST_SCHEMA)
+            or manifest["algorithm"] != "isolation_forest"
+            or ("output" in manifest) != (manifest["schema"] == MANIFEST_SCHEMA)):
         raise ValueError("Unsupported model package")
+    if manifest_output_contract(manifest) != ISOLATION_FOREST_OUTPUT:
+        raise ValueError("Model package output is not produced by this runtime")
     features = _validate_features(manifest)
     if "feature_metadata" in manifest:
         normalize_feature_metadata(manifest["feature_metadata"], features)
@@ -280,6 +298,7 @@ def package_isolation_forest(
     manifest = {
         "schema": MANIFEST_SCHEMA,
         "algorithm": "isolation_forest",
+        "output": ISOLATION_FOREST_OUTPUT.record(),
         "features": features,
         "feature_dtypes": list(feature_dtypes),
         **({"feature_metadata": normalize_feature_metadata(feature_metadata, features)}

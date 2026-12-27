@@ -17,10 +17,10 @@ from .ml_model_package import (
     MANIFEST_FILE,
     MAX_ESTIMATOR_BYTES,
     MAX_MANIFEST_BYTES,
+    manifest_output_contract,
     read_manifest,
     restore_package,
 )
-from .ml_outputs import output_contract_for_training
 from .ml_runtime import (
     IF_SKOPS_SCHEMA,
     PREPROCESSING_MODE,
@@ -85,7 +85,7 @@ def import_registered_model(spec: dict, artifact: Path) -> dict:
                 "model_format": SKOPS,
                 "artifact_schema": IF_SKOPS_SCHEMA,
                 "loading": SAFE_LOADING,
-                "output": output_contract_for_training(manifest["algorithm"]).record(),
+                "output": manifest_output_contract(manifest).record(),
                 "feature_dtypes": manifest["feature_dtypes"],
                 **({"feature_metadata": metadata} if metadata else {}),
                 "feature_reference_medians": manifest["preprocessing"]["medians"],

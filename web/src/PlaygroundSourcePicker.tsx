@@ -7,9 +7,10 @@ import { WorkbenchSelect } from "./WorkbenchSelect";
 import { formatError, request } from "./api";
 import { observationInputForPlayground, scoringReferenceFor, type ObservationExperiment } from "./playground-input-contract";
 import { formatRecordedAt } from "./display-format";
+import type { DatasetModelPreview } from "./types";
 import { checkModelDatasetInput, ModelDatasetCompatibility } from "./ModelDatasetCompatibility";
 import { schemaColumns } from "./ModelInputPreparation";
-import type { Dataset, JobSummary, JobPage, ModelRevision, Preview, ScoringObservations, ScoringResult } from "./types";
+import type { Dataset, JobSummary, JobPage, ModelRevision, ScoringObservations, ScoringResult } from "./types";
 
 /** 저장 실험을 URL과 입력 선택기 양쪽에서 동일한 계약으로 복원한다. */
 export async function loadPlaygroundExperiment(model: ModelRevision, jobId: string): Promise<ObservationExperiment> {
@@ -93,7 +94,7 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
   const [selectedScore, setSelectedScore] = useState("");
   const [selectedDataset, setSelectedDataset] = useState(selectedDatasetId || (datasets.length === 1 && !hasMoreDatasets ? datasets[0].id : ""));
   const [scoreRows, setScoreRows] = useState<{ key: string; id: string; result: ScoringResult | null; rows: ScoringObservations | null; error: string } | null>(null);
-  const [preview, setPreview] = useState<{ id: string; dataset: Dataset | null; data: Preview | null; error: string } | null>(null);
+  const [preview, setPreview] = useState<{ id: string; dataset: Dataset | null; data: DatasetModelPreview | null; error: string } | null>(null);
   const [historyError, setHistoryError] = useState("");
   const [historyBusy, setHistoryBusy] = useState("");
   const [retry, setRetry] = useState(0);
@@ -124,17 +125,17 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
     let active = true;
     const path = "/api/datasets/" + encodeURIComponent(selectedDataset);
     setPreview(null);
-    void Promise.all([request<Dataset>(path), request<Preview>(path + "/preview?limit=" + datasetLimit)])
+    void Promise.all([request<Dataset>(path), request<DatasetModelPreview>(path + "/preview?limit=" + datasetLimit + "&model_revision_id=" + encodeURIComponent(model.id))])
       .then(([dataset, data]) => {
-        if (dataset.id !== selectedDataset) throw new Error("선택한 데이터가 일치하지 않습니다.");
+        if (dataset.id !== selectedDataset || data.model_input?.model_revision_id !== model.id) throw new Error("선택한 모델과 데이터의 입력 정보를 불러오지 못했습니다.");
         if (active) setPreview({ id: selectedDataset, dataset, data, error: "" });
       }).catch(cause => { if (active) setPreview({ id: selectedDataset, dataset: null, data: null, error: formatError(cause) }); });
     return () => { active = false; };
-  }, [selectedDataset, mode, retry, datasetLimit]);
+  }, [selectedDataset, mode, retry, datasetLimit, model.id]);
   const scoreState = scoreRows?.key === scoreQueryKey ? scoreRows : null;
   const dataState = preview?.id === selectedDataset ? preview : null;
   const cols = dataState?.data ? schemaColumns(dataState.data.schema) : [];
-  const compatible = dataState?.data && checkModelDatasetInput(model, cols).ready;
+  const compatible = dataState?.data && checkModelDatasetInput(model, cols, dataState.data.model_input).ready;
   const availableScores = scores.items.filter(job => resultId(job));
   async function loadMoreRows() {
     const cursor = scoreState?.rows?.next_cursor;
@@ -231,7 +232,7 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
       {datasetError && <p role="alert">{datasetError}</p>}
       {selectedDataset && !dataState && <p role="status">데이터 미리보기 조회 중…</p>}
       {dataState?.error && <p role="alert">{dataState.error} <button type="button" className="ghost" onClick={() => setRetry(v => v+1)}>다시 조회</button></p>}
-      {dataState?.data && !compatible && <ModelDatasetCompatibility model={model} columns={cols} onPrepare={onPrepareData ? () => onPrepareData(selectedDataset) : undefined} />}
+      {dataState?.data && !compatible && <ModelDatasetCompatibility model={model} columns={cols} report={dataState.data.model_input} onPrepare={onPrepareData ? () => onPrepareData(selectedDataset) : undefined} />}
       {compatible && dataState?.data && <div className="source-observations">
         <div className="source-list-header"><span>데이터 관측값</span><span>계산 전</span></div>
         {dataState.data.rows.map((row,index) => {

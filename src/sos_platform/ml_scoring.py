@@ -14,7 +14,7 @@ import pyarrow.parquet as pq
 
 from .datasets import pinned_scan_dataset
 from .duckdb_spill import SpillBudget
-from .ml_input import INTEGER_DTYPES, model_input_issues
+from .ml_input import INTEGER_DTYPES, dataset_model_input_report, input_report_issues
 from .ml_observation_identity import validate_observation_identity
 from .ml_outputs import ANOMALY_SCORE_V1, require_output_contract
 from .ml_runtime import load_model_revision
@@ -149,10 +149,9 @@ def run_dataset_scoring(store, dataset: dict, spec: dict, pending: Path) -> dict
                 if invalid:
                     raise ValueError("Observation time contains missing, unzoned or malformed timestamps")
             schema = source.collect_schema()
-            issues = model_input_issues(
-                features, model["runtime"].get("feature_dtypes"),
-                {name: str(dtype) for name, dtype in schema.items()},
-            )
+            issues = input_report_issues(dataset_model_input_report(
+                store, dataset, model, {name: str(dtype) for name, dtype in schema.items()},
+            ))
             if issues:
                 raise ValueError(" · ".join(issues))
             if any(name not in schema for name in fields):

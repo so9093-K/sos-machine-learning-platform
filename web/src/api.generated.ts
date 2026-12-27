@@ -1589,6 +1589,7 @@ export interface components {
             columns: components["schemas"]["DiscoveryColumnOut"][];
             /** Dataset Id */
             dataset_id: string;
+            model_input?: components["schemas"]["ModelInputReportOut"] | null;
             /** Total */
             total: number;
             /** Version */
@@ -1664,6 +1665,20 @@ export interface components {
             items: components["schemas"]["DatasetOut"][];
             /** Next Cursor */
             next_cursor?: string | null;
+        };
+        /** DatasetPreviewOut */
+        DatasetPreviewOut: {
+            model_input?: components["schemas"]["ModelInputReportOut"] | null;
+            /** Returned Rows */
+            returned_rows: number;
+            /** Rows */
+            rows: {
+                [key: string]: unknown;
+            }[];
+            /** Schema */
+            schema: {
+                [key: string]: string;
+            };
         };
         /**
          * DatasetQuery
@@ -2573,6 +2588,28 @@ export interface components {
             description?: string | null;
             /** Title */
             title?: string | null;
+        };
+        /** ModelInputMismatchOut */
+        ModelInputMismatchOut: {
+            /** Actual */
+            actual: string;
+            /** Expected */
+            expected: string;
+            /** Name */
+            name: string;
+        };
+        /** ModelInputReportOut */
+        ModelInputReportOut: {
+            /** Mismatches */
+            mismatches: components["schemas"]["ModelInputMismatchOut"][];
+            /** Missing */
+            missing: string[];
+            /** Model Revision Id */
+            model_revision_id: string;
+            /** Ready */
+            ready: boolean;
+            /** Unit Mismatches */
+            unit_mismatches: components["schemas"]["ModelInputMismatchOut"][];
         };
         /** ModelOfferingOut */
         ModelOfferingOut: {
@@ -3792,6 +3829,7 @@ export interface operations {
         parameters: {
             query?: {
                 search?: string;
+                model_revision_id?: string | null;
             };
             header?: never;
             path: {
@@ -3891,6 +3929,7 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                model_revision_id?: string | null;
             };
             header?: never;
             path: {
@@ -3906,7 +3945,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PreviewOut"];
+                    "application/json": components["schemas"]["DatasetPreviewOut"];
                 };
             };
             /** @description Structured API error */

@@ -1,6 +1,7 @@
 import { isTerminalJobStatus, readJob, cancelJob } from "./job-client";
 import { useEffect, useRef, useState } from "react";
 import { formatError, request, submitJob, uploadFile } from "./api";
+import type { ModelInputReport } from "./types";
 import { checkModelDatasetInput, ModelDatasetCompatibility } from "./ModelDatasetCompatibility";
 import { usePagedJobs } from "./usePagedJobs";
 import { CheckCircle2 } from "lucide-react";
@@ -43,6 +44,7 @@ export function MLScoringPanel({
   }
   const [loadingMoreDatasets, setLoadingMoreDatasets] = useState(false);
   const [columns, setColumns] = useState<DatasetColumns["columns"]>([]);
+  const [inputReport, setInputReport] = useState<ModelInputReport | null>(null);
   const [labelColumn, setLabelColumn] = useState("");
   // null은 준비 과정의 표준 관측 ID 컬럼 제안, 빈 문자열은 원본 연결을 선택하지 않음.
   const [identityColumnChoice, setIdentityColumnChoice] = useState<string | null>(null);
@@ -73,6 +75,7 @@ export function MLScoringPanel({
   useEffect(() => {
     let alive = true;
     setColumns([]);
+    setInputReport(null);
     setColumnsDatasetId("");
     setLabelColumn("");
     setIdentityColumnChoice(null);
@@ -80,10 +83,12 @@ export function MLScoringPanel({
     setColumnError("");
     setColumnStatus(datasetId ? "loading" : "idle");
     if (datasetId) {
-      void request<DatasetColumns>(`/api/datasets/${encodeURIComponent(datasetId)}/columns`)
+      void request<DatasetColumns>(`/api/datasets/${encodeURIComponent(datasetId)}/columns?model_revision_id=${encodeURIComponent(model.id)}`)
         .then(data => {
           if (alive) {
-            setColumns(data.columns); setColumnsDatasetId(datasetId); setColumnStatus("ready");
+            if (data.dataset_id !== datasetId || data.model_input?.model_revision_id !== model.id)
+              throw new Error("선택한 모델과 데이터의 입력 정보를 불러오지 못했습니다.");
+            setInputReport(data.model_input); setColumns(data.columns); setColumnsDatasetId(datasetId); setColumnStatus("ready");
           }
         })
         .catch(e => {
@@ -91,7 +96,7 @@ export function MLScoringPanel({
         });
     }
     return () => { alive = false; };
-  }, [datasetId, columnsRetry]);
+  }, [datasetId, model.id, columnsRetry]);
 
   useEffect(() => {
     if (!selectedJob || isTerminalJobStatus(selectedJob.status)) return;
@@ -134,8 +139,8 @@ export function MLScoringPanel({
     if (selectedJob?.id) resultRef.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
   }, [selectedJob?.id]);
 
-  const checkedColumns = columnStatus === "ready" && columnsDatasetId === datasetId;
-  const inputCheck = checkedColumns ? checkModelDatasetInput(model, columns) : null;
+  const checkedColumns = columnStatus === "ready" && columnsDatasetId === datasetId && inputReport?.model_revision_id === model.id;
+  const inputCheck = checkedColumns ? checkModelDatasetInput(model, columns, inputReport) : null;
   const identityColumns = checkedColumns ? columns.filter(col =>
     !model.features.includes(col.name) && col.name !== timeColumnChoice && col.name !== labelColumn &&
     /^(String|Utf8)$/i.test(col.dtype)) : [];
@@ -407,7 +412,7 @@ export function MLScoringPanel({
     {columnStatus === "loading" && <p role="status">데이터의 입력 컬럼을 확인하는 중입니다.</p>}
     {columnStatus === "error" && <div role="alert"><p>입력 컬럼을 조회하지 못했습니다: {columnError}</p>
       <button type="button" className="secondary" onClick={() => setColumnsRetry(value => value + 1)}>입력 구조 재조회</button></div>}
-    {checkedColumns && <ModelDatasetCompatibility model={model} columns={columns}
+    {checkedColumns && <ModelDatasetCompatibility model={model} columns={columns} report={inputReport}
       onPrepare={onPrepareInput && datasetId ? () => onPrepareInput(datasetId) : undefined} />}
     {model.creation_evidence_visible && datasetId === model.dataset_id && <p className="hint">
       학습 데이터 ID와 일치 · 버전 확인 필요
