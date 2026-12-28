@@ -15,6 +15,7 @@ import pyarrow.parquet as pq
 from .datasets import pinned_scan_dataset
 from .duckdb_spill import SpillBudget
 from .feature_metadata import dataset_column_metadata
+from .ml_anomaly import anomaly_score_summary
 from .ml_input import dataset_model_input_report, input_report_issues
 from .ml_numeric_matrix import feature_matrix
 from .ml_observation_identity import validate_observation_identity
@@ -42,15 +43,9 @@ def _scoring_scope(source: pl.LazyFrame, dataset: dict, model: dict, raw_scope: 
         training["train_end"],
         training["calibration_end"],
     )
+    # 같은 순간의 서로 다른 UTC 오프셋도 호환된다.
     requested = (
         scope.timestamp_column,
-        scope.train_end.isoformat(),
-        scope.calibration_end.isoformat(),
-    )
-    # 같은 시간대를 가진 다른 UTC offset도 동일한 순간이면 호환된다.
-
-    requested = (
-        requested[0],
         scope.train_end.astimezone(UTC).isoformat(),
         scope.calibration_end.astimezone(UTC).isoformat(),
     )
@@ -64,22 +59,6 @@ def _scoring_scope(source: pl.LazyFrame, dataset: dict, model: dict, raw_scope: 
         partition=scope.partition,
     )
     return frame, evidence
-
-
-def _score_summary(score_sums: list[float], count: int, low: float, high: float,
-                   direction: str) -> dict:
-    """모든 점수를 Python 목록에 보관하지 않고 기본 분포 통계를 계산한다."""
-    return {
-        "score_direction": direction,
-        "score_count": count,
-        "score_min": float(low),
-        "score_max": float(high),
-        "score_mean": math.fsum(score_sums) / count,
-        "threshold": None,
-        "predicted_anomalies": None,
-        "alert_rate": None,
-        "evaluation_kind": "unlabeled",
-    }
 
 
 def run_dataset_scoring(store, dataset: dict, spec: dict, pending: Path) -> dict:
@@ -229,12 +208,16 @@ def run_dataset_scoring(store, dataset: dict, spec: dict, pending: Path) -> dict
             raise ValueError("Scoring requires at least one row")
         if scope_evidence is not None and count != scope_evidence[f"{scope_evidence['partition']}_rows"]:
             raise ValueError("Scoring partition row count differs from pinned temporal evidence")
-        score_summary = _score_summary(score_sums, count, low, high, contract.score_direction)
+        score_summary = anomaly_score_summary(
+            count=count, score_min=float(low), score_max=float(high),
+            score_mean=math.fsum(score_sums) / count, direction=contract.score_direction,
+        )
         score_summary["histogram"] = score_histogram_file(
             pending, low=low, high=high, expected_rows=count,
         )
         score_summary["scope"] = "scoring_dataset"
         if timestamp_column:
+            score_summary["observation_time_column"] = timestamp_column
             time_description = dataset_column_metadata(dataset).get(timestamp_column, {}).get("description")
             if time_description:
                 score_summary["observation_time_description"] = time_description

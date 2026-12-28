@@ -1,5 +1,5 @@
 import { ScoreDistribution, scoreText } from "./ScoreDistribution";
-import { histogramBinOfScore, thresholdCountBounds, topFractionCount, verifiedScoreHistogram } from "./score-distribution";
+import { histogramBinOfScore, thresholdCountBounds, topFractionCount, scoreHistogram } from "./score-distribution";
 import type { ScoringResult } from "./types";
 
 export type PolicyMode = "fixed" | "quantile" | "produced";
@@ -10,7 +10,7 @@ export function PolicyRuleEditor({ scoring, mode, setMode, fixed, setFixed, frac
   fixed: number; setFixed: (value: number) => void; fraction: number; setFraction: (value: number) => void;
   produced: { threshold: number; condition: string } | null; disabled: boolean;
 }) {
-  const histogram = verifiedScoreHistogram(scoring.score_summary, scoring.row_count);
+  const histogram = scoreHistogram(scoring.score_summary, scoring.row_count);
   const threshold = mode === "fixed" ? fixed : mode === "produced" ? produced?.threshold : undefined;
   const validThreshold = typeof threshold === "number" && Number.isFinite(threshold);
   const validFraction = Number.isFinite(fraction) && fraction > 0 && fraction < 1;

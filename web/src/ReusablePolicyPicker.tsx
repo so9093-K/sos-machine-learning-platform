@@ -5,7 +5,7 @@ import { formatError, request } from "./api";
 import { policyConditionLabel, policySourceName, reviewedLabel } from "./analysis-history";
 import { formatRecordedAt } from "./display-format";
 import { ScoreDistribution, scoreText } from "./ScoreDistribution";
-import { thresholdCountBounds, verifiedScoreHistogram } from "./score-distribution";
+import { thresholdCountBounds, scoreHistogram } from "./score-distribution";
 import { usePagedList } from "./usePagedList";
 import type { EvaluationRevision, ReusablePolicy, ReusablePolicyPage, ScoringResult } from "./types";
 import "./policy-reuse.css";
@@ -104,7 +104,7 @@ export function SelectedPolicyPreview({item,scoring,evaluation,onOpenSource}:{
   const same=item.policy.scoring_result_id===scoring.id;
   const actual=evaluation?.policy_revision_id===item.policy.id&&evaluation.scoring_result_id===scoring.id
     ? evaluation.decision_metrics:item.target_review;
-  const histogram=verifiedScoreHistogram(scoring.score_summary,scoring.row_count);
+  const histogram=scoreHistogram(scoring.score_summary,scoring.row_count);
   const bounds=histogram&&Number.isFinite(item.policy.threshold)?thresholdCountBounds(histogram,item.policy.threshold):null;
   const estimate=bounds?(bounds.low===bounds.high?bounds.low.toLocaleString("ko-KR"):
     bounds.low.toLocaleString("ko-KR")+"–"+bounds.high.toLocaleString("ko-KR"))+"건":"—";

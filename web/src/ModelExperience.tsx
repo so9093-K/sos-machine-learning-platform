@@ -8,10 +8,8 @@ import { useOfferedModels } from "./useOfferedModels";
 import { useModelRevision } from "./ModelInputPreparation";
 import { formatError, request } from "./api";
 import { formatRecordedAt, modelDisplayName, modelTitle, modelUsageSummary, modelVersionLabel } from "./display-format";
-import { ScoringTimeline } from "./ScoringTimeline";
-import { modelFeatureContext } from "./feature-presentation";
 import { ModelLabPlayground } from "./ModelLabPlayground";
-import { exampleValues, observationInputForPlayground, scoringReferenceFor, type ObservationExperiment, type PlaygroundRun } from "./playground-input-contract";
+import { exampleValues, scoredObservationInput, scoringReferenceFor, type ObservationExperiment, type PlaygroundRun } from "./playground-input-contract";
 import { ModelApiUsage, servesModel } from "./ModelApiUsage";
 import { canApplyModel, modelAvailableForNewWork, useModelOffering } from "./ModelOffering";
 import { belongsToTopic } from "./ModelLabTaxonomy";
@@ -157,20 +155,14 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
       const row = rows.items.find(item => item.row_index === sourceRow);
       if (rows.result_id !== sourceId || !row || !Number.isFinite(row.anomaly_score))
         throw new Error("선택한 관측값을 확인하지 못했습니다.");
-      const prepared = observationInputForPlayground(model, row.features);
-      if (!prepared.fields) throw new Error("직접 실험에 사용할 수 없는 입력값이 있습니다.");
-      if (active) setObservation({ key: sourceKey, error: "", value: {
-        id: sourceKey, modelRevisionId: model.id, scoringResultId: sourceId, rowIndex: sourceRow,
-        originalScore: row.anomaly_score, observedAt: row.observed_at, fields: prepared.fields, datasetId: result.dataset_id,
-        scoreReference: scoringReferenceFor(result),
-        sourceName: datasets.find(item => item.id === result.dataset_id)?.name,
-      } });
+      const value = scoredObservationInput(model, scoringReferenceFor(result), row,
+        datasets.find(item => item.id === result.dataset_id)?.name);
+      if (!value) throw new Error("직접 실험에 사용할 수 없는 입력값이 있습니다.");
+      if (active) setObservation({ key: sourceKey, error: "", value });
     }).catch(cause => { if (active) setObservation({ key: sourceKey, value: null, error: formatError(cause) }); });
     return () => { active = false; };
   }, [sourceKey, observationRetry, canRun]);
   const sourceState = sourceKey && observation?.key === sourceKey ? observation : null;
-  const inputSource = sourceState?.value ?? ownChoice?.input;
-  const timelineSource = inputSource && "scoringResultId" in inputSource && inputSource.observedAt ? inputSource : null;
   const current = serving?.modelId === chosenId ? serving : null;
   const endpoint = current?.endpoint ?? null;
   const onlineReady = servesModel(endpoint, chosenId);
@@ -258,7 +250,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
           <button type="button" className="secondary" onClick={() => setObservationRetry(n => n + 1)}>입력 다시 조회</button>{" "}
           <button type="button" className="secondary" onClick={() => { onClearObservation(); onClearExperiment?.(); setPickerOpen(true); }}>다른 입력 선택</button>
         </div>}
-        {canRun && chosen.model.playground_supported && (!sourceKey || sourceState?.value || sourceState?.error) && <ModelLabPlayground
+        {canRun && chosen.model.playground_supported && (!sourceKey || sourceState?.value) && <ModelLabPlayground
           key={chosen.model.id} model={chosen.model}
           canRun={canRun} canCancel={canCancel} canInfer={canInfer} endpoint={endpoint}
           onRecheckEndpoint={() => setServingCheck(value => value + 1)}
@@ -290,20 +282,9 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
             <button type="button" className="secondary pg-mode-choice" disabled={busy}
               aria-pressed={sourceKind === "manual"} onClick={()=>{if(sourceKind !== "manual") chooseInput(null,"empty");}}><PencilLine size={15} aria-hidden="true"/>직접 입력</button>
           </div>}
+          onSelectInput={chooseInput}
           onLatestRun={setLastRun} onBusyChange={setExperimentBusy} onBackToAnalysis={onBackToResult}
           onAnalyze={datasetId => onAnalyze(chosen.model.id, datasetId ?? selectedDatasetId)} />}
-        {canRun && timelineSource && <section className="playground-observation-time" aria-label="원본 관측의 시간 문맥">
-          <p className="muted">원본 관측의 시간 문맥 · 입력 편집 및 새 점수와 별도</p>
-          <ScoringTimeline key={timelineSource.scoringResultId} result={timelineSource.scoreReference}
-            presentation={modelFeatureContext(chosen.model)} selectedRow={timelineSource.rowIndex}
-            selectedTime={timelineSource.observedAt} initialWindow="around" disabled={experimentBusy} selectLabel="관측 입력 적용"
-            onSelectObservation={row => {
-              const prepared = observationInputForPlayground(chosen.model, row.features);
-              if (!prepared.fields) return "모델 입력 자료형과 관측값이 일치하지 않습니다.";
-              chooseInput({...timelineSource, id: timelineSource.scoringResultId + ":" + row.row_index,
-                rowIndex: row.row_index, originalScore: row.anomaly_score, observedAt: row.observed_at, fields: prepared.fields});
-            }}/>
-        </section>}
         {guide?.input.steps && <details className="guide-reference"><summary>주제의 기본 데이터 준비 예시</summary>
           <ul className="experience-guide-list">{guide.input.steps.map(item => <li key={item.title}><strong>{item.title}</strong><p>{item.text}</p></li>)}</ul>
           <button type="button" className="ghost" onClick={onOpenData}>데이터 탐색 <ArrowRight size={14} aria-hidden="true" /></button>

@@ -126,15 +126,15 @@ ops:
 
 ```bash
 # CICIDS2017_improved.zip(약 328MB)을 받은 뒤, 고정한 SHA-256을 확인하고 변환한다.
-uv run --locked python scripts/prepare_cic_ids2017.py \
+uv run --locked python scripts/prepare_public_dataset.py --source-id cic-ids2017-cns2022 \
   --source <CICIDS2017_improved.zip> --output dagster/inputs/network-flow
 ```
 
 SOS 화면에서는 같은 준비를 **데이터 → 데이터 추가·연결 → 공개 데이터 가져오기**로 실행한다(Worker가 원본을 받아 확인한다). 준비한 데이터는 원본에 있는 연결 문맥과 신규 관측 UUID를 보존하며, UUID는 해당 Dataset 판본에서만 안정적이다. 스크립트는 Dagster 입력처럼 SOS 밖에서 파일이 필요할 때 쓴다.
 
-출력은 정상 트래픽만 있는 월요일의 `train.parquet`(`ts`·입력 Feature), 화~금의 `evaluation-<요일>.parquet`(`ts`·`label`·`attack`·입력 Feature), 출처·인용·행 수·제외 수를 담은 `manifest.json`이다. 효과 없이 끝난 공격 시도(`Attempted`)는 정상·공격 어느 쪽으로도 단정할 수 없어 평가에서 제외한다. 지속 시간이 0인 흐름의 무한 비율은 결측으로 두며 학습 중앙값으로 대체된다.
+출력은 정상 트래픽만 있는 월요일의 `cic-ids2017-cns2022-train-monday.parquet`(`ts`·입력 Feature), 화~금의 `cic-ids2017-cns2022-evaluation-<요일>.parquet`(`ts`·`label`·`attack`·입력 Feature), 출처·인용·행 수·제외 수를 담은 `manifest.json`이다. 효과 없이 끝난 공격 시도(`Attempted`)는 정상·공격 어느 쪽으로도 단정할 수 없어 평가에서 제외한다. 지속 시간이 0인 흐름의 무한 비율은 결측으로 두며 학습 중앙값으로 대체된다.
 
-학습은 위 Dagster Job을 `topic: network_flow_anomaly`, `data_path: /data/inputs/network-flow/train.parquet`로 실행한다. 월요일 안에서 시간순으로 나눈 Test 구간의 판정 비율은 정상 트래픽에서 경보가 나는 비율이다. 공격 포착은 SOS에서 `evaluation-<요일>.parquet`을 등록하고, 분석 및 결과에서 정답 레이블 `label`·관측 시각 `ts`를 지정해 점수를 계산한 뒤 판정 정책과 평가를 실행해 요일(공격 유형)별로 확인한다. 제공 설명에는 학습 데이터가 연구용 망의 정상 트래픽이라는 점과, 다른 망에서는 판정 기준을 그 망의 점수 분포로 다시 정해야 한다는 한계를 적는다.
+학습은 위 Dagster Job을 `topic: network_flow_anomaly`, `data_path: /data/inputs/network-flow/cic-ids2017-cns2022-train-monday.parquet`로 실행한다. 월요일 안에서 시간순으로 나눈 Test 구간의 판정 비율은 정상 트래픽에서 경보가 나는 비율이다. 공격 포착은 SOS에서 `cic-ids2017-cns2022-evaluation-<요일>.parquet`을 등록하고, 분석 및 결과에서 정답 레이블 `label`·관측 시각 `ts`를 지정해 점수를 계산한 뒤 판정 정책과 평가를 실행해 요일(공격 유형)별로 확인한다. 제공 설명에는 학습 데이터가 연구용 망의 정상 트래픽이라는 점과, 다른 망에서는 판정 기준을 그 망의 점수 분포로 다시 정해야 한다는 한계를 적는다.
 
 다른 생산 Pipeline도 `ml_model_package.package_isolation_forest`로 같은 패키지를 만들어 MLflow 버전의 아티팩트 위치에 두면 연결할 수 있다. 입력 특성의 의미와 단위(`feature_metadata`), 학습 통계 및 학습 기록은 선택 사항이다. 생산 환경의 Python minor·numpy·scikit-learn 버전은 SOS와 같아야 한다.
 
@@ -143,13 +143,13 @@ SOS 화면에서는 같은 준비를 **데이터 → 데이터 추가·연결 �
 [MetroPT-3](https://doi.org/10.24432/C5VW3R)는 실제 열차 공기압축기의 연속 센서 관측과 디지털 상태값을 제공한다(CC BY 4.0). 구간별 행 레이블을 가정하지 않는다. 원본 시각에는 시간대가 없으므로 준비 파일은 원문과 비교용 +00:00 시간 축을 함께 보존한다. 이는 원본 시계의 순서를 보존하기 위한 표기 관례이며 실제 UTC 수집 시각이 확인된 것은 아니다.
 
 ```bash
-uv run --locked python scripts/prepare_metropt3.py \
+uv run --locked python scripts/prepare_public_dataset.py --source-id metropt3 \
   --source <metropt-3-dataset.zip> --output dagster/inputs/equipment
 ```
 
 전체 관측 파일(`metropt3-observations.parquet`)과 첫 두 달 이후 파일(`metropt3-later-observations.parquet`), 센서 의미·시간 경계를 담은 `manifest.json`이 생성된다. SOS 데이터 탐색의 가져오기에서도 같은 준비 규칙을 사용한다.
 
-Dagster의 기존 `anomaly_production`에서 `topic: equipment_anomaly`, `data_path: /data/inputs/equipment/metropt3-observations.parquet`를 지정한다. 생성된 manifest의 `features`, `feature_metadata`, `train_end`, `calibration_end`를 Run 설정에 함께 넣는다. 명시적 경계 두 개를 지정하면 행 비율 대신 해당 시간 경계로 학습·기준 설정·후속 분석 구간을 나눈다. 연결·제공한 모델로 후속 센서 관측을 분석할 때 관측 시각과 관측 ID를 선택하며 정답 레이블은 필요하지 않다.
+Dagster의 기존 `anomaly_production`에서 `topic: equipment_anomaly`, `data_path: /data/inputs/equipment/metropt3-observations.parquet`를 지정한다. 생성된 manifest의 `production_example`에 있는 `features`, `feature_metadata`, `train_end`, `calibration_end`를 Run 설정에 함께 넣는다. `data_file`은 해당 예시의 준비 파일명이며 Run에서는 실제 마운트 경로 `data_path`를 지정한다. 명시적 경계 두 개를 지정하면 행 비율 대신 해당 시간 경계로 학습·기준 설정·후속 분석 구간을 나눈다. 연결·제공한 모델로 후속 센서 관측을 분석할 때 관측 시각과 관측 ID를 선택하며 정답 레이블은 필요하지 않다.
 
 ### 공급 스크립트
 

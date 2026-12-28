@@ -13,7 +13,6 @@ from .duckdb_spill import SpillBudget
 from .ml_inference import AnomalyScorer
 from .score_files import (
     ScoreWriter,
-    quantile_threshold_file,
     score_histogram_file,
     summarize_scores,
 )
@@ -22,9 +21,9 @@ from .score_files import (
 def training_score_summary(
     model: AnomalyScorer, matrix: np.ndarray, budget: SpillBudget,
 ) -> tuple[dict, int]:
-    """학습 입력 점수의 분포와 상위 5% 임계값.
+    """학습 입력 점수의 분포.
 
-    점수는 배치로 계산해 Stage의 점수 파일에 쓰고, 요약·임계값·Histogram은 그 파일에서 계산한다.
+    점수는 배치로 계산해 Stage의 점수 파일에 쓰고 요약·Histogram은 그 파일에서 계산한다. 판정 기준은 별도 작업이다.
     학습 행 수와 관계없이 점수를 메모리에 모으지 않으며 Dataset Scoring과 같은 집계 함수를 사용한다.
 
     Args:
@@ -40,14 +39,12 @@ def training_score_summary(
         with ScoreWriter(path) as writer:
             for start in range(0, matrix.shape[0], 8192):
                 writer.write(model.score_anomalies(matrix[start:start + 8192]))
-        threshold = quantile_threshold_file(path, 0.05, budget)
-        summary = summarize_scores(path, threshold=threshold)
+        summary = summarize_scores(path)
         summary["scope"] = "training_data_only"
         summary["histogram"] = score_histogram_file(
             path, low=summary["score_min"], high=summary["score_max"],
             expected_rows=summary["score_count"],
         )
-        summary["threshold_source"] = "training_score_quantile_0.95"
     finally:
         path.unlink(missing_ok=True)
     return summary, summary["score_count"]

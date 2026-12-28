@@ -595,6 +595,7 @@ class ScoreSummaryOut(TypedDict, total=False):
     score_scale: str
     histogram: ScoreHistogramOut
     training_data_reused: bool
+    observation_time_column: str
     observation_time_description: str
 
 
@@ -719,6 +720,11 @@ class ModelRuntimeOut(TypedDict, total=False):
     model_format: str
     artifact_schema: str
     loading: str
+    python: str
+    numpy: str
+    scikit_learn: str
+    polars: str
+    skops: str
 
 
 class ModelRevisionBaseOut(BaseModel):

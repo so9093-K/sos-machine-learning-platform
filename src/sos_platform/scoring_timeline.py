@@ -1,8 +1,9 @@
 """저장된 점수 결과의 시간 범위 탐색. 순위 색인과 독립적으로 실제 관측을 읽는다."""
 from datetime import UTC, datetime, timedelta
-from fastapi import HTTPException
 
 from .discovery import source_connection
+from .errors import InvalidRequestError
+from .store import Store
 
 
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
@@ -16,12 +17,15 @@ def _microseconds(value: datetime | None) -> int | None:
     if value is None:
         return None
     if value.tzinfo is None or value.utcoffset() is None:
-        raise HTTPException(422, "시간 범위에는 UTC 오프셋이 필요합니다.")
-    delta = value.astimezone(UTC) - _EPOCH
+        raise InvalidRequestError("시간 범위에는 UTC 오프셋이 필요합니다.")
+    try:
+        delta = value.astimezone(UTC) - _EPOCH
+    except (OverflowError, ValueError) as exc:
+        raise InvalidRequestError("시간 범위를 표현할 수 없습니다.") from exc
     return ((delta.days * 86400 + delta.seconds) * 1_000_000 + delta.microseconds)
 
 
-def scoring_timeline(store, scoring: dict, *, start: datetime | None, end: datetime | None,
+def scoring_timeline(store: Store, scoring: dict, *, start: datetime | None, end: datetime | None,
                      feature: str | None, limit: int) -> dict:
     """시간 구간의 실제 관측 또는 개수·최솟값·최댓값과 최고 점수의 실제 관측을 반환한다.
 
@@ -31,9 +35,9 @@ def scoring_timeline(store, scoring: dict, *, start: datetime | None, end: datet
     """
     lower, upper = _microseconds(start), _microseconds(end)
     if lower is not None and upper is not None and lower > upper:
-        raise HTTPException(422, "시간 범위의 시작이 종료보다 늦을 수 없습니다.")
+        raise InvalidRequestError("시간 범위의 시작이 종료보다 늦을 수 없습니다.")
     if feature is not None and feature not in scoring["feature_names"]:
-        raise HTTPException(422, "이 분석 결과의 입력 특성이 아닙니다.")
+        raise InvalidRequestError("이 분석 결과의 입력 특성이 아닙니다.")
     response = {"result_id": scoring["id"], "feature": feature, "mode": "unavailable", "items": []}
     # Scoring 결과도 동일한 불변 파일 캐시 계약을 사용한다.
     file = {"kind": "file", "location": scoring["location"], "version": scoring["sha256"]}
@@ -47,10 +51,11 @@ def scoring_timeline(store, scoring: dict, *, start: datetime | None, end: datet
         first, last = db.execute("SELECT min(time_us), max(time_us) FROM timed").fetchone()
         if first is None or last is None:
             return response
-        lower = first if lower is None else lower
-        upper = last if upper is None else upper
-        if lower > upper:
-            raise HTTPException(422, "시간 범위의 시작이 종료보다 늦을 수 없습니다.")
+        # 한쪽 경계만 데이터 밖에 지정하면 정상적인 빈 탐색 범위다.
+        if lower is None:
+            lower = first if upper is None else min(first, upper)
+        if upper is None:
+            upper = max(last, lower)
         response.update(mode="points", range_start=_time(first), range_end=_time(last),
                         start=_time(lower), end=_time(upper), count=0)
         count = db.execute("SELECT count(*) FROM timed WHERE time_us BETWEEN ? AND ?",

@@ -5,7 +5,7 @@ import { Database, History, ChartNoAxesCombined } from "lucide-react";
 import { playgroundSummaryNames } from "./playground-presentation";
 import { WorkbenchSelect } from "./WorkbenchSelect";
 import { formatError, request } from "./api";
-import { observationInputForPlayground, scoringReferenceFor, type ObservationExperiment } from "./playground-input-contract";
+import { observationInputForPlayground, scoredObservationInput, scoringReferenceFor, type ObservationExperiment } from "./playground-input-contract";
 import { formatObservedAt, formatRecordedAt } from "./display-format";
 import type { DatasetModelPreview } from "./types";
 import { checkModelDatasetInput, ModelDatasetCompatibility } from "./ModelDatasetCompatibility";
@@ -192,20 +192,14 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
         {scoreState?.rows && <div className="source-observations">
           <div className="source-list-header"><span>{rowIndex !== null ? "지정 행" : "점수 내림차순"}</span><span>저장된 이상 점수</span></div>
           {scoreState.rows.items.map(row => {
-            const prepared = observationInputForPlayground(model, row.features);
+            const result = scoreState.result;
+            const input = result ? scoredObservationInput(model,scoringReferenceFor(result),row,
+              datasets.find(item=>item.id===result.dataset_id)?.name) : null;
             return <button type="button" key={row.row_index} className="source-row"
-              disabled={!prepared.fields || !Number.isFinite(row.anomaly_score)}
-              onClick={() => {
-                if (!scoreState.result || !prepared.fields || !Number.isFinite(row.anomaly_score)) return;
-                onSelectInput({ id: scoreId + ":" + row.row_index, modelRevisionId: model.id,
-                  scoringResultId: scoreId, observedAt: row.observed_at, scoreReference: scoringReferenceFor(scoreState.result),
-                  datasetId: scoreState.result.dataset_id, rowIndex: row.row_index,
-                  sourceName: datasets.find(item => item.id === scoreState.result!.dataset_id)?.name,
-                  originalScore: row.anomaly_score, fields: prepared.fields });
-              }}>
+              disabled={!input} onClick={()=>{if(input)onSelectInput(input);}}>
               <span><strong>{row.observed_at ? formatObservedAt(row.observed_at) : "결과 행 #" + row.row_index}</strong>
               {row.observed_at && <small>결과 행 #{row.row_index}</small>}<small>{rowSummary(model, row.features,presentation)}</small>
-              {!prepared.fields && <small>입력 자료형 확인 필요</small>}</span>
+              {!input && <small>입력 자료형 확인 필요</small>}</span>
               <strong>{row.anomaly_score.toFixed(4)}</strong><span aria-hidden="true">→</span>
             </button>;
           })}

@@ -5,9 +5,10 @@ import { RotateCcw, ArrowRight, Play, History, Check } from "lucide-react";
 import "./model-workbench.css";
 import { WorkbenchSelect } from "./WorkbenchSelect";
 import { ApiError, formatError, request, submitJob } from "./api";
+import { ScoringTimeline } from "./ScoringTimeline";
 import { PlaygroundInput } from "./PlaygroundInput";
 import { asFields, asValues, exampleValues, fieldValue, playgroundChangedFeatures, playgroundFieldValid,
-  playgroundInputMatchesResult, sourceLabel, type Experiment, type ObservationExperiment, type PlaygroundRun } from "./playground-input-contract";
+  playgroundInputMatchesResult, scoredObservationInput, sourceLabel, type Experiment, type ObservationExperiment, type PlaygroundRun } from "./playground-input-contract";
 import { modelFeatureContext } from "./feature-presentation";
 import { playgroundSummaryNames } from "./playground-presentation";
 import { profileFeatureNames } from "./feature-reference";
@@ -20,12 +21,13 @@ type Purpose = "run" | "live" | "save" | "explain";
 type SourceKind = "observation" | "reference" | "manual";
 
 export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoint, onRecheckEndpoint,
-  selection, sourcePicker, onBackToAnalysis, onLatestRun, onAnalyze, onBusyChange }: {
+  selection, sourcePicker, onBackToAnalysis, onSelectInput, onLatestRun, onAnalyze, onBusyChange }: {
   model: ModelRevision; canRun: boolean; canCancel: boolean; canInfer: boolean;
   endpoint: ServingEndpoint | null; onRecheckEndpoint: () => void;
   selection: { id: string; input?: ObservationExperiment | null; mode: "empty" | "reference" };
   sourcePicker: (busy: boolean, inputLabel: string, sourceKind: SourceKind) => ReactNode;
   onBackToAnalysis: (id: string) => void;
+  onSelectInput: (input: ObservationExperiment) => void;
   onLatestRun: (run: PlaygroundRun | null) => void;
   onAnalyze: (datasetId?: string) => void;
   onBusyChange: (busy: boolean) => void;
@@ -63,7 +65,7 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
   const current = experiments.find(item => item.id === currentId);
   const referenceRun = experiments.find(item => item.id === referenceId);
   const comparison = referenceRun?.id !== currentId ? referenceRun : undefined;
-  const scoreReference=usePlaygroundScoreReference(model,origin && "scoringResultId" in origin?origin:comparison?.origin);
+  const scoreReference=usePlaygroundScoreReference(model,origin && "scoreReference" in origin?origin:comparison?.origin);
   const source = selection.input;
   const label = source ? sourceLabel(source) : selection.mode === "reference" && reference ? "학습 중앙값" : "직접 입력";
 
@@ -253,10 +255,13 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
     {busy && <span role="status" className="chip">{calculating ? "계산 중" : "저장 중"}</span>}
     <button type="button" className="ghost pg-analysis-link" disabled={!!busy} onClick={() => {
       const resultOrigin = current?.origin ?? origin;
-      onAnalyze(resultOrigin && "datasetId" in resultOrigin ? resultOrigin.datasetId : undefined);
+      onAnalyze(resultOrigin && "scoreReference" in resultOrigin ? resultOrigin.scoreReference.dataset_id :
+        resultOrigin && "datasetId" in resultOrigin ? resultOrigin.datasetId : undefined);
     }}>데이터 분석 <ArrowRight size={14} aria-hidden="true"/></button>
   </div>;
-  return <section className="pg-workbench" aria-label="모델 Playground">
+  // 현재 복원·선택한 입력 원본은 이 작업 공간이 소유한다. 다른 화면 선택의 시간 추이를 섞지 않는다.
+  const timelineOrigin=origin && "scoreReference" in origin && origin.observedAt ? origin : null;
+  return <> <section className="pg-workbench" aria-label="모델 Playground">
     <div className="pg-compact-summary">
       <button type="button" className="ghost pg-output-jump" aria-label="모델 출력으로 이동" onClick={showOutput}>{editing ? "이전 점수" : "이상 점수"} <strong>{current ? formatPlaygroundScore(current.score) : "—"}</strong><ArrowRight size={14} aria-hidden="true"/></button>
       <button type="button" disabled={runDisabled} onClick={()=>void execute()}><Play size={14} aria-hidden="true" /> {calculating ? "계산 중" : current && !editing ? "계산 완료" : "계산"}</button>
@@ -277,8 +282,8 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
           sourceKind={sourceKind}
           sourceLabel={inputName || label}
           sourceControl={sourcePicker(busy !== null, inputName || label, sourceKind)}
-          sourceActions={origin && "scoringResultId" in origin ? <button type="button" className="ghost pg-origin-link"
-            disabled={!!busy} onClick={() => onBackToAnalysis(origin.scoringResultId)}>원본 분석 <ArrowRight size={14} aria-hidden="true"/></button> : undefined}
+          sourceActions={origin && "scoreReference" in origin ? <button type="button" className="ghost pg-origin-link"
+            disabled={!!busy} onClick={() => onBackToAnalysis(origin.scoreReference.id)}>원본 분석 <ArrowRight size={14} aria-hidden="true"/></button> : undefined}
           onChange={setValue} onReplaceFields={setFields}
           focusFeature={focusFeature} selectionKey={selection.id + ":" + restoreSequence} />
       </section>
@@ -311,5 +316,16 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
         </details>}
       </section>
     </div>
-  </section>;
+  </section>
+  {timelineOrigin && <section className="playground-observation-time" aria-label="원본 관측의 시간 문맥">
+    <p className="muted">원본 관측의 시간 추이</p>
+    <ScoringTimeline key={timelineOrigin.scoreReference.id} result={timelineOrigin.scoreReference}
+      presentation={presentation} selectedRow={timelineOrigin.rowIndex} selectedTime={timelineOrigin.observedAt}
+      initialWindow="around" disabled={!!busy} selectLabel="관측 입력 적용"
+      onSelectObservation={row => {
+        const input=scoredObservationInput(model,timelineOrigin.scoreReference,row,timelineOrigin.sourceName);
+        if (!input) return "모델 입력과 관측값을 확인해 주세요.";
+        onSelectInput(input);
+      }}/>
+  </section>}</>;
 }

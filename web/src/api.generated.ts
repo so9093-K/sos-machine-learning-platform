@@ -2889,9 +2889,19 @@ export interface components {
             loading?: string;
             /** Model Format */
             model_format?: string;
+            /** Numpy */
+            numpy?: string;
             output?: components["schemas"]["ModelOutputRecord"];
+            /** Polars */
+            polars?: string;
             /** Preprocessing Mode */
             preprocessing_mode?: string;
+            /** Python */
+            python?: string;
+            /** Scikit Learn */
+            scikit_learn?: string;
+            /** Skops */
+            skops?: string;
         } & {
             [key: string]: unknown;
         };
@@ -3328,6 +3338,8 @@ export interface components {
         /** ScoreSummaryOut */
         ScoreSummaryOut: {
             histogram?: components["schemas"]["ScoreHistogramOut"];
+            /** Observation Time Column */
+            observation_time_column?: string;
             /** Observation Time Description */
             observation_time_description?: string;
             /** Score Count */

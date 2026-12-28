@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 
 import duckdb
 import pytest
-from fastapi import HTTPException
+from sos_platform.errors import InvalidRequestError
 
 from sos_platform import scoring_timeline
 
@@ -49,9 +49,11 @@ def test_timeline_returns_chronological_rows_and_interval_extrema(monkeypatch):
     assert exact["count"] == 4
     assert [item["observation"]["row_index"] for item in exact["items"]] == [1, 2, 0, 4]
     assert [item["feature_min"] for item in exact["items"]] == [8.0, 3.0, 1.0, 7.0]
-    with pytest.raises(HTTPException):
+    # 한쪽 범위만 전체 관측 밖에서 요청하면 비어 있는 결과를 반환한다.
+    assert timeline(start=datetime(2026,1,2,tzinfo=UTC))["count"] == 0
+    with pytest.raises(InvalidRequestError):
         timeline(feature="not-a-model-input")
-    with pytest.raises(HTTPException):
+    with pytest.raises(InvalidRequestError):
         timeline(start=datetime(2026, 1, 1))
 
 

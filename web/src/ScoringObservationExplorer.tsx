@@ -4,8 +4,7 @@ import { WorkbenchSelect } from "./WorkbenchSelect";
 import { Maximize2, ArrowLeft, ChevronRight } from "lucide-react";
 import { formatError, request } from "./api";
 import { ScoreDistribution, ScoreMeaning, scoreText } from "./ScoreDistribution";
-import { verifiedScoreHistogram, histogramBinStart } from "./score-distribution";
-import { EvidenceFacts } from "./EvidenceFacts";
+import { scoreHistogram, histogramBinStart } from "./score-distribution";
 import { featureLabel, formatFeatureValue, modelFeatureContext } from "./feature-presentation";
 import { formatObservedAt } from "./display-format";
 import { ObservationInvestigation, type RankedObservation } from "./ObservationInvestigation";
@@ -21,10 +20,6 @@ function observationPageSize(width: number) {
 
 function observationNeedsScroll(stacked: boolean, top: number, height: number) {
   return stacked || top < 0 || top >= height - 120;
-}
-
-function shortIdentifier(value: string, limit = 12): string {
-  return value.length > limit ? value.slice(0, limit) + "…" : value;
 }
 
 function finiteNumber(value: unknown): number | null {
@@ -55,16 +50,12 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
   onOpenResource: (kind: MLResourceKind, id: string) => void;
   onOpenDataset?: (datasetId: string)=>void;
   onSetPolicy?: (alertFraction?: number)=>void;
-  onTryObservation?: (
-    features: Record<string, number | null>, rowIndex: number, score: number,
-    scoringResultId: string, modelRevisionId: string, datasetId: string,
-  ) => string | null;
+  onTryObservation?: (rowIndex: number) => void;
 }) {
   const [loaded, setLoaded] = useState<ScoringObservations | null>(null);
-  const [selectedRow, setSelectedRow] = useState<number | null>(null);
-  const [hasTime, setHasTime] = useState(false);
+  type Observation = ScoringObservations["items"][number];
+  const [chosen, setChosen] = useState<{item:Observation; source:"rank"|"time"}|null>(null);
   const [timelineOpened,setTimelineOpened] = useState(false);
-  const [timelineObservation, setTimelineObservation] = useState<ScoringObservations["items"][number] | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [selectedBin, setSelectedBin] = useState<number | undefined>();
@@ -87,11 +78,10 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
   const partitionLabel = scope?.partition === "test" ? "평가 시간 구간"
     : scope?.partition === "calibration" ? "판정 기준 산정 시간 구간"
     : scope?.partition === "train" ? "학습 시간 구간" : null;
-  const selected = timelineObservation ?? (loaded?.items.find(item => item.row_index === selectedRow) ??
-    (selectedRow === null ? loaded?.items[0] : undefined));
-  const userSelected = selectedRow !== null && selected?.row_index === selectedRow;
+  const selected = chosen?.item ?? loaded?.items[0];
+  const userSelected = Boolean(chosen);
   const selectedScore = finiteNumber(selected?.anomaly_score);
-  const histogram = verifiedScoreHistogram(summary, result.row_count);
+  const histogram = scoreHistogram(summary, result.row_count);
   const activeBin = histogram && selectedBin !== undefined && histogram.counts[selectedBin] > 0 ? selectedBin : undefined;
   const firstRank = histogram && activeBin !== undefined ? histogramBinStart(histogram.counts, activeBin) : 0;
   const rankCount = rankScopeCount(rankScope,result.row_count);
@@ -108,22 +98,22 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
   const loadedItems = loaded?.items ?? [];
   const featureNames = result.feature_names;
   const interestFeature = featureNames.includes(interest) ? interest : "";
-  const selectedIndex = selected ? loadedItems.findIndex(item => item.row_index === selected.row_index) : -1;
+  const selectedIndex = selectedRankIndex;
   const previousItem = selectedIndex > 0 ? loadedItems[selectedIndex - 1] : null;
   const nextItem = selectedIndex >= 0 ? loadedItems[selectedIndex + 1] ?? null : null;
 
-  useEffect(()=>{setHasTime(false);setTimelineOpened(false);},[result.id]);
+  const hasTime=Boolean(result.score_summary.observation_time_column||timelineOpened||loaded?.items.some(item=>item.observed_at));
   useEffect(() => {
     pageRequest.current += 1; pendingMore.current=null; setLoadingMore(false);
     let active = true;
-    setLoaded(null); setSelectedRow(null); setTimelineObservation(null); setLoading(availableCount > 0); setError("");
+    setLoaded(null); setChosen(previous=>previous?.source==="time"?previous:null); setLoading(availableCount > 0); setError("");
     if (!availableCount) return;
     void request<ScoringObservations>(
       "/api/ml/scoring/results/" + encodeURIComponent(result.id) + "/observations?limit=" + Math.min(rowLimit, availableCount) + "&start_rank=" + firstRank,
     ).then(page => {
       if (!active) return;
       if (page.result_id !== result.id) throw new Error("조회 결과 버전이 일치하지 않습니다.");
-      setLoaded(page); if (page.items.some(item=>item.observed_at)) setHasTime(true);
+      setLoaded(page);
     }).catch(cause => { if (active) setError(formatError(cause)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -143,14 +133,14 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
     });
   }
 
-  function chooseObservation(rowIndex: number) {
+  function chooseObservation(item: Observation) {
     // 기본 미리보기와 같은 행도 직접 선택하면 상세로 이동한다.
-    setTimelineObservation(null); setSelectedRow(rowIndex);
+    setChosen({item,source:"rank"});
     showDetail();
   }
 
   function returnToList() {
-    if(timelineObservation && selectedRankIndex < 0) {setTimelineObservation(null); setSelectedRow(null);}
+    if(chosen?.source==="time" && selectedRankIndex<0) setChosen(null);
     setListCollapsed(false);
     window.requestAnimationFrame(() => {
       const row = selectedButton.current;
@@ -176,7 +166,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
       setLoaded(previous => previous?.result_id === result.id ? {
         ...next, items: [...previous.items,...additions],
       } : previous);
-      if(selectNext&&additions.length)chooseObservation(additions[0].row_index);
+      if(selectNext&&additions.length)chooseObservation(additions[0]);
     } catch (cause) { if (generation === pageRequest.current) setError(formatError(cause)); }
     finally { if(pendingMore.current===generation){pendingMore.current=null;setLoadingMore(false);} }
   }
@@ -228,7 +218,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
       <summary>시간순 탐색</summary>
       {timelineOpened && <ScoringTimeline key={result.id} result={result} presentation={presentation}
         selectedRow={selected?.row_index} selectedTime={selected?.observed_at}
-        onSelectObservation={observation=>{setTimelineObservation(observation);setSelectedRow(observation.row_index);setListCollapsed(false);showDetail();}}/>}
+        onSelectObservation={item=>{setChosen({item,source:"time"});setListCollapsed(false);showDetail();}}/>}
     </details>}
     <div className={"scoring-observation-workspace" + (listCollapsed ? " list-collapsed" : "")}>
       {listCollapsed && selected && <div className="scoring-observation-compact-nav" role="group"
@@ -236,9 +226,9 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
         <span>{observationSelectionLabel(userSelected)} · {scoreOrder !== undefined ? "점수 순위 " + scoreOrder.toLocaleString("ko-KR") : "시간순 관측값"}
           {" "}/ 전체 {result.row_count.toLocaleString("ko-KR")}건 · 점수 {readable(selected.anomaly_score)}</span>
         <button type="button" className="secondary" disabled={!previousItem}
-          onClick={() => previousItem && chooseObservation(previousItem.row_index)}>← 이전 관측값</button>
+          onClick={() => previousItem && chooseObservation(previousItem)}>← 이전 관측값</button>
         <button type="button" className="secondary" disabled={selectedIndex < 0 || loadingMore||(!nextItem&&!canLoadMore)}
-          onClick={() => nextItem?chooseObservation(nextItem.row_index):void more(true)}>다음 관측값 →</button>
+          onClick={() => nextItem?chooseObservation(nextItem):void more(true)}>다음 관측값 →</button>
         {error&&<span role="alert">{error}</span>}
         <button type="button" className="ghost" onClick={returnToList}><ArrowLeft size={15} aria-hidden="true" /> 목록 복귀</button>
       </div>}
@@ -278,7 +268,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
               className="surface-button scoring-observation-choice"
               aria-current={selected?.row_index === item.row_index ? "true" : undefined}
               aria-pressed={userSelected && selected?.row_index === item.row_index}
-              onClick={() => chooseObservation(item.row_index)}>
+              onClick={() => chooseObservation(item)}>
               <span className="scoring-observation-rank">{firstRank + index + 1}</span>
               <span className="scoring-observation-identity">
                 <strong title={item.observed_at ?? undefined}>{item.observed_at
@@ -314,31 +304,10 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
               onClearPin={()=>setComparison(null)}
               isDefaultObservation={!userSelected}
               canRun={canRun} canCancel={canCancel} onOpenResource={onOpenResource}
-              onTryObservation={onTryObservation ? (features, rowIndex, score) =>
-                onTryObservation(features, rowIndex, score, result.id, result.model_revision_id, result.dataset_id) : undefined} />
+              onTryObservation={onTryObservation} />
           : <p className="hint">{loading ? "관측값 상세 조회 중"
             : "관측값 미선택"}</p>}
       </section>
     </div>
-    <details className="scoring-result-provenance">
-      <summary>분석 정보</summary>
-      <EvidenceFacts compact facts={[
-        { label: "데이터셋", value: shortIdentifier(result.dataset_id, 8),
-          title: result.dataset_id },
-        { label: "데이터셋 버전", value: shortIdentifier(result.dataset_version),
-          title: result.dataset_version },
-        { label: "모델 버전", value: shortIdentifier(result.model_revision_id, 8),
-          title: result.model_revision_id },
-        { label: "결과 생성", value: new Date(result.created_at).toLocaleString("ko-KR") },
-      ]} />
-      <dl className="scoring-provenance-identifiers">
-          <div><dt>최고 이상 점수</dt><dd>{readable(summary.score_max)}</dd></div>
-          <div><dt>평균 이상 점수</dt><dd>{readable(summary.score_mean)}</dd></div>
-          <div><dt>데이터셋 ID</dt><dd>{result.dataset_id}</dd></div>
-          <div><dt>데이터셋 버전</dt><dd>{result.dataset_version}</dd></div>
-          <div><dt>모델 버전 ID</dt><dd>{result.model_revision_id}</dd></div>
-          <div><dt>분석 결과 ID</dt><dd>{result.id}</dd></div>
-      </dl>
-    </details>
   </section>;
 }

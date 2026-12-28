@@ -110,7 +110,8 @@ class ResourceAccess:
         # 소비자에게 필요한 입력·출력·실행 호환 정보만 허용한다. 내부 선택 정책은 포함하지 않는다.
         public_runtime = {key: runtime[key] for key in (
             "model_format", "artifact_schema", "loading", "output", "feature_dtypes",
-            "feature_reference_medians", "feature_metadata", "python", "numpy", "scikit_learn", "polars",
+            "feature_reference_medians", "feature_metadata", "preprocessing_mode",
+            "python", "numpy", "scikit_learn", "polars", "skops",
         ) if key in runtime}
         profile = runtime.get("feature_training_profile")
         if isinstance(profile, dict):

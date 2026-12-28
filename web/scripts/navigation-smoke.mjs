@@ -114,6 +114,23 @@ try {
   assert.equal(observationInputForPlayground(nullable, { b: 3 }).fields, null);
   assert.equal(playgroundInputMatchesResult({ a: "null", b: "3" }, { a: null, b: 3 }, ["a","b"]), true);
 
+  // URL, 선택기, 시간 차트는 동일한 저장 관측 입력을 구성한다.
+  const {scoredObservationInput} = await vite.ssrLoadModule("/src/playground-input-contract.ts");
+  const scoredModel = {...nullable,id:"model-a"};
+  const savedRef = {id:"result-a",model_revision_id:"model-a",dataset_id:"data-a",row_count:1,score_summary:{},feature_names:["a","b"]};
+  const savedRow = {row_index:0,anomaly_score:.7,features:{a:1,b:3},observed_at:"2026-01-01T00:00:00.123456+00:00"};
+  const savedInput = scoredObservationInput(scoredModel,savedRef,savedRow);
+  assert.equal(savedInput.id,"scoring:result-a:0");
+  assert.equal(savedInput.scoreReference.dataset_id,"data-a");
+  assert.equal(scoredObservationInput({...scoredModel,id:"other"},savedRef,savedRow),null);
+  const {observationTimeOptions} = await vite.ssrLoadModule("/src/observation-source.ts");
+  const timeCandidates = [{name:"ts",dtype:"String"},{name:"naive",dtype:"Datetime(time_unit='us', time_zone=None)"},
+    {name:"recorded",dtype:"Datetime(time_unit='us', time_zone='UTC')"}];
+  assert.deepEqual(observationTimeOptions(timeCandidates).candidates.map(col=>col.name),["ts","recorded"]);
+  assert.equal(observationTimeOptions(timeCandidates).suggested,"recorded");
+  const {formatObservedAt} = await vite.ssrLoadModule("/src/display-format.ts");
+  assert.equal(formatObservedAt(savedRow.observed_at),"2026-01-01 00:00:00.123456 UTC");
+
   // 모델 소속만으로 입력·출력 계약을 추측하지 않고, 미기록 임계값을 만들지 않는다.
   const {belongsToTopic} = await vite.ssrLoadModule("/src/ModelLabTaxonomy.ts");
   const catalogTopic = {id:"network_flow_anomaly",starter_features:["a","b"],starter_output_type:"anomaly_score_v1"};

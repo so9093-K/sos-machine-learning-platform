@@ -8,7 +8,7 @@ import { usePagedJobs } from "./usePagedJobs";
 import { CheckCircle2 } from "lucide-react";
 import type { Dataset, DatasetColumns, Job, ModelRevision, ScoringResult } from "./types";
 import { formatDtype, formatRecordedAt, jobStatusLabel } from "./display-format";
-import { DEFAULT_OBSERVATION_ID_COLUMN } from "./observation-source";
+import { DEFAULT_OBSERVATION_ID_COLUMN, observationTimeOptions } from "./observation-source";
 import { WorkbenchSelect } from "./WorkbenchSelect";
 
 type Props = {
@@ -49,7 +49,7 @@ export function MLScoringPanel({
   const [labelColumn, setLabelColumn] = useState("");
   // null은 준비 과정의 표준 관측 ID 컬럼 제안, 빈 문자열은 원본 연결을 선택하지 않음.
   const [identityColumnChoice, setIdentityColumnChoice] = useState<string | null>(null);
-  // null은 검증 가능한 시간 컬럼 'ts' 기본 제안, 빈 문자열은 사용자가 보존하지 않음을 뜻한다.
+  // null은 유일한 시간대 포함 Datetime 제안, 빈 문자열은 사용자가 보존하지 않음을 뜻한다.
   const [timeColumnChoice, setTimeColumnChoice] = useState<string | null>(null);
   const [columnStatus, setColumnStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [columnsDatasetId, setColumnsDatasetId] = useState("");
@@ -136,12 +136,11 @@ export function MLScoringPanel({
   const identityColumn = identityColumnChoice === null
     ? identityColumns.find(col=>col.name===DEFAULT_OBSERVATION_ID_COLUMN)?.name ?? ""
     : identityColumns.some(col=>col.name===identityColumnChoice) ? identityColumnChoice : "";
-  const timeColumns = checkedColumns
-    ? columns.filter(col => !model.features.includes(col.name) &&
-        col.name !== labelColumn && col.name !== identityColumn && /^(String|Utf8|Datetime)/i.test(col.dtype)) : [];
-  const timeColumn = timeColumnChoice === null
-    ? timeColumns.find(col => col.name === "ts")?.name ?? ""
-    : timeColumns.some(col => col.name === timeColumnChoice) ? timeColumnChoice : "";
+  const timeOptions = observationTimeOptions(checkedColumns
+    ? columns.filter(col=>!model.features.includes(col.name)&&col.name!==labelColumn&&col.name!==identityColumn) : []);
+  const timeColumns=timeOptions.candidates;
+  const timeColumn=timeColumnChoice===null?timeOptions.suggested
+    : timeColumns.some(col=>col.name===timeColumnChoice)?timeColumnChoice:"";
   const inputReady = datasetId !== "" && inputCheck?.ready === true;
   const inputReadyHandler = useRef(onInputReadyChange);
   inputReadyHandler.current = onInputReadyChange;

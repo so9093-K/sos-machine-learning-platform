@@ -59,14 +59,14 @@ function chartOption(data: Timeline, sensor: boolean, title: string, unit: strin
     useUTC: true, animation: false,
     grid: {left: 64, right: 22, top: grouped ? 32 : 12, bottom: 40},
     legend: grouped ? {top: 0} : undefined,
-    tooltip: {trigger: "item", renderMode: "richText", formatter: (params: {dataIndex?: number}) => {
+    tooltip: {trigger: "item", renderMode: "richText", formatter: (params: {dataIndex?: number; seriesIndex?: number}) => {
       const item = data.items[params.dataIndex ?? -1];
       if (!item) return "";
       const show = (v: number | null | undefined) => v == null ? "결측" : v.toLocaleString("ko-KR",{maximumSignificantDigits: 7});
       return [
         grouped ? `${formatObservedAt(item.start)} –\n${formatObservedAt(item.end)}` : formatObservedAt(item.observation.observed_at ?? item.start),
-        `${title} · ${show(value(item, true))}${unit ? " " + unit : ""}`,
-        ...(grouped ? [`최솟값 ${show(value(item, false))} · ${item.count.toLocaleString("ko-KR")}건`] : []),
+        `${title} · ${grouped ? (params.seriesIndex===1 ? "최솟값 " : "최댓값 ") : ""}${show(value(item, params.seriesIndex !== 1))}${unit ? " " + unit : ""}`,
+        ...(grouped ? [`구간 관측 ${item.count.toLocaleString("ko-KR")}건`] : []),
       ].join("\n");
     }},
     xAxis: {type: "time", min: start, max: end === start ? end + 1 : end,
@@ -95,6 +95,14 @@ export function ScoringTimeline({result, presentation, selectedRow, selectedTime
   const [retry, setRetry] = useState(0);
   const [selectionError,setSelectionError] = useState("");
   const [itemIndex, setItemIndex] = useState<number | null>(null);
+  useEffect(()=>{
+    setItemIndex(null); setSelectionError("");
+    // 같은 분석에서 다른 입력을 복원할 때 현재 범위 밖의 이전 차트에 머물지 않는다.
+    // 선택 관측이 범위 안에 있거나 전체 기간을 사용자가 선택했다면 탐색 범위는 보존한다.
+    if (initialWindow !== "around" || !hasTime(selectedTime)) return;
+    setRange(previous => previous && (Date.parse(selectedTime)<Date.parse(previous.start) ||
+      Date.parse(selectedTime)>Date.parse(previous.end)) ? around(selectedTime) : previous);
+  },[result.id,selectedRow,selectedTime,initialWindow]);
   useEffect(() => {
     let active = true;
     setPage(null); setError(""); setItemIndex(null); setSelectionError("");
@@ -131,7 +139,13 @@ export function ScoringTimeline({result, presentation, selectedRow, selectedTime
     if (!Number.isFinite(a) || !Number.isFinite(b) || a > b) {
       setRangeError("시간 범위의 시작과 종료를 확인하세요."); return;
     }
-    changeRange({start: new Date(a).toISOString(), end: new Date(b).toISOString()});
+    // 브라우저 datetime-local은 밀리초까지만 표시한다. 바꾸지 않은 기존 시간 경계의
+    // 마이크로초를 버리면 같은 구간을 적용하는 것만으로 마지막 관측이 빠질 수 있다.
+    const originalStart=page?.start, originalEnd=page?.end;
+    changeRange({
+      start:originalStart&&a===Date.parse(originalStart)?originalStart:new Date(a).toISOString(),
+      end:originalEnd&&b===Date.parse(originalEnd)?originalEnd:new Date(b).toISOString(),
+    });
   }
   return <section className="scoring-timeline" aria-label="관측 시간 추이">
     <header className="timeline-heading"><div><h4>관측 시간 추이</h4>
@@ -163,7 +177,7 @@ export function ScoringTimeline({result, presentation, selectedRow, selectedTime
         ariaLabel={`시간 범위의 ${label} 관측값`} onDataClick={choose}/></>}
       <div className="timeline-detail">
         <WorkbenchSelect label={page.mode==="points"?"관측 시각 선택":"시간 구간 선택"} value={item?String(selectedIndex):""}
-          onChange={value=>choose(Number(value))} placeholder="그래프 또는 시간 선택"
+          onChange={value=>{if(value!=="")choose(Number(value));}} placeholder="그래프 또는 시간 선택"
           options={page.items.map((entry,index)=>({value:String(index),
             label:`${formatObservedAt(entry.start)}${entry.count>1 ? ` · ${entry.count.toLocaleString("ko-KR")}건` : ""} · ${scoreText(entry.score_max)}`}))}/>
         {item && <div className="timeline-details-row">
