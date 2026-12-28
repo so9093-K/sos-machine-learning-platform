@@ -18,19 +18,35 @@ from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 from .cic_ids2017 import CIC_RECIPE_VERSION, CIC_SOURCE_ID, prepare_cic_part
 from .errors import PlatformError
+from .metropt3 import (
+    METROPT3_CALIBRATION_END,
+    METROPT3_RECIPE_VERSION,
+    METROPT3_SOURCE_ID,
+    METROPT3_TRAIN_END,
+    prepare_metropt3_part,
+)
 
 _CHUNK = 1_048_576
 
 
 @dataclass(frozen=True)
 class PublicPart:
-    """원본에서 만드는 Dataset 하나. `role`이 train이면 정상만, evaluation이면 0/1 레이블을 가진다."""
+    """원본에서 만드는 Dataset 하나. role은 활용 목적이며 레이블의 존재를 단정하지 않는다."""
 
     id: str
     title: str
     description: str
     member: str
     role: str
+
+
+@dataclass(frozen=True)
+class SourceProductionExample:
+    """원본의 선택적 생산 예시. Topic의 실제 모델 입력 계약에는 영향을 주지 않는다."""
+
+    part_id: str
+    train_end: str | None = None
+    calibration_end: str | None = None
 
 
 @dataclass(frozen=True)
@@ -49,9 +65,19 @@ class PublicSource:
     citations: tuple[str, ...]
     parts: tuple[PublicPart, ...]
     prepare: Callable[[Path, str, Path], dict]
+    production_example: SourceProductionExample | None = None
 
     def part(self, part_id: str) -> PublicPart | None:
         return next((item for item in self.parts if item.id == part_id), None)
+
+    def provenance(self) -> dict:
+        """Worker와 외부 데이터 준비 CLI가 동일한 원본 출처를 기록한다."""
+        return {
+            "id": self.id, "title": self.title, "topic": self.topic,
+            "url": self.url, "sha256": self.sha256, "terms": self.terms,
+            "terms_version": self.terms_version, "recipe_version": self.recipe_version,
+            "citations": list(self.citations),
+        }
 
 
 _CIC = PublicSource(
@@ -68,6 +94,7 @@ _CIC = PublicSource(
     terms_version="2026-11-20",
     recipe_version=CIC_RECIPE_VERSION,
     prepare=prepare_cic_part,
+    production_example=SourceProductionExample("train-monday"),
     citations=(
         "Sharafaldin, Habibi Lashkari, Ghorbani. Toward Generating a New Intrusion Detection Dataset and "
         "Intrusion Traffic Characterization. ICISSP 2018.",
@@ -89,7 +116,33 @@ _CIC = PublicSource(
     ),
 )
 
-SOURCES: dict[str, PublicSource] = {_CIC.id: _CIC}
+_METROPT3 = PublicSource(
+    id=METROPT3_SOURCE_ID,
+    title="MetroPT-3 · 공기압축기",
+    summary="실제 열차의 공기압축기 센서 관측 151만여 건. 압력·온도·전류·운전 상태를 탐색한다. "
+            "원본은 대체로 10초 간격으로 기록되며 행 단위 정답 레이블은 없다. 원본 기록 시각의 시간대는 미기록.",
+    topic="equipment_anomaly",
+    url="https://archive.ics.uci.edu/static/public/791/metropt+3+dataset.zip",
+    sha256="aab991a970e58210de853bb8078ce0e63abb4d9412fdc5c79792dae3d8e1721a",
+    size_bytes=218_381_995,
+    terms="CC BY 4.0. 원출처와 인용을 표시하고 변경한 경우 변경 내용을 명시한다.",
+    terms_version="2026-12-28",
+    recipe_version=METROPT3_RECIPE_VERSION,
+    citations=("Davari, N., Veloso, B., Ribeiro, R., & Gama, J. (2021). MetroPT-3 Dataset. "
+               "UCI Machine Learning Repository. https://doi.org/10.24432/C5VW3R.",),
+    parts=(
+        PublicPart("observations", "전체 센서 관측", "2020년 2월~9월 1일 원본 기록. 시각·센서·상태 신호.",
+                   "MetroPT3(AirCompressor).csv", "observations"),
+        PublicPart("later-observations", "후속 센서 관측", "2020년 4월 이후 관측. 첫 두 달 이후 모델 적용.",
+                   "MetroPT3(AirCompressor).csv", "analysis"),
+    ),
+    prepare=prepare_metropt3_part,
+    production_example=SourceProductionExample(
+        "observations", METROPT3_TRAIN_END.isoformat(), METROPT3_CALIBRATION_END.isoformat(),
+    ),
+)
+
+SOURCES: dict[str, PublicSource] = {item.id: item for item in (_CIC, _METROPT3)}
 
 
 def catalog() -> list[dict]:
@@ -103,7 +156,7 @@ def catalog() -> list[dict]:
     } for item in SOURCES.values()]
 
 
-def _sha256(path: Path) -> str:
+def archive_sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
         for chunk in iter(lambda: handle.read(_CHUNK), b""):
@@ -120,7 +173,7 @@ def fetch_archive(source: PublicSource, cache_dir: Path, *, timeout: float = 60)
     """
     cache_dir.mkdir(parents=True, exist_ok=True)
     target = cache_dir / f"{source.sha256}.zip"
-    if target.is_file() and _sha256(target) == source.sha256:
+    if target.is_file() and archive_sha256(target) == source.sha256:
         return target
     # 원본 크기보다 크게 받는 응답은 다른 파일이다. 디스크를 채우기 전에 멈춘다.
     limit = source.size_bytes
@@ -148,6 +201,29 @@ def fetch_archive(source: PublicSource, cache_dir: Path, *, timeout: float = 60)
     return target
 
 
+def prepared_dataset_name(source: PublicSource, part: PublicPart) -> str:
+    return f"{source.id}-{part.id}.parquet"
+
+
+def prepare_archive_part(source: PublicSource, part: PublicPart, bundle: zipfile.ZipFile,
+                         directory: Path, output: Path) -> dict:
+    """이미 판본이 확인된 zip에서 해당 부분을 준비한다.
+
+    directory는 같은 zip을 위한 호출자의 임시 디렉터리다. 같은 member를 쓰는
+    부분은 압축을 다시 풀지 않으며, 한 원본의 첫 번째 member로 다른 부분을 추정하지 않는다.
+    """
+    if part.member not in bundle.namelist():
+        raise PlatformError("SOS-PUBLIC-DATA-MISMATCH")
+    extracted = directory / part.member
+    if not extracted.is_file():
+        extracted = Path(bundle.extract(part.member, directory))
+    return {
+        "dataset_name": prepared_dataset_name(source, part),
+        "public_source": {**source.provenance(), "part": part.id, "part_title": part.title, "role": part.role},
+        **source.prepare(extracted, part.role, output),
+    }
+
+
 def import_part(cache_dir: Path, spec: dict, output: Path) -> dict:
     """가져오기 Job 하나: 원본 확인 → 부분 추출 → 준비. 접수 후 카탈로그가 바뀌었으면 실행하지 않는다."""
     source = SOURCES.get(spec.get("source_id", ""))
@@ -158,17 +234,4 @@ def import_part(cache_dir: Path, spec: dict, output: Path) -> dict:
         raise PlatformError("SOS-PUBLIC-DATA-MISMATCH")
     archive = fetch_archive(source, cache_dir)
     with TemporaryDirectory(dir=cache_dir) as directory, zipfile.ZipFile(archive) as bundle:
-        if part.member not in bundle.namelist():
-            raise PlatformError("SOS-PUBLIC-DATA-MISMATCH")
-        extracted = Path(bundle.extract(part.member, directory))
-        record = source.prepare(extracted, part.role, output)
-    return {
-        "dataset_name": f"{source.id}-{part.id}.parquet",
-        "public_source": {
-            "id": source.id, "title": source.title, "part": part.id, "part_title": part.title,
-            "role": part.role, "url": source.url, "sha256": source.sha256,
-            "terms_version": source.terms_version, "recipe_version": source.recipe_version,
-            "citations": list(source.citations), "topic": source.topic,
-        },
-        **record,
-    }
+        return prepare_archive_part(source, part, bundle, Path(directory), output)

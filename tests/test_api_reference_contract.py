@@ -355,6 +355,7 @@ def test_model_training_evidence_is_private_in_detail_and_offering_list(tmp_path
             assert result["features"] == ["a"]
             assert result["runtime"]["feature_dtypes"] == ["Float64"]
             assert result["runtime"]["feature_reference_medians"] == [5.0]
+            assert result["runtime"]["preprocessing_mode"] == "train_median_v1"
             assert result["feature_metadata"]["a"]["unit"] == "ms"
             assert result["feature_metadata"]["a"]["label"] == "지속 시간"
             assert result["playground_supported"] is True
@@ -375,7 +376,7 @@ def test_model_training_evidence_is_private_in_detail_and_offering_list(tmp_path
                             "source"}.intersection(result)
                 assert result["training_score_summary"] == {}
                 assert set(result["runtime"]) == {"feature_dtypes", "feature_reference_medians",
-                                                  "feature_training_profile", "output", "feature_metadata"}
+                                                  "feature_training_profile", "output", "feature_metadata", "preprocessing_mode"}
                 assert set(result["runtime"]["feature_training_profile"]) == {"method", "input_space", "features"}
                 assert set(result["runtime"]["feature_training_profile"]["features"]["a"]) == {"min", "p10", "p50", "p90", "max"}
     assert model == original  # 응답 투영이 Worker·추론에 전달할 원본을 바꾸지 않는다.

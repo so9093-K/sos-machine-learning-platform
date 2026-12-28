@@ -1,5 +1,6 @@
 /** 모델 입력값과 계산 스냅샷의 변환. 화면·작업 실행에 의존하지 않는다. */
-import type { Job, ModelRevision, ScoringResult } from "./types";
+import type { Job, ModelRevision, ScoringObservations, ScoringResult } from "./types";
+import { formatObservedAt } from "./display-format";
 
 export function exampleValues(model: ModelRevision): Record<string, string> | null {
   const medians = model.runtime?.feature_reference_medians;
@@ -33,9 +34,9 @@ export function playgroundNumberValid(raw: string, dtype: string): boolean {
 }
 
 /** 분석 입력 선택에서 이미 조회한 불변 결과의 집계만 함께 보존한다. */
-type ScoringReference = Pick<ScoringResult,"id"|"model_revision_id"|"row_count"|"score_summary">;
+export type ScoringReference = Pick<ScoringResult,"id"|"model_revision_id"|"dataset_id"|"row_count"|"score_summary"|"feature_names">;
 export function scoringReferenceFor(result: ScoringResult): ScoringReference {
-  return {id:result.id,model_revision_id:result.model_revision_id,row_count:result.row_count,score_summary:result.score_summary};
+  return {id:result.id,model_revision_id:result.model_revision_id,dataset_id:result.dataset_id,row_count:result.row_count,score_summary:result.score_summary,feature_names:result.feature_names};
 }
 
 /** Dataset 관측값은 새로운 Job을 만들지 않고 편집 초깃값으로만 전달한다. */
@@ -45,7 +46,7 @@ export type ObservationExperiment = {
   rowIndex: number;
   fields: Record<string, string>;
 } & (
-  | { scoringResultId: string; scoreReference: ScoringReference; originalScore: number; sourceName?: string; datasetId?: string }
+  | { observedAt?: string | null; scoreReference: ScoringReference; originalScore: number; sourceName?: string }
   | { datasetId: string; datasetVersion: string; sourceName: string; originalScore: null }
   | { jobId: string; sourceName: string; originalScore: number; job: Job }
 );
@@ -61,7 +62,7 @@ function fieldText(value: unknown): string {
   return value === null ? MISSING : typeof value === "number" && Number.isFinite(value) ? String(value) : "";
 }
 export function sourceLabel(source: ObservationExperiment) {
-  return "scoringResultId" in source ? `${source.sourceName ?? "분석 결과"} · 행 #${source.rowIndex}`
+  return "scoreReference" in source ? `${source.sourceName ?? "분석 결과"} · ${source.observedAt ? formatObservedAt(source.observedAt) + " · " : ""}행 #${source.rowIndex}`
     : "datasetId" in source ? `${source.sourceName} · 미리보기 ${source.rowIndex + 1}행` : source.sourceName;
 }
 
@@ -80,6 +81,17 @@ export function observationInputForPlayground(
     else fields[name] = raw;
   });
   return { fields: invalid.length ? null : fields, invalid };
+}
+
+/** URL·선택기·시간 탐색에서 같은 저장 관측을 같은 입력으로 사용한다. */
+export function scoredObservationInput(model: ModelRevision, reference: ScoringReference,
+  row: ScoringObservations["items"][number], sourceName?: string): ObservationExperiment | null {
+  if (reference.model_revision_id !== model.id || !Number.isFinite(row.anomaly_score)) return null;
+  const prepared = observationInputForPlayground(model, row.features);
+  if (!prepared.fields) return null;
+  return {id:"scoring:"+reference.id+":"+row.row_index, modelRevisionId:model.id,
+    rowIndex:row.row_index, fields:prepared.fields, observedAt:row.observed_at,
+    originalScore:row.anomaly_score, scoreReference:reference, sourceName};
 }
 
 /** 현재 편집값이 실제로 성공한 Job에서 제출한 값과 일치하는지 확인한다. */

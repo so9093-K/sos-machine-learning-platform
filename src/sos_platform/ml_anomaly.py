@@ -95,6 +95,7 @@ def anomaly_score_summary(
     score_min: float,
     score_max: float,
     score_mean: float,
+    direction: str = ISOLATION_FOREST_OUTPUT.score_direction,
     threshold: float | None = None,
     predicted: int | None = None,
     confusion: tuple[int, int, int, int] | None = None,
@@ -104,12 +105,13 @@ def anomaly_score_summary(
     Args:
         count: 점수 수.
         score_min / score_max / score_mean: 점수 분포. 평균은 정확 합(fsum)으로 계산한다.
+        direction: 실제 판본의 점수 방향.
         threshold: 판정 임계값(점수 >= 임계값이면 이상). 없으면 판정하지 않는다.
         predicted: 임계값 이상인 점수 수.
         confusion: 레이블이 있을 때 (tp, fp, tn, fn).
     """
     result: dict = {
-        "score_direction": ISOLATION_FOREST_OUTPUT.score_direction,
+        "score_direction": direction,
         "score_count": count,
         "score_min": score_min,
         "score_max": score_max,

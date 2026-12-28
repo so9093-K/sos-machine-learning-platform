@@ -90,7 +90,7 @@ export function ModelCreationEvidence({ model, datasetName }: {
   const imported = creation ? modelImportSource(creation) : null;
   const runtime = model.runtime;
   const libraries = Object.entries(runtime).filter(([key,value]) =>
-    ["python","scikit_learn","numpy","pandas","architecture","cpu_architecture","machine","platform"].includes(key)
+    ["python","scikit_learn","numpy","polars","skops","pandas","architecture","cpu_architecture","machine","platform"].includes(key)
       && (typeof value==="string" || typeof value==="number"));
   return <section className="md-record" aria-label="모델 정보">
     <div className="md-section-title"><div><h3>모델 정보</h3><p>모델 버전 및 실행 환경</p></div></div>

@@ -1,7 +1,7 @@
 import type { ModelRevision } from "./types";
 
 /** 보존된 전체 집계만 분포로 사용한다. 구간 집계로 정확한 백분위수를 만들지 않는다. */
-export function verifiedScoreHistogram(summary: Record<string, unknown>, rowCount: number):
+export function scoreHistogram(summary: Record<string, unknown>, rowCount: number):
   { edges: number[]; counts: number[] } | null {
   const raw = summary.histogram;
   if (!raw || typeof raw !== "object") return null;
@@ -9,7 +9,7 @@ export function verifiedScoreHistogram(summary: Record<string, unknown>, rowCoun
   const edges = data.bin_edges;
   const counts = data.bin_counts;
   if ((!Number.isInteger(rowCount) || rowCount <= 0) || data.method !== "equal_width_exact_v1" || !Array.isArray(edges) || !Array.isArray(counts) ||
-      counts.length === 0 || counts.length > 128 || edges.length !== counts.length + 1 ||
+      counts.length === 0 || edges.length !== counts.length + 1 ||
       data.score_count !== rowCount ||
       !edges.every((value, index) => typeof value === "number" && Number.isFinite(value) &&
         (index === 0 || value > edges[index - 1])) ||
@@ -41,7 +41,7 @@ export function thresholdCountBounds(histogram: { edges: number[]; counts: numbe
 export function modelTrainingHistogram(model: ModelRevision) {
   const count = model.training_score_summary.score_count;
   return model.creation_evidence_visible !== false && typeof count === "number"
-    ? verifiedScoreHistogram(model.training_score_summary, count) : null;
+    ? scoreHistogram(model.training_score_summary, count) : null;
 }
 
 /** 보존된 구간과 동일한 경계 규칙으로 현재 점수의 구간만 찾는다(마지막 구간의 상한 포함). */

@@ -1,5 +1,4 @@
 /** 동일 분석 결과의 선택 관측과 비교 기준을 데이터·점수·원본 문맥에서 조사한다. */
-import { useState } from "react";
 import { Pin, X } from "lucide-react";
 import { FeatureResultDetails } from "./FeatureResultDetails";
 import type { MLResourceKind } from "./PlatformNavigation";
@@ -13,7 +12,7 @@ import { SourceObservation } from "./SourceObservation";
 import { scoreText } from "./ScoreDistribution";
 
 type Observation = ScoringObservations["items"][number];
-export type RankedObservation = { observation: Observation; rank: number };
+export type RankedObservation = { observation: Observation; rank?: number };
 
 export function ObservationInvestigation({
   candidate, result, model, modelError, modelRetry, canRun, canCancel, onOpenResource,
@@ -26,9 +25,8 @@ export function ObservationInvestigation({
   canRun: boolean; canCancel: boolean;
   onOpenResource: (kind: MLResourceKind, id: string) => void;
   isDefaultObservation?: boolean;
-  onTryObservation?: (features: Record<string, number | null>, rowIndex: number, score: number) => string | null;
+  onTryObservation?: (rowIndex: number) => void;
 }) {
-  const [experimentError,setExperimentError]=useState("");
   const sameReference=comparison?.observation.row_index===candidate.row_index;
   const prior=comparison&&!sameReference?comparison.observation:undefined;
   const delta=prior?candidate.anomaly_score-prior.anomaly_score:null;
@@ -44,7 +42,7 @@ export function ObservationInvestigation({
       <div className="observation-score-primary"><span>이상 점수</span>
         <strong title={String(candidate.anomaly_score)}>{scoreText(candidate.anomaly_score)}</strong></div>
       {prior&&<div className="observation-score-compare">
-        <span>기준 · #{comparison!.rank.toLocaleString("ko-KR")}</span>
+        <span>{comparison?.rank === undefined ? "기준 관측" : "기준 · #" + comparison.rank.toLocaleString("ko-KR")}</span>
         <strong title={String(prior.anomaly_score)}>{scoreText(prior.anomaly_score)}</strong>
         <span>점수 차이</span><strong className={delta!>0?"positive":delta!<0?"negative":""}>{delta!>0?"+":delta!<0?"−":""}{scoreText(Math.abs(delta!))}</strong>
       </div>}
@@ -55,13 +53,12 @@ export function ObservationInvestigation({
       <span>결과 행 #{candidate.row_index.toLocaleString("ko-KR")}</span>
     </p>
     <div className="observation-actions">
-      {onTryObservation&&canRun&&<button type="button" className="secondary" onClick={()=>setExperimentError(onTryObservation(candidate.features,candidate.row_index,candidate.anomaly_score)??"")}>Playground →</button>}
-      <button type="button" className="ghost" aria-pressed={sameReference} disabled={scoreOrder===undefined} onClick={sameReference?onClearPin:onPin}>
+      {onTryObservation&&canRun&&<button type="button" className="secondary" onClick={()=>onTryObservation(candidate.row_index)}>Playground →</button>}
+      <button type="button" className="ghost" aria-pressed={sameReference} onClick={sameReference?onClearPin:onPin}>
         <Pin size={15} aria-hidden="true"/>{sameReference?"기준 관측 해제":prior?"비교 기준 변경":"비교 기준 지정"}
       </button>
       {prior&&<button type="button" className="ghost" onClick={onClearPin} aria-label="비교 해제"><X size={15} aria-hidden="true"/> 비교 해제</button>}
     </div>
-    {experimentError&&<p role="alert">{experimentError}</p>}
     <SourceObservation result={result} candidate={candidate} onOpenDataset={onOpenDataset}/>
     <section className="observation-features" aria-label="관측된 입력 특성">
       {missing>0&&<p className="hint">결측 입력 {missing}개</p>}

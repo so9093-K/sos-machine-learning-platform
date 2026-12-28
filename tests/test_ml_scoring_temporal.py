@@ -261,7 +261,9 @@ def test_unscoped_datetime_column_preserves_utc(scoring_env, tmp_path):
     request = spec()
     request["observation_time_column"] = "ts"
     path = tmp_path / "unscoped-datetime.parquet"
-    ml_scoring.run_dataset_scoring(store, dataset, request, path)
+    dataset["column_metadata"] = {"ts": {"description": "원본 기록 시각의 시간대 미기록"}}
+    result = ml_scoring.run_dataset_scoring(store, dataset, request, path)
+    assert result["score_summary"]["observation_time_description"] == dataset["column_metadata"]["ts"]["description"]
     assert datetime.fromisoformat(pl.read_parquet(path)["observed_at"][0]) == datetime(
         2026, 1, 1, tzinfo=timezone.utc,
     )

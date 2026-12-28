@@ -49,6 +49,7 @@ export function DataChart({ option, ariaLabel, onDataClick, selectedDataIndex }:
       textStyle: { color: text },
       categoryAxis: axis,
       valueAxis: axis,
+      timeAxis: axis,
       legend: { textStyle: { color: label } },
       tooltip: {
         backgroundColor: themeColor("--sos-panel"), borderColor: border,

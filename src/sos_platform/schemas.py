@@ -16,7 +16,6 @@ from pydantic import (
     field_validator,
     model_validator,
 )
-
 from typing_extensions import TypedDict
 
 from .analysis_topics import topic
@@ -596,6 +595,8 @@ class ScoreSummaryOut(TypedDict, total=False):
     score_scale: str
     histogram: ScoreHistogramOut
     training_data_reused: bool
+    observation_time_column: str
+    observation_time_description: str
 
 
 class ScoringResultOut(BaseModel):
@@ -719,6 +720,11 @@ class ModelRuntimeOut(TypedDict, total=False):
     model_format: str
     artifact_schema: str
     loading: str
+    python: str
+    numpy: str
+    scikit_learn: str
+    polars: str
+    skops: str
 
 
 class ModelRevisionBaseOut(BaseModel):
@@ -1205,8 +1211,8 @@ class PublicPartOut(BaseModel):
     id: str
     title: str
     description: str
-    role: Literal["train", "evaluation"] = Field(
-        description="train은 정상만 있는 학습·기준 Dataset, evaluation은 0/1 `label`과 원본 `attack`을 가진 평가 Dataset"
+    role: Literal["train", "evaluation", "observations", "analysis"] = Field(
+        description="Dataset 활용 목적. 레이블 여부와 정상 상태는 원본별 준비 규칙에 따름"
     )
 
 

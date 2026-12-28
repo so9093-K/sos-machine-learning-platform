@@ -1013,6 +1013,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ml/scoring/results/{result_id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 시간순 관측값 및 점수 탐색
+         * @description 시간 범위에서 실제 관측 또는 구간별 극값과 최고 점수 관측을 조회합니다.
+         */
+        get: operations["list_scoring_timeline_api_ml_scoring_results__result_id__timeline_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ml/tracking/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -1924,10 +1944,14 @@ export interface components {
         FeatureMetadata: {
             /** Description */
             description?: string | null;
+            /** Display Group */
+            display_group?: string | null;
             /** Label */
             label?: string | null;
             /** Unit */
             unit?: string | null;
+            /** Value Kind */
+            value_kind?: "binary" | null;
         };
         /** FeaturePreview */
         FeaturePreview: {
@@ -2865,9 +2889,19 @@ export interface components {
             loading?: string;
             /** Model Format */
             model_format?: string;
+            /** Numpy */
+            numpy?: string;
             output?: components["schemas"]["ModelOutputRecord"];
+            /** Polars */
+            polars?: string;
             /** Preprocessing Mode */
             preprocessing_mode?: string;
+            /** Python */
+            python?: string;
+            /** Scikit Learn */
+            scikit_learn?: string;
+            /** Skops */
+            skops?: string;
         } & {
             [key: string]: unknown;
         };
@@ -3122,10 +3156,10 @@ export interface components {
             id: string;
             /**
              * Role
-             * @description train은 정상만 있는 학습·기준 Dataset, evaluation은 0/1 `label`과 원본 `attack`을 가진 평가 Dataset
+             * @description Dataset 활용 목적. 레이블 여부와 정상 상태는 원본별 준비 규칙에 따름
              * @enum {string}
              */
-            role: "train" | "evaluation";
+            role: "train" | "evaluation" | "observations" | "analysis";
             /** Title */
             title: string;
         };
@@ -3304,6 +3338,10 @@ export interface components {
         /** ScoreSummaryOut */
         ScoreSummaryOut: {
             histogram?: components["schemas"]["ScoreHistogramOut"];
+            /** Observation Time Column */
+            observation_time_column?: string;
+            /** Observation Time Description */
+            observation_time_description?: string;
             /** Score Count */
             score_count?: number;
             /** Score Max */
@@ -3376,6 +3414,51 @@ export interface components {
             score_summary: components["schemas"]["ScoreSummaryOut"];
             /** Sha256 */
             sha256: string;
+        };
+        /** ScoringTimeItem */
+        ScoringTimeItem: {
+            /** Count */
+            count: number;
+            /** End */
+            end: string;
+            /** Feature Max */
+            feature_max?: number | null;
+            /** Feature Min */
+            feature_min?: number | null;
+            observation: components["schemas"]["ScoringObservationOut"];
+            /** Score Max */
+            score_max: number;
+            /** Score Min */
+            score_min: number;
+            /** Start */
+            start: string;
+        };
+        /** ScoringTimelineOut */
+        ScoringTimelineOut: {
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
+            /** End */
+            end?: string | null;
+            /** Feature */
+            feature: string | null;
+            /** Items */
+            items: components["schemas"]["ScoringTimeItem"][];
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "points" | "intervals" | "unavailable";
+            /** Range End */
+            range_end?: string | null;
+            /** Range Start */
+            range_start?: string | null;
+            /** Result Id */
+            result_id: string;
+            /** Start */
+            start?: string | null;
         };
         /** ServingApplicationOut */
         ServingApplicationOut: {
@@ -5764,6 +5847,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReusablePolicyPageOut"];
+                };
+            };
+            /** @description Structured API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemOut"];
+                };
+            };
+        };
+    };
+    list_scoring_timeline_api_ml_scoring_results__result_id__timeline_get: {
+        parameters: {
+            query?: {
+                start?: string | null;
+                end?: string | null;
+                feature?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                result_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScoringTimelineOut"];
                 };
             };
             /** @description Structured API error */

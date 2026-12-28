@@ -14,7 +14,7 @@ import { modelFeatureContext } from "./feature-presentation";
 import { useModelOffering } from "./ModelOffering";
 import { EvaluationSummary } from "./EvaluationSummary";
 import { policyConditionLabel, reviewedLabel, useModelNames } from "./analysis-history";
-import { useDatasetName, shortId, type OpenResource } from "./analysis-resource-ui";
+import { useDatasetName, type OpenResource } from "./analysis-resource-ui";
 
 function amount(n: unknown): string {
   return typeof n === "number" && Number.isFinite(n)
@@ -138,19 +138,20 @@ export function MLResourceDetail({ kind, id, onNavigateResult, onOpenResource, o
           canCancel={canCancel} onOpenResource={onOpenResource}
           onOpenDataset={datasetId=>onNavigateResult("preview",{datasetId})}
           onSetPolicy={alertFraction=>onNavigateResult("policies",{scoringId:r.id,alertFraction})}
-          onTryObservation={(_values, rowIndex, _score, scoringId, modelId) => {
-            onTryObservation(modelId, r.dataset_id, scoringId, rowIndex); return null;
-          }} />
+          onTryObservation={rowIndex=>onTryObservation(r.model_revision_id,r.dataset_id,r.id,rowIndex)} />
         <div className="ml-resource-actions">
           <button type="button" className="secondary" onClick={() => onScoring(r.model_revision_id)}>
             이 모델로 다른 입력 분석 →</button>
         </div>
         <details className="ml-resource-evidence">
-          <summary>모델 및 입력 정보</summary>
+          <summary>분석 정보</summary>
           <dl className="ml-resource-fields">
             <Field label="모델 버전"><ResourceLink label="모델 버전 상세" id={r.model_revision_id}
               onOpen={() => onOpenResource("model", r.model_revision_id)} /></Field>
             <Field label="데이터셋 ID · 버전">{r.dataset_id} · {r.dataset_version}</Field>
+            <Field label="분석 결과 ID">{r.id}</Field>
+            <Field label="최고 이상 점수">{amount(r.score_summary.score_max)}</Field>
+            <Field label="평균 이상 점수">{amount(r.score_summary.score_mean)}</Field>
             <Field label="입력 특성">{r.feature_names.join(", ")}</Field>
             <Field label="점수 방향">{scoreDirectionLabel(r.score_direction)}</Field>
             <Field label="정답 레이블">{r.label_column ?? "없음"}</Field>

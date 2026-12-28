@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ChevronDown, Pencil } from "lucide-react";
-import { featureLabel, formatFeaturePair, formatFeatureValue, type FeaturePresentationContext } from "./feature-presentation";
+import { featureLabel, formatFeaturePair, formatFeatureValue, isBinaryFeature, type FeaturePresentationContext } from "./feature-presentation";
 import { featureRangePosition, featureRangeRelation, referenceMedian, trainingFeatureRanges, type TrainingFeatureRange } from "./feature-reference";
 import { FeatureRangePosition, FeatureContributionBar, ObservationFeatureComparison, type FeatureValues } from "./ObservationFeatureComparison";
 import type { ShapContributionData } from "./explanation-contract";
@@ -135,9 +135,11 @@ export function PlaygroundFeatureProfile({model,presentation,values,interests,ac
   const names=interests.filter(name=>model.features.includes(name));
   const active=activeInterest&&names.includes(activeInterest)?activeInterest:names[0];
   const sampled=model.runtime.feature_training_profile?.method==="sampled_linear_quantiles_v1";
-  const canPlot=!!ranges&&names.length>=3;
+  const radarNames=names.filter(name=>!isBinaryFeature(name,presentation));
+  const binaryNames=names.filter(name=>isBinaryFeature(name,presentation));
+  const canPlot=!!ranges&&radarNames.length>=3;
   // 복잡한 다축 패턴의 기본 화면은 정확한 값 비교에 적합한 범위 보기다.
-  const activeView=canPlot?(view??(names.length>8?"ranges":"radar")):"ranges";
+  const activeView=canPlot?(view??(radarNames.length>8?"ranges":"radar")):"ranges";
   const current=active?values[active]:undefined, prior=active?comparisonValues?.[active]:undefined;
   const pair=active&&comparisonValues&&current!==undefined&&prior!==undefined?formatFeaturePair(active,prior,current,presentation):null;
   const contribution=attribution?.values.find(item=>item.feature===active);
@@ -147,7 +149,7 @@ export function PlaygroundFeatureProfile({model,presentation,values,interests,ac
       <button type="button" className="ghost" aria-pressed={activeView==="radar"} onClick={()=>setView("radar")}>레이더</button>
       <button type="button" className="ghost" aria-pressed={activeView==="ranges"} onClick={()=>setView("ranges")}>범위 비교</button>
     </div>}
-    {activeView==="radar"&&ranges?<Radar presentation={presentation} names={names} ranges={ranges} values={values} comparisonValues={comparisonValues}
+    {activeView==="radar"&&ranges?<Radar presentation={presentation} names={radarNames} ranges={ranges} values={values} comparisonValues={comparisonValues}
       currentLabel={currentLabel} comparisonLabel={comparisonLabel} sampled={sampled}
       active={active} onSelect={onInterestFocus}/>:
       <div className="feature-profile-range-list" role="group" aria-label="관심 특성 범위 비교">
@@ -161,11 +163,20 @@ export function PlaygroundFeatureProfile({model,presentation,values,interests,ac
               {comparisonValues&&<small>{valueText(name,comparisonValues[name])} → </small>}
               <strong>{valueText(name,values[name])}</strong></span>
           </button>
-          {ranges&&<FeatureRangePosition presentation={presentation} name={name} range={ranges[name]} reference={referenceMedian(model,name)}
+          {ranges&&!isBinaryFeature(name,presentation)&&<FeatureRangePosition presentation={presentation} name={name} range={ranges[name]} reference={referenceMedian(model,name)}
             current={values[name]} comparison={comparisonValues?.[name]} hasComparison={!!comparisonValues}
             comparisonLabel={comparisonLabel} showBounds={false} showQuantiles={false}/>}
         </div>)}
       </div>}
+    {activeView==="radar"&&binaryNames.length>0&&<div className="feature-profile-range-list" aria-label="상태 신호 비교">
+      <small className="muted">상태 신호</small>
+      {binaryNames.map(name=><div key={name} className="feature-profile-range-row" data-active={active===name||undefined}>
+        <button type="button" className="ghost" aria-pressed={active===name} onClick={()=>onInterestFocus(name)}>
+          <span>{featureLabel(name,presentation)}</span><span className="feature-profile-row-values">
+            {comparisonValues&&<small>{valueText(name,comparisonValues[name])} → </small>}<strong>{valueText(name,values[name])}</strong></span>
+        </button>
+      </div>)}
+    </div>}
     {active&&<div className="feature-profile-focus" aria-label="선택한 특성 상세">
       <div className="feature-profile-focus-heading"><strong title={active}>{featureLabel(active,presentation)}</strong>
         {onEdit&&<button type="button" className="ghost" aria-label={featureLabel(active,presentation)+" 입력 편집"} onClick={()=>onEdit(active)}>
@@ -173,11 +184,11 @@ export function PlaygroundFeatureProfile({model,presentation,values,interests,ac
       <div className="feature-profile-focus-values">
         <div><span>{currentLabel}</span><strong title={String(current??"")}>{pair?pair[1]:valueText(active,current)}</strong></div>
         {comparisonValues&&<div><span>{comparisonLabel}</span><strong title={String(prior??"")}>{pair?pair[0]:valueText(active,prior)}</strong></div>}
-        {ranges&&finite(current)&&<div className="feature-profile-relation"><span>학습 범위{sampled?" · 표본":""}</span><strong>{featureRangeRelation(ranges[active],current)}</strong></div>}
+        {ranges&&!isBinaryFeature(active,presentation)&&finite(current)&&<div className="feature-profile-relation"><span>학습 범위{sampled?" · 표본":""}</span><strong>{featureRangeRelation(ranges[active],current)}</strong></div>}
       </div>
-      <FeatureRangePosition presentation={presentation} name={active} range={ranges?.[active]} reference={referenceMedian(model,active)}
+      {!isBinaryFeature(active,presentation)&&<FeatureRangePosition presentation={presentation} name={active} range={ranges?.[active]} reference={referenceMedian(model,active)}
         current={current} comparison={prior} hasComparison={!!comparisonValues} comparisonLabel={comparisonLabel}
-        showBounds={false}/>
+        showBounds={false}/>}
       {contribution&&<FeatureContributionBar presentation={presentation} item={contribution} maximum={maximum}/>}
     </div>}
     <button type="button" className="ghost feature-profile-detail-toggle" aria-expanded={details} onClick={()=>setDetails(value=>!value)}>

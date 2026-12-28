@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode, type Dispatch, type SetStateAction } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { ArrowRight, Braces, ChevronDown, Pin, Plus, RotateCcw, Search, X, PencilLine } from "lucide-react";
-import { featureLabel, featureUnit, formatFeatureValue, groupFeatures, type FeaturePresentationContext } from "./feature-presentation";
+import { featureLabel, featureUnit, formatFeatureValue, groupFeatures, isBinaryFeature, type FeaturePresentationContext } from "./feature-presentation";
 import { trainingFeatureRanges } from "./feature-reference";
 import { FeatureReferenceControl } from "./FeatureControl";
 import { WorkbenchSelect } from "./WorkbenchSelect";
@@ -125,11 +125,17 @@ export function PlaygroundInput({ model, presentation, fields, baseline, changed
   function editor(name:string, location:"interest"|"all", expanded:boolean) {
     const value=fields[name] ?? "";
     const id=controlId(name,location);
+    const binary=isBinaryFeature(name,presentation);
     const restore=()=>onChange(name,baseline[name]??"");
     const toggleMissing=()=>onChange(name,value==="null" ? (baseline[name]!=="null" ? baseline[name] || reference?.[name] || "" : reference?.[name] || "") : "null");
     return <>
       <div className="pg-inline-value">
         {value==="null" ? <button type="button" id={id+"-missing"} className="secondary pg-inline-missing" onClick={toggleMissing} aria-label={featureLabel(name,presentation)+" 결측값 해제"}>결측값 <PencilLine size={13} aria-hidden="true"/></button>
+          : binary ? <div id={id} tabIndex={-1} className="pg-binary-input" role="group" aria-label={featureLabel(name,presentation)+" 상태 선택"}>
+              {["0","1"].map(state=><button type="button" key={state} className="secondary"
+                aria-pressed={value.trim()!==""&&Number(value)===Number(state)} onClick={()=>onChange(name,state)}>{state}</button>)}
+              {value.trim()!==""&&![0,1].includes(Number(value))&&<span title={value} className="muted">{value}</span>}
+            </div>
           : <PlaygroundNumericInput key={name+":"+selectionKey+":"+model.id} presentation={presentation} id={id} name={name} value={value} invalid={invalid.includes(name)} onChange={raw=>onChange(name,raw)}/>}
       </div>
       {expanded && <div className="pg-inline-detail">
@@ -144,8 +150,9 @@ export function PlaygroundInput({ model, presentation, fields, baseline, changed
             if(next)select(next);
           }}>다음 입력 <ArrowRight size={13} aria-hidden="true"/></button>}
         </div>
-        {(ranges?.[name] || reference?.[name]!==undefined) && <FeatureReferenceControl presentation={presentation} name={name} value={value} dtype={dtype(name)}
+        {!binary&&(ranges?.[name] || reference?.[name]!==undefined) && <FeatureReferenceControl presentation={presentation} name={name} value={value} dtype={dtype(name)}
           range={ranges?.[name]} reference={reference?.[name]} showIdentity={false} onChange={raw=>onChange(name,raw)}/>}
+        {binary&&presentation?.[name]?.description&&<small className="muted">{presentation[name].description}</small>}
         {invalid.includes(name) && <small className="pg-input-invalid">입력값 또는 자료형 확인</small>}
       </div>}
     </>;

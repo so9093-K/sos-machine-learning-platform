@@ -1,7 +1,7 @@
 """생산자가 명시한 입력 특성의 의미와 원본 단위. Topic이나 컬럼 이름으로 추정하지 않는다."""
 
 import json
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, Literal
 
 if TYPE_CHECKING:
     from .schemas import Transform
@@ -20,6 +20,8 @@ class FeatureMetadata(BaseModel):
     label: Label | None = None
     unit: Unit | None = None
     description: Description | None = None
+    display_group: Label | None = None
+    value_kind: Literal["binary"] | None = None
 
 
 FeatureMetadataMap = dict[str, FeatureMetadata]

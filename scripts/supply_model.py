@@ -304,7 +304,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="이상 탐지 주제 모델 공급(SOS 학습 또는 MLflow 버전 연결)·재개")
     parser.add_argument("--topic", help="학습·MLflow 연결 모델의 분석 주제 ID")
     parser.add_argument("--feature", dest="features", action="append", help="Dataset 학습 입력 특성 (반복 지정, 생략하면 주제의 기본 예시)")
-    parser.add_argument("--feature-metadata", type=Path, help="입력 키별 label·unit·description JSON 또는 준비 manifest 파일")
+    parser.add_argument("--feature-metadata", type=Path, help="입력 키별 의미·표시 정의 JSON 또는 준비 manifest 파일")
     parser.add_argument("--state-file", type=Path, required=True,
                         help="Dataset·학습 키·Job·Model ID를 보관할 공급 상태 JSON")
     source = parser.add_mutually_exclusive_group()
@@ -328,10 +328,13 @@ def main() -> None:
             args.feature_metadata = json.loads(args.feature_metadata.read_text(encoding="utf-8"))
             if not isinstance(args.feature_metadata, dict):
                 raise ValueError("객체 형식 필요")
-            if ("source" in args.feature_metadata and "parts" in args.feature_metadata
-                    and isinstance(args.feature_metadata.get("features"), list)
-                    and isinstance(args.feature_metadata.get("feature_metadata"), dict)):
-                args.feature_metadata = args.feature_metadata["feature_metadata"]
+            if "source" in args.feature_metadata and "parts" in args.feature_metadata:
+                example = args.feature_metadata.get("production_example")
+                # 이전에 생성한 데이터 준비 manifest도 사용자가 이미 보유할 수 있다.
+                metadata = example.get("feature_metadata") if isinstance(example, dict) else args.feature_metadata.get("feature_metadata")
+                if not isinstance(metadata, dict):
+                    raise ValueError("준비 manifest에 모델 입력 예시가 없습니다.")
+                args.feature_metadata = metadata
         except (OSError, ValueError) as exc:
             parser.error(f"입력 정의 JSON 파일을 읽을 수 없습니다: {exc}")
     if args.title is not None:

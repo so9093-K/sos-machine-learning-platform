@@ -26,7 +26,10 @@ export function formatDtype(dtype: string): string {
 export function formatObservedAt(value: string): string {
   const time = Date.parse(value);
   if (Number.isNaN(time)) return value;
-  return new Date(time).toISOString().replace("T", " ").replace(/(\.000)?Z$/, " UTC");
+  // Date는 밀리초만 보존한다. 원본의 더 정밀한 소수 초는 시간대 변환 후에도 같다.
+  const fraction=value.match(/\.(\d+)(?:Z|[+-]\d{2}:?\d{2})$/)?.[1]?.replace(/0+$/,"") ?? "";
+  const iso=new Date(time).toISOString();
+  return iso.slice(0,19).replace("T"," ")+(fraction?"."+fraction:"")+" UTC";
 }
 
 const roleLabels: Record<string, string> = {

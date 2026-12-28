@@ -548,14 +548,6 @@ button.scoring-observation-choice { display:flex; gap:10px; justify-content:spac
   .scoring-observation-choice { scroll-margin-block:16px; }
 }
 /* 독립 Scoring 결과: 데이터·모델 근거와 선택한 관측치의 실제 활동을 우선 표시한다. */
-.scoring-result-provenance { min-width:0; border-top:1px solid var(--sos-border); padding:12px 0 0; }
-.scoring-result-provenance > summary { width:fit-content; }
-.scoring-result-provenance[open] > summary { margin-bottom:12px; }
-.scoring-provenance-identifiers { display:grid; gap:10px; margin:12px 0 0; min-width:0; font-size:12px; }
-.scoring-provenance-identifiers > div { min-width:0; }
-.scoring-provenance-identifiers dt { color:var(--sos-muted); font-size:11px; }
-.scoring-provenance-identifiers dd { margin:4px 0 0; overflow-wrap:anywhere;
-  font-variant-numeric:tabular-nums; }
 .observation-features { display:grid; grid-template-columns:minmax(0,1fr); gap:13px;
   padding:14px 0; border-top:1px solid var(--sos-border); }
 .observation-features > .hint { margin:0; }

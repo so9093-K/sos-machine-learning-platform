@@ -98,8 +98,7 @@ export function PublicDataImport({ topicId, onImported }: {
       return <section key={source.id} className="public-source" aria-label={source.title}>
         <strong>{source.title}</strong>
         <p className="hint">{source.summary}</p>
-        <p className="hint">원본 {mebibytes(source.size_bytes)}MB · 받은 원본은 검증한 SHA-256과 같을 때만 쓰며,
-          최초 등록 시 원본 다운로드가 진행되며 데이터 출처도 함께 기록됩니다.</p>
+        <p className="hint">원본 {mebibytes(source.size_bytes)}MB · 최초 등록 시 원본을 가져오고 출처를 기록합니다.</p>
         <details className="input-fix-more">
           <summary>이용 조건·인용 (버전 {source.terms_version})</summary>
           <p>{source.terms}</p>
@@ -120,7 +119,7 @@ export function PublicDataImport({ topicId, onImported }: {
           return <li key={part.id}>
             <div>
               <strong>{part.title}</strong>
-              <span className="chip">{part.role === "train" ? "학습·정상 기준" : "평가 · 정답 레이블"}</span>
+              <span className="chip">{{train:"학습 기준", evaluation:"평가", observations:"데이터 탐색", analysis:"데이터 분석"}[part.role]}</span>
               <p className="hint">{part.description}</p>
               {job && <p className="hint" role="status">{job.status === "Succeeded"
                 ? `가져옴 · ${importSummary(job.result as Record<string, unknown>)}`
