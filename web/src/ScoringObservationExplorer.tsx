@@ -9,6 +9,7 @@ import { EvidenceFacts } from "./EvidenceFacts";
 import { featureLabel, formatFeatureValue, modelFeatureContext } from "./feature-presentation";
 import { formatObservedAt } from "./display-format";
 import { ObservationInvestigation, type RankedObservation } from "./ObservationInvestigation";
+import { ScoringTimeline } from "./ScoringTimeline";
 import { useModelRevision } from "./ModelInputPreparation";
 import { rankScopeCount, ScoringRankScope, type RankScope } from "./ScoringRankScope";
 import type { MLResourceKind } from "./PlatformNavigation";
@@ -61,6 +62,9 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
 }) {
   const [loaded, setLoaded] = useState<ScoringObservations | null>(null);
   const [selectedRow, setSelectedRow] = useState<number | null>(null);
+  const [hasTime, setHasTime] = useState(false);
+  const [timelineOpened,setTimelineOpened] = useState(false);
+  const [timelineObservation, setTimelineObservation] = useState<ScoringObservations["items"][number] | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [selectedBin, setSelectedBin] = useState<number | undefined>();
@@ -83,8 +87,8 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
   const partitionLabel = scope?.partition === "test" ? "평가 시간 구간"
     : scope?.partition === "calibration" ? "판정 기준 산정 시간 구간"
     : scope?.partition === "train" ? "학습 시간 구간" : null;
-  const selected = loaded?.items.find(item => item.row_index === selectedRow) ??
-    (selectedRow === null ? loaded?.items[0] : undefined);
+  const selected = timelineObservation ?? (loaded?.items.find(item => item.row_index === selectedRow) ??
+    (selectedRow === null ? loaded?.items[0] : undefined));
   const userSelected = selectedRow !== null && selected?.row_index === selectedRow;
   const selectedScore = finiteNumber(selected?.anomaly_score);
   const histogram = verifiedScoreHistogram(summary, result.row_count);
@@ -95,8 +99,8 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
   const availableCount = Math.max(0, Math.min(binCount, rankCount - firstRank));
   const fractionLabel=(availableCount/result.row_count*100).toLocaleString("ko-KR",{maximumSignificantDigits:3});
   const scopePercent=availableCount<result.row_count&&fractionLabel==="100"?"<100%":fractionLabel+"%";
-  const scoreOrder = selected && loaded
-    ? firstRank + loaded.items.findIndex(item => item.row_index === selected.row_index) + 1 : undefined;
+  const selectedRankIndex = selected && loaded ? loaded.items.findIndex(item=>item.row_index === selected.row_index) : -1;
+  const scoreOrder = selectedRankIndex >= 0 ? firstRank + selectedRankIndex + 1 : undefined;
 
   // 상세 분석에 넓은 공간이 필요할 때 사용자가 목록을 접는다. 자동으로 숨기지 않는다.
   const [listCollapsed, setListCollapsed] = useState(false);
@@ -108,17 +112,18 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
   const previousItem = selectedIndex > 0 ? loadedItems[selectedIndex - 1] : null;
   const nextItem = selectedIndex >= 0 ? loadedItems[selectedIndex + 1] ?? null : null;
 
+  useEffect(()=>{setHasTime(false);setTimelineOpened(false);},[result.id]);
   useEffect(() => {
     pageRequest.current += 1; pendingMore.current=null; setLoadingMore(false);
     let active = true;
-    setLoaded(null); setSelectedRow(null); setLoading(availableCount > 0); setError("");
+    setLoaded(null); setSelectedRow(null); setTimelineObservation(null); setLoading(availableCount > 0); setError("");
     if (!availableCount) return;
     void request<ScoringObservations>(
       "/api/ml/scoring/results/" + encodeURIComponent(result.id) + "/observations?limit=" + Math.min(rowLimit, availableCount) + "&start_rank=" + firstRank,
     ).then(page => {
       if (!active) return;
       if (page.result_id !== result.id) throw new Error("조회 결과 버전이 일치하지 않습니다.");
-      setLoaded(page);
+      setLoaded(page); if (page.items.some(item=>item.observed_at)) setHasTime(true);
     }).catch(cause => { if (active) setError(formatError(cause)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -140,11 +145,12 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
 
   function chooseObservation(rowIndex: number) {
     // 기본 미리보기와 같은 행도 직접 선택하면 상세로 이동한다.
-    setSelectedRow(rowIndex);
+    setTimelineObservation(null); setSelectedRow(rowIndex);
     showDetail();
   }
 
   function returnToList() {
+    if(timelineObservation && selectedRankIndex < 0) {setTimelineObservation(null); setSelectedRow(null);}
     setListCollapsed(false);
     window.requestAnimationFrame(() => {
       const row = selectedButton.current;
@@ -218,14 +224,20 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
         </div>
       </> : <p className="hint">점수 분포 미집계 · 순위별 탐색 가능</p>}
     </section>
+    {hasTime && <details key={result.id} className="scoring-timeline-disclosure" onToggle={event=>{if(event.currentTarget.open)setTimelineOpened(true);}}>
+      <summary>시간순 탐색</summary>
+      {timelineOpened && <ScoringTimeline key={result.id} result={result} presentation={presentation}
+        selectedRow={selected?.row_index} selectedTime={selected?.observed_at}
+        onSelectObservation={observation=>{setTimelineObservation(observation);setSelectedRow(observation.row_index);setListCollapsed(false);showDetail();}}/>}
+    </details>}
     <div className={"scoring-observation-workspace" + (listCollapsed ? " list-collapsed" : "")}>
       {listCollapsed && selected && <div className="scoring-observation-compact-nav" role="group"
         aria-label="관측값 이동">
-        <span>{observationSelectionLabel(userSelected)} · 점수 순위 {scoreOrder?.toLocaleString("ko-KR")}
+        <span>{observationSelectionLabel(userSelected)} · {scoreOrder !== undefined ? "점수 순위 " + scoreOrder.toLocaleString("ko-KR") : "시간순 관측값"}
           {" "}/ 전체 {result.row_count.toLocaleString("ko-KR")}건 · 점수 {readable(selected.anomaly_score)}</span>
         <button type="button" className="secondary" disabled={!previousItem}
           onClick={() => previousItem && chooseObservation(previousItem.row_index)}>← 이전 관측값</button>
-        <button type="button" className="secondary" disabled={loadingMore||(!nextItem&&!canLoadMore)}
+        <button type="button" className="secondary" disabled={selectedIndex < 0 || loadingMore||(!nextItem&&!canLoadMore)}
           onClick={() => nextItem?chooseObservation(nextItem.row_index):void more(true)}>다음 관측값 →</button>
         {error&&<span role="alert">{error}</span>}
         <button type="button" className="ghost" onClick={returnToList}><ArrowLeft size={15} aria-hidden="true" /> 목록 복귀</button>
@@ -298,7 +310,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
               model={modelState.model?.id===result.model_revision_id?modelState.model:null}
               modelError={modelState.error||(modelState.model&&modelState.model.id!==result.model_revision_id?"모델 판본 불일치":"")}
               modelRetry={modelState.retry} comparison={comparison}
-              onPin={()=>scoreOrder!==undefined&&setComparison({observation:selected,rank:scoreOrder})}
+              onPin={()=>setComparison({observation:selected,rank:scoreOrder})}
               onClearPin={()=>setComparison(null)}
               isDefaultObservation={!userSelected}
               canRun={canRun} canCancel={canCancel} onOpenResource={onOpenResource}

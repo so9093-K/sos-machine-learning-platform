@@ -39,17 +39,17 @@ from sos_platform.ml_if_config import (
     IF_MAX_RANDOM_STATE,
     IsolationForestConfig,
 )
-from sos_platform.ml_input import NUMERIC
 from sos_platform.ml_if_training import fit_if_training
+from sos_platform.ml_input import NUMERIC
 from sos_platform.ml_isolation_forest import TrainedIsolationForest
-from sos_platform.ml_numeric_matrix import feature_matrix
 from sos_platform.ml_model_package import ESTIMATOR_FILE, MANIFEST_FILE, package_isolation_forest
+from sos_platform.ml_numeric_matrix import feature_matrix
 from sos_platform.ml_outputs import ANOMALY_SCORE_V1
 from sos_platform.ml_staged_matrix import write_feature_matrix
 from sos_platform.ml_temporal_split import select_temporal_partition, utc_observation_time
+from sos_platform.mlflow_client import MLflowClient
 from sos_platform.mlflow_config import MLflowSettings
 from sos_platform.mlflow_errors import MLflowDeliveryError
-from sos_platform.mlflow_client import MLflowClient
 from sos_platform.production_presets import default_production
 from sos_platform.score_files import ScoreWriter, quantile_threshold_file, summarize_scores
 
@@ -59,13 +59,15 @@ TIMESTAMP = "ts"
 class ProductionConfig(Config):
     topic: str = Field(description="생산할 모델의 SOS 분석 주제 ID")
     features: list[str] | None = Field(default=None, description="모델 입력 특성. 생략하면 주제의 기본 생산 예시")
-    feature_metadata: dict[str, dict[str, str]] | None = Field(default=None, description="생산 입력의 명시적 label·unit·description")
+    feature_metadata: dict[str, dict[str, str]] | None = Field(default=None, description="생산 입력의 명시적 의미·단위·표시 정의")
     data_path: str = Field(description="CSV·Parquet 경로. ts(UTC 오프셋 포함)와 선택한 입력 특성이 필요하다.")
     registered_model: str | None = Field(
         default=None, description="등록할 MLflow 모델 이름. 생략하면 <주제>-if(예: activity-anomaly-if)",
     )
     train_fraction: float = Field(default=0.6, gt=0, lt=1, description="시간순 Train 구간 비율")
     calibration_fraction: float = Field(default=0.2, gt=0, lt=1, description="Train 다음 Calibration 구간 비율")
+    train_end: str | None = Field(default=None, description="명시적 학습 종료 경계(UTC 오프셋 포함). calibration_end와 함께 사용")
+    calibration_end: str | None = Field(default=None, description="명시적 기준 설정 종료 경계(UTC 오프셋 포함)")
     alert_fraction: float = Field(default=0.005, gt=0, lt=1, description="Calibration 점수로 정하는 판정 비율")
     n_estimators: int = Field(default=DEFAULT_IF_CONFIG.n_estimators, ge=1, le=IF_MAX_ESTIMATORS)
     random_state: int = Field(default=DEFAULT_IF_CONFIG.random_state, ge=0, le=IF_MAX_RANDOM_STATE)
@@ -149,7 +151,10 @@ def train_and_evaluate(context: OpExecutionContext, config: ProductionConfig) ->
     디스크 Memmap에 기록하며, Calibration·Test 점수는 배치로 계산해 파일에서 임계값·평가를 구한다.
     모델 적합(fit)이 요구하는 메모리만 알고리즘의 실행 조건으로 남는다.
     """
-    if config.train_fraction + config.calibration_fraction >= 1:
+    if (config.train_end is None) != (config.calibration_end is None):
+        raise Failure("시간 경계는 train_end와 calibration_end를 함께 지정하세요.")
+    explicit = config.train_end is not None
+    if not explicit and config.train_fraction + config.calibration_fraction >= 1:
         raise Failure("train_fraction + calibration_fraction은 1보다 작아야 합니다.")
     production = _production_topic(config.topic)
     if config.features is None:
@@ -182,27 +187,37 @@ def train_and_evaluate(context: OpExecutionContext, config: ProductionConfig) ->
         source.select(TIMESTAMP, *features).sink_parquet(staged_path)
         staged = pl.scan_parquet(staged_path)
         events_path = stage / "events.parquet"
-        staged.select(
-            utc_observation_time(staged, TIMESTAMP).dt.epoch("ms").alias("event_ms")
-        ).sink_parquet(events_path)
-        count, invalid = pl.scan_parquet(events_path).select(
-            pl.len(), pl.col("event_ms").null_count(),
-        ).collect(engine="streaming").row(0)
-        if invalid or count < 3:
-            raise Failure("ts의 UTC 오프셋·유효값·행 수를 확인하세요.")
-        train_ms, calibration_ms = order_statistics(
-            events_path, "event_ms",
-            [_nearest_rank(count, config.train_fraction),
-             _nearest_rank(count, config.train_fraction + config.calibration_fraction)],
-            budget,
-        )
-        # 경계 시각의 행은 앞 구간에 둔다(경계는 다음 구간의 시작 시각).
-        bounds = {
-            "timestamp_column": TIMESTAMP,
-            "train_end": datetime.fromtimestamp(train_ms / 1000, tz=UTC) + timedelta(milliseconds=1),
-            "calibration_end": datetime.fromtimestamp(calibration_ms / 1000, tz=UTC)
-            + timedelta(milliseconds=1),
-        }
+        if explicit:
+            try:
+                bounds = {
+                    "timestamp_column": TIMESTAMP,
+                    "train_end": datetime.fromisoformat(config.train_end),
+                    "calibration_end": datetime.fromisoformat(config.calibration_end),
+                }
+            except ValueError as exc:
+                raise Failure("시간 경계를 ISO 8601 시각으로 지정하세요.") from exc
+        else:
+            staged.select(
+                utc_observation_time(staged, TIMESTAMP).dt.epoch("ms").alias("event_ms")
+            ).sink_parquet(events_path)
+            count, invalid = pl.scan_parquet(events_path).select(
+                pl.len(), pl.col("event_ms").null_count(),
+            ).collect(engine="streaming").row(0)
+            if invalid or count < 3:
+                raise Failure("ts의 UTC 오프셋·유효값·행 수를 확인하세요.")
+            train_ms, calibration_ms = order_statistics(
+                events_path, "event_ms",
+                [_nearest_rank(count, config.train_fraction),
+                 _nearest_rank(count, config.train_fraction + config.calibration_fraction)],
+                budget,
+            )
+            # 경계 시각의 행은 앞 구간에 둔다(경계는 다음 구간의 시작 시각).
+            bounds = {
+                "timestamp_column": TIMESTAMP,
+                "train_end": datetime.fromtimestamp(train_ms / 1000, tz=UTC) + timedelta(milliseconds=1),
+                "calibration_end": datetime.fromtimestamp(calibration_ms / 1000, tz=UTC)
+                + timedelta(milliseconds=1),
+            }
         try:
             train_scan, split = select_temporal_partition(staged, partition="train", **bounds)
             calibration_scan, _ = select_temporal_partition(staged, partition="calibration", **bounds)
@@ -261,8 +276,9 @@ def train_and_evaluate(context: OpExecutionContext, config: ProductionConfig) ->
         "files": files,
         "params": {
             "n_estimators": config.n_estimators, "random_state": config.random_state,
-            "train_fraction": config.train_fraction,
-            "calibration_fraction": config.calibration_fraction,
+            **({"train_end": split["train_end"], "calibration_end": split["calibration_end"]}
+               if explicit else {"train_fraction": config.train_fraction,
+                                 "calibration_fraction": config.calibration_fraction}),
             "alert_fraction": config.alert_fraction,
         },
         "metrics": {

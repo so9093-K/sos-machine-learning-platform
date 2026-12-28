@@ -6,7 +6,7 @@ import { playgroundSummaryNames } from "./playground-presentation";
 import { WorkbenchSelect } from "./WorkbenchSelect";
 import { formatError, request } from "./api";
 import { observationInputForPlayground, scoringReferenceFor, type ObservationExperiment } from "./playground-input-contract";
-import { formatRecordedAt } from "./display-format";
+import { formatObservedAt, formatRecordedAt } from "./display-format";
 import type { DatasetModelPreview } from "./types";
 import { checkModelDatasetInput, ModelDatasetCompatibility } from "./ModelDatasetCompatibility";
 import { schemaColumns } from "./ModelInputPreparation";
@@ -198,12 +198,13 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
               onClick={() => {
                 if (!scoreState.result || !prepared.fields || !Number.isFinite(row.anomaly_score)) return;
                 onSelectInput({ id: scoreId + ":" + row.row_index, modelRevisionId: model.id,
-                  scoringResultId: scoreId, scoreReference: scoringReferenceFor(scoreState.result),
+                  scoringResultId: scoreId, observedAt: row.observed_at, scoreReference: scoringReferenceFor(scoreState.result),
                   datasetId: scoreState.result.dataset_id, rowIndex: row.row_index,
                   sourceName: datasets.find(item => item.id === scoreState.result!.dataset_id)?.name,
                   originalScore: row.anomaly_score, fields: prepared.fields });
               }}>
-              <span><strong>결과 행 #{row.row_index}</strong><small>{rowSummary(model, row.features,presentation)}</small>
+              <span><strong>{row.observed_at ? formatObservedAt(row.observed_at) : "결과 행 #" + row.row_index}</strong>
+              {row.observed_at && <small>결과 행 #{row.row_index}</small>}<small>{rowSummary(model, row.features,presentation)}</small>
               {!prepared.fields && <small>입력 자료형 확인 필요</small>}</span>
               <strong>{row.anomaly_score.toFixed(4)}</strong><span aria-hidden="true">→</span>
             </button>;

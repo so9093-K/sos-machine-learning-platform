@@ -32,6 +32,7 @@ export type ModelOfferingState = components["schemas"]["ModelOfferingStateOut"];
 export type PublishedEvaluation = components["schemas"]["PublishedEvaluationOut"];
 
 export type ScoringObservations = components["schemas"]["ScoringObservationsOut"];
+export type ScoringTimeline = components["schemas"]["ScoringTimelineOut"];
 export type ScoringResult = components["schemas"]["ScoringResultOut"];
 
 export type DecisionPolicyRevision = components["schemas"]["DecisionPolicyRevisionOut"];

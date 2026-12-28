@@ -1,0 +1,122 @@
+"""시간 탐색은 실제 관측을 유지하며 넓은 구간에서 극값을 보존한다."""
+from contextlib import contextmanager
+from datetime import UTC, datetime
+
+import duckdb
+import pytest
+from fastapi import HTTPException
+
+from sos_platform import scoring_timeline
+
+
+def test_timeline_returns_chronological_rows_and_interval_extrema(monkeypatch):
+    @contextmanager
+    def source(_store, _file):
+        with duckdb.connect() as db:
+            db.execute("""
+                CREATE TABLE source AS SELECT row_index, CAST(anomaly_score AS DOUBLE) AS anomaly_score, observed_at, features FROM (
+                    VALUES (0, .91, '2026-01-01T00:00:03Z', {'pressure': 1.0}),
+                           (1, .72, '2026-01-01T00:00:01Z', {'pressure': 8.0}),
+                           (2, .43, '2026-01-01T00:00:02Z', {'pressure': 3.0}),
+                           (3, .81, '2026-01-01T00:00:10Z', {'pressure': NULL}),
+                           (4, .91, '2026-01-01T00:00:04Z', {'pressure': 7.0})
+                ) AS t(row_index, anomaly_score, observed_at, features)
+            """)
+            yield db
+    monkeypatch.setattr(scoring_timeline, "source_connection", source)
+    result = {"id": "r", "row_count": 5, "feature_names": ["pressure"],
+              "location": "saved", "sha256": "0" * 64}
+
+    def timeline(**kwargs):
+        return scoring_timeline.scoring_timeline(None, result, **{
+            "start": None, "end": None, "feature": "pressure", "limit": 2, **kwargs,
+        })
+
+    grouped = timeline()
+    assert grouped["mode"] == "intervals"
+    assert grouped["count"] == 5
+    first, last = grouped["items"]
+    assert first["count"] == 4
+    assert first["score_min"] == pytest.approx(.43)
+    assert first["score_max"] == pytest.approx(.91)
+    assert first["observation"]["row_index"] == 0
+    assert (first["feature_min"], first["feature_max"]) == (1.0, 8.0)
+    assert last["feature_min"] is None and last["observation"]["row_index"] == 3
+
+    exact = timeline(start=datetime(2026, 1, 1, 0, 0, 1, tzinfo=UTC),
+                     end=datetime(2026, 1, 1, 0, 0, 4, tzinfo=UTC), limit=8)
+    assert exact["mode"] == "points"
+    assert exact["count"] == 4
+    assert [item["observation"]["row_index"] for item in exact["items"]] == [1, 2, 0, 4]
+    assert [item["feature_min"] for item in exact["items"]] == [8.0, 3.0, 1.0, 7.0]
+    with pytest.raises(HTTPException):
+        timeline(feature="not-a-model-input")
+    with pytest.raises(HTTPException):
+        timeline(start=datetime(2026, 1, 1))
+
+
+def test_timeline_without_recorded_observation_time_is_unavailable(monkeypatch):
+    @contextmanager
+    def source(_store, _file):
+        with duckdb.connect() as db:
+            db.execute("CREATE TABLE source AS SELECT 0 AS row_index, .5 AS anomaly_score")
+            yield db
+    monkeypatch.setattr(scoring_timeline, "source_connection", source)
+    result = {"id": "r", "feature_names": [], "location": "saved", "sha256": "0" * 64}
+    response = scoring_timeline.scoring_timeline(None, result, start=None, end=None, feature=None, limit=2)
+    assert response["mode"] == "unavailable"
+    assert response["items"] == []
+
+
+def test_timeline_api_reads_saved_parquet_only_for_owner(tmp_path, monkeypatch):
+    from contextlib import nullcontext
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from sos_platform import discovery, scoring_observations
+    from sos_platform.security import CURRENT_ACTOR_DEP, Actor, resource_allowed
+
+    path = tmp_path / "scores.parquet"
+    pq.write_table(pa.Table.from_pylist([
+        {"row_index": 0, "anomaly_score": 0.8, "features": {"pressure": 7.0},
+         "observation_id": "obs-0", "observed_at": "2026-01-01T00:00:00+00:00"},
+        {"row_index": 1, "anomaly_score": 0.4, "features": {"pressure": 4.0},
+         "observation_id": "obs-1", "observed_at": "2026-01-01T00:01:00+00:00"},
+    ]), path)
+    opened = []
+
+    @contextmanager
+    def cached(_store, _dataset):
+        opened.append(path)
+        yield path
+
+    monkeypatch.setattr(discovery, "cached_dataset_file", cached)
+    monkeypatch.setattr(discovery, "reserve_execution_memory", lambda *_: nullcontext())
+    monkeypatch.setattr(discovery, "discovery_slot", lambda *_: nullcontext())
+    result = {"id": "r", "owner_actor": "alice", "row_count": 2, "feature_names": ["pressure"],
+              "location": "saved", "sha256": "0" * 64}
+    store = SimpleNamespace(home=Path(tmp_path), get_scoring_result=lambda rid: result if rid == "r" else None)
+    app = FastAPI()
+    app.include_router(scoring_observations.scoring_observations_router(
+        store, SimpleNamespace(check_ownership=lambda actor, owner, _kind, _id: resource_allowed(actor, owner)),
+    ))
+    actor = Actor("bob", "human", frozenset({"viewer"}))
+    app.dependency_overrides[CURRENT_ACTOR_DEP.dependency] = lambda: actor
+    with TestClient(app) as client:
+        url = "/api/ml/scoring/results/r/timeline"
+        assert client.get(url).status_code == 404
+        assert not opened
+        actor = Actor("alice", "human", frozenset({"viewer"}))
+        response = client.get(url, params={"feature": "pressure"})
+        assert response.status_code == 200, response.text
+        payload = response.json()
+        assert payload["mode"] == "points"
+        assert payload["count"] == 2
+        assert payload["items"][0]["observation"]["observation_id"] == "obs-0"
+        assert payload["items"][1]["feature_min"] == 4.0
+        assert opened == [path]

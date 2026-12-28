@@ -11,6 +11,12 @@ _TOPICS = (
         "task_type": "anomaly_detection",
     },
     {
+        "id": "equipment_anomaly",
+        "name": "설비 이상 탐지",
+        "learning_type": "unsupervised",
+        "task_type": "anomaly_detection",
+    },
+    {
         "id": "network_flow_anomaly",
         "name": "네트워크 흐름 이상 탐지",
         "learning_type": "unsupervised",

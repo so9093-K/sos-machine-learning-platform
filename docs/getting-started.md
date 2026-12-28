@@ -138,6 +138,19 @@ SOS 화면에서는 같은 준비를 **데이터 → 데이터 추가·연결 �
 
 다른 생산 Pipeline도 `ml_model_package.package_isolation_forest`로 같은 패키지를 만들어 MLflow 버전의 아티팩트 위치에 두면 연결할 수 있다. 입력 특성의 의미와 단위(`feature_metadata`), 학습 통계 및 학습 기록은 선택 사항이다. 생산 환경의 Python minor·numpy·scikit-learn 버전은 SOS와 같아야 한다.
 
+### 설비 이상 탐지 모델 생산
+
+[MetroPT-3](https://doi.org/10.24432/C5VW3R)는 실제 열차 공기압축기의 연속 센서 관측과 디지털 상태값을 제공한다(CC BY 4.0). 구간별 행 레이블을 가정하지 않는다. 원본 시각에는 시간대가 없으므로 준비 파일은 원문과 비교용 +00:00 시간 축을 함께 보존한다. 이는 원본 시계의 순서를 보존하기 위한 표기 관례이며 실제 UTC 수집 시각이 확인된 것은 아니다.
+
+```bash
+uv run --locked python scripts/prepare_metropt3.py \
+  --source <metropt-3-dataset.zip> --output dagster/inputs/equipment
+```
+
+전체 관측 파일(`metropt3-observations.parquet`)과 첫 두 달 이후 파일(`metropt3-later-observations.parquet`), 센서 의미·시간 경계를 담은 `manifest.json`이 생성된다. SOS 데이터 탐색의 가져오기에서도 같은 준비 규칙을 사용한다.
+
+Dagster의 기존 `anomaly_production`에서 `topic: equipment_anomaly`, `data_path: /data/inputs/equipment/metropt3-observations.parquet`를 지정한다. 생성된 manifest의 `features`, `feature_metadata`, `train_end`, `calibration_end`를 Run 설정에 함께 넣는다. 명시적 경계 두 개를 지정하면 행 비율 대신 해당 시간 경계로 학습·기준 설정·후속 분석 구간을 나눈다. 연결·제공한 모델로 후속 센서 관측을 분석할 때 관측 시각과 관측 ID를 선택하며 정답 레이블은 필요하지 않다.
+
 ### 공급 스크립트
 
 MLflow 버전을 CLI로 연결할 예정이면 위 Dagster Run 설정을 `connect_to_sos: false`로 바꾸어 MLflow 등록까지만 실행한다. 공급 스크립트는 다른 경로에서 이미 연결한 판본을 찾아 재사용하지 않는다. `--state-file` 재사용은 같은 CLI 제출의 재개만 보장한다.

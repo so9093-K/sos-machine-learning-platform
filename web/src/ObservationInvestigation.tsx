@@ -13,7 +13,7 @@ import { SourceObservation } from "./SourceObservation";
 import { scoreText } from "./ScoreDistribution";
 
 type Observation = ScoringObservations["items"][number];
-export type RankedObservation = { observation: Observation; rank: number };
+export type RankedObservation = { observation: Observation; rank?: number };
 
 export function ObservationInvestigation({
   candidate, result, model, modelError, modelRetry, canRun, canCancel, onOpenResource,
@@ -44,7 +44,7 @@ export function ObservationInvestigation({
       <div className="observation-score-primary"><span>이상 점수</span>
         <strong title={String(candidate.anomaly_score)}>{scoreText(candidate.anomaly_score)}</strong></div>
       {prior&&<div className="observation-score-compare">
-        <span>기준 · #{comparison!.rank.toLocaleString("ko-KR")}</span>
+        <span>{comparison?.rank === undefined ? "기준 관측" : "기준 · #" + comparison.rank.toLocaleString("ko-KR")}</span>
         <strong title={String(prior.anomaly_score)}>{scoreText(prior.anomaly_score)}</strong>
         <span>점수 차이</span><strong className={delta!>0?"positive":delta!<0?"negative":""}>{delta!>0?"+":delta!<0?"−":""}{scoreText(Math.abs(delta!))}</strong>
       </div>}
@@ -56,7 +56,7 @@ export function ObservationInvestigation({
     </p>
     <div className="observation-actions">
       {onTryObservation&&canRun&&<button type="button" className="secondary" onClick={()=>setExperimentError(onTryObservation(candidate.features,candidate.row_index,candidate.anomaly_score)??"")}>Playground →</button>}
-      <button type="button" className="ghost" aria-pressed={sameReference} disabled={scoreOrder===undefined} onClick={sameReference?onClearPin:onPin}>
+      <button type="button" className="ghost" aria-pressed={sameReference} onClick={sameReference?onClearPin:onPin}>
         <Pin size={15} aria-hidden="true"/>{sameReference?"기준 관측 해제":prior?"비교 기준 변경":"비교 기준 지정"}
       </button>
       {prior&&<button type="button" className="ghost" onClick={onClearPin} aria-label="비교 해제"><X size={15} aria-hidden="true"/> 비교 해제</button>}

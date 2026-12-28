@@ -18,13 +18,14 @@ from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 from .cic_ids2017 import CIC_RECIPE_VERSION, CIC_SOURCE_ID, prepare_cic_part
 from .errors import PlatformError
+from .metropt3 import METROPT3_RECIPE_VERSION, METROPT3_SOURCE_ID, prepare_metropt3_part
 
 _CHUNK = 1_048_576
 
 
 @dataclass(frozen=True)
 class PublicPart:
-    """원본에서 만드는 Dataset 하나. `role`이 train이면 정상만, evaluation이면 0/1 레이블을 가진다."""
+    """원본에서 만드는 Dataset 하나. role은 활용 목적이며 레이블의 존재를 단정하지 않는다."""
 
     id: str
     title: str
@@ -89,7 +90,30 @@ _CIC = PublicSource(
     ),
 )
 
-SOURCES: dict[str, PublicSource] = {_CIC.id: _CIC}
+_METROPT3 = PublicSource(
+    id=METROPT3_SOURCE_ID,
+    title="MetroPT-3 · 공기압축기",
+    summary="실제 열차의 공기압축기 센서 관측 151만여 건. 압력·온도·전류·운전 상태를 탐색한다. "
+            "원본은 대체로 10초 간격으로 기록되며 행 단위 정답 레이블은 없다. 원본 기록 시각의 시간대는 미기록.",
+    topic="equipment_anomaly",
+    url="https://archive.ics.uci.edu/static/public/791/metropt+3+dataset.zip",
+    sha256="aab991a970e58210de853bb8078ce0e63abb4d9412fdc5c79792dae3d8e1721a",
+    size_bytes=218_381_995,
+    terms="CC BY 4.0. 원출처와 인용을 표시하고 변경한 경우 변경 내용을 명시한다.",
+    terms_version="2026-12-28",
+    recipe_version=METROPT3_RECIPE_VERSION,
+    citations=("Davari, N., Veloso, B., Ribeiro, R., & Gama, J. (2021). MetroPT-3 Dataset. "
+               "UCI Machine Learning Repository. https://doi.org/10.24432/C5VW3R.",),
+    parts=(
+        PublicPart("observations", "전체 센서 관측", "2020년 2월~9월 1일 원본 기록. 시각·센서·상태 신호.",
+                   "MetroPT3(AirCompressor).csv", "observations"),
+        PublicPart("later-observations", "후속 센서 관측", "2020년 4월 이후 관측. 첫 두 달 이후 모델 적용.",
+                   "MetroPT3(AirCompressor).csv", "analysis"),
+    ),
+    prepare=prepare_metropt3_part,
+)
+
+SOURCES: dict[str, PublicSource] = {item.id: item for item in (_CIC, _METROPT3)}
 
 
 def catalog() -> list[dict]:

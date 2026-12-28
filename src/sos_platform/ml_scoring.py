@@ -14,6 +14,7 @@ import pyarrow.parquet as pq
 
 from .datasets import pinned_scan_dataset
 from .duckdb_spill import SpillBudget
+from .feature_metadata import dataset_column_metadata
 from .ml_input import dataset_model_input_report, input_report_issues
 from .ml_numeric_matrix import feature_matrix
 from .ml_observation_identity import validate_observation_identity
@@ -233,6 +234,10 @@ def run_dataset_scoring(store, dataset: dict, spec: dict, pending: Path) -> dict
             pending, low=low, high=high, expected_rows=count,
         )
         score_summary["scope"] = "scoring_dataset"
+        if timestamp_column:
+            time_description = dataset_column_metadata(dataset).get(timestamp_column, {}).get("description")
+            if time_description:
+                score_summary["observation_time_description"] = time_description
         score_summary["score_scale"] = contract.score_scale
         same_input_revision = (
             model.get("dataset_id") == dataset.get("id")

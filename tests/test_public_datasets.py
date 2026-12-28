@@ -182,3 +182,29 @@ def test_import_accepted_under_other_terms_or_recipe_is_not_run(tmp_path, monkey
     with pytest.raises(PlatformError) as caught:
         import_part(tmp_path / "cache", _spec(SOURCES[source.id], **override), tmp_path / "out.parquet")
     assert caught.value.code == "SOS-PUBLIC-DATA-MISMATCH"
+
+
+def test_metropt3_preserves_unlabeled_observations_and_later_period(tmp_path):
+    from sos_platform.metropt3 import METROPT3_ANALOG_FEATURES, METROPT3_STATE_FEATURES
+
+    source = tmp_path / "metropt.csv"
+    pl.DataFrame({
+        "": [0, 10, 20],
+        "timestamp": ["2020-02-01 00:00:00", "2020-03-31 23:59:50", "2020-04-01 00:00:00"],
+        **{name: [1.5, 2.0, 3.5] for name in METROPT3_ANALOG_FEATURES},
+        **{name: [1.0, 0.0, 1.0] for name in METROPT3_STATE_FEATURES},
+    }).write_csv(source)
+    metro = SOURCES["metropt3"]
+    whole, later = tmp_path / "all.parquet", tmp_path / "later.parquet"
+    metro.prepare(source, "observations", whole)
+    record = metro.prepare(source, "analysis", later)
+    observed = pl.read_parquet(whole)
+    analysis = pl.read_parquet(later)
+    assert observed.height == 3 and analysis.height == 1
+    assert analysis["source_timestamp"].to_list() == ["2020-04-01 00:00:00"]
+    assert analysis["Oil_temperature"].to_list() == [3.5]
+    assert analysis["COMP"].dtype == pl.Int8 and analysis["COMP"].to_list() == [1]
+    assert "label" not in analysis.columns
+    assert record["column_metadata"]["Oil_temperature"]["unit"] == "°C"
+    assert record["column_metadata"]["COMP"]["value_kind"] == "binary"
+    assert record["observation_identity"]["source_column"] == "sos_observation_id"

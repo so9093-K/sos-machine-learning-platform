@@ -2,12 +2,15 @@
 import base64
 import binascii
 import json
+from datetime import datetime
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from .api_access import ResourceAccess
 from .scoring_index import rank_of_row, ranked_rows
+from .scoring_timeline import scoring_timeline
 from .security import Actor, require
 from .store import Store
 
@@ -24,6 +27,28 @@ class ScoringObservationsOut(BaseModel):
     items: list[ScoringObservationOut]
     next_cursor: str | None
     result_id: str
+
+class ScoringTimeItem(BaseModel):
+    start: str
+    end: str
+    count: int
+    score_min: float
+    score_max: float
+    feature_min: float | int | None = None
+    feature_max: float | int | None = None
+    observation: ScoringObservationOut
+
+
+class ScoringTimelineOut(BaseModel):
+    result_id: str
+    mode: Literal["points", "intervals", "unavailable"]
+    range_start: str | None = None
+    range_end: str | None = None
+    start: str | None = None
+    end: str | None = None
+    count: int = 0
+    feature: str | None
+    items: list[ScoringTimeItem]
 
 
 _CURSOR_ERROR = "페이지 위치가 올바르지 않습니다. 목록을 새로 조회하세요."
@@ -116,5 +141,26 @@ def scoring_observations_router(store: Store, access: ResourceAccess) -> APIRout
             raise HTTPException(status_code=404, detail="점수 결과를 찾을 수 없습니다.")
         access.check_ownership(actor, scoring["owner_actor"], "scoring_result", result_id)
         return ranked_scoring_rows(store, scoring, limit, cursor, row_index=row_index, start_rank=start_rank)
+
+    @router.get(
+        "/api/ml/scoring/results/{result_id}/timeline",
+        tags=["Scoring"],
+        summary="시간순 관측값 및 점수 탐색",
+        description="시간 범위에서 실제 관측 또는 구간별 극값과 최고 점수 관측을 조회합니다.",
+        response_model=ScoringTimelineOut,
+    )
+    def list_scoring_timeline(
+        result_id: str,
+        start: datetime | None = None,
+        end: datetime | None = None,
+        feature: str | None = Query(default=None, min_length=1, max_length=256),
+        limit: int = Query(default=240, ge=2, le=500),
+        actor: Actor = READ_JOB,
+    ):
+        scoring = store.get_scoring_result(result_id)
+        if scoring is None:
+            raise HTTPException(status_code=404, detail="점수 결과를 찾을 수 없습니다.")
+        access.check_ownership(actor, scoring["owner_actor"], "scoring_result", result_id)
+        return scoring_timeline(store, scoring, start=start, end=end, feature=feature, limit=limit)
 
     return router

@@ -196,6 +196,11 @@ export function featureUnit(name: string | undefined, presentation?: FeaturePres
   return name ? metadata(name,presentation)?.unit ?? "" : "";
 }
 
+/** 모델 공급자가 명시한 상태형 특성. 이름이나 수치 범위로 상태 의미를 추정하지 않는다. */
+export function isBinaryFeature(name: string, presentation?: FeaturePresentationContext): boolean {
+  return metadata(name,presentation)?.value_kind === "binary";
+}
+
 /** 관심 항목은 실제 모델에 있는 대표 특성만 추천한다. 중요도나 입력 제약이 아니다. */
 function suggestedDefinition(name: string, presentation?: FeaturePresentationContext): FeatureDefinition | undefined {
   const known = definition(name), supplied = metadata(name,presentation)?.label;
@@ -211,6 +216,16 @@ export function featureOverviewNames(names: readonly string[], presentation?: Fe
 /** 실제 입력에 보존된 항목만 묶으며, 새 특성도 빠짐없이 남긴다. */
 export function groupFeatures(features: Record<string, number | null>, presentation?: FeaturePresentationContext) {
   const seen = new Set<string>();
+  const declared = new Map<string, (readonly [string,number|null])[]>();
+  for (const [name,value] of Object.entries(features)) {
+    const title = metadata(name,presentation)?.display_group;
+    if (!title) continue;
+    const entries = declared.get(title) ?? [];
+    entries.push([name,value] as const);
+    declared.set(title,entries);
+    seen.add(name);
+  }
+  const explicit = [...declared].map(([title,entries])=>({id:"declared:"+title,title,description:"",entries}));
   const groups = allGroups.map(group => {
     const entries = Object.keys(group.features)
       .filter(name=>has(features,name) && !seen.has(name) && suggestedDefinition(name,presentation)===group.features[name])
@@ -219,7 +234,7 @@ export function groupFeatures(features: Record<string, number | null>, presentat
   }).filter(group=>group.entries.length>0);
   const unknown = Object.entries(features).filter(([name])=>!seen.has(name));
   if (unknown.length) groups.push({id:"unclassified",title:"기타 입력 특성",description:"개별 모델 입력 특성",entries:unknown});
-  return groups;
+  return [...explicit,...groups];
 }
 
 /** 사용자에게 익숙한 단위는 표시와 편집에만 사용하고 원본 특성값의 단위는 그대로 유지한다. */
