@@ -21,7 +21,7 @@ from .duckdb_spill import SpillBudget, literal, quoted, spill_connection
 ORDER_PART_ROWS = 65_536
 POSITION_PART_ROWS = 1_048_576
 _ROW_GROUP_ROWS = 4_096
-_OBSERVATION_COLUMNS = ("row_index", "anomaly_score", "features", "observed_at", "observation_id")
+_OBSERVATION_COLUMNS = ("row_index", "anomaly_score", "positive_score", "predicted_class", "label", "features", "observed_at", "observation_id")
 
 
 class _PartWriter:
@@ -49,7 +49,7 @@ class _PartWriter:
             self.writer, self.part, self.filled = None, self.part + 1, 0
 
 
-def build_observation_index(scores: Path, out: Path, budget: SpillBudget) -> None:
+def build_observation_index(scores: Path, out: Path, budget: SpillBudget, *, score_field: str = "anomaly_score") -> None:
     """Scoring 결과 파일에서 order·position 조각을 `out`에 만든다.
 
     정렬은 DuckDB가 Stage에 Spill하며 수행하고 결과는 배치로 순회한다. 행 번호와 순위의 짝은 Stage에
@@ -74,7 +74,7 @@ def build_observation_index(scores: Path, out: Path, budget: SpillBudget) -> Non
             reader = conn.execute(
                 f"SELECT {', '.join(quoted(c) for c in columns)} "
                 f"FROM read_parquet({literal(str(scores))}) "
-                f"ORDER BY {quoted('anomaly_score')} DESC, {quoted('row_index')} ASC"
+                f"ORDER BY {quoted(score_field)} DESC, {quoted('row_index')} ASC"
             ).to_arrow_reader(batch_size=ORDER_PART_ROWS)
             try:
                 for batch in reader:

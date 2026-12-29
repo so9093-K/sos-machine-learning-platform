@@ -9,6 +9,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from .api_access import ResourceAccess
+from .discovery import source_connection
+from .duckdb_spill import quoted
+from .ml_outputs import BINARY_CLASSIFICATION_OUTPUT
 from .scoring_index import rank_of_row, ranked_rows
 from .scoring_timeline import scoring_timeline
 from .security import Actor, require
@@ -17,8 +20,11 @@ from .store import Store
 
 class ScoringObservationOut(BaseModel):
     row_index: int
-    anomaly_score: float
-    features: dict[str, float | int | None]
+    anomaly_score: float | None = None
+    positive_score: float | None = None
+    predicted_class: int | None = None
+    label: int | None = None
+    features: dict[str, float | int | str | None]
     observed_at: str | None = None
     observation_id: str | None = None
 
@@ -100,7 +106,9 @@ def ranked_scoring_rows(
         has_more = start + len(rows) < scoring["row_count"]
     return {
         "items": [
-            {"row_index": row["row_index"], "anomaly_score": row["anomaly_score"],
+            {"row_index": row["row_index"], "anomaly_score": row.get("anomaly_score"),
+             "positive_score": row.get("positive_score"), "predicted_class": row.get("predicted_class"),
+             "label": row.get("label"),
              "features": row.get("features") or {},
              "observed_at": row.get("observed_at"),
              "observation_id": row.get("observation_id")}
@@ -109,6 +117,24 @@ def ranked_scoring_rows(
         "next_cursor": _encode_cursor(start + len(rows)) if has_more and rows else None,
         "result_id": scoring["id"],
     }
+
+
+def search_classification_rows(store: Store, scoring: dict, search: str, limit: int, cursor: str | None) -> dict:
+    """저장된 문자열 관측을 전체 결과에서 검색하고 모델 점수 순서로 반환한다."""
+    if scoring["score_direction"] != BINARY_CLASSIFICATION_OUTPUT.score_direction or len(scoring["feature_names"]) != 1:
+        raise HTTPException(status_code=422, detail="문자열 분류 결과에서 검색할 수 있습니다.")
+    start = _cursor(cursor)
+    file = {"kind": "file", "location": scoring["location"], "version": scoring["sha256"]}
+    with source_connection(store, file) as db:
+        result = db.execute(
+            f"SELECT * FROM source WHERE contains(lower(struct_extract(features, ?)), lower(?)) "
+            f"ORDER BY {quoted('positive_score')} DESC, row_index ASC LIMIT ? OFFSET ?",
+            [scoring["feature_names"][0], search, limit + 1, start],
+        )
+        names = [item[0] for item in result.description]
+        rows = [dict(zip(names, row, strict=True)) for row in result.fetchall()]
+    return {"items": rows[:limit], "result_id": scoring["id"],
+            "next_cursor": _encode_cursor(start + limit) if len(rows) > limit else None}
 
 
 READ_JOB = Depends(require("job.read"))
@@ -133,6 +159,7 @@ def scoring_observations_router(store: Store, access: ResourceAccess) -> APIRout
         limit: int = Query(default=25, ge=1, le=100),
         cursor: str | None = Query(default=None, max_length=160),
         row_index: int | None = Query(default=None, ge=0),
+        search: str | None = Query(default=None, min_length=1, max_length=256),
         start_rank: int | None = Query(default=None, ge=0, description="점수 내림차순 시작 순위(0부터). cursor 및 row_index와 함께 사용할 수 없음."),
         actor: Actor = READ_JOB,
     ):
@@ -140,6 +167,10 @@ def scoring_observations_router(store: Store, access: ResourceAccess) -> APIRout
         if scoring is None:
             raise HTTPException(status_code=404, detail="점수 결과를 찾을 수 없습니다.")
         access.check_ownership(actor, scoring["owner_actor"], "scoring_result", result_id)
+        if search is not None:
+            if row_index is not None or start_rank is not None:
+                raise HTTPException(status_code=422, detail="검색과 행·순위 조회는 별도입니다.")
+            return search_classification_rows(store, scoring, search, limit, cursor)
         return ranked_scoring_rows(store, scoring, limit, cursor, row_index=row_index, start_rank=start_rank)
 
     @router.get(

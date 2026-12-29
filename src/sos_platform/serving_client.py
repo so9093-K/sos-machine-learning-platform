@@ -194,7 +194,7 @@ class ServingClient:
         return self._request("GET", self.inference_url + route_prefix(endpoint_id, revision_id),
                              None, self.timeout)
 
-    def predict(self, endpoint_id: str, revision_id: str, rows: list[list[float | None]],
+    def predict(self, endpoint_id: str, revision_id: str, rows: list[list[float | str | None]],
                 timeout: float) -> dict:
         if not self.inference_url:
             raise ServingUnavailable("inference_url_missing")

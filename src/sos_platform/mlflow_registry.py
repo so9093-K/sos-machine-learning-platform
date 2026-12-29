@@ -17,12 +17,12 @@ def registered_model_name(model: dict) -> str:
     algorithm = model.get("algorithm")
     if not isinstance(owner, str) or not owner:
         raise MLflowDeliveryError("SOS-MLFLOW-MODEL-INVALID")
-    if algorithm != "isolation_forest":
+    if algorithm not in {"isolation_forest", "logistic_regression", "hist_gradient_boosting"}:
         raise MLflowDeliveryError("SOS-MLFLOW-MODEL-INVALID")
     registry_key = model.get("registry_key") or "default"
     if not isinstance(registry_key, str) or not re.fullmatch(r"[a-z][a-z0-9-]{0,39}", registry_key):
         raise MLflowDeliveryError("SOS-MLFLOW-MODEL-INVALID")
-    base = "sos-if-" + hashlib.sha256(owner.encode("utf-8")).hexdigest()[:24]
+    base = ("sos-if-" if algorithm == "isolation_forest" else "sos-clf-") + hashlib.sha256(owner.encode("utf-8")).hexdigest()[:24]
     return base if registry_key == "default" else base + "-" + registry_key
 
 

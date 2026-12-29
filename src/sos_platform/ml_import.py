@@ -12,20 +12,20 @@ from pathlib import Path
 
 from .errors import PlatformError
 from .feature_metadata import merge_feature_metadata
-from .ml_if_runtime import IF_SKOPS_SCHEMA, PREPROCESSING_MODE
 from .ml_model_package import (
     ESTIMATOR_FILE,
     MANIFEST_FILE,
     MAX_ESTIMATOR_BYTES,
     MAX_MANIFEST_BYTES,
     manifest_output_contract,
+    package_runtime_fields,
     read_manifest,
     restore_package,
 )
 from .ml_runtime import assert_model_runtime_compatible
+from .mlflow_client import MLflowClient
 from .mlflow_config import MLflowSettings
 from .mlflow_errors import MLflowDeliveryError
-from .mlflow_client import MLflowClient
 from .model_artifacts import SAFE_LOADING, SKOPS
 
 
@@ -71,6 +71,8 @@ def import_registered_model(spec: dict, artifact: Path) -> dict:
         raise PlatformError("SOS-ML-IMPORT-SOURCE-UNAVAILABLE") from exc
     try:
         manifest = read_manifest(raw.getvalue())
+        if manifest["algorithm"] != spec.get("algorithm", "isolation_forest"):
+            raise ValueError("Requested model algorithm does not match package")
         produced = manifest["runtime"]
         metadata = merge_feature_metadata(manifest.get("feature_metadata"),
                                           spec.get("feature_metadata"), manifest["features"])
@@ -79,15 +81,13 @@ def import_registered_model(spec: dict, artifact: Path) -> dict:
             "features": manifest["features"],
             "runtime": {
                 "model_format": SKOPS,
-                "artifact_schema": IF_SKOPS_SCHEMA,
+                **package_runtime_fields(manifest),
                 "loading": SAFE_LOADING,
                 "output": manifest_output_contract(manifest).record(),
                 "feature_dtypes": manifest["feature_dtypes"],
                 **({"feature_metadata": metadata} if metadata else {}),
-                "feature_reference_medians": manifest["preprocessing"]["medians"],
                 **({"feature_training_profile": manifest["feature_training_profile"]}
                    if "feature_training_profile" in manifest else {}),
-                "preprocessing_mode": PREPROCESSING_MODE,
                 "python": produced["python"],
                 "numpy": produced["numpy"],
                 "scikit_learn": produced["scikit_learn"],

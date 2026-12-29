@@ -27,7 +27,7 @@ def model_input_report(
         {"name": name, "actual": columns[name], "expected": expected}
         for name, expected in zip(features, recorded_dtypes, strict=True)
         if name in columns
-        and (columns[name] not in NUMERIC_DTYPE_NAMES or columns[name] != expected)
+        and (columns[name] != expected or expected not in NUMERIC_DTYPE_NAMES | {"String"})
     ]
     unit_mismatches = []
     for name in features:
@@ -77,7 +77,7 @@ MAX_ONLINE_INFERENCE_ROWS = 100
 MAX_EXACT_FLOAT64_INTEGER = 2**53
 
 
-def ordered_playground_input(model: dict, values: dict) -> list[float]:
+def ordered_playground_input(model: dict, values: dict) -> list[float | str]:
     """모델 입력 서명과 값의 정확성·결측 조건을 확인해 순서 있는 벡터를 만든다."""
     features = model["features"]
     if not 1 <= len(features) <= MAX_PLAYGROUND_FEATURES or set(values) != set(features):
@@ -89,6 +89,10 @@ def ordered_playground_input(model: dict, values: dict) -> list[float]:
     for index, name in enumerate(features):
         value = values[name]
         dtype = expected_dtypes[index]
+        if dtype == "String":
+            from .ml_url import model_url
+            ordered.append(model_url(value))
+            continue
         if dtype not in NUMERIC_DTYPE_NAMES:
             raise ValueError("Unsupported Playground Feature dtype")
         if value is None:

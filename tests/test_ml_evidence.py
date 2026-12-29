@@ -1,7 +1,7 @@
 """실제 저장 점수의 판정과 감독 평가 지표를 구분한다."""
 
 from sos_platform.duckdb_spill import SpillBudget
-from sos_platform.ml_anomaly import normalize_isolation_forest_scores
+from sos_platform.ml_isolation_forest import normalize_isolation_forest_scores
 from sos_platform.score_files import ScoreWriter, quantile_threshold_file, summarize_scores
 
 

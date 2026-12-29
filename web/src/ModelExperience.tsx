@@ -8,6 +8,7 @@ import { useOfferedModels } from "./useOfferedModels";
 import { useModelRevision } from "./ModelInputPreparation";
 import { formatError, request } from "./api";
 import { formatRecordedAt, modelDisplayName, modelTitle, modelUsageSummary, modelVersionLabel } from "./display-format";
+import { ClassificationPlayground } from "./ClassificationPlayground";
 import { ModelLabPlayground } from "./ModelLabPlayground";
 import { exampleValues, scoredObservationInput, scoringReferenceFor, type ObservationExperiment, type PlaygroundRun } from "./playground-input-contract";
 import { ModelApiUsage, servesModel } from "./ModelApiUsage";
@@ -91,6 +92,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
     return { state: "ready", choice: { model, offered: state.offered } };
   })();
   const chosen = selection.state === "ready" ? selection.choice : null;
+  const Workbench = chosen?.model.output_type === "binary_classification_v1" ? ClassificationPlayground : ModelLabPlayground;
   const matchedTopic = topic ?? (chosen && catalog.items?.find(item => belongsToTopic(chosen.model, item)));
   const guide = topicGuide ?? (matchedTopic ? topicGuides[matchedTopic.id] : undefined);
   const topicError = topicId ? catalog.error : "";
@@ -153,7 +155,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
         throw new Error("관측값과 선택한 모델 버전이 일치하지 않습니다.");
       const rows = await request<ScoringObservations>(path + "/observations?row_index=" + sourceRow + "&limit=1");
       const row = rows.items.find(item => item.row_index === sourceRow);
-      if (rows.result_id !== sourceId || !row || !Number.isFinite(row.anomaly_score))
+      if (rows.result_id !== sourceId || !row)
         throw new Error("선택한 관측값을 확인하지 못했습니다.");
       const value = scoredObservationInput(model, scoringReferenceFor(result), row,
         datasets.find(item => item.id === result.dataset_id)?.name);
@@ -250,7 +252,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
           <button type="button" className="secondary" onClick={() => setObservationRetry(n => n + 1)}>입력 다시 조회</button>{" "}
           <button type="button" className="secondary" onClick={() => { onClearObservation(); onClearExperiment?.(); setPickerOpen(true); }}>다른 입력 선택</button>
         </div>}
-        {canRun && chosen.model.playground_supported && (!sourceKey || sourceState?.value) && <ModelLabPlayground
+        {canRun && chosen.model.playground_supported && (!sourceKey || sourceState?.value) && <Workbench
           key={chosen.model.id} model={chosen.model}
           canRun={canRun} canCancel={canCancel} canInfer={canInfer} endpoint={endpoint}
           onRecheckEndpoint={() => setServingCheck(value => value + 1)}

@@ -4,6 +4,8 @@ from datetime import UTC, datetime, timedelta
 from .discovery import source_connection
 from .errors import InvalidRequestError
 from .store import Store
+from .ml_outputs import score_column
+from .duckdb_spill import quoted
 
 
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
@@ -33,10 +35,12 @@ def scoring_timeline(store: Store, scoring: dict, *, start: datetime | None, end
     빈 구간은 만들지 않는다. 구간 안 점수와 특성의 극값은 서로 다른 관측일 수 있다.
     결과 파일을 기존 탐색 자원 한도 및 캐시로 읽으므로 추가 저장소가 필요 없다.
     """
+    field = score_column(scoring["score_direction"])
+    score_sql = quoted(field)
     lower, upper = _microseconds(start), _microseconds(end)
     if lower is not None and upper is not None and lower > upper:
         raise InvalidRequestError("시간 범위의 시작이 종료보다 늦을 수 없습니다.")
-    if feature is not None and feature not in scoring["feature_names"]:
+    if feature is not None and (feature not in scoring["feature_names"] or field == "positive_score"):
         raise InvalidRequestError("이 분석 결과의 입력 특성이 아닙니다.")
     response = {"result_id": scoring["id"], "feature": feature, "mode": "unavailable", "items": []}
     # Scoring 결과도 동일한 불변 파일 캐시 계약을 사용한다.
@@ -77,7 +81,7 @@ def scoring_timeline(store: Store, scoring: dict, *, start: datetime | None, end
                 row = dict(zip(names, values, strict=True))
                 response["items"].append({
                     "start": _time(row["time_us"]), "end": _time(row["time_us"]), "count": 1,
-                    "score_min": row["anomaly_score"], "score_max": row["anomaly_score"],
+                    "score_min": row[field], "score_max": row[field],
                     "feature_min": row["feature_value"], "feature_max": row["feature_value"],
                     "observation": row,
                 })
@@ -89,9 +93,9 @@ def scoring_timeline(store: Store, scoring: dict, *, start: datetime | None, end
         aggregates = db.execute(
             f"WITH inputs AS (SELECT *, {extraction} AS feature_value FROM timed), "
             "binned AS (SELECT (time_us - ?) // ? AS bucket, * FROM inputs WHERE time_us BETWEEN ? AND ?) "
-            "SELECT bucket, count(*), min(anomaly_score), max(anomaly_score), "
+            f"SELECT bucket, count(*), min({score_sql}), max({score_sql}), "
             "min(feature_value), max(feature_value), "
-            "arg_max(row_index, struct_pack(score := anomaly_score, tie := -row_index)) AS representative "
+            f"arg_max(row_index, struct_pack(score := {score_sql}, tie := -row_index)) AS representative "
             "FROM binned GROUP BY bucket ORDER BY bucket",
             ([feature] if feature is not None else []) + [lower, width, lower, upper],
         ).fetchall()

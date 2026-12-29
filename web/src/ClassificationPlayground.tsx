@@ -1,0 +1,113 @@
+/** 문자열 입력과 실제 이진 분류 출력. 공통 ModelExperience에서 모델·입력 출처를 관리한다. */
+import {useEffect, useRef, useState} from "react";
+import {ArrowRight, Play, RotateCcw} from "lucide-react";
+import {formatError, request, submitJob} from "./api";
+import {cancelJob, isTerminalJobStatus, pollJob} from "./job-client";
+import {sourceLabel} from "./playground-input-contract";
+import {servesModel} from "./ModelApiUsage";
+import type {ModelLabPlaygroundProps} from "./ModelLabPlayground";
+import type {Job, Prediction} from "./types";
+import "./classification-workbench.css";
+
+type Contribution = {scale:string;baseline:number;positive_total:number;negative_total:number;terms:{term:string;contribution:number}[];other_total:number};
+type Run = {input:string; score:number; predicted:number; contribution?:Contribution};
+function contribution(value:unknown):Contribution|undefined {
+ if(!value||typeof value!=="object"||!("scale" in value)||value.scale!=="log_odds"||!("terms" in value)||!Array.isArray(value.terms))return undefined;
+ return value as Contribution;
+}
+function inputParts(value:string) {
+ try {const parsed=new URL(value);return {domain:parsed.hostname,path:parsed.pathname};} catch {return null;}
+}
+const scoreText = (value:number) => value.toFixed(4);
+
+export function ClassificationPlayground({model, canRun, canCancel, canInfer, endpoint, selection, sourcePicker,
+  onBackToAnalysis, onAnalyze, onBusyChange}:ModelLabPlaygroundProps) {
+  const name = model.features[0];
+  const source = selection.input;
+  const initial = source?.fields[name] ?? "";
+  const classification = model.runtime.classification;
+  const threshold = classification?.threshold ?? NaN;
+  const labels = classification?.labels ?? [];
+  const [input,setInput]=useState(initial);
+  const [run,setRun]=useState<Run|null>(null);
+  const [job,setJob]=useState<Job|null>(null);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const abort=useRef<AbortController|null>(null);
+  const prior=useRef<Run|null>(null);
+  useEffect(()=>{
+    abort.current?.abort(); abort.current=null;
+    setInput(initial); setError("");setJob(null);setBusy(false);onBusyChange(false);
+    setRun(source?.originalScore != null ? {input:initial, score:source.originalScore,
+      predicted:source.originalScore>=threshold?1:0,contribution:"job" in source?contribution(source.job.result?.classification_contributions):undefined}:null);
+    prior.current=null;
+    return ()=>{abort.current?.abort();};
+  },[selection.id,model.id]);
+  const ready=Boolean(classification && labels.length===2);
+  const changed=run!==null && input!==run.input;
+  async function execute(online=false) {
+    if (!ready || !canRun || busy || !input.trim()) return;
+    const control=new AbortController();abort.current=control;
+    setBusy(true);onBusyChange(true);setError("");setJob(null);
+    try {
+      let score:unknown,predicted:unknown,snapshot=input,explained:Contribution|undefined;
+      if(online && endpoint) {
+        const response=await request<Prediction>("/api/serving/endpoints/"+encodeURIComponent(endpoint.id)+"/predict",
+          {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({expected_model_revision_id:model.id,inputs:[{[name]:input}]}),signal:control.signal});
+        score=response.outputs[0]?.positive_score;predicted=response.outputs[0]?.predicted_class;
+      } else {
+        let current=await submitJob<Job>("/api/ml/playground/jobs",{model_revision_id:model.id,features:{[name]:input}});
+        if(control.signal.aborted)return;
+        setJob(current);
+        if(!isTerminalJobStatus(current.status))current=await pollJob(current.id,{signal:control.signal,intervalMs:700,onSnapshot:setJob});
+        if(current.status!=="Succeeded")throw new Error(current.error??"분류 작업이 완료되지 않았습니다.");
+        score=current.result?.positive_score;predicted=current.result?.predicted_class;explained=contribution(current.result?.classification_contributions);
+        const values=current.spec.features as Record<string,unknown>|undefined;
+        if(typeof values?.[name]==="string") snapshot=values[name];
+      }
+      if(control.signal.aborted)return;
+      if(typeof score!=="number" || !Number.isFinite(score) || (predicted!==0&&predicted!==1))throw new Error("모델의 분류 결과를 확인하지 못했습니다.");
+      prior.current=run;setInput(snapshot);setRun({input:snapshot,score,predicted,contribution:explained});
+    }catch(cause){if(!control.signal.aborted)setError(formatError(cause));}
+    finally{if(abort.current===control){abort.current=null;setBusy(false);onBusyChange(false);}}
+  }
+  const parts=run?inputParts(run.input):null;
+  const datasetId=source&&"scoreReference" in source?source.scoreReference.dataset_id:source&&"datasetId" in source?source.datasetId:undefined;
+  return <div className="classification-workbench">
+    <section className="classification-input">
+      <header><h3>URL 입력</h3><button type="button" className="ghost" disabled={busy||input===initial} onClick={()=>setInput(initial)}><RotateCcw size={14}/> 복원</button></header>
+      {sourcePicker(busy,source?sourceLabel(source):"직접 입력",source?"observation":"manual")}
+      {source&&<div className="classification-source">{sourceLabel(source)}</div>}
+      <label className="classification-url-label">URL
+        <textarea rows={4} value={input} onChange={e=>setInput(e.target.value)} spellCheck={false} autoCapitalize="none" disabled={busy} placeholder="https://example.org/path"/>
+      </label>
+      <p className="muted">HTTP(S) 주소 문자열 · 쿼리와 fragment는 모델 입력에서 제외</p>
+      <div className="classification-actions">
+        <button type="button" disabled={!ready||!input.trim()||busy} onClick={()=>void execute()}><Play size={14}/> {busy?"분석 중":"분석"}</button>
+        {canInfer&&servesModel(endpoint,model.id)&&<button type="button" className="secondary" disabled={busy||!input.trim()} onClick={()=>void execute(true)}>온라인 추론</button>}
+        {busy&&job&&canCancel&&!isTerminalJobStatus(job.status)&&<button type="button" className="secondary" onClick={()=>void cancelJob(job.id).then(setJob).catch(e=>setError(formatError(e)))}>취소</button>}
+      </div>
+      {error&&<p role="alert" className="notice-blocked">{error}</p>}
+    </section>
+    <section className="classification-output" aria-live="polite">
+      <header><h3>예측 결과</h3><button type="button" className="ghost" onClick={()=>onAnalyze(datasetId)}>데이터 분석 <ArrowRight size={14}/></button></header>
+      {!ready&&<p role="status">모델 분류 계약을 확인할 수 없습니다.</p>}
+      {ready&&!run&&<p className="muted">URL을 입력하면 분류 결과와 클래스별 점수를 확인할 수 있습니다.</p>}
+      {run&&ready&&<>
+        <div className="classification-primary"><span>예측 클래스</span><strong>{labels[run.predicted]}</strong><small>{changed?"이전 입력 계산 결과":"모델 기준"}</small></div>
+        {labels.map((label,index)=>{const value=index===1?run.score:1-run.score;return <div key={label} className="classification-score"><span>{label}</span><div><i style={{width:(value*100)+"%"}}/></div><strong>{scoreText(value)}</strong></div>;})}
+        <div className="classification-reference"><span>대상 클래스 기준 점수</span><strong>{scoreText(threshold)}</strong></div>
+        {prior.current&&<div className="classification-reference"><span>이전 대상 클래스 점수</span><strong>{scoreText(prior.current.score)} → {scoreText(run.score)}</strong></div>}
+        <div className="classification-source"><span>분석 입력</span><p>{run.input}</p></div>
+        {parts&&<><div className="classification-reference"><span>호스트</span><strong>{parts.domain}</strong></div><div className="classification-reference"><span>경로</span><strong>{parts.path}</strong></div></>}
+        {run.contribution&&<details className="classification-attribution"><summary>문자열 패턴 기여도</summary>
+          <p className="muted">모델의 선형 출력(log-odds)에 대한 기여도 · 양수는 대상 클래스 점수 증가</p>
+          {run.contribution.terms.map(term=><div key={term.term} className="classification-reference"><code>{term.term}</code><strong>{term.contribution>0?"+":""}{term.contribution.toFixed(3)}</strong></div>)}
+          <div className="classification-reference"><span>나머지 패턴 합계</span><strong>{run.contribution.other_total.toFixed(3)}</strong></div>
+        </details>}
+        <p className="muted">클래스 점수는 모델 출력으로 실제 피해 확률을 의미하지 않습니다.</p>
+      </>}
+      {source&&"scoreReference" in source&&<button type="button" className="secondary" onClick={()=>onBackToAnalysis(source.scoreReference.id)}>원본 분석 →</button>}
+    </section>
+  </div>;
+}

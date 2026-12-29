@@ -15,10 +15,11 @@ type Histogram = { edges: number[]; counts: number[] };
 type Marker = { label: string; shortLabel?: string; score: number; kind?: "current" | "comparison" | "threshold" };
 
 /** 동일 구간의 실제 집계와 선택 점수 위치. 마우스·키보드 모두 같은 구간을 선택한다. */
-export function ScoreDistribution({ histogram, markers = [], selectedBin, onSelect, highlightAbove, label = "점수 분포", compact = false, directMarkers = false, showCurrentContext = true, showLegend = true, rankRange }: {
+export function ScoreDistribution({ histogram, markers = [], selectedBin, onSelect, highlightAbove, label = "점수 분포", compact = false, directMarkers = false, showCurrentContext = true, showLegend = true, rankRange, axisLabel }: {
   histogram: Histogram; markers?: Marker[]; selectedBin?: number; highlightAbove?: number; onSelect?: (bin: number) => void;
   label?: string; compact?: boolean; directMarkers?: boolean; showCurrentContext?: boolean; showLegend?: boolean;
   rankRange?: {start:number;count:number};
+  axisLabel?: string;
 }) {
   const id = useId();
   const { edges, counts } = histogram;
@@ -55,7 +56,7 @@ export function ScoreDistribution({ histogram, markers = [], selectedBin, onSele
       {markers.map((mark, i) => <span key={i} aria-hidden="true" className={"score-marker " + (mark.kind ?? "current")}
         style={{ left: position(mark.score) + "%" }} />)}
     </div>
-    <div className="score-distribution-axis"><span title={String(min)}>{axisText(min)}</span><span>{directMarkers ? "높을수록 이례적 →" : "이상 점수"}</span><span title={String(max)}>{axisText(max)}</span></div>
+    <div className="score-distribution-axis"><span title={String(min)}>{axisText(min)}</span><span>{axisLabel ?? (directMarkers ? "높을수록 이례적 →" : "이상 점수")}</span><span title={String(max)}>{axisText(max)}</span></div>
     {showLegend && markers.length > 0 && <div className="score-distribution-markers">{markers.map((mark, i) =>
       <span key={i}><i className={mark.kind ?? "current"} />{mark.label} <strong>{scoreText(mark.score)}</strong></span>)}</div>}
     {compact && showCurrentContext && currentBin >= 0 && <div className="score-current-context"><span>현재 점수 구간</span>

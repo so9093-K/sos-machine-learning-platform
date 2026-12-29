@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { describeError, request, type ErrorNotice as Notice } from "./api";
 import { ErrorNotice } from "./ErrorNotice";
+import { ClassificationResults } from "./ClassificationResults";
 import { ScoringObservationExplorer } from "./ScoringObservationExplorer";
 import { ShapContributionChart } from "./ShapExplanation";
 import { explanationSourceMatches, MEDIAN_REPLACEMENT_METHOD, SHAP_METHOD } from "./explanation-contract";
@@ -132,9 +133,10 @@ export function MLResourceDetail({ kind, id, onNavigateResult, onOpenResource, o
       onOpenCatalog={onOpenModelCatalog} onOpenServing={onOpenServing} />}
     {kind === "scoring" && (() => {
       const r = data as ScoringResult;
+      const Explorer = r.score_direction === "higher_is_more_positive" ? ClassificationResults : ScoringObservationExplorer;
       return <>
         <div className="scoring-detail-context"><strong>{datasetName}</strong><span>{scoringModelName(r.model_revision_id) ?? "모델 조회 중"} · {formatRecordedAt(r.created_at)}</span></div>
-        <ScoringObservationExplorer key={r.id} result={r} canRun={canRun} showHeading={false}
+        <Explorer key={r.id} result={r} canRun={canRun} showHeading={false}
           canCancel={canCancel} onOpenResource={onOpenResource}
           onOpenDataset={datasetId=>onNavigateResult("preview",{datasetId})}
           onSetPolicy={alertFraction=>onNavigateResult("policies",{scoringId:r.id,alertFraction})}
@@ -150,8 +152,8 @@ export function MLResourceDetail({ kind, id, onNavigateResult, onOpenResource, o
               onOpen={() => onOpenResource("model", r.model_revision_id)} /></Field>
             <Field label="데이터셋 ID · 버전">{r.dataset_id} · {r.dataset_version}</Field>
             <Field label="분석 결과 ID">{r.id}</Field>
-            <Field label="최고 이상 점수">{amount(r.score_summary.score_max)}</Field>
-            <Field label="평균 이상 점수">{amount(r.score_summary.score_mean)}</Field>
+            <Field label="최고 점수">{amount(r.score_summary.score_max)}</Field>
+            <Field label="평균 점수">{amount(r.score_summary.score_mean)}</Field>
             <Field label="입력 특성">{r.feature_names.join(", ")}</Field>
             <Field label="점수 방향">{scoreDirectionLabel(r.score_direction)}</Field>
             <Field label="정답 레이블">{r.label_column ?? "없음"}</Field>

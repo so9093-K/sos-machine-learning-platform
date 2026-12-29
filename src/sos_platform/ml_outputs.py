@@ -23,6 +23,7 @@ class OutputContract:
 
 # 관측마다 이상 점수 하나. 척도는 알고리즘마다 다를 수 있어 점수는 같은 판본끼리 비교한다.
 ANOMALY_SCORE_V1 = "anomaly_score_v1"
+BINARY_CLASSIFICATION_V1 = "binary_classification_v1"
 # 출력 종류마다 관측 하나의 결과 구조. 출력 종류를 더할 때는 그 종류를 만드는 계산과 이 구조·검증을
 # 함께 더한다. 메타데이터만 바꿔 다른 종류를 기존 구조로 내보내지 않게 한다.
 _RESULT_FIELDS = {ANOMALY_SCORE_V1: "anomaly_score"}
@@ -32,6 +33,13 @@ ISOLATION_FOREST_OUTPUT = OutputContract(
     score_direction="higher_is_more_anomalous",
     score_scale="negative_sklearn_score_samples",
 )
+BINARY_CLASSIFICATION_OUTPUT = OutputContract(
+    output_type=BINARY_CLASSIFICATION_V1,
+    score_direction="higher_is_more_positive",
+    score_scale="model_class_score",
+)
+
+
 def revision_output_contract(revision: Mapping) -> OutputContract:
     """판본이 학습·연결 때 Runtime에 기록한 출력 계약.
 
@@ -82,6 +90,22 @@ def response_matches(contract: OutputContract, response: object, count: int) -> 
         return False
     field = _RESULT_FIELDS.get(contract.output_type)
     records = response.get("outputs")
+    if contract.output_type == BINARY_CLASSIFICATION_V1:
+        return isinstance(records, list) and len(records) == count and all(
+            isinstance(r, dict) and set(r) == {"positive_score", "predicted_class"}
+            and _score(r["positive_score"]) and 0 <= r["positive_score"] <= 1
+            and type(r["predicted_class"]) is int and r["predicted_class"] in (0, 1)
+            for r in records
+        )
     return field is not None and isinstance(records, list) and len(records) == count and all(
         isinstance(record, dict) and set(record) == {field} and _score(record[field])
         for record in records)
+
+
+def score_column(direction: str) -> str:
+    """저장 결과의 실제 점수 열. 방향은 불변 모델 출력에서 기록한다."""
+    if direction == ISOLATION_FOREST_OUTPUT.score_direction:
+        return "anomaly_score"
+    if direction == BINARY_CLASSIFICATION_OUTPUT.score_direction:
+        return "positive_score"
+    raise ValueError("Unsupported score direction")

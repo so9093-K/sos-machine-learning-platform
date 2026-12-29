@@ -21,12 +21,19 @@ import sklearn
 from pydantic import TypeAdapter
 
 from .feature_metadata import feature_metadata as normalize_feature_metadata
+from .ml_classifier_runtime import (
+    CLASSIFIER_MODES,
+    CLASSIFIER_SCHEMA,
+    BinaryClassifier,
+    classification_config,
+    load_estimator,
+)
 from .ml_if_config import IsolationForestConfig
 from .ml_if_preprocessing import FittedIFMedianImputer
 from .ml_if_runtime import PREPROCESSING_MODE, load_skops_estimator
 from .ml_input import MAX_EXACT_FLOAT64_INTEGER, NUMERIC_DTYPE_NAMES
 from .ml_isolation_forest import TrainedIsolationForest
-from .ml_outputs import ISOLATION_FOREST_OUTPUT, OutputContract
+from .ml_outputs import BINARY_CLASSIFICATION_OUTPUT, ISOLATION_FOREST_OUTPUT, OutputContract
 from .schemas import ScoreSummaryOut, TrainingFeatureProfileOut
 
 MANIFEST_FILE = "sos_model.json"
@@ -39,7 +46,7 @@ _REQUIRED_FIELDS = {
     "schema", "algorithm", "features", "feature_dtypes", "preprocessing", "params",
     "runtime", "output",
 }
-_OPTIONAL_FIELDS = {"feature_metadata", "training_score_summary", "feature_training_profile", "training"}
+_OPTIONAL_FIELDS = {"feature_metadata", "training_score_summary", "feature_training_profile", "training", "classification"}
 
 
 def _number(value: object) -> bool:
@@ -64,7 +71,7 @@ def _validate_features(manifest: dict) -> list[str]:
     dtypes = manifest.get("feature_dtypes")
     if (
         not isinstance(dtypes, list) or len(dtypes) != len(features)
-        or any(dtype not in NUMERIC_DTYPE_NAMES for dtype in dtypes)
+        or any(dtype not in NUMERIC_DTYPE_NAMES | {"String"} for dtype in dtypes)
     ):
         raise ValueError("Model package feature dtypes are invalid")
     return features
@@ -125,26 +132,38 @@ def read_manifest(raw: bytes) -> dict:
     # 확장 정보가 실행을 제한하지 않는다. 소비하는 필드만 읽는다.
     manifest = {key: value for key, value in manifest.items()
                 if key in _REQUIRED_FIELDS or (key in _OPTIONAL_FIELDS and value is not None)}
-    if manifest["schema"] != MANIFEST_SCHEMA or manifest["algorithm"] != "isolation_forest":
+    algorithm = manifest["algorithm"]
+    if manifest["schema"] != MANIFEST_SCHEMA or not isinstance(algorithm, str):
         raise ValueError("Unsupported model package")
-    if manifest_output_contract(manifest) != ISOLATION_FOREST_OUTPUT:
-        raise ValueError("Model package output is not produced by this runtime")
     features = _validate_features(manifest)
     if "feature_metadata" in manifest:
         normalize_feature_metadata(manifest["feature_metadata"], features)
     preprocessing = manifest["preprocessing"]
-    if (
-        not isinstance(preprocessing, dict) or set(preprocessing) != {"mode", "medians"}
-        or preprocessing["mode"] != PREPROCESSING_MODE
-        or not isinstance(preprocessing["medians"], list)
-        or len(preprocessing["medians"]) != len(features)
-        or any(not _number(value) for value in preprocessing["medians"])
-    ):
-        raise ValueError("Model package preprocessing is invalid")
     params = manifest["params"]
-    if not isinstance(params, dict) or set(params) != {item.name for item in fields(IsolationForestConfig)}:
-        raise ValueError("Model package parameters are invalid")
-    IsolationForestConfig(**params)
+    if algorithm == "isolation_forest":
+        if (manifest_output_contract(manifest) != ISOLATION_FOREST_OUTPUT
+                or any(dtype not in NUMERIC_DTYPE_NAMES for dtype in manifest["feature_dtypes"])):
+            raise ValueError("Model package output or features are not produced by this runtime")
+        if (
+            not isinstance(preprocessing, dict) or set(preprocessing) != {"mode", "medians"}
+            or preprocessing["mode"] != PREPROCESSING_MODE
+            or not isinstance(preprocessing["medians"], list)
+            or len(preprocessing["medians"]) != len(features)
+            or any(not _number(value) for value in preprocessing["medians"])
+        ):
+            raise ValueError("Model package preprocessing is invalid")
+        if not isinstance(params, dict) or set(params) != {item.name for item in fields(IsolationForestConfig)}:
+            raise ValueError("Model package parameters are invalid")
+        IsolationForestConfig(**params)
+    elif algorithm in CLASSIFIER_MODES:
+        if (manifest_output_contract(manifest) != BINARY_CLASSIFICATION_OUTPUT
+                or len(features) != 1 or manifest["feature_dtypes"] != ["String"]
+                or preprocessing != {"mode": CLASSIFIER_MODES[algorithm]}
+                or not isinstance(params, dict)):
+            raise ValueError("Invalid binary classification package")
+        manifest["classification"] = classification_config(manifest.get("classification") or {})
+    else:
+        raise ValueError("Unsupported model algorithm")
     runtime = manifest["runtime"]
     if not isinstance(runtime, dict) or set(runtime) != {"python", "numpy", "scikit_learn", "skops"} or any(
         not isinstance(value, str) or not value or len(value) > 64 for value in runtime.values()
@@ -223,7 +242,7 @@ def package_isolation_forest(
     return {MANIFEST_FILE: raw, ESTIMATOR_FILE: buffer.getvalue()}
 
 
-def restore_package(manifest: dict, estimator_path: Path) -> TrainedIsolationForest:
+def restore_package(manifest: dict, estimator_path: Path):
     """허용 타입만 복원하고 실행에 사용하는 서명·매개변수를 맞춘다.
 
     Args:
@@ -238,6 +257,9 @@ def restore_package(manifest: dict, estimator_path: Path) -> TrainedIsolationFor
     """
     if estimator_path.stat().st_size > MAX_ESTIMATOR_BYTES:
         raise ValueError("Model package estimator is too large")
+    if manifest["algorithm"] in CLASSIFIER_MODES:
+        return BinaryClassifier(load_estimator(estimator_path, manifest["algorithm"]),
+                                manifest["preprocessing"]["mode"], manifest["classification"])
     estimator = load_skops_estimator(estimator_path)
     features = manifest["features"]
     config = IsolationForestConfig(**manifest["params"])
@@ -250,3 +272,39 @@ def restore_package(manifest: dict, estimator_path: Path) -> TrainedIsolationFor
         tuple(features), tuple(manifest["preprocessing"]["medians"])
     )
     return TrainedIsolationForest(estimator, config, len(features), preprocessing=preprocessing)
+
+
+def package_url_classifier(estimator, algorithm: str, *, feature: str, labels: list[str],
+                           threshold: float, training: dict | None = None) -> dict[str, bytes]:
+    """외부 생산한 URL 이진 분류기의 실행 계약과 안전한 모델 파일."""
+    import skops
+    import skops.io as sio
+
+    manifest = {
+        "schema": MANIFEST_SCHEMA, "algorithm": algorithm,
+        "features": [feature], "feature_dtypes": ["String"],
+        "feature_metadata": {feature: {"label": "URL"}},
+        "preprocessing": {"mode": CLASSIFIER_MODES[algorithm]},
+        "classification": {"labels": labels, "threshold": float(threshold)},
+        "output": BINARY_CLASSIFICATION_OUTPUT.record(), "params": {},
+        "runtime": {"python": platform.python_version(), "numpy": np.__version__,
+                    "scikit_learn": sklearn.__version__, "skops": skops.__version__},
+        **({"training": training} if training else {}),
+    }
+    raw = json.dumps(manifest, allow_nan=False, ensure_ascii=False).encode("utf-8")
+    read_manifest(raw)
+    blob = sio.dumps(estimator)
+    if len(blob) > MAX_ESTIMATOR_BYTES:
+        raise ValueError("Model package estimator is too large")
+    return {MANIFEST_FILE: raw, ESTIMATOR_FILE: blob}
+
+
+def package_runtime_fields(manifest: dict) -> dict:
+    """공급 모델의 실제 알고리즘별 복원 계약을 판본에 기록한다."""
+    if manifest["algorithm"] in CLASSIFIER_MODES:
+        return {"artifact_schema": CLASSIFIER_SCHEMA,
+                "preprocessing_mode": manifest["preprocessing"]["mode"],
+                "classification": manifest["classification"]}
+    from .ml_if_runtime import IF_SKOPS_SCHEMA
+    return {"artifact_schema": IF_SKOPS_SCHEMA, "preprocessing_mode": PREPROCESSING_MODE,
+            "feature_reference_medians": manifest["preprocessing"]["medians"]}

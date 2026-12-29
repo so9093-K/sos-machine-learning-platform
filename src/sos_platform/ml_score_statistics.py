@@ -1,34 +1,12 @@
-"""이상 탐지 점수의 방향·임계값·평가 의미를 정의하는 순수 로직.
+"""관측 점수의 방향·임계값·평가 의미를 정의하는 순수 로직.
 
 프레임워크의 점수 공간을 플랫폼의 의사결정과 혼동하지 않는다.
 학습 모델·저장소·HTTP·MLflow에 의존하지 않는 계약만 포함한다.
 """
 
 import math
-from collections.abc import Sequence
 
 from .ml_outputs import ISOLATION_FOREST_OUTPUT
-
-
-def _finite_scores(values: Sequence[float]) -> tuple[float, ...]:
-    if not values:
-        raise ValueError("Anomaly scores must not be empty")
-    checked = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("Anomaly scores must be numeric")
-        if not math.isfinite(value):
-            raise ValueError("Anomaly scores must be finite")
-        checked.append(float(value))
-    return tuple(checked)
-
-
-def normalize_isolation_forest_scores(raw_scores: Sequence[float]) -> tuple[float, ...]:
-    """scikit-learn score_samples를 높을수록 이상인 점수로 변환한다.
-
-    점수는 확률이 아니며 다른 모델·판본 간 직접 비교를 보장하지 않는다.
-    """
-    return tuple(-value for value in _finite_scores(raw_scores))
 
 
 def histogram_edges(low: float, high: float, *, bins: int = 32) -> list[float]:
@@ -89,7 +67,7 @@ def checked_threshold(threshold: object) -> float | None:
     return float(threshold)
 
 
-def anomaly_score_summary(
+def score_statistics(
     *,
     count: int,
     score_min: float,
@@ -117,14 +95,14 @@ def anomaly_score_summary(
         "score_max": score_max,
         "score_mean": score_mean,
         "threshold": None,
-        "predicted_anomalies": None,
+        ("predicted_anomalies" if direction == ISOLATION_FOREST_OUTPUT.score_direction else "predicted_positive"): None,
         "alert_rate": None,
         "evaluation_kind": "unlabeled",
     }
     if threshold is not None:
         result.update(
             threshold=float(threshold),
-            predicted_anomalies=predicted,
+            **{("predicted_anomalies" if direction == ISOLATION_FOREST_OUTPUT.score_direction else "predicted_positive"): predicted},
             alert_rate=predicted / count,
         )
     if confusion is None:

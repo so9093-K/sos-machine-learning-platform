@@ -118,6 +118,31 @@ ops:
 
 성공한 `connect_to_sos` 단계의 `sos_model_revision` Materialization에서 `model_revision_id`를 확인한다. SOS의 `/models/<model_revision_id>`를 열어 모델 상세에서 제공 설명·모델 제공·선택적 온라인 배포를 진행한다. 이 판본을 제공·배포하려고 `--mlflow-model`로 다시 연결하지 않는다. 연결 성공은 사용자 제공이나 온라인 배포 완료를 의미하지 않는다.
 
+### 피싱 URL 분류 모델 생산
+
+PhreshPhish의 고정 판본에서 URL·라벨·수집 날짜·원본 ID만 읽는다. HTML은 다운로드하지 않고 URL에 직접 접속하지 않는다. 자료는 CC BY 4.0이며 공급자의 이용 목적은 피싱 방어 연구다.
+
+```bash
+uv run --locked python scripts/prepare_phreshphish.py --output dagster/inputs/phishing
+```
+
+URL 문자열 원본 투영을 학습·테스트 파일로 보존하고, 동일한 전처리 및 학습 중복 제외를 적용한 `phreshphish-analysis.parquet`을 별도로 만든다. 이 분석 파일은 SOS Dataset으로 등록해 `url`을 모델 입력, `label`(0/1)을 선택 평가 레이블, `sos_observation_id`를 원본 관측 연결로 선택할 수 있다. `date`는 수집일이며 시간대가 있는 관측 시각이 아니다.
+
+Dagster의 `url_classification_production`은 학습 부분을 날짜로 분할한 뒤 두 CPU 모델을 비교하고 기준 설정 구간의 탐지 성능으로 하나를 선정한다. 테스트는 선정 기준에 사용하지 않는다.
+
+```yaml
+ops:
+  train_url_classifier:
+    config:
+      train_path: /data/inputs/phishing/phreshphish-train.parquet
+      test_path: /data/inputs/phishing/phreshphish-test.parquet
+      calibration_start: "2025-08-01"
+      connect_to_sos: true
+```
+
+외부 연결 시 실제 생산 알고리즘(`logistic_regression` 또는 `hist_gradient_boosting`)을 `--algorithm`으로 지정한다. URL 모델은 문자열만 분석하며 사이트 접속이나 외부 조회를 하지 않는다. 학습과 추론 모두 쿼리·fragment를 제외한다.
+
+
 <a name="네트워크-흐름-이상-탐지-공개-데이터로-학습기준-평가"></a>
 
 ### 네트워크 흐름 이상 탐지 모델의 공개 데이터 학습 및 기준 평가

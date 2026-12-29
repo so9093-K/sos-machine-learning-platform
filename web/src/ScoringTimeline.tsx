@@ -183,9 +183,9 @@ export function ScoringTimeline({result, presentation, selectedRow, selectedTime
         {item && <div className="timeline-details-row">
           <div><strong>{page.mode === "intervals" ? "최고 점수 관측" : "선택 관측"}</strong>
             <span>{formatObservedAt(item.observation.observed_at ?? item.start)}</span></div>
-          <div><span>이상 점수</span><strong>{scoreText(item.observation.anomaly_score)}</strong></div>
+          <div><span>이상 점수</span><strong>{scoreText(item.observation.anomaly_score ?? item.observation.positive_score ?? NaN)}</strong></div>
           {feature && <div><span>{label}</span><strong>{item.observation.features[feature]==null ? "결측값" :
-            formatFeatureValue(feature,item.observation.features[feature]!,5,presentation)}</strong></div>}
+            typeof item.observation.features[feature]==="number" ? formatFeatureValue(feature,Number(item.observation.features[feature]),5,presentation) : String(item.observation.features[feature])}</strong></div>}
           {page.mode==="intervals" && item.start !== item.end && <button type="button" className="secondary"
             onClick={()=>changeRange({start:item.start,end:item.end})}>선택 구간 확대</button>}
           {onSelectObservation && <button type="button" className="secondary" disabled={disabled}

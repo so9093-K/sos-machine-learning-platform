@@ -20,8 +20,7 @@ import { SHAP_METHOD } from "./explanation-contract";
 type Purpose = "run" | "live" | "save" | "explain";
 type SourceKind = "observation" | "reference" | "manual";
 
-export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoint, onRecheckEndpoint,
-  selection, sourcePicker, onBackToAnalysis, onSelectInput, onLatestRun, onAnalyze, onBusyChange }: {
+export type ModelLabPlaygroundProps = {
   model: ModelRevision; canRun: boolean; canCancel: boolean; canInfer: boolean;
   endpoint: ServingEndpoint | null; onRecheckEndpoint: () => void;
   selection: { id: string; input?: ObservationExperiment | null; mode: "empty" | "reference" };
@@ -31,7 +30,10 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
   onLatestRun: (run: PlaygroundRun | null) => void;
   onAnalyze: (datasetId?: string) => void;
   onBusyChange: (busy: boolean) => void;
-}) {
+};
+
+export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoint, onRecheckEndpoint,
+  selection, sourcePicker, onBackToAnalysis, onSelectInput, onLatestRun, onAnalyze, onBusyChange }: ModelLabPlaygroundProps) {
   const reference = exampleValues(model);
   const dtypes = model.runtime.feature_dtypes ?? [];
   const defaultFields = () => selection.input?.fields ??

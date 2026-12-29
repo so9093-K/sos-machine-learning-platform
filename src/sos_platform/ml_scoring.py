@@ -15,16 +15,17 @@ import pyarrow.parquet as pq
 from .datasets import pinned_scan_dataset
 from .duckdb_spill import SpillBudget
 from .feature_metadata import dataset_column_metadata
-from .ml_anomaly import anomaly_score_summary
+from .ml_score_statistics import score_statistics
 from .ml_input import dataset_model_input_report, input_report_issues
 from .ml_numeric_matrix import feature_matrix
 from .ml_observation_identity import validate_observation_identity
-from .ml_outputs import ANOMALY_SCORE_V1, require_output_contract
+from .ml_outputs import ANOMALY_SCORE_V1, BINARY_CLASSIFICATION_V1, revision_output_contract, score_column
+from .ml_inference import predict_observations
 from .ml_runtime import load_model_revision
 from .ml_temporal_split import select_temporal_partition, utc_observation_time
 from .result_staging import result_parts_dir, result_stage, result_stage_bytes
 from .schemas import MLScoringTemporalScope
-from .score_files import ranking_metrics_file, score_histogram_file
+from .score_files import ranking_metrics_file, score_histogram_file, summarize_scores
 from .scoring_index import build_observation_index
 
 SCORING_BATCH_ROWS = 10_000
@@ -80,7 +81,11 @@ def run_dataset_scoring(store, dataset: dict, spec: dict, pending: Path) -> dict
         raise ValueError("Model Revision is unavailable")
     if model["owner_actor"] != spec["model_owner_actor"]:
         raise ValueError("Model ownership changed")
-    contract = require_output_contract(model, produces=ANOMALY_SCORE_V1)
+    contract = revision_output_contract(model)
+    classification = contract.output_type == BINARY_CLASSIFICATION_V1
+    if contract.output_type not in {ANOMALY_SCORE_V1, BINARY_CLASSIFICATION_V1}:
+        raise ValueError("Unsupported scoring output")
+    score_field = score_column(contract.score_direction)
     features = model["features"]
     label = spec.get("label_column")
     identity_column = spec.get("observation_id_column")
@@ -159,9 +164,14 @@ def run_dataset_scoring(store, dataset: dict, spec: dict, pending: Path) -> dict
                     frame = pl.from_arrow(batch)
                     if frame.height == 0:
                         continue
-                    matrix = feature_matrix(frame, features,
-                                            missing_policy="train_median" if supports_missing else "reject")
-                    scores = model_adapter.score_anomalies(matrix)
+                    if classification:
+                        records = predict_observations(model_adapter, contract, frame.select(features).rows())
+                        scores = [row["positive_score"] for row in records]
+                        predicted = [row["predicted_class"] for row in records]
+                    else:
+                        matrix = feature_matrix(frame, features,
+                                                missing_policy="train_median" if supports_missing else "reject")
+                        scores = model_adapter.score_anomalies(matrix)
                     if not all(math.isfinite(s) for s in scores):
                         raise ValueError("Non-finite anomaly scores")
                     n = frame.height
@@ -170,8 +180,10 @@ def run_dataset_scoring(store, dataset: dict, spec: dict, pending: Path) -> dict
                     score_sums.append(math.fsum(scores))
                     result = pl.DataFrame({
                         "row_index": np.arange(count, count + n, dtype=np.int64),
-                        "anomaly_score": scores,
+                        score_field: scores,
                     }).with_columns(frame.select(features).to_struct("features"))
+                    if classification:
+                        result = result.with_columns(pl.Series("predicted_class", predicted, dtype=pl.Int8))
                     if identity_column is not None:
                         result = result.with_columns(
                             frame[identity_column].alias("observation_id")
@@ -208,13 +220,18 @@ def run_dataset_scoring(store, dataset: dict, spec: dict, pending: Path) -> dict
             raise ValueError("Scoring requires at least one row")
         if scope_evidence is not None and count != scope_evidence[f"{scope_evidence['partition']}_rows"]:
             raise ValueError("Scoring partition row count differs from pinned temporal evidence")
-        score_summary = anomaly_score_summary(
+        score_summary = score_statistics(
             count=count, score_min=float(low), score_max=float(high),
             score_mean=math.fsum(score_sums) / count, direction=contract.score_direction,
         )
         score_summary["histogram"] = score_histogram_file(
-            pending, low=low, high=high, expected_rows=count,
+            pending, low=low, high=high, expected_rows=count, score_field=score_field,
         )
+        if classification:
+            threshold = model["runtime"]["classification"]["threshold"]
+            score_summary.update(summarize_scores(pending, threshold=threshold, labeled=label is not None,
+                                                 score_field=score_field, direction=contract.score_direction))
+            score_summary["predicted_negative"] = count - score_summary["predicted_positive"]
         score_summary["scope"] = "scoring_dataset"
         if timestamp_column:
             score_summary["observation_time_column"] = timestamp_column
@@ -249,12 +266,12 @@ def run_dataset_scoring(store, dataset: dict, spec: dict, pending: Path) -> dict
             used_bytes=lambda: result_stage_bytes(pending),
         )
         # 점수순 관측값 탐색이 페이지마다 결과 전체를 다시 정렬하지 않도록 색인을 한 번 만든다.
-        build_observation_index(pending, result_parts_dir(pending), budget)
+        build_observation_index(pending, result_parts_dir(pending), budget, score_field=score_field)
         ranked_metrics = None
         if label is not None:
             # 순위 지표는 게시할 결과 파일을 외부 정렬해 계산한다. 점수·레이블을 메모리에 모으지 않는다.
             average_precision, roc_auc = ranking_metrics_file(
-                pending, budget, positives=positives, negatives=count - positives,
+                pending, budget, positives=positives, negatives=count - positives, score_field=score_field,
             )
             ranked_metrics = {
                 "scope": "fully_labeled_scoring_dataset",

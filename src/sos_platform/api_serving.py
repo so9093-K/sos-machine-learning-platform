@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel, Field, StrictFloat, StrictInt
+from pydantic import BaseModel, Field, StrictFloat, StrictInt, StrictStr
 
 from .api_access import ResourceAccess
 from .errors import InvalidRequestError, PlatformError
@@ -91,7 +91,7 @@ class PredictionRequest(BaseModel):
         default=None, min_length=1, max_length=36,
         description="지정하면 활성 판본이 달라진 경우 계산하지 않습니다.",
     )
-    inputs: list[dict[str, StrictFloat | StrictInt | None]] = Field(
+    inputs: list[dict[str, StrictFloat | StrictInt | StrictStr | None]] = Field(
         min_length=1, max_length=MAX_ONLINE_INFERENCE_ROWS,
         description="관측값별 모델 입력 Feature. 이름은 모델 입력 서명과 같아야 하며 null은 결측이다.",
     )
@@ -103,7 +103,7 @@ class PredictionOut(BaseModel):
     output_type: str
     score_direction: str
     score_scale: str
-    outputs: list[dict[str, float]] = Field(
+    outputs: list[dict[str, float | int]] = Field(
         description="입력 순서대로 관측별 결과. 구조는 output_type이 정한다(anomaly_score_v1: anomaly_score).")
 
 
@@ -382,7 +382,7 @@ def serving_router(store: Store, access: ResourceAccess) -> APIRouter:
                     f"{index}번째 관측값이 모델의 입력 Feature 이름·자료형·결측 조건과 맞지 않습니다."
                 ) from exc
             # JSON은 NaN을 담지 못하므로 결측은 null로 전달하고 서빙 Runtime이 되돌린다.
-            rows.append([None if math.isnan(value) else value for value in ordered])
+            rows.append([None if isinstance(value, float) and math.isnan(value) else value for value in ordered])
         if client is None:
             raise PlatformError("SOS-SERVING-UNAVAILABLE")
         desired = application_config(endpoint_id, model)

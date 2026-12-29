@@ -953,6 +953,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ml/scoring/results/{result_id}/comparisons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 동일 데이터의 분류 결과 비교 */
+        get: operations["classification_comparisons_api_ml_scoring_results__result_id__comparisons_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ml/scoring/results/{result_id}/observations": {
         parameters: {
             query?: never;
@@ -1472,6 +1489,18 @@ export interface components {
             task_type: string;
         };
         /**
+         * AnomalyPolicyReviewOut
+         * @description 조회한 점수 결과에 기준을 적용했을 때의 실제 검토량.
+         */
+        AnomalyPolicyReviewOut: {
+            /** Alert Rate */
+            alert_rate: number;
+            /** Predicted Anomalies */
+            predicted_anomalies: number;
+            /** Score Count */
+            score_count: number;
+        };
+        /**
          * AppliedPolicyOut
          * @description 한 점수 결과에 적용한 판정 기준.
          *
@@ -1482,7 +1511,8 @@ export interface components {
         AppliedPolicyOut: {
             evaluation: components["schemas"]["EvaluationRevisionOut"] | null;
             policy: components["schemas"]["DecisionPolicyRevisionOut"];
-            review: components["schemas"]["PolicyReviewOut"];
+            /** Review */
+            review: components["schemas"]["AnomalyPolicyReviewOut"] | components["schemas"]["ClassificationPolicyReviewOut"];
             source?: components["schemas"]["PolicyCalibrationSourceOut"] | null;
         };
         /** AppliedPolicyPageOut */
@@ -1563,6 +1593,15 @@ export interface components {
             /** Roles */
             roles: string[];
         };
+        /** BinaryClassificationOut */
+        BinaryClassificationOut: {
+            /** Labels */
+            labels: string[];
+            /** Threshold */
+            threshold: number;
+        } & {
+            [key: string]: unknown;
+        };
         /** Body_upload_api_datasets_files_post */
         Body_upload_api_datasets_files_post: {
             /**
@@ -1588,6 +1627,15 @@ export interface components {
         BrandingSettingsUpdate: {
             /** Brand Name */
             brand_name: string;
+        };
+        /** ClassificationPolicyReviewOut */
+        ClassificationPolicyReviewOut: {
+            /** Alert Rate */
+            alert_rate: number;
+            /** Predicted Positive */
+            predicted_positive: number;
+            /** Score Count */
+            score_count: number;
         };
         /** ColumnProfileOut */
         ColumnProfileOut: {
@@ -2222,6 +2270,10 @@ export interface components {
             model_revision_id?: string | null;
             /** Policy Revision Id */
             policy_revision_id?: string | null;
+            /** Positive Score */
+            positive_score?: number;
+            /** Predicted Class */
+            predicted_class?: number;
             /** Row Count */
             row_count?: number;
             /** Scoring Result Id */
@@ -2337,6 +2389,12 @@ export interface components {
          */
         MLModelImportRequest: {
             /**
+             * Algorithm
+             * @default isolation_forest
+             * @enum {string}
+             */
+            algorithm: "isolation_forest" | "logistic_regression" | "hist_gradient_boosting";
+            /**
              * Feature Metadata
              * @description 공급 모델의 미기록 입력 의미를 명시
              */
@@ -2372,7 +2430,7 @@ export interface components {
         MLPlaygroundRequest: {
             /** Features */
             features: {
-                [key: string]: number | null;
+                [key: string]: number | string | null;
             };
             /** Model Revision Id */
             model_revision_id: string;
@@ -2880,6 +2938,7 @@ export interface components {
         ModelRuntimeOut: {
             /** Artifact Schema */
             artifact_schema?: string;
+            classification?: components["schemas"]["BinaryClassificationOut"];
             /** Feature Dtypes */
             feature_dtypes?: string[];
             /** Feature Reference Medians */
@@ -2929,18 +2988,6 @@ export interface components {
             /** Row Count */
             row_count: number;
         };
-        /**
-         * PolicyReviewOut
-         * @description 조회한 점수 결과에 기준을 적용했을 때의 실제 검토량.
-         */
-        PolicyReviewOut: {
-            /** Alert Rate */
-            alert_rate: number;
-            /** Predicted Anomalies */
-            predicted_anomalies: number;
-            /** Score Count */
-            score_count: number;
-        };
         /** PredictionOut */
         PredictionOut: {
             /** Endpoint Id */
@@ -2973,7 +3020,7 @@ export interface components {
              * @description 관측값별 모델 입력 Feature. 이름은 모델 입력 서명과 같아야 하며 null은 결측이다.
              */
             inputs: {
-                [key: string]: number | null;
+                [key: string]: number | string | null;
             }[];
         };
         /**
@@ -3313,7 +3360,8 @@ export interface components {
             evaluation_id: string | null;
             policy: components["schemas"]["DecisionPolicyRevisionOut"];
             source: components["schemas"]["PolicyCalibrationSourceOut"];
-            target_review: components["schemas"]["PolicyReviewOut"] | null;
+            /** Target Review */
+            target_review: components["schemas"]["AnomalyPolicyReviewOut"] | components["schemas"]["ClassificationPolicyReviewOut"] | null;
         };
         /** ReusablePolicyPageOut */
         ReusablePolicyPageOut: {
@@ -3342,6 +3390,10 @@ export interface components {
             observation_time_column?: string;
             /** Observation Time Description */
             observation_time_description?: string;
+            /** Predicted Negative */
+            predicted_negative?: number | null;
+            /** Predicted Positive */
+            predicted_positive?: number | null;
             /** Score Count */
             score_count?: number;
             /** Score Max */
@@ -3352,6 +3404,8 @@ export interface components {
             score_min?: number;
             /** Score Scale */
             score_scale?: string;
+            /** Threshold */
+            threshold?: number | null;
             /** Training Data Reused */
             training_data_reused?: boolean;
         } & {
@@ -3360,15 +3414,21 @@ export interface components {
         /** ScoringObservationOut */
         ScoringObservationOut: {
             /** Anomaly Score */
-            anomaly_score: number;
+            anomaly_score?: number | null;
             /** Features */
             features: {
-                [key: string]: number | null;
+                [key: string]: number | string | null;
             };
+            /** Label */
+            label?: number | null;
             /** Observation Id */
             observation_id?: string | null;
             /** Observed At */
             observed_at?: string | null;
+            /** Positive Score */
+            positive_score?: number | null;
+            /** Predicted Class */
+            predicted_class?: number | null;
             /** Row Index */
             row_index: number;
         };
@@ -5752,12 +5812,44 @@ export interface operations {
             };
         };
     };
+    classification_comparisons_api_ml_scoring_results__result_id__comparisons_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                result_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScoringResultOut"][];
+                };
+            };
+            /** @description Structured API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemOut"];
+                };
+            };
+        };
+    };
     list_scoring_observations_api_ml_scoring_results__result_id__observations_get: {
         parameters: {
             query?: {
                 limit?: number;
                 cursor?: string | null;
                 row_index?: number | null;
+                search?: string | null;
                 /** @description 점수 내림차순 시작 순위(0부터). cursor 및 row_index와 함께 사용할 수 없음. */
                 start_rank?: number | null;
             };

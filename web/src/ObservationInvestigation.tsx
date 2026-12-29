@@ -27,12 +27,15 @@ export function ObservationInvestigation({
   isDefaultObservation?: boolean;
   onTryObservation?: (rowIndex: number) => void;
 }) {
+  if (typeof candidate.anomaly_score !== "number") return <p>이상 점수 관측값을 조회하지 못했습니다.</p>;
+  const numericFeatures = Object.fromEntries(Object.entries(candidate.features).filter((entry): entry is [string, number|null] => typeof entry[1] !== "string"));
+  const numericCandidate = {...candidate, anomaly_score:candidate.anomaly_score, features:numericFeatures};
   const sameReference=comparison?.observation.row_index===candidate.row_index;
   const prior=comparison&&!sameReference?comparison.observation:undefined;
-  const delta=prior?candidate.anomaly_score-prior.anomaly_score:null;
+  const delta=typeof prior?.anomaly_score === "number" ? candidate.anomaly_score-prior.anomaly_score:null;
   const missing=Object.values(candidate.features).filter(value=>value===null).length;
   const sameModel=model?.id===result.model_revision_id ? model : null;
-  const comparisonValues=prior?.features;
+  const comparisonValues=prior?Object.fromEntries(Object.entries(prior.features).filter((entry): entry is [string, number|null] => typeof entry[1] !== "string")):undefined;
   return <section className="observation-inspection" aria-label={isDefaultObservation?"기본 표시 관측값 분석":"선택한 관측값 분석"}>
     <div className="observation-title">
       <h5 id="observation-detail-heading" tabIndex={-1}>관측값 상세</h5>
@@ -41,7 +44,7 @@ export function ObservationInvestigation({
     <div className="observation-metrics">
       <div className="observation-score-primary"><span>이상 점수</span>
         <strong title={String(candidate.anomaly_score)}>{scoreText(candidate.anomaly_score)}</strong></div>
-      {prior&&<div className="observation-score-compare">
+      {prior && typeof prior.anomaly_score === "number" && delta !== null && <div className="observation-score-compare">
         <span>{comparison?.rank === undefined ? "기준 관측" : "기준 · #" + comparison.rank.toLocaleString("ko-KR")}</span>
         <strong title={String(prior.anomaly_score)}>{scoreText(prior.anomaly_score)}</strong>
         <span>점수 차이</span><strong className={delta!>0?"positive":delta!<0?"negative":""}>{delta!>0?"+":delta!<0?"−":""}{scoreText(Math.abs(delta!))}</strong>
@@ -66,15 +69,15 @@ export function ObservationInvestigation({
       {modelError&&<div className="notice-blocked" role="alert"><p>학습 기준 조회 실패 · {modelError}</p>
         <button type="button" className="secondary" onClick={modelRetry}>다시 조회</button></div>}
       {sameModel ? sameModel.explanation_methods.includes(SHAP_METHOD) ?
-        <ScoringFeatureExplanation candidate={candidate} scoringResultId={result.id} modelRevisionId={result.model_revision_id} scoreScale={modelScoreScale(sameModel)}
+        <ScoringFeatureExplanation candidate={numericCandidate} scoringResultId={result.id} modelRevisionId={result.model_revision_id} scoreScale={modelScoreScale(sameModel)}
           canRun={canRun} canCancel={canCancel} onOpenResource={onOpenResource}>
-          {attribution=><ObservationFeatureComparison model={sameModel} values={candidate.features}
+          {attribution=><ObservationFeatureComparison model={sameModel} values={numericFeatures}
             comparisonValues={comparisonValues} comparisonLabel="기준 관측" attribution={attribution}/>}
-        </ScoringFeatureExplanation> : <><h5>관측 특성</h5><ObservationFeatureComparison model={sameModel} values={candidate.features}
+        </ScoringFeatureExplanation> : <><h5>관측 특성</h5><ObservationFeatureComparison model={sameModel} values={numericFeatures}
           comparisonValues={comparisonValues} comparisonLabel="기준 관측"/></> :
         <FeatureResultDetails summary={`관측 특성 · ${Object.keys(candidate.features).length}개`}
           columns={["관측값"]} rows={Object.entries(candidate.features).map(([name,value])=>({
-            feature:name,values:[value===null?"결측값":formatFeatureValue(name,value)]}))} />}
+            feature:name,values:[value===null?"결측값":typeof value==="string"?value:formatFeatureValue(name,value)]}))} />}
     </section>
   </section>;
 }

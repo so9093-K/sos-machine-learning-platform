@@ -27,6 +27,10 @@ function exampleInput(model: ModelRevision, lastRun?: PlaygroundRun) {
     source: `값 직접 입력에서 마지막으로 계산한 입력입니다(이상 점수 ${formatPlaygroundScore(lastRun.score)}). ` +
       "선택한 버전으로 같은 입력을 외부 서비스에서 사용할 수 있습니다.",
   };
+  if (model.output_type === "binary_classification_v1") return {
+    features: Object.fromEntries(model.features.map(name => [name, "https://example.org"])),
+    source: "예시 URL 문자열을 실제 입력으로 바꾸어 요청합니다.",
+  };
   const reference = exampleValues(model);
   if (reference) return {
     features: Object.fromEntries(model.features.map(name => [name, Number(reference[name])])),
@@ -68,7 +72,7 @@ export function ModelApiUsage({ model, datasetId, lastRun, endpoint, endpointErr
     { title: "온라인 추론 요청", result: `관측값마다 모델 입력 특성 ${model.features.length}개를 보냅니다(한 번에 최대 100건). ${input.source}`,
       command: `curl -X POST "$SOS_API/api/serving/endpoints/${endpoint.id}/predict" ${auth} \\\n` +
         `  -H "Content-Type: application/json" \\\n  -d '${onlineBody}'`,
-      note: "outputs[i].anomaly_score: 관측별 이상 점수. model_revision_id: 모델 버전. 실시간 추론 응답." },
+      note: model.output_type === "binary_classification_v1" ? "outputs[i].positive_score · predicted_class: 클래스 점수 및 분류 결과." : "outputs[i].anomaly_score: 관측별 이상 점수. model_revision_id: 모델 버전. 실시간 추론 응답." },
   ] : [];
   const datasetSteps: Step[] = [
     { title: "데이터 등록", result: "응답의 id가 데이터셋 ID입니다. 이미 등록한 데이터셋이면 건너뜁니다.",
@@ -79,7 +83,7 @@ export function ModelApiUsage({ model, datasetId, lastRun, endpoint, endpointErr
       note: datasetId ? undefined : "$DATASET_ID에는 이 모델의 입력 조건과 맞는 데이터셋의 ID를 넣습니다." },
     { title: "완료 확인", result: "status가 Succeeded이면 result.scoring_result_id로 결과를 조회합니다.",
       command: `curl "$SOS_API/api/jobs/$JOB_ID" ${auth}` },
-    { title: "점수 상위 관측 조회", result: "items는 anomaly_score가 높은 순서이며 관측의 입력값과 관측 시각을 함께 줍니다. next_cursor로 다음 페이지를 받습니다.",
+    { title: "점수 상위 관측 조회", result: "items는 모델 점수가 높은 순서이며 관측의 입력값과 관측 시각을 함께 줍니다. next_cursor로 다음 페이지를 받습니다.",
       command: `curl "$SOS_API/api/ml/scoring/results/$RESULT_ID/observations?limit=25" ${auth}` },
   ];
   const steps = flow === "online" ? onlineSteps : datasetSteps;

@@ -84,6 +84,7 @@ function ActivityJobDetails({ job, canCancel, onChanged }: {
         {detail.updated_at && <div><dt>최근 변경</dt><dd>{formatRecordedAt(detail.updated_at)}</dd></div>}
         {typeof detail.result?.row_count === "number" && <div><dt>관측값</dt><dd>{detail.result.row_count.toLocaleString("ko-KR")}건</dd></div>}
         {typeof detail.result?.anomaly_score === "number" && <div><dt>이상 점수</dt><dd>{detail.result.anomaly_score.toLocaleString("ko-KR",{maximumFractionDigits:6})}</dd></div>}
+        {typeof detail.result?.positive_score === "number" && <div><dt>대상 클래스 점수</dt><dd>{detail.result.positive_score.toFixed(4)}</dd></div>}
         {detail.error_code && <div><dt>오류 코드</dt><dd>{detail.error_code}</dd></div>}
       </dl>
       {detail.error && <p role="alert">{detail.error}</p>}

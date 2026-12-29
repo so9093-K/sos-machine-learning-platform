@@ -51,10 +51,10 @@ export function formatRecordedAt(value: string): string {
   return Number.isNaN(time) ? value : new Date(time).toLocaleString("ko-KR");
 }
 
-const learningTypeLabels: Record<string, string> = { unsupervised: "비지도 학습" };
-const taskTypeLabels: Record<string, string> = { anomaly_detection: "이상 탐지" };
+const learningTypeLabels: Record<string, string> = { unsupervised: "비지도 학습", supervised: "지도 학습" };
+const taskTypeLabels: Record<string, string> = { anomaly_detection: "이상 탐지", classification: "분류" };
 const ANOMALY_SCORE_OUTPUT = "anomaly_score_v1";
-const outputTypeLabels: Record<string, string> = { [ANOMALY_SCORE_OUTPUT]: "관측별 이상 점수" };
+const outputTypeLabels: Record<string, string> = { [ANOMALY_SCORE_OUTPUT]: "관측별 이상 점수", binary_classification_v1: "이진 분류" };
 
 export function learningTypeLabel(id: string): string {
   return Object.hasOwn(learningTypeLabels, id) ? learningTypeLabels[id] : id;
@@ -93,7 +93,7 @@ export function modelLifecycleLabel(model: Pick<ModelRevision, "lifecycle_state"
   return model.archived_at || model.group_archived_at ? "보관됨" : "활성";
 }
 
-const algorithmLabels: Record<string, string> = { isolation_forest: "Isolation Forest" };
+const algorithmLabels: Record<string, string> = { isolation_forest: "Isolation Forest", logistic_regression: "Logistic Regression", hist_gradient_boosting: "Gradient Boosting" };
 const explanationMethodLabels: Record<string, string> = {
   [SHAP_METHOD]: "특성별 점수 기여도 (SHAP)",
   [MEDIAN_REPLACEMENT_METHOD]: "특성 치환 민감도",
@@ -103,6 +103,7 @@ const policyModeLabels: Record<string, string> = {
 };
 const scoreDirectionLabels: Record<string, string> = {
   higher_is_more_anomalous: "높을수록 이례적",
+  higher_is_more_positive: "높을수록 대상 클래스에 가까움",
 };
 
 /** 모델 판본 표시. MLflow 등록 기록이 있으면 그 버전을, 없으면 SOS 판본 ID 앞부분을 보인다. */

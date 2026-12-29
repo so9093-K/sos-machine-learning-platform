@@ -9,6 +9,7 @@ import polars as pl
 import pyarrow.parquet as pq
 
 from .duckdb_spill import SpillBudget
+from .ml_outputs import score_column
 from .ml_policy_contract import validate_policy_for_scoring
 from .object_store import ObjectStore
 from .result_staging import result_stage, result_stage_bytes
@@ -33,7 +34,7 @@ def _verified_scoring(store, scoring: dict, stage_owner: Path) -> Iterator[tuple
         with pq.ParquetFile(path) as parquet:
             if parquet.metadata.num_rows != scoring["row_count"]:
                 raise ValueError("Scoring artifact row count does not match the revision")
-            if not {"row_index", "anomaly_score"}.issubset(parquet.schema_arrow.names):
+            if not {"row_index", score_column(scoring["score_direction"])}.issubset(parquet.schema_arrow.names):
                 raise ValueError("Invalid Scoring artifact columns")
             position = 0
             for batch in parquet.iter_batches(batch_size=65_536, columns=["row_index"]):
@@ -115,10 +116,10 @@ def apply_scoring_policy(store, spec: dict, stage_owner: Path) -> dict:
     with _verified_scoring(store, source, stage_owner) as (path, budget):
         threshold = (
             spec["threshold"] if mode == "fixed"
-            else quantile_threshold_file(path, spec["alert_fraction"], budget)
+            else quantile_threshold_file(path, spec["alert_fraction"], budget, score_field=score_column(source["score_direction"]))
         )
         # 임계값 탐색은 정확도가 아니다. 정책 선택과 독립 평가셋 검증을 구별한다.
-        result = summarize_scores(path, threshold=threshold)
+        result = summarize_scores(path, threshold=threshold, score_field=score_column(source["score_direction"]), direction=source["score_direction"])
     result["evaluation_scope"] = "scoring_dataset_without_ground_truth"
     result["threshold_reference"] = (
         "current_scoring_result" if mode == "quantile" else "explicit_fixed"
@@ -174,15 +175,17 @@ def evaluate_scoring_policy(store, spec: dict, stage_owner: Path) -> dict:
         )
         if policy is not None else None
     )
-    threshold = policy["threshold"] if policy else None
+    threshold = policy["threshold"] if policy else (
+        source["score_summary"].get("threshold") if score_column(source["score_direction"]) == "positive_score" else None
+    )
     with _verified_scoring(store, source, stage_owner) as (path, _):
         labeled = _labeled(path)
         if labeled and threshold is None:
             # 랭킹 지표는 정책 없이 측정할 수 있지만 이진 판정 지표는 정의하지 않는다.
-            summary = summarize_scores(path)
+            summary = summarize_scores(path, score_field=score_column(source["score_direction"]), direction=source["score_direction"])
             summary["evaluation_kind"] = "ranking_only"
         else:
-            summary = summarize_scores(path, threshold=threshold, labeled=labeled)
+            summary = summarize_scores(path, threshold=threshold, labeled=labeled, score_field=score_column(source["score_direction"]), direction=source["score_direction"])
     if reference is not None:
         summary["policy_reference_scoring_result_id"] = reference["id"]
         temporal_nonoverlap = _verified_temporal_nonoverlap(reference, source)

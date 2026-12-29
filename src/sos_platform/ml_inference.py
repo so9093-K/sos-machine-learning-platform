@@ -29,3 +29,14 @@ def score_observations(adapter: AnomalyScorer, rows: Sequence[Sequence[float | N
     if not all(math.isfinite(score) for score in scores):
         raise ValueError("Anomaly score is not finite")
     return scores
+
+
+def predict_observations(adapter, contract, rows) -> list[dict]:
+    """출력 계약에 맞는 실제 관측 결과. Worker와 Serve가 공유한다."""
+    from .ml_outputs import ANOMALY_SCORE_V1, BINARY_CLASSIFICATION_V1, output_records
+
+    if contract.output_type == ANOMALY_SCORE_V1:
+        return output_records(contract, score_observations(adapter, rows))
+    if contract.output_type == BINARY_CLASSIFICATION_V1:
+        return adapter.predict_records(rows)
+    raise ValueError("Unsupported model output")

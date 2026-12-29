@@ -156,21 +156,25 @@ def model_groups_router(store: Store) -> APIRouter:
             ensure_empty(db)
         client = _mlflow()
         if client is not None:
-            name = registered_model_name({
-                "owner_actor": actor.id, "algorithm": "isolation_forest", "registry_key": registry_key,
-            })
-            try:
-                remaining = client.get("model-versions/search", {
-                    "filter": f"name = '{name}'", "max_results": 1,
-                }).get("model_versions") or []
-                if remaining:
-                    raise HTTPException(status_code=409, detail="MLflow의 모델 그룹에 모델 버전이 남아 "
-                                        "있습니다. 버전을 정리한 뒤 다시 요청하세요.")
-                client.delete("registered-models/delete", {"name": name})
-            except MLflowDeliveryError as exc:
-                if not str(exc).startswith("SOS-MLFLOW-HTTP-404"):
-                    raise HTTPException(status_code=503, detail="MLflow에 남은 모델 그룹을 정리하지 "
-                                        "못했습니다. 상태를 확인한 뒤 다시 요청하세요.") from exc
+            names = [registered_model_name({"owner_actor": actor.id, "algorithm": algorithm,
+                                             "registry_key": registry_key})
+                     for algorithm in ("isolation_forest", "logistic_regression")]
+            for name in names:
+                try:
+                    remaining = client.get("model-versions/search", {
+                        "filter": f"name = '{name}'", "max_results": 1,
+                    }).get("model_versions") or []
+                    if remaining:
+                        raise HTTPException(status_code=409, detail="MLflow에 모델 버전이 남아 있습니다.")
+                except MLflowDeliveryError as exc:
+                    if not str(exc).startswith("SOS-MLFLOW-HTTP-404"):
+                        raise HTTPException(status_code=503, detail="MLflow 모델 그룹을 확인하지 못했습니다.") from exc
+            for name in names:
+                try:
+                    client.delete("registered-models/delete", {"name": name})
+                except MLflowDeliveryError as exc:
+                    if not str(exc).startswith("SOS-MLFLOW-HTTP-404"):
+                        raise HTTPException(status_code=503, detail="MLflow 모델 그룹을 정리하지 못했습니다.") from exc
         with store.connection() as db:
             ensure_empty(db)
             db.execute(text(
