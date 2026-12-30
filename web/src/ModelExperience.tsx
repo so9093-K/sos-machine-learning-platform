@@ -336,7 +336,11 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
             const input=sourceState?.value ?? ownChoice?.input;
             return input ? "datasetId" in input ? input.datasetId : "scoreReference" in input ? input.scoreReference.dataset_id : undefined : undefined;
           })()}
-          lastRun={lastRun?.modelRevisionId === chosen.model.id ? lastRun : undefined} />
+          lastRun={lastRun?.modelRevisionId === chosen.model.id ? lastRun : (() => {
+            const input=sourceState?.value ?? ownChoice?.input;
+            return chosen.model.output_type==="binary_classification_v1" && input?.originalScore!=null && input.predictedClass!=null
+              ? {modelRevisionId:chosen.model.id,features:input.fields,score:input.originalScore}:undefined;
+          })()} />
         </div>
       </>}
     </section>

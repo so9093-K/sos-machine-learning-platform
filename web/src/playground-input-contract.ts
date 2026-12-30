@@ -47,6 +47,9 @@ export type ObservationExperiment = {
   id: string;
   modelRevisionId: string;
   fields: Record<string, string>;
+  /** 저장된 실제 클래스와 선택적 관측 레이블. 점수로 다시 추정하지 않는다. */
+  predictedClass?: 0|1;
+  observedLabel?: 0|1;
 } & (
   | { rowIndex: number; observedAt?: string | null; scoreReference: ScoringReference; originalScore: number; sourceName?: string }
   | { datasetId: string; datasetVersion: string; sourceName: string; originalScore: null; datasetReference?: SourceObservation }
@@ -105,7 +108,9 @@ export function scoredObservationInput(model: ModelRevision, reference: ScoringR
   if (!prepared.fields) return null;
   return {id:"scoring:"+reference.id+":"+row.row_index, modelRevisionId:model.id,
     rowIndex:row.row_index, fields:prepared.fields, observedAt:row.observed_at,
-    originalScore:score, scoreReference:reference, sourceName};
+    originalScore:score, scoreReference:reference, sourceName,
+    ...(row.predicted_class===0||row.predicted_class===1?{predictedClass:row.predicted_class}:{}),
+    ...(row.label===0||row.label===1?{observedLabel:row.label}:{})};
 }
 
 /** 현재 편집값이 실제로 성공한 Job에서 제출한 값과 일치하는지 확인한다. */

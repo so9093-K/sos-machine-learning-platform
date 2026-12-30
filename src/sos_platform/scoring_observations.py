@@ -119,17 +119,36 @@ def ranked_scoring_rows(
     }
 
 
-def search_classification_rows(store: Store, scoring: dict, search: str, limit: int, cursor: str | None) -> dict:
-    """저장된 문자열 관측을 전체 결과에서 검색하고 모델 점수 순서로 반환한다."""
-    if scoring["score_direction"] != BINARY_CLASSIFICATION_OUTPUT.score_direction or len(scoring["feature_names"]) != 1:
+def search_classification_rows(
+    store: Store, scoring: dict, search: str | None, limit: int, cursor: str | None,
+    *, predicted_class: int | None = None, observed_label: int | None = None,
+) -> dict:
+    """저장된 분류·레이블과 문자열 조건을 전체 분석에서 조회한다."""
+    if scoring["score_direction"] != BINARY_CLASSIFICATION_OUTPUT.score_direction:
+        raise HTTPException(status_code=422, detail="분류 결과에서 클래스 조건을 조회할 수 있습니다.")
+    if observed_label is not None and not scoring.get("label_column"):
+        raise HTTPException(status_code=422, detail="관측 레이블이 있는 분석에서 레이블 조건을 조회할 수 있습니다.")
+    if search is not None and len(scoring["feature_names"]) != 1:
         raise HTTPException(status_code=422, detail="문자열 분류 결과에서 검색할 수 있습니다.")
     start = _cursor(cursor)
+    where = []
+    params = []
+    if search is not None:
+        where.append("contains(lower(struct_extract(features, ?)), lower(?))")
+        params.extend([scoring["feature_names"][0], search])
+    if predicted_class is not None:
+        where.append("predicted_class = ?")
+        params.append(predicted_class)
+    if observed_label is not None:
+        where.append("label = ?")
+        params.append(observed_label)
+    predicate = " WHERE " + " AND ".join(where) if where else ""
     file = {"kind": "file", "location": scoring["location"], "version": scoring["sha256"]}
     with source_connection(store, file) as db:
         result = db.execute(
-            f"SELECT * FROM source WHERE contains(lower(struct_extract(features, ?)), lower(?)) "
+            f"SELECT * FROM source{predicate} "
             f"ORDER BY {quoted('positive_score')} DESC, row_index ASC LIMIT ? OFFSET ?",
-            [scoring["feature_names"][0], search, limit + 1, start],
+            [*params, limit + 1, start],
         )
         names = [item[0] for item in result.description]
         rows = [dict(zip(names, row, strict=True)) for row in result.fetchall()]
@@ -149,7 +168,7 @@ def scoring_observations_router(store: Store, access: ResourceAccess) -> APIRout
         summary="점수화 결과 관측치 탐색",
         description=(
             "보존된 점수와 관측 근거를 점수 내림차순(동점은 결과 행 번호 오름차순)으로 조회합니다. 결과마다 "
-            "한 번 만든 관측값 색인으로 조회하며 문자열 검색은 전체 저장 결과에서 수행합니다. 결과 행 번호는 "
+            "한 번 만든 관측값 색인으로 조회하며 클래스·문자열 조건은 전체 저장 결과에서 수행합니다. 결과 행 번호는 "
             "원본 이벤트의 고유 식별자가 아닙니다."
         ),
         response_model=ScoringObservationsOut,
@@ -160,6 +179,8 @@ def scoring_observations_router(store: Store, access: ResourceAccess) -> APIRout
         cursor: str | None = Query(default=None, max_length=160),
         row_index: int | None = Query(default=None, ge=0),
         search: str | None = Query(default=None, min_length=1, max_length=256),
+        predicted_class: int | None = Query(default=None, ge=0, le=1),
+        observed_label: int | None = Query(default=None, ge=0, le=1),
         start_rank: int | None = Query(default=None, ge=0, description="점수 내림차순 시작 순위(0부터). cursor 및 row_index와 함께 사용할 수 없음."),
         actor: Actor = READ_JOB,
     ):
@@ -167,10 +188,11 @@ def scoring_observations_router(store: Store, access: ResourceAccess) -> APIRout
         if scoring is None:
             raise HTTPException(status_code=404, detail="점수 결과를 찾을 수 없습니다.")
         access.check_ownership(actor, scoring["owner_actor"], "scoring_result", result_id)
-        if search is not None:
+        if search is not None or predicted_class is not None or observed_label is not None:
             if row_index is not None or start_rank is not None:
-                raise HTTPException(status_code=422, detail="검색과 행·순위 조회는 별도입니다.")
-            return search_classification_rows(store, scoring, search, limit, cursor)
+                raise HTTPException(status_code=422, detail="조건 검색과 행·순위 조회는 별도입니다.")
+            return search_classification_rows(store, scoring, search, limit, cursor,
+                                              predicted_class=predicted_class, observed_label=observed_label)
         return ranked_scoring_rows(store, scoring, limit, cursor, row_index=row_index, start_rank=start_rank)
 
     @router.get(

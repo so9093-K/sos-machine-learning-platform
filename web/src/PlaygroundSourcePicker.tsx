@@ -26,7 +26,8 @@ export async function loadPlaygroundExperiment(model: ModelRevision, jobId: stri
   const prepared = observationInputForPlayground(model, values as Record<string, unknown>);
   if (!prepared.fields) throw new Error("저장된 입력의 자료형을 확인하세요.");
   return { id: "job:" + jobId, jobId, rowIndex: 0, modelRevisionId: model.id,
-    sourceName: "이전 실험 · " + formatRecordedAt(detail.created_at), fields: prepared.fields, originalScore: score, job: detail };
+    sourceName: "이전 실험 · " + formatRecordedAt(detail.created_at), fields: prepared.fields, originalScore: score, job: detail,
+    ...(detail.result?.predicted_class===0||detail.result?.predicted_class===1?{predictedClass:detail.result.predicted_class}:{}) };
 }
 
 type SourceMode = "observations" | "dataset" | "history";

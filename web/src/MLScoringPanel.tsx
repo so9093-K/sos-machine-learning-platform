@@ -10,6 +10,8 @@ import type { Dataset, DatasetColumns, Job, ModelRevision, ScoringResult } from 
 import { formatDtype, formatRecordedAt, jobStatusLabel } from "./display-format";
 import { DEFAULT_OBSERVATION_ID_COLUMN, observationTimeOptions } from "./observation-source";
 import { WorkbenchSelect } from "./WorkbenchSelect";
+import { scoreHistogram } from "./score-distribution";
+import { ScoreDistribution,scoreText } from "./ScoreDistribution";
 
 type Props = {
   selectedDatasetId?: string;
@@ -243,6 +245,8 @@ export function MLScoringPanel({
     onResultViewChange?.(Boolean(visibleResult));
   }, [onResultViewChange, visibleResult !== null]);
 
+  const classification=model.runtime.classification;
+  const visibleHistogram=visibleResult?scoreHistogram(visibleResult.score_summary,visibleResult.row_count):null;
   const available = history.filter(job =>
     job.spec.model_revision_id === model.id);
   const value = (n: unknown) => typeof n === "number" && Number.isFinite(n)
@@ -277,8 +281,11 @@ export function MLScoringPanel({
         {selectedJob.error_code && <small> ({selectedJob.error_code})</small>}</p>}
       {/* 구조는 맞아도 값 때문에 실패할 수 있다. 무한값처럼 데이터 준비로 고칠 수 있는 원인을 안내한다. */}
       {selectedJob.status === "Failed" && selectedJob.error_code === "SOS-ML-INPUT-INVALID" && <div className="notice-blocked">
-        <p>입력 값 확인 필요 · 무한대처럼 정의되지 않은 값이 있으면 데이터 준비의 '무한값을 결측으로'를 적용한 뒤 다시 분석합니다.
-          결측은 모델의 학습 기준값으로 대체됩니다.</p>
+        <p>{["url_text_v1","url_structure_v1"].includes(model.runtime.preprocessing_mode??"")
+          ? "입력 값 확인 필요 · HTTP(S) URL 문자열과 모델의 입력 조건에 맞는 데이터를 선택하세요."
+          : model.runtime.preprocessing_mode==="train_median_v1"
+            ? "입력 값 확인 필요 · 무한값은 데이터 준비에서 결측으로 변환할 수 있습니다. 결측은 모델 학습 기준값으로 대체됩니다."
+            : "입력 값 확인 필요 · 모델 입력 조건과 원본 데이터의 값을 확인하세요."}</p>
         {onPrepareInput && <button type="button" className="secondary"
           onClick={() => onPrepareInput(selectedJob.dataset_id ?? datasetId)}>데이터 준비 · 입력 변환 →</button>}
       </div>}
@@ -299,9 +306,17 @@ export function MLScoringPanel({
           <p className="hint">동일 학습 데이터</p>}
         <div className="analysis-complete-summary">
           <CheckCircle2 size={26} aria-hidden="true" />
-          <div><strong>분석 완료</strong><p>{visibleResult.row_count.toLocaleString("ko-KR")}개 관측값 · 점수 결과 생성</p></div>
+          <div><strong>분석 완료</strong><p>{visibleResult.row_count.toLocaleString("ko-KR")}개 관측값 · {classification?"분류 결과":"이상 점수"}</p></div>
           <button type="button" onClick={() => onOpenResult(visibleResult.id)}>분석 결과 상세</button>
         </div>
+        {classification&&<div className="classification-counts">
+          <div className="classification-count"><span>{classification.labels[0]}</span><strong>{value(visibleResult.score_summary.predicted_negative)}건</strong></div>
+          <div className="classification-count"><span>{classification.labels[1]}</span><strong>{value(visibleResult.score_summary.predicted_positive)}건</strong></div>
+        </div>}
+        {visibleHistogram&&<ScoreDistribution histogram={visibleHistogram}
+          label={classification?"대상 클래스 점수 분포":"이상 점수 분포"} axisLabel={classification?"클래스 점수":"이상 점수"}
+          markers={classification&&classification.threshold<=1?[{label:"모델 기준",score:classification.threshold,kind:"threshold"}]:[]}/>}
+        {classification&&<p className="muted">모델 기준 {classification.threshold>1?"1 초과":scoreText(classification.threshold)}</p>}
         {(typeof visibleResult.ranking_metrics?.average_precision === "number" ||
           typeof visibleResult.ranking_metrics?.roc_auc === "number") && <details>
           <summary>순위 평가 지표</summary>
