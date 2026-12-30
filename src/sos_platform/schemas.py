@@ -639,6 +639,57 @@ class ScoringResultOut(BaseModel):
     created_at: str
 
 
+class ScoringComparisonPageOut(BaseModel):
+    items: list[ScoringResultOut]
+    next_cursor: str | None
+
+
+class ScoringComparisonBoundaryOut(BaseModel):
+    score: float
+    split_tie: bool
+
+
+class ScoringComparisonInputOut(BaseModel):
+    features: dict[str, float | int | str | None]
+    observed_at: str | None
+    observation_group: str | None
+
+
+class ScoringComparisonRowOut(BaseModel):
+    observation_id: str
+    left_row_index: int
+    right_row_index: int
+    left_rank: int
+    right_rank: int
+    left_score: float
+    right_score: float
+    left_selected: bool
+    right_selected: bool
+    left_input: ScoringComparisonInputOut
+    right_input: ScoringComparisonInputOut
+    label: int | None
+
+
+class ScoringComparisonOut(BaseModel):
+    left_result_id: str
+    right_result_id: str
+    mode: Literal["model_class", "rank_count"]
+    top_count: int | None
+    left_boundary: ScoringComparisonBoundaryOut | None
+    right_boundary: ScoringComparisonBoundaryOut | None
+    left_threshold: float | None
+    right_threshold: float | None
+    matched_count: int
+    unmatched_left: int
+    unmatched_right: int
+    both: int
+    left_only: int
+    right_only: int
+    neither: int
+    items: list[ScoringComparisonRowOut]
+    next_cursor: str | None
+
+
 class MLTrainingInputPolicy(BaseModel):
     """명시적인 학습 데이터 입력 선택 정책."""
 

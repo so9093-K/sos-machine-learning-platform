@@ -22,7 +22,7 @@ export function formatDtype(dtype: string): string {
   return dtype;
 }
 
-/** 관측 시각을 UTC 기준의 읽기 쉬운 형태로 보여준다. 해석할 수 없는 값은 그대로 둔다. */
+/** 관측 날짜와 기록의 시각 의미를 보존하며 읽기 쉽게 보여준다. */
 export type ObservationTimeKind = "instant" | "source_clock" | "calendar_date";
 export function formatObservedAt(value: string, kind?: ObservationTimeKind): string {
   if (kind === "calendar_date" || /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;

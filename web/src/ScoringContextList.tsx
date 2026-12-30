@@ -57,7 +57,7 @@ export function ScoringContextList({resultId,query,onSelect,timeKind,classificat
     setLoading(true);setError("");
     try{
       const next=await request<ScoringObservations>(path+"&cursor="+encodeURIComponent(page.next_cursor));
-      setPage(previous=>previous?.next_cursor===page.next_cursor?{...next,items:[...previous.items,...next.items]}:previous);
+      setPage(previous=>previous?.next_cursor===page.next_cursor?next:previous);
     }catch(cause){setError(formatError(cause));}finally{setLoading(false);}
   }
   return <section className="timeline-detail">
@@ -73,7 +73,7 @@ export function ScoringContextList({resultId,query,onSelect,timeKind,classificat
         {onSelect&&<button type="button" className="secondary" disabled={disabled} onClick={()=>setSelectionError(onSelect(row)??"")}>{selectLabel}</button>}
       </div>)}
     </div>
-    {page?.next_cursor&&<button type="button" disabled={loading} className="ghost" onClick={()=>void more()}>관측 추가 조회</button>}
+    {page?.next_cursor&&<button type="button" disabled={loading} className="ghost" onClick={()=>void more()}>다음 관측 목록 →</button>}
     {selectionError&&<p role="alert">{selectionError}</p>}
   </section>;
 }

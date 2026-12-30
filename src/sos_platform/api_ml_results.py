@@ -24,8 +24,11 @@ from .schemas import (
     MLScoringRequest,
     ModelEvaluationPageOut,
     ReusablePolicyPageOut,
+    ScoringComparisonOut,
+    ScoringComparisonPageOut,
     ScoringResultOut,
 )
+from .scoring_comparison import ComparisonFilter, compare_observations
 from .security import Actor, require
 from .store import Store
 
@@ -369,16 +372,31 @@ def ml_results_router(store: Store, access: ResourceAccess) -> APIRouter:
         return item
 
     @router.get("/api/ml/scoring/results/{result_id}/comparisons", tags=["Scoring"],
-                summary="동일 데이터의 분류 결과 비교", response_model=list[ScoringResultOut])
-    def classification_comparisons(result_id: str, actor: Actor = READ_JOB_DEP):
-        item = store.get_scoring_result(result_id)
-        if item is None:
-            raise HTTPException(status_code=404, detail="점수 결과를 찾을 수 없습니다.")
-        access.check_ownership(actor, item["owner_actor"], "scoring_result", result_id)
-        from .ml_outputs import BINARY_CLASSIFICATION_OUTPUT
-        if item["score_direction"] != BINARY_CLASSIFICATION_OUTPUT.score_direction:
-            return []
-        return store.list_classification_comparisons(item, owner_actor=None if actor.privileged else actor.id, limit=20)
+                summary="동일 데이터의 모델 결과 비교 대상", response_model=ScoringComparisonPageOut)
+    def scoring_comparisons(
+        result_id: str, limit: int = Query(default=20, ge=1, le=50),
+        cursor: str | None = Query(default=None, max_length=512), actor: Actor = READ_JOB_DEP,
+    ):
+        item = required_scoring_result(result_id, actor)
+        rows = store.list_scoring_comparisons(
+            item, owner_actor=None if actor.privileged else actor.id, limit=limit + 1,
+            before=decode_cursor(cursor, "비교 분석"),
+        )
+        return page_from_rows(rows, limit)
+
+    @router.get("/api/ml/scoring/results/{result_id}/compare-observations", tags=["Scoring"],
+                summary="동일 원본 관측의 모델별 결과 비교", response_model=ScoringComparisonOut)
+    def scoring_observation_comparison(
+        result_id: str, other_result_id: str,
+        top_count: int | None = Query(default=None, ge=1),
+        selection: ComparisonFilter = "different",
+        limit: int = Query(default=25, ge=1, le=100),
+        cursor: str | None = Query(default=None, max_length=160), actor: Actor = READ_JOB_DEP,
+    ):
+        left = required_scoring_result(result_id, actor)
+        right = required_scoring_result(other_result_id, actor)
+        return compare_observations(store, left, right, top_count=top_count,
+                                    selection=selection, limit=limit, cursor=cursor)
 
     @router.get(
         "/api/ml/scoring/results/{result_id}/policies",

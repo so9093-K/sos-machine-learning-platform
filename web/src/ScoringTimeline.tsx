@@ -78,12 +78,33 @@ function chartOption(data: Timeline, sensor: boolean, title: string, unit: strin
   };
 }
 
+/** 분류 건수는 모델이 저장한 클래스만 집계하며 레이블 유무와 독립적이다. */
+function classCountOption(data:Timeline,names:readonly string[],kind?:ObservationTimeKind):EChartsCoreOption{
+  const position=(item:TimeItem)=>Date.parse(item.start)+(Date.parse(item.end)-Date.parse(item.start))/2;
+  const series=(positive:boolean)=>({
+    type:"bar",name:names[positive?1:0]??(positive?"대상 클래스":"기타 클래스"),stack:"class",
+    data:data.items.map(item=>[position(item),positive?item.predicted_positive:item.predicted_negative]),
+  });
+  const start=Date.parse(data.start??""),end=Date.parse(data.end??"");
+  return {useUTC:true,animation:false,grid:{left:64,right:22,top:32,bottom:40},legend:{top:0},
+    xAxis:{type:"time",min:start,max:end===start?end+(kind==="calendar_date"?86400000:1):end,
+      axisLabel:{hideOverlap:true,...(kind==="calendar_date"?{formatter:(value:number)=>new Date(value).toISOString().slice(0,10)}:{})}},
+    yAxis:{type:"value",minInterval:1,axisLabel:{hideOverlap:true}},
+    tooltip:{trigger:"item",renderMode:"richText",formatter:(params:{dataIndex?:number})=>{
+      const item=data.items[params.dataIndex??-1]; if(!item)return "";
+      const dateLabel=item.start===item.end?formatObservedAt(item.start,kind):
+        formatObservedAt(item.start,kind)+" – "+formatObservedAt(item.end,kind);
+      return [dateLabel,names[1]+" · "+(item.predicted_positive?.toLocaleString("ko-KR")??"—")+"건",
+        names[0]+" · "+(item.predicted_negative?.toLocaleString("ko-KR")??"—")+"건"].join("\n");
+    }},series:[series(false),series(true)]};
+}
+
 export function ScoringTimeline({result, presentation, selectedRow, selectedTime, onSelectObservation,
-  initialWindow="all", disabled=false, selectLabel="관측값 상세 →", classification=false}: {
+  initialWindow="all", disabled=false, selectLabel="관측값 상세 →", classification=false,classNames}: {
     result: TimelineResult; presentation?: FeaturePresentationContext;
     selectedRow?: number | null; selectedTime?: string | null;
     onSelectObservation?: (observation: Observation) => void | string;
-    initialWindow?: "all" | "around"; disabled?: boolean; selectLabel?: string; classification?:boolean;
+    initialWindow?: "all" | "around"; disabled?: boolean; selectLabel?: string; classification?:boolean; classNames?:readonly string[];
   }) {
   const kind=result.score_summary.observation_time_kind;
   const dateOnly=kind==="calendar_date";
@@ -130,10 +151,12 @@ export function ScoringTimeline({result, presentation, selectedRow, selectedTime
 
   const label = featureLabel(feature, presentation);
   const unit = featureUnit(feature, presentation);
+  const labels=classNames??["기타 클래스","대상 클래스"];
   const scoreTitle=classification?"대상 클래스 점수":"이상 점수";
   const scoreOption = useMemo(() => page ? chartOption(page, false, scoreTitle, "", selectedTime, kind) : null, [page, selectedTime,scoreTitle,kind]);
   const featureOption = useMemo(() => page && feature ? chartOption(page, true, label, unit, selectedTime, kind) : null,
     [page, feature, label, unit, selectedTime,kind]);
+  const classOption=classification&&page?classCountOption(page,labels,kind):null;
   const selectedIndex = itemIndex ?? page?.items.findIndex(item => item.observation.row_index === selectedRow) ?? -1;
   const item = page?.items[selectedIndex];
   function choose(index: number) {
@@ -189,6 +212,7 @@ export function ScoringTimeline({result, presentation, selectedRow, selectedTime
         <span>{page.mode === "intervals" ? `${page.items.length}개 시간 구간 · 극값` : "개별 관측"} </span>
         {page.mode === "intervals" && <small>구간 극값은 서로 다른 관측일 수 있습니다.</small>}
       </div>
+      {classOption&&<><h5>기간별 모델 분류 건수</h5><DataChart option={classOption} ariaLabel="기간별 모델 분류 건수" onDataClick={choose}/></>}
       {scoreOption && <><h5>{scoreTitle}</h5><DataChart option={scoreOption} ariaLabel={`시간 범위의 ${scoreTitle}`} onDataClick={choose}/></>}
       {featureOption && <><h5>{label}{unit && ` · ${unit}`}</h5><DataChart option={featureOption}
         ariaLabel={`시간 범위의 ${label} 관측값`} onDataClick={choose}/></>}
@@ -201,7 +225,7 @@ export function ScoringTimeline({result, presentation, selectedRow, selectedTime
           <div><strong>{page.mode === "intervals" ? "최고 점수 관측" : "선택 관측"}</strong>
             <span>{formatObservedAt(item.observation.observed_at ?? item.start,kind)}</span></div>
           <div><span>{scoreTitle}</span><strong>{scoreText(item.observation.anomaly_score ?? item.observation.positive_score ?? NaN)}</strong></div>
-          {classification&&item.predicted_positive!=null&&<div><span>모델 분류 건수</span><strong>대상 {item.predicted_positive.toLocaleString("ko-KR")} · 기타 {item.predicted_negative?.toLocaleString("ko-KR")}</strong></div>}
+          {classification&&item.predicted_positive!=null&&<div><span>모델 분류 건수</span><strong>{labels[1]} {item.predicted_positive.toLocaleString("ko-KR")} · {labels[0]} {item.predicted_negative?.toLocaleString("ko-KR")}</strong></div>}
           {feature && <div><span>{label}</span><strong>{item.observation.features[feature]==null ? "결측값" :
             typeof item.observation.features[feature]==="number" ? formatFeatureValue(feature,Number(item.observation.features[feature]),5,presentation) : String(item.observation.features[feature])}</strong></div>}
           {page.mode==="intervals" && item.start !== item.end && <button type="button" className="secondary"

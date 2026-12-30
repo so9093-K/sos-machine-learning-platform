@@ -8,6 +8,7 @@ import { scoreHistogram, histogramBinStart } from "./score-distribution";
 import { featureLabel, formatFeatureValue, modelFeatureContext } from "./feature-presentation";
 import { formatObservedAt } from "./display-format";
 import { ObservationInvestigation, type RankedObservation } from "./ObservationInvestigation";
+import { ScoringComparison } from "./ScoringComparison";
 import { ScoringTimeline } from "./ScoringTimeline";
 import { useModelRevision } from "./ModelInputPreparation";
 import { rankScopeCount, ScoringRankScope, type RankScope } from "./ScoringRankScope";
@@ -41,7 +42,7 @@ function observationSelectionLabel(userSelected: boolean): string {
 }
 
 export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenResource, onTryObservation, onOpenDataset,
-  onSetPolicy, showHeading = true }: {
+  onSetPolicy, onTryComparisonObservation, showHeading = true }: {
   result: ScoringResult;
   /** 화면 제목이 이미 점수 결과일 때는 같은 제목을 반복하지 않는다. */
   showHeading?: boolean;
@@ -50,6 +51,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
   onOpenResource: (kind: MLResourceKind, id: string) => void;
   onOpenDataset?: (datasetId: string)=>void;
   onSetPolicy?: (alertFraction?: number)=>void;
+  onTryComparisonObservation?: (result:ScoringResult,rowIndex:number)=>void;
   onTryObservation?: (rowIndex: number) => void;
 }) {
   const [loaded, setLoaded] = useState<ScoringObservations | null>(null);
@@ -220,6 +222,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
         selectedRow={selected?.row_index} selectedTime={selected?.observed_at}
         onSelectObservation={item=>{setChosen({item,source:"time"});setListCollapsed(false);showDetail();}}/>}
     </details>}
+    <ScoringComparison result={result} onOpenResult={id=>onOpenResource("scoring",id)} onTryObservation={canRun?onTryComparisonObservation:undefined}/>
     <div className={"scoring-observation-workspace" + (listCollapsed ? " list-collapsed" : "")}>
       {listCollapsed && selected && <div className="scoring-observation-compact-nav" role="group"
         aria-label="관측값 이동">

@@ -316,17 +316,27 @@ class ModelStoreMixin:
                 item[field] = json.loads(item[field])
         return item
 
-    def list_classification_comparisons(self, target: dict, *, owner_actor: str | None, limit: int) -> list[dict]:
-        """같은 Dataset 판본·전체 행·레이블 의미의 분류 적용 결과를 조회한다."""
-        # 비교 조건을 조회 단계에서 적용해야 최근의 다른 클래스/기간으로 인해 결과가 사라지지 않는다.
+    def list_scoring_comparisons(
+        self, target: dict, *, owner_actor: str | None, limit: int, before: dict | None = None,
+    ) -> list[dict]:
+        """같은 불변 데이터 판본과 분석 범위의 모델 결과만 페이지 조회한다."""
         scope = target["score_summary"].get("temporal_scope")
         scope = {key: value for key, value in scope.items() if key != "model_revision_id"} if scope else None
+        classification = target["score_direction"] == "higher_is_more_positive"
         params = {"dataset": target["dataset_id"], "version": target["dataset_version"],
                   "direction": target["score_direction"], "rows": target["row_count"],
                   "label": target["label_column"], "owner": owner_actor, "limit": limit,
                   "id": target["id"], "model": target["model_revision_id"],
                   "scope": json.dumps(scope) if scope is not None else None}
         owner = "" if owner_actor is None else " AND s.owner_actor=:owner"
+        older = " AND (s.created_at,s.id)<(:created_at,:id)" if before else ""
+        if before:
+            params.update(before)
+        same_classes = (
+            "AND CAST(m.runtime AS jsonb)->'classification'->'labels' = "
+            "CAST(target.runtime AS jsonb)->'classification'->'labels' "
+            if classification else ""
+        )
         with self.connection() as db:
             candidates = db.execute(text(
                 "SELECT s.* FROM scoring_results s "
@@ -334,11 +344,10 @@ class ModelStoreMixin:
                 "JOIN model_revisions target ON target.id=:model "
                 "WHERE s.dataset_id=:dataset AND s.dataset_version=:version AND s.score_direction=:direction "
                 "AND s.row_count=:rows AND s.label_column IS NOT DISTINCT FROM :label AND s.id<>:id "
-                "AND CAST(m.runtime AS jsonb)->'classification'->'labels' = "
-                "CAST(target.runtime AS jsonb)->'classification'->'labels' "
+                + same_classes +
                 "AND ((CAST(s.score_summary AS jsonb)->'temporal_scope') - 'model_revision_id') "
                 "IS NOT DISTINCT FROM CAST(:scope AS jsonb)"
-                + owner + " ORDER BY s.created_at DESC,s.id DESC LIMIT :limit"
+                + owner + older + " ORDER BY s.created_at DESC,s.id DESC LIMIT :limit"
             ), params).mappings().all()
         items = []
         for row in candidates:

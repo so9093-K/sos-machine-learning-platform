@@ -4,7 +4,7 @@ import {useModelRevision} from "./ModelInputPreparation";
 import {scoreHistogram} from "./score-distribution";
 import {ScoreDistribution,scoreText} from "./ScoreDistribution";
 import {ClassificationScore} from "./ClassificationScore";
-import {useModelNames} from "./analysis-history";
+import {ScoringComparison} from "./ScoringComparison";
 import {SourceObservation} from "./SourceObservation";
 import {ScoringTimeline} from "./ScoringTimeline";
 import type {ScoringObservations,ScoringResult} from "./types";
@@ -17,9 +17,10 @@ const num=(v:unknown)=>typeof v==="number"?v.toLocaleString("ko-KR"):"—";
 const percent=(v:unknown)=>typeof v==="number"?v.toLocaleString("ko-KR",{style:"percent",maximumSignificantDigits:4}):"—";
 const score=(value:number|null|undefined)=>typeof value==="number"?scoreText(value):"—";
 
-export function ClassificationResults({result,canRun,onTryObservation,onOpenDataset,onSetPolicy,onOpenResource}:{
+export function ClassificationResults({result,canRun,onTryObservation,onOpenDataset,onSetPolicy,onOpenResource,onTryComparisonObservation}:{
  result:ScoringResult;canRun:boolean;canCancel:boolean;showHeading?:boolean;
  onOpenResource:(kind:MLResourceKind,id:string)=>void;
+ onTryComparisonObservation?:(result:ScoringResult,rowIndex:number)=>void;
  onTryObservation?:(rowIndex:number)=>void;onOpenDataset?:(id:string)=>void;onSetPolicy?:(fraction?:number)=>void;
 }){
  const {model,error:modelError,retry:retryModel}=useModelRevision(result.model_revision_id);
@@ -33,13 +34,9 @@ export function ClassificationResults({result,canRun,onTryObservation,onOpenData
  const [query,setQuery]=useState("");
  const [search,setSearch]=useState("");
  const [contextOpen,setContextOpen]=useState(false);
- const [comparisons,setComparisons]=useState<ScoringResult[]>([]);
- const [comparisonError,setComparisonError]=useState("");
  const [retry,setRetry]=useState(0);
- const [comparisonRetry,setComparisonRetry]=useState(0);
  const inspector=useRef<HTMLElement>(null);
  const list=useRef<HTMLDivElement>(null);
- const names=useModelNames([result.model_revision_id,...comparisons.map(item=>item.model_revision_id)]);
  const labeled=Boolean(result.label_column);
  const cursor=pageCursors.at(-1);
  const params=new URLSearchParams({limit:"25"});
@@ -51,12 +48,6 @@ export function ClassificationResults({result,canRun,onTryObservation,onOpenData
  const page=pageState?.path===path?pageState.page:null;
  const selected=page?selectedRow:null;
 
- useEffect(()=>{
-   let alive=true;setComparisons([]);setComparisonError("");
-   void request<ScoringResult[]>("/api/ml/scoring/results/"+encodeURIComponent(result.id)+"/comparisons")
-     .then(items=>{if(alive)setComparisons(items);}).catch(e=>{if(alive)setComparisonError(formatError(e));});
-   return()=>{alive=false;};
- },[result.id,comparisonRetry]);
  useEffect(()=>{
    let alive=true;setPageState(null);setSelected(null);setError("");setLoading(true);
    void request<ScoringObservations>(path).then(value=>{
@@ -130,7 +121,7 @@ export function ClassificationResults({result,canRun,onTryObservation,onOpenData
      </section>}
    </div>
    {(result.score_summary.observation_time_column||result.score_summary.observation_group_column)&&<details className="scoring-timeline-disclosure" onToggle={event=>setContextOpen(event.currentTarget.open)}>
-     <summary>관측 문맥 탐색</summary>{contextOpen&&<ScoringTimeline result={result} classification selectedRow={selected?.row_index} selectedTime={selected?.observed_at} onSelectObservation={setSelected}/>}
+     <summary>관측 문맥 탐색</summary>{contextOpen&&<ScoringTimeline result={result} classification classNames={labels} selectedRow={selected?.row_index} selectedTime={selected?.observed_at} onSelectObservation={setSelected}/>}
    </details>}
    <section className="classification-explorer" aria-label="분류 관측 탐색">
      <div className="classification-explorer-heading">
@@ -176,13 +167,7 @@ export function ClassificationResults({result,canRun,onTryObservation,onOpenData
        </aside>
      </div>
    </section>
-   {comparisonError&&<p role="alert">분류 비교 · {comparisonError} <button type="button" className="ghost" onClick={()=>setComparisonRetry(n=>n+1)}>다시 조회</button></p>}
-   {comparisons.length>0&&<section><h4>같은 데이터의 분류 비교</h4><p className="muted">같은 데이터 판본과 클래스·레이블 조건의 최근 분석. 각 모델의 실제 기준에서 비교합니다.</p>
-     <div className="table-scroll"><table><thead><tr><th>모델</th><th>모델 기준</th><th>대상 클래스</th>{labeled&&<><th>정밀도</th><th>재현율</th></>}</tr></thead>
-       <tbody>{[result,...comparisons].map(item=><tr key={item.id}><td><button type="button" className="ghost" onClick={()=>onOpenResource("scoring",item.id)}>{names(item.model_revision_id)??item.model_revision_id.slice(0,8)}</button></td>
-         <td>{typeof item.score_summary.threshold==="number"&&item.score_summary.threshold>1?"1 초과":score(item.score_summary.threshold)}</td>
-         <td>{num(item.score_summary.predicted_positive)}</td>{labeled&&<><td>{percent(item.score_summary.precision)}</td><td>{percent(item.score_summary.recall)}</td></>}</tr>)}</tbody>
-     </table></div>
-   </section>}
+   <ScoringComparison result={result} onOpenResult={id=>onOpenResource("scoring",id)} classNames={labels}
+     onTryObservation={canRun?onTryComparisonObservation:undefined}/>
  </section>;
 }
