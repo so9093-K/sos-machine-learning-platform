@@ -37,8 +37,8 @@ function observationTitle(input:Input, result:ScoringResult, presentation:Featur
   if(input.observation_group!=null)return (result.score_summary.observation_group_label??"그룹")+" · "+input.observation_group;
   return Object.entries(input.features).slice(0,2).map(([key,value])=>featureLabel(key,presentation)+" "+inputValue(key,value,presentation)).join(" · ")||"원본 관측";
 }
-function ComparisonObservation({item,result,candidate,leftPresentation,rightPresentation,classification}:{
-  item:Pair;result:ScoringResult;candidate:ScoringResult;leftPresentation:FeaturePresentationContext|undefined;rightPresentation:FeaturePresentationContext|undefined;classification:boolean;
+function ComparisonObservation({item,result,candidate,leftPresentation,rightPresentation,classification,onOpenDataset}:{
+  item:Pair;result:ScoringResult;candidate:ScoringResult;leftPresentation:FeaturePresentationContext|undefined;rightPresentation:FeaturePresentationContext|undefined;classification:boolean;onOpenDataset?:(datasetId:string)=>void;
 }){
   const left=item.left_input,right=item.right_input;
   const title=observationTitle(left,result,leftPresentation,classification);
@@ -47,7 +47,7 @@ function ComparisonObservation({item,result,candidate,leftPresentation,rightPres
     {input.observed_at&&<span>{formatObservedAt(input.observed_at,model.score_summary.observation_time_kind)}</span>}
     {input.observation_group!=null&&<span>{model.score_summary.observation_group_label??"그룹"} · {input.observation_group}</span>}
     <dl>{Object.entries(input.features).map(([key,value])=><div key={key}><dt title={key}>{featureLabel(key,presentation)}</dt><dd>{inputValue(key,value,presentation)}</dd></div>)}</dl>
-    <SourceObservation result={model} candidate={{row_index:rowIndex,observation_id:item.observation_id,features:input.features,observed_at:input.observed_at}}/>
+    <SourceObservation result={model} candidate={{row_index:rowIndex,observation_id:item.observation_id,features:input.features,observed_at:input.observed_at}} onOpenDataset={onOpenDataset}/>
   </section>;
   return <details className="scoring-compare-input">
     <summary title={title}>{title}</summary>
@@ -57,10 +57,10 @@ function ComparisonObservation({item,result,candidate,leftPresentation,rightPres
   </details>;
 }
 
-export function ScoringComparison({result,onOpenResult,onTryObservation,classNames}:{
+export function ScoringComparison({result,onOpenResult,onTryObservation,classNames,onOpenDataset}:{
   result:ScoringResult;onOpenResult:(id:string)=>void;
   onTryObservation?:(result:ScoringResult,rowIndex:number)=>void;
-  classNames?:readonly string[];
+  classNames?:readonly string[];onOpenDataset?:(datasetId:string)=>void;
 }){
   const classification=result.score_direction==="higher_is_more_positive";
   const [opened,setOpened]=useState(false);
@@ -175,7 +175,7 @@ export function ScoringComparison({result,onOpenResult,onTryObservation,classNam
           <div className="scoring-compare-filters">{filters.map(filter=><button type="button" className="secondary" key={filter.key}
             aria-pressed={selection===filter.key} onClick={()=>setSelection(filter.key)}>{filter.label} · {count(filter.value??0)}</button>)}</div>
           <div className="table-scroll scoring-compare-rows"><table><thead><tr><th>관측값</th><th>현재 모델</th><th>비교 모델</th>{result.label_column&&<th>레이블</th>}</tr></thead>
-            <tbody>{page.items.map(item=><tr key={item.observation_id}><td><ComparisonObservation item={item} result={result} candidate={candidate} leftPresentation={leftPresentation} rightPresentation={rightPresentation} classification={classification}/></td>
+            <tbody>{page.items.map(item=><tr key={item.observation_id}><td><ComparisonObservation item={item} result={result} candidate={candidate} leftPresentation={leftPresentation} rightPresentation={rightPresentation} classification={classification} onOpenDataset={onOpenDataset}/></td>
               <td><strong>{classification?(item.left_selected?selectedText:otherText):`#${count(item.left_rank)}`}</strong> · {scoreText(item.left_score)}
                 {onTryObservation&&<button type="button" className="ghost" onClick={()=>onTryObservation(result,item.left_row_index)}>Playground →</button>}</td>
               <td><strong>{classification?(item.right_selected?selectedText:otherText):`#${count(item.right_rank)}`}</strong> · {scoreText(item.right_score)}

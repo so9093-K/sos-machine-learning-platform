@@ -5,6 +5,7 @@ from collections.abc import Mapping
 
 from sqlalchemy import bindparam, text
 
+from .analysis_topics import topics
 from .errors import ERRORS, InvalidRequestError
 from .ml_policy_contract import require_matching_score_contract
 from .model_use import GROUP_ARCHIVED, GROUP_JOIN, USABLE_SQL, locked_model, use_blocked
@@ -162,10 +163,29 @@ class ModelStoreMixin:
             ).mappings().first()
         return None if row is None else dict(row)
 
-    def list_model_offerings(self, *, limit: int, before: dict | None = None) -> list[dict]:
-        """현재 제공 중이고 새 계산에 쓸 수 있는 판본을 최근 제공 순으로 반환한다."""
+    def list_model_offerings(self, *, limit: int, before: dict | None = None,
+                             topic_id: str | None = None, search: str | None = None,
+                             actor_id: str | None = None, privileged: bool = False) -> list[dict]:
+        """제공 중인 판본의 조회 조건을 페이지 제한 전에 적용한다."""
         filters = ["o.withdrawn_at IS NULL", USABLE_SQL]
         params: dict = {"limit": limit}
+        bindings = []
+        if topic_id is not None:
+            filters.append("m.topic_id=:topic_id")
+            params["topic_id"] = topic_id
+        if search and (term := search.strip().lower()):
+            params.update(search=term, actor_id=actor_id, privileged=privileged)
+            visible_group = "CASE WHEN m.registry_key <> 'default' AND (:privileged OR m.owner_actor=:actor_id) THEN g.title END"
+            columns = (f"COALESCE(o.title,{visible_group},'')", "o.description", "m.id",
+                       "replace(m.algorithm,'_',' ')", "m.algorithm", "m.topic_id", "m.registry_version",
+                       "concat('v',m.registry_version)")
+            matches = [f"strpos(lower(coalesce({column},'')), :search)>0" for column in columns]
+            matching_topics = [item["id"] for item in topics() if term in item["name"].lower()]
+            if matching_topics:
+                matches.append("m.topic_id IN :search_topics")
+                params["search_topics"] = matching_topics
+                bindings.append(bindparam("search_topics", expanding=True))
+            filters.append("(" + " OR ".join(matches) + ")")
         if before:
             filters.append("(o.offered_at, o.model_revision_id) < (:created_at, :id)")
             params.update(created_at=before["created_at"], id=before["id"])
@@ -176,7 +196,7 @@ class ModelStoreMixin:
                 f"ON m.id=o.model_revision_id {GROUP_JOIN} "
                 "WHERE " + " AND ".join(filters) + " "
                 "ORDER BY o.offered_at DESC, o.model_revision_id DESC LIMIT :limit"
-            ), params).mappings().all()
+            ).bindparams(*bindings), params).mappings().all()
         items = []
         for row in rows:
             model = _model_item({key: value for key, value in row.items()

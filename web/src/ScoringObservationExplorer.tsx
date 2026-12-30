@@ -222,7 +222,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
         selectedRow={selected?.row_index} selectedTime={selected?.observed_at}
         onSelectObservation={item=>{setChosen({item,source:"time"});setListCollapsed(false);showDetail();}}/>}
     </details>}
-    <ScoringComparison result={result} onOpenResult={id=>onOpenResource("scoring",id)} onTryObservation={canRun?onTryComparisonObservation:undefined}/>
+    <ScoringComparison result={result} onOpenResult={id=>onOpenResource("scoring",id)} onOpenDataset={onOpenDataset} onTryObservation={canRun?onTryComparisonObservation:undefined}/>
     <div className={"scoring-observation-workspace" + (listCollapsed ? " list-collapsed" : "")}>
       {listCollapsed && selected && <div className="scoring-observation-compact-nav" role="group"
         aria-label="관측값 이동">

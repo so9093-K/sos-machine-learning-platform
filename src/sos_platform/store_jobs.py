@@ -179,6 +179,8 @@ class JobStoreMixin:
         playground_job_id: str | None = None,
         explanation_method: str | None = None,
         statuses: Sequence[str] | None = None,
+        created_from: str | None = None,
+        created_until: str | None = None,
     ) -> list[dict]:
         """Job 페이지와 마지막 Attempt 요약. 대상·종류·상태 필터는 페이지네이션 전에 적용한다."""
         if not 1 <= limit <= 101:
@@ -209,6 +211,10 @@ class JobStoreMixin:
             filters.append("(spec::jsonb ->> 'method')=:explanation_method")
         if statuses:
             filters.append("status = ANY(:statuses)")
+        if created_from is not None:
+            filters.append("CAST(created_at AS TIMESTAMPTZ) >= CAST(:created_from AS TIMESTAMPTZ)")
+        if created_until is not None:
+            filters.append("CAST(created_at AS TIMESTAMPTZ) < CAST(:created_until AS TIMESTAMPTZ)")
         predicate = ("WHERE " + " AND ".join(filters)) if filters else ""
         query = text(
             f"SELECT * FROM jobs {predicate} ORDER BY created_at DESC, id DESC LIMIT :limit"
@@ -224,6 +230,7 @@ class JobStoreMixin:
             "playground_job_id": playground_job_id,
             "explanation_method": explanation_method,
             "statuses": list(statuses or ()),
+            "created_from": created_from, "created_until": created_until,
             **(before or {}),
         }
         with self.connection() as db:

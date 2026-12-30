@@ -60,8 +60,8 @@ const MISSING = "null";
 export function fieldValue(raw: string | undefined): number | null {
   return raw === MISSING || raw == null || !raw.trim() ? null : Number(raw);
 }
-export function playgroundFieldValid(raw: string, dtype: string): boolean {
-  if (dtype === "String") return raw.trim().length > 0 && /^https?:\/\//i.test(raw);
+export function playgroundFieldValid(raw: string, dtype: string, inputKind?: ModelRevision["playground_input_kind"]): boolean {
+  if (dtype === "String") return inputKind === "url" && raw.trim().length > 0 && /^https?:\/\//i.test(raw);
   return raw === MISSING ? playgroundNumberValid("0", dtype) : playgroundNumberValid(raw, dtype);
 }
 function fieldText(value: unknown): string {
@@ -83,7 +83,7 @@ export function observationInputForPlayground(
     const value = values[name];
     const dtype = Array.isArray(dtypes) ? String(dtypes[index] ?? "") : "";
     const raw = dtype === "String" && typeof value === "string" ? value : fieldText(value);
-    if (!playgroundFieldValid(raw, dtype)) invalid.push(name);
+    if (!playgroundFieldValid(raw, dtype, model.playground_input_kind)) invalid.push(name);
     else fields[name] = raw;
   });
   return { fields: invalid.length ? null : fields, invalid };

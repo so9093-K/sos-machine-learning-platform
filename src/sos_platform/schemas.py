@@ -21,7 +21,7 @@ from typing_extensions import TypedDict
 
 from .analysis_topics import topic
 from .feature_metadata import FeatureMetadata, FeatureMetadataMap, feature_metadata
-from .ml_capabilities import ExplanationMethod, explanation_methods, playground_supported
+from .ml_capabilities import ExplanationMethod, explanation_methods, playground_input_kind, playground_supported
 from .ml_if_config import (
     DEFAULT_IF_CONFIG,
     IF_MAX_ESTIMATORS,
@@ -843,6 +843,12 @@ class ModelRevisionBaseOut(BaseModel):
     def output_type(self) -> str:
         """학습 때 기록한 출력 계약. 응답의 공개 범위와 무관하게 같은 의미를 유지한다."""
         return revision_output_contract({"algorithm": self.algorithm, "runtime": self.runtime}).output_type
+
+    @computed_field
+    @property
+    def playground_input_kind(self) -> Literal["numeric", "url"] | None:
+        """실제 입력 계약을 소비 화면의 입력 표현으로 투영한다."""
+        return playground_input_kind({"features": self.features, "runtime": self.runtime})
 
     @computed_field
     @property

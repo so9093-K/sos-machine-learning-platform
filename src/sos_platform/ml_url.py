@@ -5,6 +5,7 @@ from urllib.parse import urlsplit, urlunsplit
 URL_INPUT_MAX_LENGTH = 32768
 URL_TEXT_PREPROCESSING = "url_text_v1"
 URL_STRUCTURE_PREPROCESSING = "url_structure_v1"
+URL_PREPROCESSING_MODES = frozenset((URL_TEXT_PREPROCESSING, URL_STRUCTURE_PREPROCESSING))
 
 # 두 클래스에 동일한 변환을 적용한다. 개인정보가 들어갈 수 있는 쿼리·fragment는 학습에 쓰지 않는다.
 def model_url(raw: str) -> str:

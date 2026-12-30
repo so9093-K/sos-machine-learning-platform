@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from "react";
+import {useCallback,useEffect,useRef,useState} from "react";
 import {formatError,request} from "./api";
 import {useModelRevision} from "./ModelInputPreparation";
 import {scoreHistogram} from "./score-distribution";
@@ -34,12 +34,16 @@ export function ClassificationResults({result,canRun,onTryObservation,onOpenData
  const [query,setQuery]=useState("");
  const [search,setSearch]=useState("");
  const [contextOpen,setContextOpen]=useState(false);
+ const [contextQuery,setContextQuery]=useState("");
+ const [contextVersion,setContextVersion]=useState(0);
+ const applyContext=useCallback((query:string)=>{setContextQuery(query);setPageCursors([null]);},[]);
  const [retry,setRetry]=useState(0);
  const inspector=useRef<HTMLElement>(null);
  const list=useRef<HTMLDivElement>(null);
  const labeled=Boolean(result.label_column);
  const cursor=pageCursors.at(-1);
- const params=new URLSearchParams({limit:"25"});
+ const params=new URLSearchParams(contextQuery);
+ params.set("limit","25");
  if(search)params.set("search",search);
  if(filter.predicted!==undefined)params.set("predicted_class",String(filter.predicted));
  if(labeled&&filter.observed!==undefined)params.set("observed_label",String(filter.observed));
@@ -78,7 +82,7 @@ export function ClassificationResults({result,canRun,onTryObservation,onOpenData
    {title:label(1),count:summary.predicted_positive,filter:{predicted:1} as ClassFilter},
  ];
  const cells=[
-   {title:"정상 판정",count:summary.true_negatives,filter:{predicted:0,observed:0} as ClassFilter},
+   {title:label(0)+" 판정",count:summary.true_negatives,filter:{predicted:0,observed:0} as ClassFilter},
    {title:"오탐",count:summary.false_positives,filter:{predicted:1,observed:0} as ClassFilter},
    {title:"미탐",count:summary.false_negatives,filter:{predicted:0,observed:1} as ClassFilter},
    {title:"정탐",count:summary.true_positives,filter:{predicted:1,observed:1} as ClassFilter},
@@ -86,7 +90,7 @@ export function ClassificationResults({result,canRun,onTryObservation,onOpenData
  const activeScope=filterMatches({})?"전체 관측":classItems.find(item=>filterMatches(item.filter))?.title??cells.find(item=>filterMatches(item.filter))?.title??"선택한 조건";
  return <section className="panel classification-results">
    <header className="panel-head">
-     <div><h3>분류 결과</h3><p>{num(result.row_count)}개 관측값 · 모델 기준</p></div>
+     <div><h3>분류 결과</h3><p>{num(result.row_count)}개 전체 관측값 · 모델 기준</p></div>
      {canRun&&onSetPolicy&&<button type="button" className="secondary" onClick={()=>onSetPolicy()}>판정 기준</button>}
    </header>
    {modelError&&<p role="alert">{modelError} <button type="button" className="ghost" onClick={retryModel}>다시 조회</button></p>}
@@ -121,12 +125,14 @@ export function ClassificationResults({result,canRun,onTryObservation,onOpenData
      </section>}
    </div>
    {(result.score_summary.observation_time_column||result.score_summary.observation_group_column)&&<details className="scoring-timeline-disclosure" onToggle={event=>setContextOpen(event.currentTarget.open)}>
-     <summary>관측 문맥 탐색</summary>{contextOpen&&<ScoringTimeline result={result} classification classNames={labels} selectedRow={selected?.row_index} selectedTime={selected?.observed_at} onSelectObservation={setSelected}/>}
+     <summary>관측 문맥 탐색</summary>{contextOpen&&<ScoringTimeline key={contextVersion} result={result} classification classNames={labels}
+       selectedRow={selected?.row_index} selectedTime={selected?.observed_at} onContextFilter={applyContext}
+       onSelectObservation={canRun&&onTryObservation?row=>onTryObservation(row.row_index):undefined} selectLabel="Playground →"/>}
    </details>}
    <section className="classification-explorer" aria-label="분류 관측 탐색">
      <div className="classification-explorer-heading">
-       <div><h4>관측 탐색</h4><p className="muted">조회 범위: <strong>{activeScope}</strong>{search?" · "+search:""}</p></div>
-       {(!filterMatches({})||search)&&<button type="button" className="ghost" onClick={()=>{setQuery("");setSearch("");chooseFilter({});}}>전체 관측</button>}
+       <div><h4>관측 탐색</h4><p className="muted">조회 범위: <strong>{activeScope}</strong>{search?" · "+search:""}{contextQuery?" · 선택 기간·그룹":""}</p></div>
+       {(!filterMatches({})||search||contextQuery)&&<button type="button" className="ghost" onClick={()=>{setQuery("");setSearch("");chooseFilter({});setContextQuery("");setContextVersion(n=>n+1);}}>전체 관측</button>}
      </div>
      <form className="form-row" onSubmit={e=>{e.preventDefault();setSearch(query.trim());setPageCursors([null]);}}>
        <label>URL 검색 <input value={query} onChange={e=>setQuery(e.target.value)} placeholder="호스트 또는 경로" maxLength={256}/></label>
@@ -167,7 +173,7 @@ export function ClassificationResults({result,canRun,onTryObservation,onOpenData
        </aside>
      </div>
    </section>
-   <ScoringComparison result={result} onOpenResult={id=>onOpenResource("scoring",id)} classNames={labels}
+   <ScoringComparison result={result} onOpenResult={id=>onOpenResource("scoring",id)} classNames={labels} onOpenDataset={onOpenDataset}
      onTryObservation={canRun?onTryComparisonObservation:undefined}/>
  </section>;
 }

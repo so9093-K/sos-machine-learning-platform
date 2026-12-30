@@ -30,9 +30,13 @@ export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets,
   const [newAnalysis,setNewAnalysis] = useState(Boolean(preferredModelId));
   const [filterDataset,setFilterDataset] = useState(selectedDatasetId??"");
   const [filterModel,setFilterModel] = useState("");
+  const [createdFrom,setCreatedFrom] = useState("");
+  const [createdTo,setCreatedTo] = useState("");
+  const [dates,setDates] = useState<{from?:string;until?:string}>({});
+  const [dateError,setDateError] = useState("");
   const [resultLoading,setResultLoading] = useState(true);
   const [resultError,setResultError] = useState("");
-  const scores = useCompletedScorings({datasetId:filterDataset,modelId:filterModel});
+  const scores = useCompletedScorings({datasetId:filterDataset,modelId:filterModel,createdFrom:dates.from,createdUntil:dates.until});
   const modelName = useModelNames([...scores.items.map(jobModelId),filterModel||null]);
   const datasetName=useDatasetNames(scores.items.map(job=>job.dataset_id).filter(id=>!datasets.some(d=>d.id===id)));
   const [model, setModel] = useState<ModelRevision | null>(null);
@@ -46,7 +50,7 @@ export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets,
     setResultLoading(true);setResultError("");
     void scores.refresh().catch(e => { if (active) setResultError(formatError(e)); }).finally(()=>{if(active)setResultLoading(false);});
     return () => { active = false; };
-  }, [newAnalysis,filterDataset,filterModel]);
+  }, [newAnalysis,filterDataset,filterModel,dates.from,dates.until]);
   useEffect(() => {
     let active = true;
     setModel(null); setResultFocused(false); setShowSetup(false);
@@ -94,6 +98,24 @@ export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets,
         {hasMoreDatasets&&onLoadMoreDatasets&&<button type="button" className="ghost" onClick={()=>void onLoadMoreDatasets().catch(e=>setResultError(formatError(e)))}>데이터 목록 추가</button>}
         {offeredCursor&&<button type="button" className="ghost" onClick={()=>void offeredModels.loadMore()}>모델 목록 추가</button>}
       </div>
+      <details className="scoring-history-date"><summary>분석 생성일</summary>
+        <form className="form-row" onSubmit={event=>{
+          event.preventDefault();setDateError("");
+          const from=createdFrom?new Date(createdFrom+"T00:00:00"):null;
+          const until=createdTo?new Date(createdTo+"T00:00:00"):null;
+          if(until)until.setDate(until.getDate()+1);
+          if((from&&!Number.isFinite(from.getTime()))||(until&&!Number.isFinite(until.getTime()))||(from&&until&&from>=until)){
+            setDateError("시작일과 종료일을 확인하세요.");return;
+          }
+          setDates({from:from?.toISOString(),until:until?.toISOString()});
+        }}>
+          <label>시작일<input type="date" value={createdFrom} onChange={e=>setCreatedFrom(e.target.value)}/></label>
+          <label>종료일<input type="date" value={createdTo} onChange={e=>setCreatedTo(e.target.value)}/></label>
+          <button type="submit" className="secondary">적용</button>
+          <button type="button" className="ghost" onClick={()=>{setCreatedFrom("");setCreatedTo("");setDates({});setDateError("");}}>기간 초기화</button>
+        </form>
+        {dateError&&<p role="alert">{dateError}</p>}
+      </details>
       {resultLoading && <p role="status">분석 결과 조회 중</p>}
       {resultError && <p role="alert">{resultError}</p>}
       <div className="ml-resource-list">

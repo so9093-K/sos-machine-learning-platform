@@ -79,12 +79,12 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
   const topicGuide = topicId ? topicGuides[topicId] : undefined;
   const title = topic?.name ?? "Playground";
   const topicReady = !topicId || Boolean(topic);
-  const catalogModels = useOfferedModels();
+  const catalogModels = useOfferedModels({topicId});
   const { items: offered, error: offeredError, nextCursor, loading: loadingModels } = catalogModels;
   const [lastRun, setLastRun] = useState<LatestPlaygroundRun | null>(null);
   const models = topicReady && offered
     ? offered.filter(item => !topic || belongsToTopic(item.model, topic)) : [];
-  const selectionId = preferredModelId || (topicReady && models.length === 1 ? models[0].model.id : "");
+  const selectionId = preferredModelId || (topicReady && !loadingModels && !nextCursor && models.length === 1 ? models[0].model.id : "");
   const listed = selectionId ? models.find(item => item.model.id === selectionId) ?? null : null;
   const revision = useModelRevision(selectionId || undefined);
   const chosenOffering = useModelOffering(selectionId || null);
@@ -99,7 +99,9 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
     return { state: "ready", choice: { model, offered: state.offered } };
   })();
   const chosen = selection.state === "ready" ? selection.choice : null;
-  const Workbench = chosen?.model.output_type === "binary_classification_v1" ? ClassificationPlayground : ModelLabPlayground;
+  const Workbench = chosen?.model.playground_input_kind === "url" && chosen.model.output_type === "binary_classification_v1"
+    ? ClassificationPlayground : chosen?.model.playground_input_kind === "numeric" && chosen.model.output_type === "anomaly_score_v1"
+      ? ModelLabPlayground : null;
   const matchedTopic = topic ?? (chosen && catalog.items?.find(item => belongsToTopic(chosen.model, item)));
   const guide = topicGuide ?? (matchedTopic ? topicGuides[matchedTopic.id] : undefined);
   const topicError = topicId ? catalog.error : "";
@@ -279,7 +281,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
         {!canRun && <div className="playground-notice" role="status">
           <p>조회 전용 · 모델 상세 정보와 연동 방법을 확인할 수 있습니다.</p>
         </div>}
-        {canRun && !chosen.model.playground_supported && <p role="status">Playground 미지원 출력 유형</p>}
+        {canRun && !chosen.model.playground_supported && <p role="status">이 모델은 데이터 분석에서 이용할 수 있습니다.</p>}
         {canRun && chosen.model.playground_supported && sourceKey && !sourceState && <p role="status">선택한 입력을 불러오는 중입니다.</p>}
         {canRun && chosen.model.playground_supported && sourceState?.error && <div role="alert" className="playground-notice">
           <p>{sourceState.error}</p>
@@ -290,7 +292,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
           }}>다른 입력 선택</button>
           {datasetSourceKey && selectedDatasetId && onPrepareData && <button type="button" className="ghost" onClick={()=>onPrepareData(selectedDatasetId,chosen.model.id)}>데이터 준비 →</button>}
         </div>}
-        {canRun && chosen.model.playground_supported && (!sourceKey || sourceState?.value) && <Workbench
+        {canRun && chosen.model.playground_supported && Workbench && (!sourceKey || sourceState?.value) && <Workbench
           key={chosen.model.id} model={chosen.model}
           canRun={canRun} canCancel={canCancel} canInfer={canInfer} endpoint={endpoint}
           onRecheckEndpoint={() => setServingCheck(value => value + 1)}
@@ -336,11 +338,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
             const input=sourceState?.value ?? ownChoice?.input;
             return input ? "datasetId" in input ? input.datasetId : "scoreReference" in input ? input.scoreReference.dataset_id : undefined : undefined;
           })()}
-          lastRun={lastRun?.modelRevisionId === chosen.model.id ? lastRun : (() => {
-            const input=sourceState?.value ?? ownChoice?.input;
-            return chosen.model.output_type==="binary_classification_v1" && input?.originalScore!=null && input.predictedClass!=null
-              ? {modelRevisionId:chosen.model.id,features:input.fields,score:input.originalScore}:undefined;
-          })()} />
+          lastRun={lastRun?.modelRevisionId === chosen.model.id ? lastRun : undefined} />
         </div>
       </>}
     </section>

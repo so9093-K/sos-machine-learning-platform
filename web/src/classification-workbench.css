@@ -51,8 +51,8 @@
 .classification-count{display:grid;gap:.35rem;text-align:left;width:100%;padding:.75rem}
 .classification-count strong{font-size:1.1rem;font-variant-numeric:tabular-nums}
 .classification-count[aria-pressed=true]{border-color:var(--sos-accent);background:var(--sos-accent-bg)}
-.classification-outcomes table{width:100%;table-layout:fixed}
-.classification-outcomes th,.classification-outcomes td{padding:.25rem}
+.classification-outcomes table{width:100%;min-width:0;table-layout:fixed}
+.classification-outcomes th,.classification-outcomes td{padding:.25rem;overflow-wrap:anywhere}
 .classification-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;margin-top:.8rem}
 .classification-metrics>div{display:grid;gap:.25rem}
 .classification-metrics span,.classification-row-classes{color:var(--sos-muted);font-size:.85rem}

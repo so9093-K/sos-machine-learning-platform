@@ -100,11 +100,12 @@ function classCountOption(data:Timeline,names:readonly string[],kind?:Observatio
 }
 
 export function ScoringTimeline({result, presentation, selectedRow, selectedTime, onSelectObservation,
-  initialWindow="all", disabled=false, selectLabel="관측값 상세 →", classification=false,classNames}: {
+  initialWindow="all", disabled=false, selectLabel="관측값 상세 →", classification=false,classNames,onContextFilter}: {
     result: TimelineResult; presentation?: FeaturePresentationContext;
     selectedRow?: number | null; selectedTime?: string | null;
     onSelectObservation?: (observation: Observation) => void | string;
     initialWindow?: "all" | "around"; disabled?: boolean; selectLabel?: string; classification?:boolean; classNames?:readonly string[];
+    onContextFilter?:(query:string)=>void;
   }) {
   const kind=result.score_summary.observation_time_kind;
   const dateOnly=kind==="calendar_date";
@@ -181,10 +182,12 @@ export function ScoringTimeline({result, presentation, selectedRow, selectedTime
       end:originalEnd&&b===Date.parse(originalEnd)?originalEnd:new Date(b).toISOString(),
     });
   }
-  const selectedRange=item?{start:item.start,end:item.end}:range&&page?.start&&page?.end?{start:page.start,end:page.end}:null;
+  const selectedRange=item&&(!onContextFilter||itemIndex!==null)?{start:item.start,end:item.end}:range;
   const listQuery=new URLSearchParams();
   if(selectedRange){listQuery.set(dateOnly?"start_date":"start",selectedRange.start);listQuery.set(dateOnly?"end_date":"end",selectedRange.end);}
   if(group!==undefined)group.value===null?listQuery.set("group_missing","true"):listQuery.set("group_value",group.value);
+  const contextFilter=listQuery.toString();
+  useEffect(()=>{onContextFilter?.(contextFilter);},[contextFilter,onContextFilter]);
   const scopeLabel=dateOnly?"원본 날짜":kind==="instant"?"UTC":"원본 기록 시각";
   return <section className="scoring-timeline" aria-label="관측 문맥 탐색">
     <header className="timeline-heading"><div><h4>{hasRecordedTime?"관측 시간 추이":"관측 그룹"}</h4>
@@ -236,7 +239,7 @@ export function ScoringTimeline({result, presentation, selectedRow, selectedTime
         {selectionError && <p role="alert">{selectionError}</p>}
       </div>
     </>}
-    {listQuery.size>0&&<ScoringContextList key={result.id+":"+listQuery.toString()} resultId={result.id} query={listQuery.toString()}
+    {!onContextFilter&&listQuery.size>0&&<ScoringContextList key={result.id+":"+listQuery.toString()} resultId={result.id} query={listQuery.toString()}
       classification={classification} timeKind={kind} groupLabel={groupLabel} onSelect={onSelectObservation} disabled={disabled} selectLabel={selectLabel}/>}
   </section>;
 }
