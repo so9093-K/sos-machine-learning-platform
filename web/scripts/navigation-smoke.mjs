@@ -134,7 +134,9 @@ try {
   assert.deepEqual(observationTimeOptions(timeCandidates).candidates.map(col=>col.name),["ts","recorded"]);
   assert.equal(observationTimeOptions(timeCandidates).suggested,"recorded");
   const {formatObservedAt} = await vite.ssrLoadModule("/src/display-format.ts");
-  assert.equal(formatObservedAt(savedRow.observed_at),"2026-01-01 00:00:00.123456 UTC");
+  assert.equal(formatObservedAt(savedRow.observed_at,"instant"),"2026-01-01 00:00:00.123456 UTC");
+  assert.equal(formatObservedAt(savedRow.observed_at,"source_clock"),"2026-01-01 00:00:00.123456");
+  assert.equal(formatObservedAt("2026-01-01","calendar_date"),"2026-01-01");
 
   // 모델 소속만으로 입력·출력 계약을 추측하지 않고, 미기록 임계값을 만들지 않는다.
   const {belongsToTopic} = await vite.ssrLoadModule("/src/ModelLabTaxonomy.ts");

@@ -42,18 +42,19 @@ function ComparisonObservation({item,result,candidate,leftPresentation,rightPres
 }){
   const left=item.left_input,right=item.right_input;
   const title=observationTitle(left,result,leftPresentation,classification);
-  const detail=(input:Input,model:ScoringResult,presentation:FeaturePresentationContext|undefined,rowIndex:number)=><section>
+  const detail=(input:Input,model:ScoringResult,presentation:FeaturePresentationContext|undefined)=><section>
     <h5>{model.id===result.id?"현재 모델 입력":"비교 모델 입력"}</h5>
     {input.observed_at&&<span>{formatObservedAt(input.observed_at,model.score_summary.observation_time_kind)}</span>}
     {input.observation_group!=null&&<span>{model.score_summary.observation_group_label??"그룹"} · {input.observation_group}</span>}
     <dl>{Object.entries(input.features).map(([key,value])=><div key={key}><dt title={key}>{featureLabel(key,presentation)}</dt><dd>{inputValue(key,value,presentation)}</dd></div>)}</dl>
-    <SourceObservation result={model} candidate={{row_index:rowIndex,observation_id:item.observation_id,features:input.features,observed_at:input.observed_at}} onOpenDataset={onOpenDataset}/>
   </section>;
   return <details className="scoring-compare-input">
     <summary title={title}>{title}</summary>
     <small title={item.observation_id}>관측 ID · {item.observation_id.slice(0,8)}…</small>
-    {detail(left,result,leftPresentation,item.left_row_index)}
-    {detail(right,candidate,rightPresentation,item.right_row_index)}
+    {detail(left,result,leftPresentation)}
+    {detail(right,candidate,rightPresentation)}
+    <SourceObservation result={result} candidate={{row_index:item.left_row_index,observation_id:item.observation_id,
+      features:{...left.features,...right.features},observed_at:left.observed_at}} onOpenDataset={onOpenDataset}/>
   </details>;
 }
 

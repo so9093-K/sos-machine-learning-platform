@@ -48,7 +48,7 @@
 .classification-summary{display:grid;grid-template-columns:minmax(0,1fr);gap:1.25rem;margin:1rem 0}
 .classification-summary:has(.classification-outcomes){grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .classification-counts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;margin-bottom:.85rem}
-.classification-count{display:grid;gap:.35rem;text-align:left;width:100%;padding:.75rem}
+.classification-count{display:grid;gap:.35rem;text-align:left;width:100%;min-width:0;padding:.75rem}
 .classification-count strong{font-size:1.1rem;font-variant-numeric:tabular-nums}
 .classification-count[aria-pressed=true]{border-color:var(--sos-accent);background:var(--sos-accent-bg)}
 .classification-outcomes table{width:100%;min-width:0;table-layout:fixed}

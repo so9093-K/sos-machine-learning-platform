@@ -63,7 +63,7 @@ Web UI의 인증 화면에 보관한 Bearer Token을 입력한다. 토큰은 브
 ## 준비된 모델 활용
 
 1. **모델 탐색**에서 제공 모델을 고르거나 분석 주제 트리에서 해당 목적의 모델을 찾는다. 모델 상세에서 설명·입력 조건·공개 평가를 확인할 수 있다.
-2. **Playground**에서 완료한 분석의 관측값, 등록 데이터 미리보기, 이전 실험 또는 직접 입력을 선택한다. 학습 기준값은 별도로 고를 수 있는 합성 입력이다. 결과가 있는 관측은 원래 점수가 표시되며, 선택만으로 실행하지 않는다.
+2. **Playground**에서 완료한 분석의 관측값, 등록 데이터 조건 조회 결과, 이전 실험 또는 직접 입력을 선택한다. 학습 기준값은 별도로 고를 수 있는 합성 입력이다. 결과가 있는 관측은 원래 점수가 표시되며, 선택만으로 실행하지 않는다.
 3. Dataset 전체를 계산하려면 **분석 및 결과**에서 데이터와 모델을 선택한다. 점수 분포·관측값·설명·판정 기준·평가를 결과 문맥에서 확인하고, 기존 결과의 관측값을 Playground로 가져와 다시 실험할 수 있다. 원본 관측 조회가 필요하면 데이터 준비에서 관측 ID가 있는 Dataset을 만들거나 이미 발급된 ID 컬럼을 분석 설정에서 선택한다.
 
 이상 탐지 모델에서 점수는 같은 판본의 관측값을 비교해 검토 순서를 정하는 값이다. 정답 레이블은 모델을 체험하거나 점수 분포를 탐색하기 위한 조건이 아니다.
@@ -126,7 +126,7 @@ PhreshPhish의 고정 판본에서 URL·라벨·수집 날짜·원본 ID만 읽�
 uv run --locked python scripts/prepare_phreshphish.py --output dagster/inputs/phishing
 ```
 
-URL 문자열 원본 투영을 학습·테스트 파일로 보존하고, 동일한 전처리 및 학습 중복 제외를 적용한 `phreshphish-analysis.parquet`을 별도로 만든다. 이 분석 파일은 SOS Dataset으로 등록해 `url`을 모델 입력, `label`(0/1)을 선택 평가 레이블, `sos_observation_id`를 원본 관측 연결로 선택할 수 있다. `date`는 수집일이며 시간대가 있는 관측 시각이 아니다.
+URL 문자열 원본 투영을 학습·테스트 파일로 보존하고, 동일한 전처리 및 학습 중복 제외를 적용한 `phreshphish-analysis.parquet`을 별도로 만든다. 이 분석 파일은 SOS Dataset으로 등록해 `url`을 모델 입력, `label`(0/1)을 선택 평가 레이블, `sos_observation_id`를 원본 관측 연결, `date`를 관측 날짜로 선택할 수 있다. `date`는 수집일이며 시간대가 있는 관측 시각이 아니다.
 
 Dagster의 `url_classification_production`은 학습 부분을 날짜로 분할한 뒤 두 CPU 모델을 비교하고 기준 설정 구간의 탐지 성능으로 하나를 선정한다. 테스트는 선정 기준에 사용하지 않는다.
 
@@ -175,6 +175,18 @@ uv run --locked python scripts/prepare_public_dataset.py --source-id metropt3 \
 전체 관측 파일(`metropt3-observations.parquet`)과 첫 두 달 이후 파일(`metropt3-later-observations.parquet`), 센서 의미·시간 경계를 담은 `manifest.json`이 생성된다. SOS 데이터 탐색의 가져오기에서도 같은 준비 규칙을 사용한다.
 
 Dagster의 기존 `anomaly_production`에서 `topic: equipment_anomaly`, `data_path: /data/inputs/equipment/metropt3-observations.parquet`를 지정한다. 생성된 manifest의 `production_example`에 있는 `features`, `feature_metadata`, `train_end`, `calibration_end`를 Run 설정에 함께 넣는다. `data_file`은 해당 예시의 준비 파일명이며 Run에서는 실제 마운트 경로 `data_path`를 지정한다. 명시적 경계 두 개를 지정하면 행 비율 대신 해당 시간 경계로 학습·기준 설정·후속 분석 구간을 나눈다. 연결·제공한 모델로 후속 센서 관측을 분석할 때 관측 시각과 관측 ID를 선택하며 정답 레이블은 필요하지 않다.
+
+### 활동 이상 탐지 모델 생산
+
+[CLUE-LDS v1](https://zenodo.org/records/7119953)은 실제 클라우드 사용자 활동 기록이다(CC BY 4.0). 제공처에서 `clue.zip`을 확보한 뒤 다음 명령으로 활성 계정별 UTC 활동일을 집계한다. 원본은 저장소에 포함하지 않는다. 공개 원본 MD5와 실제 입력 SHA-256을 확인·기록하며, 압축 해제 없이 준비한다.
+
+```bash
+uv run --locked python scripts/prepare_clue_lds.py --source /path/to/clue.zip --output dagster/inputs/clue
+```
+
+학습·기준 설정·후속 기간의 기본 경계는 CLI 도움말에서 확인할 수 있다. 원본에서 확인한 활동 유형만 학습 입력으로 구성하고, 계정 식별자 및 활동일은 관측 문맥으로 보존한다. `clue-lds-activity-days.parquet`, `clue-lds-analysis-days.parquet`, `manifest.json`, `dagster-run.json`이 만들어진다. Run 설정을 기존 `anomaly_production`에서 사용하되 `data_path`를 실제 마운트 위치(`/data/inputs/clue/clue-lds-activity-days.parquet`)로 지정한다.
+
+후속 분석 Dataset은 manifest의 `column_metadata`를 파일 등록 API의 같은 이름 JSON 필드로 전달해 컬럼 의미를 함께 기록한다. 분석 입력은 manifest의 `scoring_example`을 참고한다. 관측 ID `sos_observation_id`, 날짜 `activity_date`, 그룹 `uid`를 선택하며 레이블은 없다. 모델 점수는 전체 활성 계정-일의 학습 분포에서의 이례성을 나타낸다.
 
 ### 공급 스크립트
 

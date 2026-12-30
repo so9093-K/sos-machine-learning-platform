@@ -1,15 +1,16 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, Database } from "lucide-react";
 import { formatError } from "./api";
-import { featureLabel, formatFeatureValue } from "./feature-presentation";
+import { formatObservedAt } from "./display-format";
+import { featureLabel, formatFeatureValue, type FeaturePresentationContext } from "./feature-presentation";
 import { readSourceObservation, sourceObservation } from "./observation-source";
 import type { ScoringObservations, ScoringResult } from "./types";
 
 type Observation = ScoringObservations["items"][number];
 
-function valueText(name: string, value: unknown): string {
+function valueText(name: string, value: unknown, presentation?: FeaturePresentationContext): string {
   if (value == null) return "결측값";
-  if (typeof value === "number") return Number.isFinite(value) && !Number.isInteger(value) ? formatFeatureValue(name, value) : String(value);
+  if (typeof value === "number") return Number.isFinite(value) ? formatFeatureValue(name, value, 5, presentation) : String(value);
   return typeof value === "object" ? JSON.stringify(value) : String(value);
 }
 
@@ -40,6 +41,7 @@ function SourceObservationDetail({ result, candidate, onOpenDataset }: Props) {
     onClick={()=>onOpenDataset(result.dataset_id)}>데이터 탐색 <ArrowRight size={14} aria-hidden="true"/></button> : null;
   const context = data ? Object.entries(data.row).filter(([name])=>name!==source.column &&
     !Object.prototype.hasOwnProperty.call(candidate.features,name) && name!==result.label_column) : [];
+  const presentation=data?.metadata??undefined;
   return <details className="observation-source" onToggle={event=>setOpened(event.currentTarget.open)}>
     <summary><Database size={15} aria-hidden="true"/> 원본 관측</summary>
     {opened&&!data&&!error&&<p role="status">원본 관측 조회 중</p>}
@@ -49,11 +51,11 @@ function SourceObservationDetail({ result, candidate, onOpenDataset }: Props) {
       <div className="observation-source-header"><strong title={data.dataset.name}>{data.dataset.name}</strong>
         {onOpenDataset&&<button type="button" className="ghost observation-dataset-link" onClick={()=>onOpenDataset(data.dataset.id)}>데이터 탐색 <ArrowRight size={14} aria-hidden="true"/></button>}</div>
       {context.length>0?<><h6>모델 입력 외 관측 정보</h6><dl className="observation-source-values">{context.map(([name,value])=><div key={name}>
-        <dt title={name}>{featureLabel(name)}</dt><dd title={value==null?"":typeof value==="object"?JSON.stringify(value):String(value)}>{valueText(name,value)}</dd>
+        <dt title={name}>{featureLabel(name,presentation)}</dt><dd title={value==null?"":typeof value==="object"?JSON.stringify(value):String(value)}>{typeof value==="string"&&name===result.score_summary.observation_time_column?formatObservedAt(value,result.score_summary.observation_time_kind):valueText(name,value,presentation)}</dd>
       </div>)}</dl></>:null}
       <details><summary>관측 식별자 및 전체 원본 값</summary>
         <dl className="observation-source-values">{Object.entries(data.row).map(([name,value])=><div key={name}>
-          <dt title={name}>{featureLabel(name)}</dt><dd>{value==null?"결측값":typeof value==="object"?JSON.stringify(value):String(value)}</dd>
+          <dt title={name}>{featureLabel(name,presentation)}</dt><dd>{value==null?"결측값":typeof value==="object"?JSON.stringify(value):String(value)}</dd>
         </div>)}</dl>
       </details>
     </div>}

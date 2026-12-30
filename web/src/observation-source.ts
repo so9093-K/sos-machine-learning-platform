@@ -29,7 +29,7 @@ export function sourceObservation(result: ScoringResult, observation: Observatio
 }
 
 /** 기존 데이터 조건 조회를 사용한다. 해당 원본을 읽을 권한이 없는 사용자는 조회할 수 없다. */
-export async function readSourceObservation(source: SourceObservation): Promise<{dataset: Dataset; row: Preview["rows"][number]}> {
+export async function readSourceObservation(source: SourceObservation): Promise<{dataset: Dataset; row: Preview["rows"][number]; metadata: Preview["column_metadata"]}> {
   const path = "/api/datasets/" + encodeURIComponent(source.datasetId);
   const dataset = await request<Dataset>(path);
   if (dataset.id !== source.datasetId || dataset.version !== source.version)
@@ -41,7 +41,7 @@ export async function readSourceObservation(source: SourceObservation): Promise<
   if (result.returned_rows !== 1 || result.rows.length !== 1 ||
       result.rows[0][source.column] !== source.value)
     throw new Error("원본 데이터에서 해당 관측을 찾지 못했거나 식별자가 중복됩니다.");
-  return {dataset, row:result.rows[0]};
+  return {dataset, row:result.rows[0], metadata:result.column_metadata};
 }
 
 

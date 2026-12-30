@@ -135,6 +135,7 @@ SELECT만 허용하며, DDL·Feature 적용·폐기 권한을 주지 않는다. 
 
 - **실행 단위:** 모델 생산 Pipeline의 Dagster OSS Runtime은 별도 Python 이미지와 Code Location·Daemon·Webserver·메타데이터 DB를 사용하되 SOS와 동일한 uv.lock에서 설치한다. Run은 Code Location 컨테이너에서 실행되며 MLflow와 SOS API 자격(`SOS_SUPPLY_TOKEN`)만 받고 SOS DB·저장소 자격은 받지 않는다.
 - **입력과 의존성:** 학습 입력 파일은 읽기 전용 마운트(`/data/inputs`)로 전달한다. PostgreSQL 드라이버는 현재 dagster-postgres의 upstream psycopg2 의존성과 맞추어 유지한다.
+- **활동 원본 준비:** CLUE-LDS의 로컬 원본 파일은 [활동 이상 탐지 모델 생산](getting-started.md#활동-이상-탐지-모델-생산)의 절차로 준비한다.
 
 현재 프로젝트의 Python 3.12·잠금 의존성과 Compose 실행 형태는 **개발·배치 환경의 선택**이지 모든 모델 Runtime의 고정 명세가 아니다. 정확한 환경변수·예산 기본값 및 구현 세부사항은 `src/sos_platform/execution_budget.py`, `resource_admission.py`, `cgroup.py`, `worker.py`와 실행 설정이 정본이다.
 

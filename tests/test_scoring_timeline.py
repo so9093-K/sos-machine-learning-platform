@@ -175,6 +175,12 @@ def test_date_and_group_context_filters_before_observation_selection(tmp_path, m
         assert first["items"][0]["row_index"] == 1
         second = client.get(base + "/observations", params={**filters, "cursor": first["next_cursor"]}).json()
         assert [row["row_index"] for row in second["items"]] == [3, 4]
+        # 클래스·문자열 조건을 기간과 그룹에 교차 적용한 뒤 제한한다.
+        scoped = client.get(base + "/observations", params={**filters, "predicted_class": 0,
+                            "search": "example.org/4", "limit": 1})
+        assert scoped.status_code == 200, scoped.text
+        assert [row["row_index"] for row in scoped.json()["items"]] == [4]
+        assert scoped.json()["next_cursor"] is None
         groups = client.get(base + "/groups").json()["items"]
         assert groups[0] == {"value": "A", "count": 4}
         assert any(group == {"value": None, "count": 1} for group in groups)
