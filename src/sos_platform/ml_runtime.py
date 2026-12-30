@@ -3,7 +3,6 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .ml_inference import AnomalyScorer
 from .model_artifacts import revision_artifact_key
 from .object_store import ObjectStore
 
@@ -13,6 +12,10 @@ def _runtime(revision: dict):
     if revision.get("algorithm") == "isolation_forest":
         from . import ml_if_runtime
         return ml_if_runtime
+    from .ml_classifier_runtime import CLASSIFIER_MODES
+    if revision.get("algorithm") in CLASSIFIER_MODES:
+        from . import ml_classifier_runtime
+        return ml_classifier_runtime
     raise ValueError("Unsupported model algorithm")
 
 
@@ -21,7 +24,7 @@ def assert_model_runtime_compatible(revision: dict) -> None:
     _runtime(revision).assert_runtime_compatible(revision)
 
 
-def load_model_revision(revision: dict, scratch: Path) -> AnomalyScorer:
+def load_model_revision(revision: dict, scratch: Path):
     """불변 판본의 저장 위치·해시를 확인하고 해당 Runtime에서 복원한다."""
     if revision.get("lifecycle_state", "Active") != "Active":
         raise ValueError("Deleted or deleting model artifact cannot be loaded")

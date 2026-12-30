@@ -72,7 +72,8 @@ export function policyMetrics(evaluation: Pick<EvaluationRevision, "label_covera
 
 /** 기준을 적용해 실제로 검토 대상이 된 건수와 비율. */
 export function reviewedLabel(summary: Record<string, unknown>): string {
-  const { predicted_anomalies: reviewed, score_count: total, alert_rate: rate } = summary;
+  const {score_count: total, alert_rate: rate } = summary;
+  const reviewed=summary.predicted_positive ?? summary.predicted_anomalies;
   if (typeof reviewed !== "number") return "미정의";
   const count = `${reviewed.toLocaleString("ko-KR")}건`;
   return typeof total === "number" && typeof rate === "number"

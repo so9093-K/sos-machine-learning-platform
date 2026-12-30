@@ -248,7 +248,7 @@ export function MLScoringPanel({
   const value = (n: unknown) => typeof n === "number" && Number.isFinite(n)
     ? n.toLocaleString("ko-KR", { maximumFractionDigits: 5 }) : "미정의";
 
-  return <section className={`panel ml-scoring-panel${visibleResult ? " scoring-has-result" : ""}`} aria-label="독립 이상 점수 계산">
+  return <section className={`panel ml-scoring-panel${visibleResult ? " scoring-has-result" : ""}`} aria-label="독립 모델 분석">
     {previousJobNotice && <div role="status" className="notice-blocked">
       이전 분석 작업 진행 중
       작업 이력에서 상태 확인.

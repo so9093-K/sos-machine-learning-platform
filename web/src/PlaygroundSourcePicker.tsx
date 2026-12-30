@@ -15,7 +15,7 @@ import type { Dataset, JobSummary, JobPage, ModelRevision, ScoringObservations, 
 /** 저장 실험을 URL과 입력 선택기 양쪽에서 동일한 계약으로 복원한다. */
 export async function loadPlaygroundExperiment(model: ModelRevision, jobId: string): Promise<ObservationExperiment> {
   const detail = await readJob(jobId);
-  const score = detail.result?.anomaly_score;
+  const score = model.output_type === "binary_classification_v1" ? detail.result?.positive_score : detail.result?.anomaly_score;
   if (detail.kind !== "ml_playground" || detail.status !== "Succeeded" ||
       detail.spec.model_revision_id !== model.id || typeof score !== "number" || !Number.isFinite(score))
     throw new Error("이 모델의 완료된 입력을 확인하지 못했습니다.");
@@ -68,7 +68,7 @@ function rowSummary(model: ModelRevision, row: Record<string, unknown>,presentat
   return playgroundSummaryNames(model, 4).map(name => {
     const value = row[name];
     return featureLabel(name,presentation) + " " + (typeof value === "number" && Number.isFinite(value)
-      ? formatFeatureValue(name,value,4,presentation) : value === null ? "결측" : "—");
+      ? formatFeatureValue(name,value,4,presentation) : typeof value === "string" ? value : value === null ? "결측" : "—");
   }).join(" · ");
 }
 
@@ -190,7 +190,7 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
         {scoreId && !scoreState && <p role="status">관측값 조회 중…</p>}
         {scoreState?.error && <p role="alert">{scoreState.error} <button type="button" className="ghost" onClick={() => setRetry(v => v+1)}>다시 조회</button></p>}
         {scoreState?.rows && <div className="source-observations">
-          <div className="source-list-header"><span>{rowIndex !== null ? "지정 행" : "점수 내림차순"}</span><span>저장된 이상 점수</span></div>
+          <div className="source-list-header"><span>{rowIndex !== null ? "지정 행" : "점수 내림차순"}</span><span>저장된 모델 점수</span></div>
           {scoreState.rows.items.map(row => {
             const result = scoreState.result;
             const input = result ? scoredObservationInput(model,scoringReferenceFor(result),row,
@@ -200,7 +200,7 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
               <span><strong>{row.observed_at ? formatObservedAt(row.observed_at) : "결과 행 #" + row.row_index}</strong>
               {row.observed_at && <small>결과 행 #{row.row_index}</small>}<small>{rowSummary(model, row.features,presentation)}</small>
               {!input && <small>입력 자료형 확인 필요</small>}</span>
-              <strong>{row.anomaly_score.toFixed(4)}</strong><span aria-hidden="true">→</span>
+              <strong>{(row.positive_score ?? row.anomaly_score)?.toFixed(4) ?? "—"}</strong><span aria-hidden="true">→</span>
             </button>;
           })}
           {scoreState.rows.items.length === 0 && <p className="muted">조회된 관측값이 없습니다.</p>}
@@ -248,7 +248,7 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
         key={item.id} onClick={() => void historyInput(item)}>
         <span><strong>{formatRecordedAt(item.created_at)}</strong><small>{item.spec.features && typeof item.spec.features === "object" && !Array.isArray(item.spec.features)
           ? rowSummary(model, item.spec.features as Record<string, unknown>,presentation) : "저장된 입력"}</small></span>
-        <strong>{typeof item.result?.anomaly_score === "number" ? item.result.anomaly_score.toFixed(4) : "—"}</strong><span>선택 →</span>
+        <strong>{(item.result?.positive_score ?? item.result?.anomaly_score)?.toFixed(4) ?? "—"}</strong><span>선택 →</span>
       </button>)}</div>
       {!history.loading && !history.items.length && <p className="muted">저장된 실험 없음</p>}
       {history.cursor && <button type="button" className="ghost" disabled={history.more} onClick={() => void history.loadMore()}>이전 실험 추가 조회</button>}

@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from enum import StrEnum
 
 from .ml_input import MAX_PLAYGROUND_FEATURES, NUMERIC_DTYPE_NAMES
-from .ml_outputs import ANOMALY_SCORE_V1, revision_output_contract
+from .ml_outputs import ANOMALY_SCORE_V1, BINARY_CLASSIFICATION_V1, revision_output_contract
 
 
 class ExplanationMethod(StrEnum):
@@ -28,6 +28,8 @@ def playground_supported(model: Mapping) -> bool:
         output_type = revision_output_contract(model).output_type
     except ValueError:
         return False
+    if output_type == BINARY_CLASSIFICATION_V1:
+        return len(features) == 1 and dtypes == ["String"]
     return (
         output_type == ANOMALY_SCORE_V1
         and 1 <= len(features) <= MAX_PLAYGROUND_FEATURES

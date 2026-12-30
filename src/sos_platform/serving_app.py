@@ -13,9 +13,9 @@ import sklearn
 from ray import serve
 from starlette.requests import Request
 
-from .ml_inference import score_observations
+from .ml_inference import predict_observations
 from .ml_input import MAX_ONLINE_INFERENCE_ROWS
-from .ml_outputs import ANOMALY_SCORE_V1, output_records, require_output_contract
+from .ml_outputs import revision_output_contract
 from .ml_runtime import load_model_revision
 
 
@@ -30,8 +30,7 @@ class ModelServer:
     def __init__(self, revision: dict, digest: str):
         self._revision = revision
         self._digest = digest
-        # 이 복제본은 이상 점수를 계산한다. 다른 출력 종류의 판본은 시작하지 않고 배포 실패로 보고된다.
-        self._contract = require_output_contract(revision, produces=ANOMALY_SCORE_V1)
+        self._contract = revision_output_contract(revision)
         # 내려받은 아티팩트는 복원 뒤 필요 없다. 복제본이 재시작·교체돼도 임시 파일이 쌓이지 않는다.
         with tempfile.TemporaryDirectory(prefix="sos-serving-") as scratch:
             self._adapter = load_model_revision(revision, Path(scratch))
@@ -53,14 +52,14 @@ class ModelServer:
         if (not isinstance(rows, list) or not 1 <= len(rows) <= MAX_ONLINE_INFERENCE_ROWS
                 or any(not isinstance(row, list) or len(row) != width for row in rows)):
             raise ValueError("Inference rows do not match the model input signature")
-        scores = score_observations(self._adapter, rows)
+        records = predict_observations(self._adapter, self._contract, rows)
         return {
             "model_revision_id": self._revision["id"],
             "digest": self._digest,
             "output_type": self._contract.output_type,
             "score_direction": self._contract.score_direction,
             "score_scale": self._contract.score_scale,
-            "outputs": output_records(self._contract, scores),
+            "outputs": records,
             "runtime": self._runtime,
         }
 

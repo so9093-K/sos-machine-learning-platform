@@ -24,7 +24,7 @@ def test_timeline_returns_chronological_rows_and_interval_extrema(monkeypatch):
             """)
             yield db
     monkeypatch.setattr(scoring_timeline, "source_connection", source)
-    result = {"id": "r", "row_count": 5, "feature_names": ["pressure"],
+    result = {"id": "r", "score_direction": "higher_is_more_anomalous", "row_count": 5, "feature_names": ["pressure"],
               "location": "saved", "sha256": "0" * 64}
 
     def timeline(**kwargs):
@@ -64,7 +64,7 @@ def test_timeline_without_recorded_observation_time_is_unavailable(monkeypatch):
             db.execute("CREATE TABLE source AS SELECT 0 AS row_index, .5 AS anomaly_score")
             yield db
     monkeypatch.setattr(scoring_timeline, "source_connection", source)
-    result = {"id": "r", "feature_names": [], "location": "saved", "sha256": "0" * 64}
+    result = {"id": "r", "score_direction": "higher_is_more_anomalous", "feature_names": [], "location": "saved", "sha256": "0" * 64}
     response = scoring_timeline.scoring_timeline(None, result, start=None, end=None, feature=None, limit=2)
     assert response["mode"] == "unavailable"
     assert response["items"] == []
@@ -100,7 +100,7 @@ def test_timeline_api_reads_saved_parquet_only_for_owner(tmp_path, monkeypatch):
     monkeypatch.setattr(discovery, "cached_dataset_file", cached)
     monkeypatch.setattr(discovery, "reserve_execution_memory", lambda *_: nullcontext())
     monkeypatch.setattr(discovery, "discovery_slot", lambda *_: nullcontext())
-    result = {"id": "r", "owner_actor": "alice", "row_count": 2, "feature_names": ["pressure"],
+    result = {"id": "r", "score_direction": "higher_is_more_anomalous", "owner_actor": "alice", "row_count": 2, "feature_names": ["pressure"],
               "location": "saved", "sha256": "0" * 64}
     store = SimpleNamespace(home=Path(tmp_path), get_scoring_result=lambda rid: result if rid == "r" else None)
     app = FastAPI()

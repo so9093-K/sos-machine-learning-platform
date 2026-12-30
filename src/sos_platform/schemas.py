@@ -11,6 +11,7 @@ from pydantic import (
     Field,
     StrictFloat,
     StrictInt,
+    StrictStr,
     StringConstraints,
     computed_field,
     field_validator,
@@ -464,12 +465,21 @@ class ModelEvaluationPageOut(BaseModel):
     next_cursor: str | None = None
 
 
-class PolicyReviewOut(BaseModel):
+class AnomalyPolicyReviewOut(BaseModel):
     """조회한 점수 결과에 기준을 적용했을 때의 실제 검토량."""
 
     score_count: int
     predicted_anomalies: int
     alert_rate: float
+
+
+class ClassificationPolicyReviewOut(BaseModel):
+    score_count: int
+    predicted_positive: int
+    alert_rate: float
+
+
+PolicyReviewOut = AnomalyPolicyReviewOut | ClassificationPolicyReviewOut
 
 
 class PolicyCalibrationSourceOut(BaseModel):
@@ -545,7 +555,7 @@ class MLPlaygroundRequest(BaseModel):
     """Dataset 없이 명시한 소량 관측치. Job 입력으로 감사·보존된다."""
 
     model_revision_id: str
-    features: dict[str, StrictFloat | StrictInt | None] = Field(min_length=1, max_length=MAX_PLAYGROUND_FEATURES)
+    features: dict[str, StrictFloat | StrictInt | StrictStr | None] = Field(min_length=1, max_length=MAX_PLAYGROUND_FEATURES)
 
 
 class MLScoringRequest(BaseModel):
@@ -597,6 +607,9 @@ class ScoreSummaryOut(TypedDict, total=False):
     training_data_reused: bool
     observation_time_column: str
     observation_time_description: str
+    predicted_positive: int | None
+    predicted_negative: int | None
+    threshold: float | None
 
 
 class ScoringResultOut(BaseModel):
@@ -709,6 +722,11 @@ class TrainingFeatureProfileOut(TypedDict, total=False):
     features: dict[str, TrainingFeatureRangeOut]
 
 
+class BinaryClassificationOut(TypedDict):
+    labels: list[str]
+    threshold: float
+
+
 class ModelRuntimeOut(TypedDict, total=False):
     """사용 화면과 실행이 공유하는 입력·출력 기록. 생산별 상세 기록은 별도로 보존한다."""
     __pydantic_config__ = ConfigDict(extra="allow")
@@ -717,6 +735,7 @@ class ModelRuntimeOut(TypedDict, total=False):
     feature_training_profile: TrainingFeatureProfileOut
     output: ModelOutputRecord
     preprocessing_mode: str
+    classification: BinaryClassificationOut
     model_format: str
     artifact_schema: str
     loading: str
@@ -1186,6 +1205,8 @@ class JobResultOut(TypedDict, total=False):
     evaluation_revision_id: str | None
     explanation_result_id: str | None
     anomaly_score: float
+    positive_score: float
+    predicted_class: int
     row_count: int
 
 
@@ -1244,6 +1265,7 @@ class MLModelImportRequest(BaseModel):
 
     topic_id: TopicId | None = Field(default=None, description="연결한 모델의 분석 목적. 생략하면 독립 모델")
     feature_metadata: FeatureMetadataMap | None = Field(default=None, description="공급 모델의 미기록 입력 의미를 명시")
+    algorithm: Literal["isolation_forest", "logistic_regression", "hist_gradient_boosting"] = "isolation_forest"
     mlflow_model: str = Field(min_length=1, max_length=256, description="MLflow Registered Model 이름")
     mlflow_version: str = Field(pattern=r"^[1-9][0-9]{0,9}$", description="연결할 모델 버전 번호")
     registry_key: str = Field(
@@ -1254,7 +1276,7 @@ class MLModelImportRequest(BaseModel):
     @model_validator(mode="after")
     def reject_sos_group(self):
         # SOS 모델 그룹의 버전은 이미 SOS 판본이다. 같은 모델을 두 판본으로 만들지 않는다.
-        if self.mlflow_model.startswith("sos-if-"):
+        if self.mlflow_model.startswith(("sos-if-", "sos-clf-")):
             raise ValueError("SOS 모델 그룹의 버전은 연결 대상이 아닙니다.")
         return self
 

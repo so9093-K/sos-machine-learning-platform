@@ -6,11 +6,13 @@
 
 from dataclasses import dataclass
 
+import math
+from collections.abc import Sequence
+
 import numpy as np
 from sklearn.ensemble import IsolationForest
 
 from . import ml_if_config
-from .ml_anomaly import normalize_isolation_forest_scores
 from .ml_if_preprocessing import FittedIFMedianImputer
 
 
@@ -27,6 +29,27 @@ def _matrix(data: object, *, n_features: int | None = None) -> np.ndarray:
     if not np.isfinite(matrix).all():
         raise ValueError("Features must contain finite numeric values")
     return matrix
+
+
+def _finite_scores(values: Sequence[float]) -> tuple[float, ...]:
+    if not values:
+        raise ValueError("Anomaly scores must not be empty")
+    checked = []
+    for value in values:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError("Anomaly scores must be numeric")
+        if not math.isfinite(value):
+            raise ValueError("Anomaly scores must be finite")
+        checked.append(float(value))
+    return tuple(checked)
+
+
+def normalize_isolation_forest_scores(raw_scores: Sequence[float]) -> tuple[float, ...]:
+    """scikit-learn score_samples를 높을수록 이상인 점수로 변환한다.
+
+    점수는 확률이 아니며 다른 모델·판본 간 직접 비교를 보장하지 않는다.
+    """
+    return tuple(-value for value in _finite_scores(raw_scores))
 
 
 @dataclass(frozen=True)

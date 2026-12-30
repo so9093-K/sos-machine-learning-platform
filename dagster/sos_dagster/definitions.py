@@ -11,7 +11,7 @@ import json
 import math
 import os
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.error import HTTPError
@@ -42,7 +42,8 @@ from sos_platform.ml_if_config import (
 from sos_platform.ml_if_training import fit_if_training
 from sos_platform.ml_input import NUMERIC
 from sos_platform.ml_isolation_forest import TrainedIsolationForest
-from sos_platform.ml_model_package import ESTIMATOR_FILE, MANIFEST_FILE, package_isolation_forest
+from sos_platform.ml_model_package import ESTIMATOR_FILE, MANIFEST_FILE, package_isolation_forest, package_url_classifier
+from sos_platform.ml_url_training import ALGORITHMS, compare
 from sos_platform.ml_numeric_matrix import feature_matrix
 from sos_platform.ml_outputs import ANOMALY_SCORE_V1
 from sos_platform.ml_staged_matrix import write_feature_matrix
@@ -352,7 +353,7 @@ def register_in_mlflow(context: OpExecutionContext, produced: dict) -> dict:
     _ensure_registered_model(client, name)
     version = client.post("model-versions/create", {
         "name": name, "source": artifact_uri + "/sos_model", "run_id": run_id,
-        "description": f"{production['name']} Isolation Forest. sos_model/ 아래 SOS 모델 패키지(sos_model.json·estimator.skops).",
+        "description": f"{production['name']} {produced.get('algorithm', 'isolation_forest')}. SOS 모델 패키지.",
     })["model_version"]["version"]
     for _ in range(60):
         entry = client.get("model-versions/get", {"name": name, "version": version})["model_version"]
@@ -367,13 +368,13 @@ def register_in_mlflow(context: OpExecutionContext, produced: dict) -> dict:
             "registered_model": name,
             "version": version,
             "run_id": run_id,
-            "test_alert_rate": MetadataValue.float(float(produced["metrics"]["test_alert_rate"])),
+            **{key: MetadataValue.float(float(value)) for key, value in produced["metrics"].items()},
         },
     ))
     return {
         "registered_model": name, "version": version, "run_id": run_id,
         "connect_to_sos": produced["connect_to_sos"], "registry_key": produced["registry_key"],
-        "topic": produced["topic"],
+        "topic": produced["topic"], "algorithm": produced.get("algorithm", "isolation_forest"),
     }
 
 
@@ -410,6 +411,7 @@ def connect_to_sos(context: OpExecutionContext, registered: dict) -> None:
         "mlflow_version": registered["version"],
         "registry_key": registered["registry_key"],
         "topic_id": registered["topic"],
+        "algorithm": registered.get("algorithm", "isolation_forest"),
     }, key=f"dagster-{registered['run_id']}")
     try:
         while item["status"] in ("Queued", "Running"):
@@ -439,4 +441,52 @@ def anomaly_production():
     connect_to_sos(register_in_mlflow(train_and_evaluate()))
 
 
-defs = Definitions(jobs=[anomaly_production])
+class URLProductionConfig(Config):
+    train_path: str
+    test_path: str
+    calibration_start: str
+    false_positive_rate: float = Field(default=0.001, gt=0, lt=1)
+    algorithms: list[str] = Field(default_factory=lambda: list(ALGORITHMS))
+    registered_model: str = "phishing-url-classifier"
+    registry_key: str = "phishing-url"
+    connect_to_sos: bool = False
+
+
+@op(description="URL 모델의 시간순 학습과 설정·신규 URL 평가를 수행한다.")
+def train_url_classifier(context: OpExecutionContext, config: URLProductionConfig) -> dict:
+    if not config.algorithms or any(a not in ALGORITHMS for a in config.algorithms):
+        raise Failure("지원하는 URL 분류 알고리즘을 지정하세요.")
+    with TemporaryDirectory() as directory:
+        stage = Path(directory)
+        (stage / "train").mkdir()
+        (stage / "test").mkdir()
+        train, train_digest = _pin_input(config.train_path, stage / "train")
+        test, test_digest = _pin_input(config.test_path, stage / "test")
+        estimator, report, _ = compare(
+            train, test, calibration_start=date.fromisoformat(config.calibration_start),
+            false_positive_rate=config.false_positive_rate, algorithms=tuple(config.algorithms),
+        )
+    algorithm = report["selected_algorithm"]
+    result = report["algorithms"][algorithm]
+    files = package_url_classifier(
+        estimator, algorithm, feature="url", labels=["정상", "피싱"],
+        threshold=result["threshold"],
+        training={"producer": "dagster:url_classification", "data_sha256": train_digest,
+                  "data_reference": config.train_path,
+                  "evaluation": {**report, "test_data_sha256": test_digest}},
+    )
+    return {
+        "topic": "phishing_url_detection", "algorithm": algorithm, "files": files,
+        "params": {"algorithm": algorithm, "threshold": result["threshold"]},
+        "metrics": {f"test_{key}": value for key, value in result["test"].items()},
+        "registered_model": config.registered_model, "connect_to_sos": config.connect_to_sos,
+        "registry_key": config.registry_key,
+    }
+
+
+@job(executor_def=in_process_executor, description="피싱 URL 분류 모델 생산·MLflow 등록·선택적 SOS 연결")
+def url_classification_production():
+    connect_to_sos(register_in_mlflow(train_url_classifier()))
+
+
+defs = Definitions(jobs=[anomaly_production, url_classification_production])

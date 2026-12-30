@@ -132,7 +132,7 @@ Feast는 등록 Entity·Feature View·Feature Service와 Historical Retrieval의
 - **기본 생산 예시:** 주제 카탈로그와 독립된 생산 설정을 `GET /api/topics`의 `starter_features`·`starter_output_type`으로 투영한다. 기본 예시가 없는 주제도 존재할 수 있으며 CLI·Dagster에서는 입력 특성을 직접 명시한다. 기본 예시의 변경은 원본 데이터 소스의 준비 컬럼·해석을 변경하지 않는다. 준비 판본은 원본 추출 도구의 의미·설정·헤더를 보존하고 새 준비 방식은 별도 판본으로 기록한다.
 - **입력 의미:** 생산자가 명시한 특성별 이름·설명·원본 단위 및 선택적 표시 그룹·상태 유형은 모델 판본의 Runtime 기록에 고정한다. 표시 그룹과 상태 유형은 입력 자료형 또는 허용 범위를 바꾸지 않는다. 직접 준비한 CIC 원본처럼 고정 소스의 의미를 확인할 수 있는 경우 기존 기록을 활용한다. Web은 모델 판본의 단위를 기준으로 표시·편집하며 주제나 이름으로 단위를 추정하지 않는다. 미기록 정의는 원래 수치를 사용한다.
 - **입력 호환성:** 선택한 모델·Dataset의 컬럼 응답과 미리보기에서 동일한 서버 입력 비교를 제공하며, 양쪽에서 알려진 단위가 다르면 적용 전에 구분한다. 단위를 알 수 없는 입력은 그 이유만으로 실행을 막지 않는다. 모델의 주제 소속과 별도로 각 판본의 입력 이름·자료형·전처리 조건 및 실제 출력 계약만으로 데이터 적용·계산 가능 여부를 판단한다. 주제 변경은 모델·아티팩트·실행 결과를 변경하지 않는다. 같은 출력 종류라도 점수 척도가 다를 수 있으므로 점수는 같은 판본끼리 비교한다.
-- **출력 계약:** 판본은 학습 또는 외부 생산 패키지에서 확정한 출력 계약(`output_type`·점수 방향·척도)을 Runtime 기록에 남기고, 모델 응답과 Scoring·Playground·온라인 추론·설명은 그 기록을 따른다. 같은 알고리즘의 출력이 나중에 바뀌어도 기존 판본의 의미는 바뀌지 않는다. 외부 생산 패키지는 생산 시점의 출력 계약을 명시한 v2 형식만 연결한다. 현재 `isolation_forest`는 관측마다 이상 점수 하나(`anomaly_score_v1`, 높을수록 이상)를 낸다.
+- **출력 계약:** 판본은 학습 또는 외부 생산 패키지에서 확정한 출력 계약(`output_type`·점수 방향·척도)을 Runtime 기록에 남기고, 모델 응답과 Scoring·Playground·온라인 추론·설명은 그 기록을 따른다. 같은 알고리즘의 출력이 나중에 바뀌어도 기존 판본의 의미는 바뀌지 않는다. 외부 생산 패키지는 생산 시점의 출력 계약을 명시한 v2 형식만 연결한다. 현재 `isolation_forest`는 관측마다 이상 점수 하나(`anomaly_score_v1`, 높을수록 이상)를 낸다. URL 분류 모델은 `binary_classification_v1`을 사용해 `positive_score` 및 `predicted_class`(0 또는 1)를 낸다. 판본의 `runtime.classification`에 클래스 목록과 설정된 기준 점수를 기록한다. 클래스 점수는 실제 피싱 발생 확률로 해석하지 않는다.
 
 <a name="wiki-training"></a>
 <a name="학습과-검증"></a>
@@ -212,7 +212,7 @@ Feast는 등록 Entity·Feature View·Feature Service와 Historical Retrieval의
 
 ### 5.4.1 추론 입력과 점수 산출
 
-- **Scoring 입력:** Scoring 제출은 고정된 Dataset 판본의 Feature 이름·수치형·모델에 기록된 Feature별 자료형을 접수 전에 검사하고, 불일치하면 원인 컬럼과 함께 거부한다. Worker는 같은 규칙과 값·결측 조건을 다시 검증한다.
+- **Scoring 입력:** Scoring 제출은 고정된 Dataset 판본의 Feature 이름·모델에 기록된 Feature별 자료형을 접수 전에 검사하고, 불일치하면 원인 컬럼과 함께 거부한다. Worker는 같은 규칙과 값·결측 조건을 다시 검증한다.
 - **점수 집계의 정확성:** Scoring·판정 정책·평가·학습 근거의 분포 요약, 분위수 임계값, 판정 집계, 순위 지표(Average Precision·ROC-AUC)는 점수 파일에서 정확히 계산하며 결과 크기에 따라 근사하거나 계산 방식을 바꾸지 않는다(`score_files.py`).
 
 <a name="wiki-policy"></a>
@@ -313,7 +313,7 @@ Feast는 등록 Entity·Feature View·Feature Service와 Historical Retrieval의
 #### 추론 계약
 
 - **요청:** `POST /api/serving/endpoints/{id}/predict`는 `inputs`에 관측값 1~100건을 Feature 이름별 객체로 받고, 모델 입력 서명(이름·자료형)을 Playground와 같은 규칙으로 검증한다. 결측은 `null`이다. `expected_model_revision_id`를 지정하면 활성 판본이 다를 때 계산하지 않는다.
-- **응답:** 응답은 `model_revision_id`, 판본에 기록된 `output_type`과 점수 방향·척도, 그 출력 종류의 구조를 따르는 입력 순서대로의 `outputs`를 준다(`anomaly_score_v1`은 `outputs[i].anomaly_score`).
+- **응답:** 응답은 `model_revision_id`, 판본에 기록된 `output_type`과 점수 방향·척도, 그 출력 종류의 구조를 따르는 입력 순서대로의 `outputs`를 준다(`anomaly_score_v1`은 `outputs[i].anomaly_score`, `binary_classification_v1`은 `positive_score`와 `predicted_class`). 문자열 모델은 실제 정규화된 입력을 `normalized_inputs`에 함께 반환한다.
 - **출력 불일치:** 서빙 Runtime이 만들지 않는 출력 종류의 판본은 복제본이 시작되지 않아 배포 실패로 보고되며, SOS API는 판본에 기록된 출력 계약(종류·점수 방향·척도)이나 결과 구조와 맞지 않는 응답을 서빙 장애(`SOS-SERVING-UNAVAILABLE`)로 처리하고 전달하지 않는다.
 - **점수와 보존:** 같은 판본에 같은 입력을 보내면 Playground·Scoring과 같은 점수다. 추론 요청은 Job·결과로 저장하지 않는다.
 

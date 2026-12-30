@@ -56,6 +56,7 @@ export function fieldValue(raw: string | undefined): number | null {
   return raw === MISSING || raw == null || !raw.trim() ? null : Number(raw);
 }
 export function playgroundFieldValid(raw: string, dtype: string): boolean {
+  if (dtype === "String") return raw.trim().length > 0 && /^https?:\/\//i.test(raw);
   return raw === MISSING ? playgroundNumberValid("0", dtype) : playgroundNumberValid(raw, dtype);
 }
 function fieldText(value: unknown): string {
@@ -76,7 +77,7 @@ export function observationInputForPlayground(
   model.features.forEach((name, index) => {
     const value = values[name];
     const dtype = Array.isArray(dtypes) ? String(dtypes[index] ?? "") : "";
-    const raw = fieldText(value);
+    const raw = dtype === "String" && typeof value === "string" ? value : fieldText(value);
     if (!playgroundFieldValid(raw, dtype)) invalid.push(name);
     else fields[name] = raw;
   });
@@ -86,12 +87,13 @@ export function observationInputForPlayground(
 /** URL·선택기·시간 탐색에서 같은 저장 관측을 같은 입력으로 사용한다. */
 export function scoredObservationInput(model: ModelRevision, reference: ScoringReference,
   row: ScoringObservations["items"][number], sourceName?: string): ObservationExperiment | null {
-  if (reference.model_revision_id !== model.id || !Number.isFinite(row.anomaly_score)) return null;
+  const score = model.output_type === "binary_classification_v1" ? row.positive_score : row.anomaly_score;
+  if (reference.model_revision_id !== model.id || typeof score !== "number" || !Number.isFinite(score)) return null;
   const prepared = observationInputForPlayground(model, row.features);
   if (!prepared.fields) return null;
   return {id:"scoring:"+reference.id+":"+row.row_index, modelRevisionId:model.id,
     rowIndex:row.row_index, fields:prepared.fields, observedAt:row.observed_at,
-    originalScore:row.anomaly_score, scoreReference:reference, sourceName};
+    originalScore:score, scoreReference:reference, sourceName};
 }
 
 /** 현재 편집값이 실제로 성공한 Job에서 제출한 값과 일치하는지 확인한다. */
@@ -127,6 +129,10 @@ export type PlaygroundRun = {
   features: Record<string, number | null>;
   score: number;
 };
+export type LatestPlaygroundRun = Omit<PlaygroundRun, "features"> & {
+  features: Record<string, number | string | null>;
+};
+
 export type Experiment = PlaygroundRun & {
   id: string;
   label: string;

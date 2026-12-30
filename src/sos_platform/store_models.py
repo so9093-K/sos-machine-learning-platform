@@ -86,7 +86,7 @@ def _model_item(row) -> dict:
 
 # 공개 평가 근거로 보이는 판정 집계. 관측값·Dataset이 아니라 집계 수치만 공개한다.
 PUBLISHED_DECISION_FIELDS = (
-    "score_count", "threshold", "alert_rate", "predicted_anomalies", "evaluation_kind",
+    "score_count", "threshold", "alert_rate", "predicted_anomalies", "predicted_positive", "evaluation_kind",
     "true_positives", "false_positives", "false_negatives", "precision", "recall", "f1",
 )
 
@@ -315,6 +315,39 @@ class ModelStoreMixin:
             if item[field] is not None:
                 item[field] = json.loads(item[field])
         return item
+
+    def list_classification_comparisons(self, target: dict, *, owner_actor: str | None, limit: int) -> list[dict]:
+        """같은 Dataset 판본·전체 행·레이블 의미의 분류 적용 결과를 조회한다."""
+        # 비교 조건을 조회 단계에서 적용해야 최근의 다른 클래스/기간으로 인해 결과가 사라지지 않는다.
+        scope = target["score_summary"].get("temporal_scope")
+        scope = {key: value for key, value in scope.items() if key != "model_revision_id"} if scope else None
+        params = {"dataset": target["dataset_id"], "version": target["dataset_version"],
+                  "direction": target["score_direction"], "rows": target["row_count"],
+                  "label": target["label_column"], "owner": owner_actor, "limit": limit,
+                  "id": target["id"], "model": target["model_revision_id"],
+                  "scope": json.dumps(scope) if scope is not None else None}
+        owner = "" if owner_actor is None else " AND s.owner_actor=:owner"
+        with self.connection() as db:
+            candidates = db.execute(text(
+                "SELECT s.* FROM scoring_results s "
+                "JOIN model_revisions m ON m.id=s.model_revision_id "
+                "JOIN model_revisions target ON target.id=:model "
+                "WHERE s.dataset_id=:dataset AND s.dataset_version=:version AND s.score_direction=:direction "
+                "AND s.row_count=:rows AND s.label_column IS NOT DISTINCT FROM :label AND s.id<>:id "
+                "AND CAST(m.runtime AS jsonb)->'classification'->'labels' = "
+                "CAST(target.runtime AS jsonb)->'classification'->'labels' "
+                "AND ((CAST(s.score_summary AS jsonb)->'temporal_scope') - 'model_revision_id') "
+                "IS NOT DISTINCT FROM CAST(:scope AS jsonb)"
+                + owner + " ORDER BY s.created_at DESC,s.id DESC LIMIT :limit"
+            ), params).mappings().all()
+        items = []
+        for row in candidates:
+            item = dict(row)
+            for field in ("feature_names", "score_summary", "ranking_metrics"):
+                if item[field] is not None:
+                    item[field] = json.loads(item[field])
+            items.append(item)
+        return items
 
     def get_decision_policy_revision(self, revision_id: str) -> dict | None:
         """정책 경계를 모델·원본 점수 결과와 독립적으로 조회한다."""

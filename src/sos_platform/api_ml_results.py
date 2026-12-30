@@ -59,7 +59,7 @@ def ml_results_router(store: Store, access: ResourceAccess) -> APIRouter:
         # 재요청은 제공 중단 뒤에도 원래 Job을 받는다.
         model = access.model_allowed(actor, access.model(body.model_revision_id), for_new_work=False)
         try:
-            ordered_playground_input(model, body.features)
+            ordered = ordered_playground_input(model, body.features)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         access.require_submission_key(idempotency_key)
@@ -68,7 +68,8 @@ def ml_results_router(store: Store, access: ResourceAccess) -> APIRouter:
             spec={
                 "model_revision_id": model["id"],
                 "model_owner_actor": model["owner_actor"],
-                "features": body.features,
+                "features": {name: value if isinstance(value, str) else body.features[name]
+                             for name, value in zip(model["features"], ordered, strict=True)},
             },
             request_id=request.state.request_id,
             owner_actor=actor.id, actor_type=actor.kind,
@@ -365,6 +366,18 @@ def ml_results_router(store: Store, access: ResourceAccess) -> APIRouter:
             raise HTTPException(status_code=404, detail="점수 결과를 찾을 수 없습니다.")
         access.check_ownership(actor, item["owner_actor"], "scoring_result", result_id)
         return item
+
+    @router.get("/api/ml/scoring/results/{result_id}/comparisons", tags=["Scoring"],
+                summary="동일 데이터의 분류 결과 비교", response_model=list[ScoringResultOut])
+    def classification_comparisons(result_id: str, actor: Actor = READ_JOB_DEP):
+        item = store.get_scoring_result(result_id)
+        if item is None:
+            raise HTTPException(status_code=404, detail="점수 결과를 찾을 수 없습니다.")
+        access.check_ownership(actor, item["owner_actor"], "scoring_result", result_id)
+        from .ml_outputs import BINARY_CLASSIFICATION_OUTPUT
+        if item["score_direction"] != BINARY_CLASSIFICATION_OUTPUT.score_direction:
+            return []
+        return store.list_classification_comparisons(item, owner_actor=None if actor.privileged else actor.id, limit=20)
 
     @router.get(
         "/api/ml/scoring/results/{result_id}/policies",

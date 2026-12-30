@@ -142,7 +142,7 @@ def supply(client: httpx.Client, args: argparse.Namespace, description: str) -> 
         if requested_metadata is not None:
             state["feature_metadata"] = requested_metadata
         if "mlflow_model" in source:
-            state["import_request"] = {**source, **({"topic_id": args.topic} if args.topic else {}),
+            state["import_request"] = {**source, **({"algorithm": args.algorithm} if getattr(args, "algorithm", None) else {}), **({"topic_id": args.topic} if args.topic else {}),
                                        **({"feature_metadata": requested_metadata} if requested_metadata is not None else {})}
         else:
             if not args.topic and not args.features:
@@ -311,6 +311,7 @@ def main() -> None:
     source.add_argument("--dataset-file", type=Path, help="새로 등록할 CSV·Parquet 파일")
     source.add_argument("--dataset-id", help="기존 Dataset ID 또는 등록 응답 유실 후 확인한 ID")
     source.add_argument("--mlflow-model", help="아직 SOS에 연결하지 않은 MLflow 모델 이름(Dagster connect_to_sos=false)")
+    parser.add_argument("--algorithm", choices=("isolation_forest", "logistic_regression", "hist_gradient_boosting"), help="외부 연결 모델의 실제 알고리즘")
     parser.add_argument("--mlflow-version", help="연결할 MLflow 모델 버전 번호(--mlflow-model과 함께)")
     parser.add_argument("--title", help="모델 이용자에게 표시할 이름(생략하면 기존 이름 유지)")
     description = parser.add_mutually_exclusive_group(required=True)

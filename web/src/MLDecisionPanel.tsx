@@ -35,8 +35,10 @@ export function evaluationPolicyId(selection: string, loadedId: string | undefin
 /** Scoring Result를 변경하지 않고 정책·평가·개별 점수 설명을 재실행한다. */
 export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult, initialFraction, initialPolicyId, onEvaluatePolicy, onHistoryRefresh }: Props) {
   // produced는 모델 생산 기록의 임계값을 고정 임계값으로 제출하는 선택이다.
-  const [mode, setMode] = useState<PolicyMode>("quantile");
-  const [produced, setProduced] = useState<ReturnType<typeof producedThreshold>>(null);
+  const modelThreshold = scoring.score_direction === "higher_is_more_positive" ? scoring.score_summary.threshold : null;
+  const defaultCriterion = typeof modelThreshold === "number" ? {threshold:modelThreshold, condition:"모델 분류 기준"} : null;
+  const [mode, setMode] = useState<PolicyMode>(defaultCriterion && !initialFraction ? "produced" : "quantile");
+  const [produced, setProduced] = useState<ReturnType<typeof producedThreshold>>(defaultCriterion);
   const [fixed, setFixed] = useState(typeof scoring.score_summary.score_mean === "number" ? Number(scoring.score_summary.score_mean.toPrecision(8)) : NaN);
   const [fraction, setFraction] = useState(initialFraction && initialFraction > 0 && initialFraction < 1 ? initialFraction : 0.05);
   const [policySubmitting, setPolicySubmitting] = useState(false);
@@ -61,7 +63,7 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
   useEffect(() => {
     let alive = true;
     if (view === "policy") void request<ModelRevision>(`/api/ml/models/${encodeURIComponent(scoring.model_revision_id)}`)
-      .then(model => { if (alive) setProduced(producedThreshold(model)); })
+      .then(model => { if (alive) setProduced(producedThreshold(model) ?? defaultCriterion); })
       .catch(() => undefined);
     return () => { alive = false; };
   }, [scoring.model_revision_id, view]);
@@ -207,7 +209,7 @@ export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult
     {view === "evaluation" && <>
     <section className="decision-evaluation-editor" aria-label="평가 설정">
     <div className="decision-policy-picker"><div><strong>판정 기준</strong>
-      {!selection&&labeled&&<p className="muted">순위 평가 · 기준 미적용</p>}</div>
+      {!selection&&labeled&&<p className="muted">{defaultCriterion ? "모델 기본 판정 기준" : "순위 평가 · 기준 미적용"}</p>}</div>
       <ReusablePolicyPicker scoringId={scoring.id} selectedId={selection} disabled={loadingPolicy||evaluationBusy}
         onSelect={choosePolicy} allowNone={labeled} onClear={()=>choosePolicy(null)}/>
     </div>

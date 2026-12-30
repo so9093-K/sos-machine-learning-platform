@@ -89,7 +89,7 @@ function ModelIO({ model, compact = false }: {
       <div className="md-io-label"><Braces size={17} aria-hidden="true" /><span>출력</span></div>
       <strong className="md-io-value">{modelOutputLabel(model.output_type)}</strong>
       <p>{modelOutputSummary(model)}</p>
-      {!compact && <code>{anomaly ? "anomaly_score: number" : model.output_type}</code>}
+      {!compact && <code>{anomaly ? "anomaly_score: number" : "예측 클래스 · 대상 클래스 점수"}</code>}
     </article>
   </div>;
 }
@@ -230,6 +230,7 @@ export function ModelDetail({ model, topics, offeringState, datasetName, canRun,
           <ModelIO model={model} />
 
           {model.runtime.preprocessing_mode === "train_median_v1" && <p className="md-caption">결측 입력: 학습 중앙값으로 대체</p>}
+          {model.runtime.classification && <p className="md-caption">분류 클래스: {model.runtime.classification.labels.join(" · ")} · 대상 클래스 기준 {model.runtime.classification.threshold.toFixed(4)}</p>}
           {anomaly && <p className="md-caption">같은 모델의 점수를 비교해 검토 순서를 정합니다. 판정은 분석 결과에서 별도 기준으로 설정합니다.</p>}
         </section>
         <InputSchema model={model} />

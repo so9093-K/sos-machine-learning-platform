@@ -384,6 +384,7 @@ def test_policy_reads_verified_scoring_file(scoring_env, monkeypatch, tmp_path):
         "id": "scoring-a", "job_id": "score-job", "attempt_id": "attempt-1",
         "location": f"mock://{key}", "sha256": hashlib.sha256(file.read_bytes()).hexdigest(),
         "row_count": result["row_count"], "owner_actor": "researcher",
+        "score_direction": result["score_direction"],
     }
     with ml_decision._verified_scoring(store, scoring, _stage_owner(store)) as (path, budget):
         threshold = quantile_threshold_file(path, 0.01, budget)

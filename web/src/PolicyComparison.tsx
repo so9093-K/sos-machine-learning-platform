@@ -66,7 +66,7 @@ export function PolicyComparison({ scoring, policies, onOpenResult, onEvaluate, 
           </div>
           <div className="policy-review-amount">
             <span>실제 검토량</span>
-            <div><strong>{count(review.predicted_anomalies)}</strong><b>{rate(alertRate)}</b></div>
+            <div><strong>{count("predicted_positive" in review ? review.predicted_positive : review.predicted_anomalies)}</strong><b>{rate(alertRate)}</b></div>
             {typeof alertRate==="number"&&Number.isFinite(alertRate)&&alertRate>=0&&alertRate<=1&&
               <span className="policy-review-bar" role="img" aria-label={"검토 비율 "+rate(alertRate)}><i style={{width:alertRate*100+"%"}}/></span>}
           </div>

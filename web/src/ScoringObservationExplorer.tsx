@@ -198,7 +198,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
       {histogram ? <>
         <ScoreDistribution histogram={histogram} label="이상 점수 분포"
           markers={[...(selectedScore!==null?[{label:userSelected?"선택 관측값":"기본 선택",shortLabel:"현재",score:selectedScore}]:[]),
-            ...(comparison&&comparison.observation.row_index!==selected?.row_index?[{label:"기준 관측",shortLabel:"기준",score:comparison.observation.anomaly_score,kind:"comparison" as const}]:[])]}
+            ...(comparison&&comparison.observation.row_index!==selected?.row_index?[{label:"기준 관측",shortLabel:"기준",score:comparison.observation.anomaly_score!,kind:"comparison" as const}]:[])]}
           rankRange={rankCount<result.row_count||activeBin!==undefined?{start:firstRank,count:availableCount}:undefined}
           directMarkers showLegend={false} selectedBin={activeBin} onSelect={bin => { setSelectedBin(activeBin === bin ? undefined : bin); setListCollapsed(false); }} />
         <div className="distribution-filter">

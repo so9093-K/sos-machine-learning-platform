@@ -8,7 +8,7 @@ import { ApiError, formatError, request, submitJob } from "./api";
 import { ScoringTimeline } from "./ScoringTimeline";
 import { PlaygroundInput } from "./PlaygroundInput";
 import { asFields, asValues, exampleValues, fieldValue, playgroundChangedFeatures, playgroundFieldValid,
-  playgroundInputMatchesResult, scoredObservationInput, sourceLabel, type Experiment, type ObservationExperiment, type PlaygroundRun } from "./playground-input-contract";
+  playgroundInputMatchesResult, scoredObservationInput, sourceLabel, type Experiment, type ObservationExperiment, type PlaygroundRun, type LatestPlaygroundRun } from "./playground-input-contract";
 import { modelFeatureContext } from "./feature-presentation";
 import { playgroundSummaryNames } from "./playground-presentation";
 import { profileFeatureNames } from "./feature-reference";
@@ -20,18 +20,20 @@ import { SHAP_METHOD } from "./explanation-contract";
 type Purpose = "run" | "live" | "save" | "explain";
 type SourceKind = "observation" | "reference" | "manual";
 
-export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoint, onRecheckEndpoint,
-  selection, sourcePicker, onBackToAnalysis, onSelectInput, onLatestRun, onAnalyze, onBusyChange }: {
+export type ModelLabPlaygroundProps = {
   model: ModelRevision; canRun: boolean; canCancel: boolean; canInfer: boolean;
   endpoint: ServingEndpoint | null; onRecheckEndpoint: () => void;
   selection: { id: string; input?: ObservationExperiment | null; mode: "empty" | "reference" };
   sourcePicker: (busy: boolean, inputLabel: string, sourceKind: SourceKind) => ReactNode;
   onBackToAnalysis: (id: string) => void;
   onSelectInput: (input: ObservationExperiment) => void;
-  onLatestRun: (run: PlaygroundRun | null) => void;
+  onLatestRun: (run: LatestPlaygroundRun | null) => void;
   onAnalyze: (datasetId?: string) => void;
   onBusyChange: (busy: boolean) => void;
-}) {
+};
+
+export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoint, onRecheckEndpoint,
+  selection, sourcePicker, onBackToAnalysis, onSelectInput, onLatestRun, onAnalyze, onBusyChange }: ModelLabPlaygroundProps) {
   const reference = exampleValues(model);
   const dtypes = model.runtime.feature_dtypes ?? [];
   const defaultFields = () => selection.input?.fields ??

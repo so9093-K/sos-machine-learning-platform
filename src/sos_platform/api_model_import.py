@@ -43,7 +43,7 @@ def model_import_router(store: Store, access: ResourceAccess) -> APIRouter:
             kind="ml_import",
             dataset_id=None,
             spec={
-                "algorithm": "isolation_forest",
+                "algorithm": body.algorithm,
                 "mlflow_model": body.mlflow_model,
                 "mlflow_version": body.mlflow_version,
                 "registry_key": body.registry_key,

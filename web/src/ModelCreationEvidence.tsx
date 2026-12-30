@@ -6,7 +6,9 @@ function recordedRows(value: unknown): string {
 }
 
 type ProducedEvaluation = { alert_fraction?: number; calibration_threshold?: number;
-  test?: { alert_rate?: number; predicted_anomalies?: number; score_count?: number } };
+  test?: { alert_rate?: number; predicted_anomalies?: number; score_count?: number };
+  fit_rows?:number; calibration_rows?:number; test_novel_rows?:number; selected_algorithm?:string;
+  algorithms?:Record<string,{test?:{recall?:number;false_positive_rate?:number;precision?:number;rows?:number}}> };
 /** MLflow에서 연결한 판본의 출처. 학습 파이프라인이 기록한 학습 근거를 SOS가 그대로 보관한다. */
 type ModelImportSource = {
   mlflow_model: string; mlflow_version: string; run_id?: string | null;
@@ -22,6 +24,10 @@ function modelImportSource(model: ModelRevision): ModelImportSource | null {
 
 /** 학습 파이프라인이 보정 구간의 점수로 정한 임계값. 기록이 없거나 볼 수 없는 판본이면 null이다. */
 export function producedThreshold(model: ModelRevision): { threshold: number; condition: string } | null {
+  if (model.runtime?.classification) return {
+    threshold: model.runtime.classification.threshold,
+    condition: "모델 분류 기준",
+  };
   const evaluation = modelImportSource(model)?.training?.evaluation;
   if (typeof evaluation?.calibration_threshold !== "number") return null;
   return { threshold: evaluation.calibration_threshold,
@@ -44,6 +50,17 @@ function ProducedTrainingInput({ model, source }: { model: ModelRevision; source
   const rows = source.training?.rows;
   const evaluation = source.training?.evaluation;
   const criterion = producedThreshold(model);
+  if(model.runtime.classification){
+    const selected=evaluation?.selected_algorithm;
+    const metrics=selected?evaluation.algorithms?.[selected]?.test:undefined;
+    return <div className="model-training-input"><dl className="execution-facts">
+      <div><dt>학습 관측</dt><dd>{recordedRows(evaluation?.fit_rows)}</dd></div>
+      <div><dt>기준 설정 관측</dt><dd>{recordedRows(evaluation?.calibration_rows)}</dd></div>
+      <div><dt>후속 평가 관측</dt><dd>{recordedRows(evaluation?.test_novel_rows)}</dd></div>
+      <div><dt>대상 클래스 기준</dt><dd>{model.runtime.classification.threshold.toFixed(4)}</dd></div>
+      {metrics&&<><div><dt>재현율</dt><dd>{rate(metrics.recall)}</dd></div><div><dt>오탐률</dt><dd>{rate(metrics.false_positive_rate)}</dd></div></>}
+    </dl></div>;
+  }
   return <div className="model-training-input">
     <dl className="execution-facts">
       <div><dt>학습 파이프라인</dt><dd>{source.training?.producer ?? "기록 없음"}</dd></div>
@@ -108,7 +125,7 @@ export function ModelCreationEvidence({ model, datasetName }: {
         <dl className="md-facts-grid">
           {imported ? <div><dt>MLflow 모델</dt><dd>{imported.mlflow_model} v{imported.mlflow_version}</dd></div>
             : <div><dt>학습 데이터</dt><dd>{datasetName ?? "미기록"}</dd></div>}
-          <div><dt>학습 점수 계산</dt><dd>{recordedRows(creation.training_score_summary.score_count)}</dd></div>
+          {!model.runtime.classification&&<div><dt>학습 점수 계산</dt><dd>{recordedRows(creation.training_score_summary.score_count)}</dd></div>}
         </dl>
         <ModelTrainingInput model={creation} />
       </section>

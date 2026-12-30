@@ -27,6 +27,7 @@ type TopicInput = {
 };
 
 const learningTypeGuides: Record<string, Guide> = {
+  supervised: {summary:"관측과 레이블의 관계를 학습하여 새로운 입력을 예측합니다.", uses:[{title:"예측과 활용",text:"학습된 모델로 새로운 관측값의 분류 결과를 탐색합니다."}]},
   unsupervised: {
     summary: "데이터의 반복 패턴, 유사 관측 그룹 및 이례적인 관측 탐색",
     uses: [
@@ -38,6 +39,7 @@ const learningTypeGuides: Record<string, Guide> = {
 };
 
 const taskGuides: Record<string, Guide> = {
+  classification: {summary:"관측을 학습된 클래스별로 분류합니다.", uses:[{title:"분류 결과 탐색",text:"개별 입력의 예측 결과와 전체 데이터의 분포를 비교합니다."}]},
   anomaly_detection: {
     summary: "평소와 다른 관측이나 변화를 탐색하고 조사 대상을 선별하는 분석 과제",
     uses: [
@@ -56,6 +58,7 @@ const taskGuides: Record<string, Guide> = {
 export const topicGuides: Record<string, Guide & { input: TopicInput;
   /** 이 주제의 데이터 분석 활용 예시. */
   analysisExample?: string }> = {
+  phishing_url_detection: {summary:"URL 문자열에서 학습된 피싱 패턴을 탐색합니다.", uses:[{title:"URL 분류",text:"의심 URL의 모델 점수와 분류 결과를 확인합니다."},{title:"링크 목록 분석",text:"이메일 및 웹 접속 기록의 URL 목록을 분석합니다."}],input:{summary:"HTTP(S) URL 문자열. 사이트에 접속하지 않고 문자열을 분석합니다."}},
   activity_anomaly: {
     summary: "사용자·호스트의 활동 집계에서 평소와 다른 패턴을 찾아 먼저 살펴볼 대상을 좁힙니다.",
     uses: [

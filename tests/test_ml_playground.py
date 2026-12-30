@@ -115,9 +115,9 @@ def test_playground_api_request_disallows_coerced_feature_types():
     from sos_platform.schemas import MLPlaygroundRequest
 
     assert MLPlaygroundRequest(model_revision_id="m", features={"a": 2}).features == {"a": 2}
-    for value in ("2", True):
-        with pytest.raises(ValidationError):
-            MLPlaygroundRequest(model_revision_id="m", features={"a": value})
+    assert MLPlaygroundRequest(model_revision_id="m", features={"a": "2"}).features == {"a": "2"}
+    with pytest.raises(ValidationError):
+        MLPlaygroundRequest(model_revision_id="m", features={"a": True})
 
 
 

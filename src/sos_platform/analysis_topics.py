@@ -4,6 +4,8 @@
 """
 
 _TOPICS = (
+    {"id": "phishing_url_detection", "name": "피싱 URL 탐지",
+     "learning_type": "supervised", "task_type": "classification"},
     {
         "id": "activity_anomaly",
         "name": "활동 이상 탐지",

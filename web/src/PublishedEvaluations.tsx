@@ -28,7 +28,7 @@ export function EvaluationMetricHeaders() {
 export function EvaluationMetricCells({ decision, ranking }: {
   decision: Record<string, unknown>; ranking?: Record<string, unknown> | null;
 }) {
-  const reviewed = count(decision.predicted_anomalies);
+  const reviewed = count(decision.predicted_positive ?? decision.predicted_anomalies);
   const total = count(decision.score_count);
   return <>
     <td><strong>{reviewed === "—" ? reviewed : reviewed + "건"}</strong>

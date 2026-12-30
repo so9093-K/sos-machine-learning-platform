@@ -44,8 +44,9 @@ export function EvaluationSummary({ evaluation }: { evaluation: EvaluationRevisi
   const applied=metrics.threshold!=null;
   const ranking=evaluation.ranking_metrics??{};
   const relation=typeof metrics.policy_reference_relation==="string"?metrics.policy_reference_relation:null;
-  const total=finite(metrics.score_count), reviewed=finite(metrics.predicted_anomalies);
+  const total=finite(metrics.score_count), reviewed=finite(metrics.predicted_positive ?? metrics.predicted_anomalies);
   const truePositive=finite(metrics.true_positives),falseNegative=finite(metrics.false_negatives);
+  const classification=typeof metrics.predicted_positive === "number";
   const actualAnomalies=truePositive!==null&&falseNegative!==null?truePositive+falseNegative:null;
   const cells=[
     {label:"포착 · 정탐",value:metrics.true_positives,style:"matched"},
@@ -66,12 +67,12 @@ export function EvaluationSummary({ evaluation }: { evaluation: EvaluationRevisi
     </div>}
     {labeled&&<><div className="evaluation-metrics">
       <RatioMetric label="정밀도" value={metrics.precision} detail={`포착 ${count(truePositive)} / 검토 ${count(reviewed)}`}/>
-      <RatioMetric label="재현율" value={metrics.recall} detail={`포착 ${count(truePositive)} / 실제 이상 ${count(actualAnomalies)}`}/>
+      <RatioMetric label="재현율" value={metrics.recall} detail={`포착 ${count(truePositive)} / 실제 대상 ${count(actualAnomalies)}`}/>
       <div className="evaluation-metric"><span>F1</span><strong>{amount(metrics.f1)}</strong></div>
     </div>
     <div className="evaluation-matrix"><h5>실제 레이블과 판정 결과</h5>
       <table aria-label="실제 레이블과 판정 결과"><thead><tr><th scope="col">실제 구분</th><th scope="col">검토 대상</th><th scope="col">그 외</th></tr></thead>
-        <tbody>{["실제 이상","실제 정상"].map((label,i)=><tr key={label}><th scope="row">{label}</th>
+        <tbody>{(classification?["실제 대상 클래스","실제 그 외"]:["실제 이상","실제 정상"]).map((label,i)=><tr key={label}><th scope="row">{label}</th>
           {cells.slice(i*2,i*2+2).map(cell=><td key={cell.label} className={cell.style}><span>{cell.label}</span><strong>{count(cell.value)}</strong></td>)}</tr>)}</tbody></table>
     </div></>}
     {evaluation.label_coverage==="full"&&(finite(ranking.roc_auc)!==null||finite(ranking.average_precision)!==null)&&
