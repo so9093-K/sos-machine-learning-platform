@@ -1,6 +1,6 @@
 """Parquet 점수 파일에 대한 크기와 무관한 정확한 계산.
 
-Scoring 결과·학습 점수·생산 Pipeline의 평가 점수는 모두 Parquet의 `anomaly_score`(선택적으로 `label`)
+Scoring 결과는 출력 계약별 Parquet 점수 열(`anomaly_score` 또는 `positive_score`, 선택적으로 `label`)
 열로 남긴다. 분포 요약과 임계값 판정은 배치를 한 번 순회하며 계산하고, 순서가 필요한 분위수 임계값과
 순위 지표(Average Precision·ROC-AUC)는 DuckDB 외부 정렬·집계 결과를 순회한다. 어느 계산도 전체 점수를
 메모리에 모으지 않으며, 점수 방향·임계값 보간·집계 의미는 `ml_score_statistics`의 공통 계약을 따른다.
@@ -62,7 +62,7 @@ def _batches(path: Path, columns: list[str]) -> Iterator[pa.RecordBatch]:
 
 def _finite(values: np.ndarray) -> np.ndarray:
     if not np.isfinite(values).all():
-        raise ValueError("Anomaly scores must be finite")
+        raise ValueError("Scores must be finite")
     return values
 
 
@@ -156,7 +156,7 @@ def quantile_threshold_file(path: Path, alert_fraction: float, budget: SpillBudg
     lower, upper, position = quantile_position(count, alert_fraction)
     low_value, high_value = order_statistics(path, score_field, [lower, upper], budget)
     if not all(isinstance(v, float) and math.isfinite(v) for v in (low_value, high_value)):
-        raise ValueError("Anomaly scores must be finite")
+        raise ValueError("Scores must be finite")
     return interpolate_threshold(low_value, high_value, lower, position)
 
 

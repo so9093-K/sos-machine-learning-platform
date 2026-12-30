@@ -104,7 +104,9 @@ class PredictionOut(BaseModel):
     score_direction: str
     score_scale: str
     outputs: list[dict[str, float | int]] = Field(
-        description="입력 순서대로 관측별 결과. 구조는 output_type이 정한다(anomaly_score_v1: anomaly_score).")
+        description="입력 순서대로 관측별 결과. 구조는 output_type이 정한다.")
+    normalized_inputs: list[dict[str, str]] | None = Field(
+        default=None, description="문자열 모델에서 실제 계산에 사용한 정규화 입력. 숫자 모델에서는 생략한다.")
 
 
 def _status_reason(application: dict, status: str) -> str | None:
@@ -361,6 +363,7 @@ def serving_router(store: Store, access: ResourceAccess) -> APIRouter:
         "실제로 계산한 복제본의 판본·설정 지문·출력 계약이 일치할 때만 결과를 전달합니다. "
         "배포 운영 상태를 조회하는 Dashboard는 추론 요청의 의존성이 아닙니다.",
         response_model=PredictionOut,
+        response_model_exclude_none=True,
     )
     def predict(endpoint_id: str, body: PredictionRequest, actor: Actor = INFER):
         endpoint, _ = visible_endpoint(endpoint_id, actor)
@@ -399,7 +402,11 @@ def serving_router(store: Store, access: ResourceAccess) -> APIRouter:
         expected = revision_output_contract(model)
         if not replica_matches(result, desired) or not response_matches(expected, result, len(rows)):
             raise PlatformError("SOS-SERVING-UNAVAILABLE")
+        normalized = (
+            {"normalized_inputs": [dict(zip(model["features"], row, strict=True)) for row in rows]}
+            if all(isinstance(value, str) for row in rows for value in row) else {}
+        )
         return {"endpoint_id": endpoint_id, "model_revision_id": revision_id,
-                **expected.record(), "outputs": result["outputs"]}
+                **expected.record(), "outputs": result["outputs"], **normalized}
 
     return router

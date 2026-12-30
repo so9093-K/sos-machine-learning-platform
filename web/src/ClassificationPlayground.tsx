@@ -2,7 +2,7 @@
 import {useEffect, useRef, useState} from "react";
 import {ArrowRight, Play, RotateCcw} from "lucide-react";
 import {formatError, request, submitJob} from "./api";
-import {cancelJob, isTerminalJobStatus, pollJob} from "./job-client";
+import {cancelJob, isTerminalJobStatus, latestJobSnapshot, pollJob} from "./job-client";
 import {sourceLabel} from "./playground-input-contract";
 import {servesModel} from "./ModelApiUsage";
 import type {ModelLabPlaygroundProps} from "./ModelLabPlayground";
@@ -10,7 +10,7 @@ import type {Job, Prediction} from "./types";
 import "./classification-workbench.css";
 
 type Contribution = {scale:string;baseline:number;positive_total:number;negative_total:number;terms:{term:string;contribution:number}[];other_total:number};
-type Run = {input:string; score:number; predicted:number; contribution?:Contribution};
+type Run = {input:string; requested:string; score:number; predicted:number; contribution?:Contribution};
 function contribution(value:unknown):Contribution|undefined {
  if(!value||typeof value!=="object"||!("scale" in value)||value.scale!=="log_odds"||!("terms" in value)||!Array.isArray(value.terms))return undefined;
  return value as Contribution;
@@ -21,7 +21,7 @@ function inputParts(value:string) {
 const scoreText = (value:number) => value.toFixed(4);
 
 export function ClassificationPlayground({model, canRun, canCancel, canInfer, endpoint, selection, sourcePicker,
-  onBackToAnalysis, onAnalyze, onBusyChange}:ModelLabPlaygroundProps) {
+  onBackToAnalysis, onAnalyze, onBusyChange, onLatestRun}:ModelLabPlaygroundProps) {
   const name = model.features[0];
   const source = selection.input;
   const initial = source?.fields[name] ?? "";
@@ -34,40 +34,53 @@ export function ClassificationPlayground({model, canRun, canCancel, canInfer, en
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const abort=useRef<AbortController|null>(null);
-  const prior=useRef<Run|null>(null);
+  const [prior,setPrior]=useState<Run|null>(null);
+  const lastComputed=useRef<Run|null>(null);
   useEffect(()=>{
     abort.current?.abort(); abort.current=null;
     setInput(initial); setError("");setJob(null);setBusy(false);onBusyChange(false);
-    setRun(source?.originalScore != null ? {input:initial, score:source.originalScore,
-      predicted:source.originalScore>=threshold?1:0,contribution:"job" in source?contribution(source.job.result?.classification_contributions):undefined}:null);
-    prior.current=null;
+    const saved = source?.originalScore != null ? {input:initial, requested:initial, score:source.originalScore,
+      predicted:source.originalScore>=threshold?1:0,contribution:"job" in source?contribution(source.job.result?.classification_contributions):undefined}:null;
+    if (saved) {setPrior(lastComputed.current);lastComputed.current=saved;}
+    setRun(saved);
+    onLatestRun(null);
     return ()=>{abort.current?.abort();};
   },[selection.id,model.id]);
   const ready=Boolean(classification && labels.length===2);
-  const changed=run!==null && input!==run.input;
+  const changed=run!==null && input!==run.requested;
   async function execute(online=false) {
     if (!ready || !canRun || busy || !input.trim()) return;
     const control=new AbortController();abort.current=control;
     setBusy(true);onBusyChange(true);setError("");setJob(null);
     try {
-      let score:unknown,predicted:unknown,snapshot=input,explained:Contribution|undefined;
+      const submitted=input;
+      let score:unknown,predicted:unknown,snapshot=submitted,explained:Contribution|undefined;
       if(online && endpoint) {
         const response=await request<Prediction>("/api/serving/endpoints/"+encodeURIComponent(endpoint.id)+"/predict",
           {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({expected_model_revision_id:model.id,inputs:[{[name]:input}]}),signal:control.signal});
+        if(response.model_revision_id!==model.id)throw new Error("선택한 모델과 계산 결과가 일치하지 않습니다.");
         score=response.outputs[0]?.positive_score;predicted=response.outputs[0]?.predicted_class;
+        const normalized=response.normalized_inputs?.[0]?.[name];
+        if(typeof normalized!=="string")throw new Error("모델 입력 정보를 확인하지 못했습니다.");
+        snapshot=normalized;
       } else {
         let current=await submitJob<Job>("/api/ml/playground/jobs",{model_revision_id:model.id,features:{[name]:input}});
         if(control.signal.aborted)return;
         setJob(current);
-        if(!isTerminalJobStatus(current.status))current=await pollJob(current.id,{signal:control.signal,intervalMs:700,onSnapshot:setJob});
+        if(!isTerminalJobStatus(current.status))current=await pollJob(current.id,{signal:control.signal,intervalMs:700,
+          onSnapshot:next=>{setJob(previous=>latestJobSnapshot(previous,next));setError("");},
+          onReadError:cause=>{setError("작업 상태 조회 오류 · 재조회 중 · "+formatError(cause));return true;}});
         if(current.status!=="Succeeded")throw new Error(current.error??"분류 작업이 완료되지 않았습니다.");
         score=current.result?.positive_score;predicted=current.result?.predicted_class;explained=contribution(current.result?.classification_contributions);
         const values=current.spec.features as Record<string,unknown>|undefined;
-        if(typeof values?.[name]==="string") snapshot=values[name];
+        if(typeof values?.[name]!=="string" || current.spec.model_revision_id!==model.id)throw new Error("모델 입력 정보를 확인하지 못했습니다.");
+        snapshot=values[name];
       }
       if(control.signal.aborted)return;
-      if(typeof score!=="number" || !Number.isFinite(score) || (predicted!==0&&predicted!==1))throw new Error("모델의 분류 결과를 확인하지 못했습니다.");
-      prior.current=run;setInput(snapshot);setRun({input:snapshot,score,predicted,contribution:explained});
+      if(typeof score!=="number" || !Number.isFinite(score) || score<0 || score>1 || (predicted!==0&&predicted!==1))throw new Error("모델의 분류 결과를 확인하지 못했습니다.");
+      const next={input:snapshot,requested:submitted,score,predicted,contribution:explained};
+      setPrior(lastComputed.current);lastComputed.current=next;setRun(next);
+      onLatestRun({modelRevisionId:model.id,features:{[name]:snapshot},score});
     }catch(cause){if(!control.signal.aborted)setError(formatError(cause));}
     finally{if(abort.current===control){abort.current=null;setBusy(false);onBusyChange(false);}}
   }
@@ -81,11 +94,11 @@ export function ClassificationPlayground({model, canRun, canCancel, canInfer, en
       <label className="classification-url-label">URL
         <textarea rows={4} value={input} onChange={e=>setInput(e.target.value)} spellCheck={false} autoCapitalize="none" disabled={busy} placeholder="https://example.org/path"/>
       </label>
-      <p className="muted">HTTP(S) 주소 문자열 · 쿼리와 fragment는 모델 입력에서 제외</p>
+      <p className="muted">HTTP(S) URL · 모델 입력: 호스트 및 경로</p>
       <div className="classification-actions">
         <button type="button" disabled={!ready||!input.trim()||busy} onClick={()=>void execute()}><Play size={14}/> {busy?"분석 중":"분석"}</button>
         {canInfer&&servesModel(endpoint,model.id)&&<button type="button" className="secondary" disabled={busy||!input.trim()} onClick={()=>void execute(true)}>온라인 추론</button>}
-        {busy&&job&&canCancel&&!isTerminalJobStatus(job.status)&&<button type="button" className="secondary" onClick={()=>void cancelJob(job.id).then(setJob).catch(e=>setError(formatError(e)))}>취소</button>}
+        {busy&&job&&canCancel&&!isTerminalJobStatus(job.status)&&<button type="button" className="secondary" disabled={job.cancel_requested} onClick={()=>void cancelJob(job.id).then(next=>setJob(previous=>latestJobSnapshot(previous,next))).catch(e=>setError(formatError(e)))}>{job.cancel_requested?"취소 요청됨":"취소"}</button>}
       </div>
       {error&&<p role="alert" className="notice-blocked">{error}</p>}
     </section>
@@ -94,18 +107,18 @@ export function ClassificationPlayground({model, canRun, canCancel, canInfer, en
       {!ready&&<p role="status">모델 분류 계약을 확인할 수 없습니다.</p>}
       {ready&&!run&&<p className="muted">URL을 입력하면 분류 결과와 클래스별 점수를 확인할 수 있습니다.</p>}
       {run&&ready&&<>
-        <div className="classification-primary"><span>예측 클래스</span><strong>{labels[run.predicted]}</strong><small>{changed?"이전 입력 계산 결과":"모델 기준"}</small></div>
+        <div className="classification-primary"><span>예측 클래스</span><strong>{labels[run.predicted]}</strong><small>{changed?"이전 입력 결과":"모델 기준"}</small></div>
         {labels.map((label,index)=>{const value=index===1?run.score:1-run.score;return <div key={label} className="classification-score"><span>{label}</span><div><i style={{width:(value*100)+"%"}}/></div><strong>{scoreText(value)}</strong></div>;})}
-        <div className="classification-reference"><span>대상 클래스 기준 점수</span><strong>{scoreText(threshold)}</strong></div>
-        {prior.current&&<div className="classification-reference"><span>이전 대상 클래스 점수</span><strong>{scoreText(prior.current.score)} → {scoreText(run.score)}</strong></div>}
-        <div className="classification-source"><span>분석 입력</span><p>{run.input}</p></div>
+        <div className="classification-reference"><span>{labels[1]} 판정 기준</span><strong>{scoreText(threshold)}</strong></div>
+        {prior&&<div className="classification-reference"><span>이전 대상 클래스 점수</span><strong>{scoreText(prior.score)} → {scoreText(run.score)}</strong></div>}
+        <div className="classification-source"><span>{run.input!==run.requested?"모델 입력":"분석 입력"}</span><p>{run.input}</p></div>
         {parts&&<><div className="classification-reference"><span>호스트</span><strong>{parts.domain}</strong></div><div className="classification-reference"><span>경로</span><strong>{parts.path}</strong></div></>}
         {run.contribution&&<details className="classification-attribution"><summary>문자열 패턴 기여도</summary>
           <p className="muted">모델의 선형 출력(log-odds)에 대한 기여도 · 양수는 대상 클래스 점수 증가</p>
           {run.contribution.terms.map(term=><div key={term.term} className="classification-reference"><code>{term.term}</code><strong>{term.contribution>0?"+":""}{term.contribution.toFixed(3)}</strong></div>)}
           <div className="classification-reference"><span>나머지 패턴 합계</span><strong>{run.contribution.other_total.toFixed(3)}</strong></div>
         </details>}
-        <p className="muted">클래스 점수는 모델 출력으로 실제 피해 확률을 의미하지 않습니다.</p>
+        <details className="score-meaning"><summary>클래스 점수 정보</summary><p>모델의 분류 점수이며 실제 피해 확률과는 구별됩니다. 판정 기준 이상일 때 {labels[1]}로 분류됩니다.</p></details>
       </>}
       {source&&"scoreReference" in source&&<button type="button" className="secondary" onClick={()=>onBackToAnalysis(source.scoreReference.id)}>원본 분석 →</button>}
     </section>

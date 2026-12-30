@@ -90,7 +90,9 @@ def ordered_playground_input(model: dict, values: dict) -> list[float | str]:
         value = values[name]
         dtype = expected_dtypes[index]
         if dtype == "String":
-            from .ml_url import model_url
+            from .ml_url import URL_STRUCTURE_PREPROCESSING, URL_TEXT_PREPROCESSING, model_url
+            if model["runtime"].get("preprocessing_mode") not in {URL_TEXT_PREPROCESSING, URL_STRUCTURE_PREPROCESSING}:
+                raise ValueError("Unsupported string input preprocessing")
             ordered.append(model_url(value))
             continue
         if dtype not in NUMERIC_DTYPE_NAMES:

@@ -10,7 +10,7 @@ import { formatError, request } from "./api";
 import { formatRecordedAt, modelDisplayName, modelTitle, modelUsageSummary, modelVersionLabel } from "./display-format";
 import { ClassificationPlayground } from "./ClassificationPlayground";
 import { ModelLabPlayground } from "./ModelLabPlayground";
-import { exampleValues, scoredObservationInput, scoringReferenceFor, type ObservationExperiment, type PlaygroundRun } from "./playground-input-contract";
+import { exampleValues, scoredObservationInput, scoringReferenceFor, type ObservationExperiment, type LatestPlaygroundRun } from "./playground-input-contract";
 import { ModelApiUsage, servesModel } from "./ModelApiUsage";
 import { canApplyModel, modelAvailableForNewWork, useModelOffering } from "./ModelOffering";
 import { belongsToTopic } from "./ModelLabTaxonomy";
@@ -74,7 +74,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
   const topicReady = !topicId || Boolean(topic);
   const catalogModels = useOfferedModels();
   const { items: offered, error: offeredError, nextCursor, loading: loadingModels } = catalogModels;
-  const [lastRun, setLastRun] = useState<PlaygroundRun | null>(null);
+  const [lastRun, setLastRun] = useState<LatestPlaygroundRun | null>(null);
   const models = topicReady && offered
     ? offered.filter(item => !topic || belongsToTopic(item.model, topic)) : [];
   const selectionId = preferredModelId || (topicReady && models.length === 1 ? models[0].model.id : "");

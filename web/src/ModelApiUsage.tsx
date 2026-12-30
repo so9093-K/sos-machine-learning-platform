@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { exampleValues, type PlaygroundRun } from "./playground-input-contract";
+import { exampleValues, type LatestPlaygroundRun } from "./playground-input-contract";
 import { formatPlaygroundScore } from "./PlaygroundResult";
 import type { ModelRevision, ServingEndpoint } from "./types";
 
@@ -21,10 +21,10 @@ function CodeBlock({ code, label }: { code: string; label: string }) {
 /** 온라인 추론 예시 입력의 출처. 실제로 계산한 입력 → 학습 기준값 → 값 없는 형식 순서로 고른다.
  *  기준값이 없는 모델에 임의 값을 채워 실행 가능한 예시처럼 보이지 않게 한다.
  */
-function exampleInput(model: ModelRevision, lastRun?: PlaygroundRun) {
+function exampleInput(model: ModelRevision, lastRun?: LatestPlaygroundRun) {
   if (lastRun) return {
     features: Object.fromEntries(model.features.map(name => [name, lastRun.features[name] ?? null])),
-    source: `값 직접 입력에서 마지막으로 계산한 입력입니다(이상 점수 ${formatPlaygroundScore(lastRun.score)}). ` +
+    source: `마지막 계산 입력 · ${model.output_type === "binary_classification_v1" ? "대상 클래스 점수" : "이상 점수"} ${formatPlaygroundScore(lastRun.score)}. ` +
       "선택한 버전으로 같은 입력을 외부 서비스에서 사용할 수 있습니다.",
   };
   if (model.output_type === "binary_classification_v1") return {
@@ -54,7 +54,7 @@ export function servesModel(endpoint: ServingEndpoint | null, modelId: string): 
  *  선택한 모델의 Endpoint, 입력 구조가 확인된 Dataset ID, 값 직접 입력에서 계산한 입력을 채운다.
  */
 export function ModelApiUsage({ model, datasetId, lastRun, endpoint, endpointError, onRecheckEndpoint }: {
-  model: ModelRevision; datasetId?: string; lastRun?: PlaygroundRun;
+  model: ModelRevision; datasetId?: string; lastRun?: LatestPlaygroundRun;
   /** 이 판본을 서빙하거나 이 판본으로 전환 중인 Endpoint. 없으면 온라인 API가 아직 없다. */
   endpoint: ServingEndpoint | null;
   /** Endpoint 상태를 확인하지 못한 이유. */
@@ -71,7 +71,7 @@ export function ModelApiUsage({ model, datasetId, lastRun, endpoint, endpointErr
   const onlineSteps: Step[] = endpoint ? [
     { title: "온라인 추론 요청", result: `관측값마다 모델 입력 특성 ${model.features.length}개를 보냅니다(한 번에 최대 100건). ${input.source}`,
       command: `curl -X POST "$SOS_API/api/serving/endpoints/${endpoint.id}/predict" ${auth} \\\n` +
-        `  -H "Content-Type: application/json" \\\n  -d '${onlineBody}'`,
+        `  -H "Content-Type: application/json" \\\n  -d '${onlineBody.replaceAll("'", "'\\''")}'`,
       note: model.output_type === "binary_classification_v1" ? "outputs[i].positive_score · predicted_class: 클래스 점수 및 분류 결과." : "outputs[i].anomaly_score: 관측별 이상 점수. model_revision_id: 모델 버전. 실시간 추론 응답." },
   ] : [];
   const datasetSteps: Step[] = [

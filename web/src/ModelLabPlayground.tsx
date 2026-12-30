@@ -8,7 +8,7 @@ import { ApiError, formatError, request, submitJob } from "./api";
 import { ScoringTimeline } from "./ScoringTimeline";
 import { PlaygroundInput } from "./PlaygroundInput";
 import { asFields, asValues, exampleValues, fieldValue, playgroundChangedFeatures, playgroundFieldValid,
-  playgroundInputMatchesResult, scoredObservationInput, sourceLabel, type Experiment, type ObservationExperiment, type PlaygroundRun } from "./playground-input-contract";
+  playgroundInputMatchesResult, scoredObservationInput, sourceLabel, type Experiment, type ObservationExperiment, type PlaygroundRun, type LatestPlaygroundRun } from "./playground-input-contract";
 import { modelFeatureContext } from "./feature-presentation";
 import { playgroundSummaryNames } from "./playground-presentation";
 import { profileFeatureNames } from "./feature-reference";
@@ -27,7 +27,7 @@ export type ModelLabPlaygroundProps = {
   sourcePicker: (busy: boolean, inputLabel: string, sourceKind: SourceKind) => ReactNode;
   onBackToAnalysis: (id: string) => void;
   onSelectInput: (input: ObservationExperiment) => void;
-  onLatestRun: (run: PlaygroundRun | null) => void;
+  onLatestRun: (run: LatestPlaygroundRun | null) => void;
   onAnalyze: (datasetId?: string) => void;
   onBusyChange: (busy: boolean) => void;
 };

@@ -129,6 +129,10 @@ export type PlaygroundRun = {
   features: Record<string, number | null>;
   score: number;
 };
+export type LatestPlaygroundRun = Omit<PlaygroundRun, "features"> & {
+  features: Record<string, number | string | null>;
+};
+
 export type Experiment = PlaygroundRun & {
   id: string;
   label: string;

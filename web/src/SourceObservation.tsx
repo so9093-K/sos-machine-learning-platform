@@ -14,9 +14,14 @@ function valueText(name: string, value: unknown): string {
 }
 
 /** 요청한 관측의 원본 문맥만 읽는다. 전체 행의 입력 특성은 이미 점수 상세에서 제공한다. */
-export function SourceObservation({ result, candidate, onOpenDataset }: {
-  result: ScoringResult; candidate: Observation; onOpenDataset?: (datasetId:string)=>void;
-}) {
+type Props = {result: ScoringResult; candidate: Observation; onOpenDataset?: (datasetId:string)=>void};
+
+export function SourceObservation(props: Props) {
+  // 원본 상세 조회 상태는 선택된 결과 행에 속하며 다음 행에 재사용하지 않는다.
+  return <SourceObservationDetail key={props.result.id+":"+props.candidate.row_index} {...props}/>;
+}
+
+function SourceObservationDetail({ result, candidate, onOpenDataset }: Props) {
   const source = sourceObservation(result, candidate);
   const [opened,setOpened]=useState(false);
   const [retry,setRetry]=useState(0);

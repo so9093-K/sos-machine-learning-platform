@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from fastapi.testclient import TestClient
 
 from sos_platform.api import create_app
-from sos_platform.ml_outputs import ISOLATION_FOREST_OUTPUT
+from sos_platform.ml_outputs import BINARY_CLASSIFICATION_OUTPUT, ISOLATION_FOREST_OUTPUT
 from sos_platform.security import IdentitySettings
 from sos_platform.serving_client import ServingClient, ServingUnavailable, application_config
 from sos_platform.store import Store
@@ -114,3 +114,28 @@ def test_predict_obeys_runtime_readiness_and_replica_digest(tmp_path, monkeypatc
     assert api.post(path + "/predict", json=body).status_code == 503
     endpoint["desired_state"] = "stopped"
     assert api.post(path + "/predict", json=body).status_code == 409
+
+def test_url_prediction_returns_actual_normalized_input(tmp_path, monkeypatch):
+    """사용자 요청에서 제외한 URL 쿼리·fragment가 Serve 또는 재사용 입력으로 전달되지 않는다."""
+    model = {**revision_row(), "algorithm": "logistic_regression", "features": ["url"],
+             "runtime": {"feature_dtypes": ["String"], "preprocessing_mode": "url_text_v1",
+                         "output": BINARY_CLASSIFICATION_OUTPUT.record()}}
+    endpoint = {"id": "endpoint-a", "name": "url", "desired_state": "serving",
+                "active_model_revision_id": model["id"], "pending_model_revision_id": None,
+                "previous_model_revision_id": None, "owner_actor": "local-admin",
+                "created_at": "2026-10-30T00:00:00Z", "updated_at": "2026-10-30T00:00:00Z"}
+    desired = application_config(endpoint["id"], model)
+    def predict(_endpoint, _version, rows, _timeout):
+        assert rows == [["https://example.org/path"]]
+        return {"model_revision_id": model["id"], "digest": desired["args"]["digest"],
+                **BINARY_CLASSIFICATION_OUTPUT.record(),
+                "outputs": [{"positive_score": 0.9, "predicted_class": 1}]}
+    monkeypatch.setattr(ServingClient, "from_env", lambda: SimpleNamespace(predict=predict))
+    monkeypatch.setattr(Store, "get_serving_endpoint", lambda *_: endpoint)
+    monkeypatch.setattr(Store, "get_model_revision", lambda *_: {**model, "group_archived_at": None})
+    api = TestClient(create_app(tmp_path, identity=IdentitySettings("development", {})))
+    response = api.post("/api/serving/endpoints/endpoint-a/predict", json={
+        "inputs": [{"url": "https://Example.ORG/path?private=ignored#fragment"}]})
+    assert response.status_code == 200, response.text
+    assert response.json()["normalized_inputs"] == [{"url": "https://example.org/path"}]
+    assert response.json()["outputs"] == [{"positive_score": 0.9, "predicted_class": 1}]

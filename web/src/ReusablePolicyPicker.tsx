@@ -122,7 +122,7 @@ export function SelectedPolicyPreview({item,scoring,evaluation,onOpenSource}:{
         <strong>{actual?reviewedLabel(actual):estimate}</strong>
         <small>전체 {scoring.row_count.toLocaleString("ko-KR")}건 · 동일 점수 경계 {scoreText(item.policy.threshold)}</small>
       </div>
-      {histogram&&Number.isFinite(item.policy.threshold)&&<ScoreDistribution histogram={histogram}
+      {histogram&&Number.isFinite(item.policy.threshold)&&<ScoreDistribution histogram={histogram} axisLabel={scoring.score_direction==="higher_is_more_positive"?"클래스 점수":undefined}
         label="현재 분석 점수 분포" compact highlightAbove={item.policy.threshold}
         markers={[{label:"검토 경계",score:item.policy.threshold,kind:"threshold"}]}/>}
     </div>}

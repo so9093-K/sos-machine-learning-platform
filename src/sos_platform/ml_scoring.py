@@ -173,7 +173,7 @@ def run_dataset_scoring(store, dataset: dict, spec: dict, pending: Path) -> dict
                                                 missing_policy="train_median" if supports_missing else "reject")
                         scores = model_adapter.score_anomalies(matrix)
                     if not all(math.isfinite(s) for s in scores):
-                        raise ValueError("Non-finite anomaly scores")
+                        raise ValueError("Non-finite model scores")
                     n = frame.height
                     low = min(low, min(scores))
                     high = max(high, max(scores))

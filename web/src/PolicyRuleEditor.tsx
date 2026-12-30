@@ -61,7 +61,7 @@ export function PolicyRuleEditor({ scoring, mode, setMode, fixed, setFixed, frac
       </div>
     </div>
     {histogram && <div className="policy-distribution-preview">
-      <ScoreDistribution histogram={histogram} label="점수 분포"
+      <ScoreDistribution histogram={histogram} label="점수 분포" axisLabel={scoring.score_direction==="higher_is_more_positive"?"클래스 점수":undefined}
         rankRange={mode==="quantile"&&target!==null?{start:0,count:target}:undefined}
         selectedBin={boundaryBin>=0?boundaryBin:undefined}
         highlightAbove={validThreshold?threshold:undefined}

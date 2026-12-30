@@ -318,36 +318,35 @@ class ModelStoreMixin:
 
     def list_classification_comparisons(self, target: dict, *, owner_actor: str | None, limit: int) -> list[dict]:
         """같은 Dataset 판본·전체 행·레이블 의미의 분류 적용 결과를 조회한다."""
+        # 비교 조건을 조회 단계에서 적용해야 최근의 다른 클래스/기간으로 인해 결과가 사라지지 않는다.
+        scope = target["score_summary"].get("temporal_scope")
+        scope = {key: value for key, value in scope.items() if key != "model_revision_id"} if scope else None
         params = {"dataset": target["dataset_id"], "version": target["dataset_version"],
                   "direction": target["score_direction"], "rows": target["row_count"],
                   "label": target["label_column"], "owner": owner_actor, "limit": limit,
-                  "id": target["id"]}
+                  "id": target["id"], "model": target["model_revision_id"],
+                  "scope": json.dumps(scope) if scope is not None else None}
         owner = "" if owner_actor is None else " AND s.owner_actor=:owner"
         with self.connection() as db:
             candidates = db.execute(text(
-                "SELECT s.*, m.runtime AS model_runtime FROM scoring_results s "
+                "SELECT s.* FROM scoring_results s "
                 "JOIN model_revisions m ON m.id=s.model_revision_id "
+                "JOIN model_revisions target ON target.id=:model "
                 "WHERE s.dataset_id=:dataset AND s.dataset_version=:version AND s.score_direction=:direction "
-                "AND s.row_count=:rows AND s.label_column IS NOT DISTINCT FROM :label AND s.id<>:id"
+                "AND s.row_count=:rows AND s.label_column IS NOT DISTINCT FROM :label AND s.id<>:id "
+                "AND CAST(m.runtime AS jsonb)->'classification'->'labels' = "
+                "CAST(target.runtime AS jsonb)->'classification'->'labels' "
+                "AND ((CAST(s.score_summary AS jsonb)->'temporal_scope') - 'model_revision_id') "
+                "IS NOT DISTINCT FROM CAST(:scope AS jsonb)"
                 + owner + " ORDER BY s.created_at DESC,s.id DESC LIMIT :limit"
             ), params).mappings().all()
-            model_runtime = db.execute(text("SELECT runtime FROM model_revisions WHERE id=:id"),
-                                       {"id": target["model_revision_id"]}).scalar_one_or_none()
-        if not model_runtime:
-            return []
-        labels = json.loads(model_runtime).get("classification", {}).get("labels")
         items = []
         for row in candidates:
-            if json.loads(row["model_runtime"]).get("classification", {}).get("labels") != labels:
-                continue
             item = dict(row)
-            item.pop("model_runtime")
             for field in ("feature_names", "score_summary", "ranking_metrics"):
                 if item[field] is not None:
                     item[field] = json.loads(item[field])
-            # 시간 구간이 다른 결과는 비교하지 않는다.
-            if item["score_summary"].get("temporal_scope") == target["score_summary"].get("temporal_scope"):
-                items.append(item)
+            items.append(item)
         return items
 
     def get_decision_policy_revision(self, revision_id: str) -> dict | None:

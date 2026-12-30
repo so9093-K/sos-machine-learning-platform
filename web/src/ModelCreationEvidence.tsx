@@ -24,6 +24,10 @@ function modelImportSource(model: ModelRevision): ModelImportSource | null {
 
 /** 학습 파이프라인이 보정 구간의 점수로 정한 임계값. 기록이 없거나 볼 수 없는 판본이면 null이다. */
 export function producedThreshold(model: ModelRevision): { threshold: number; condition: string } | null {
+  if (model.runtime?.classification) return {
+    threshold: model.runtime.classification.threshold,
+    condition: "모델 분류 기준",
+  };
   const evaluation = modelImportSource(model)?.training?.evaluation;
   if (typeof evaluation?.calibration_threshold !== "number") return null;
   return { threshold: evaluation.calibration_threshold,
