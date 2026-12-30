@@ -34,13 +34,14 @@ def job_router(store: Store, access: ResourceAccess) -> APIRouter:
         "점수 계산)만 조회합니다. 다른 결과를 거쳐 모델을 간접 참조하는 Job은 포함하지 않습니다. "
         "`scoring_result_id`는 제출 명세가 직접 참조하는 점수 결과의 Job만 조회합니다. "
         "`row_index`·`playground_job_id`·`explanation_method`는 설명 Job의 대상 및 방법을 조회하며, "
-        "`status`를 반복 지정하면 해당 상태의 Job만 반환합니다.",
+        "`dataset_id`는 Job에 직접 기록한 Dataset만 조회하며, `status`를 반복 지정하면 해당 상태의 Job만 반환합니다.",
         response_model=JobPageOut,
     )
     def list_jobs(
         limit: int = Query(default=20, ge=1, le=100),
         cursor: str | None = Query(default=None, max_length=512),
         kind: list[JobKind] | None = KIND_FILTER,
+        dataset_id: str | None = Query(default=None, min_length=36, max_length=36),
         model_revision_id: str | None = Query(default=None, min_length=36, max_length=36),
         scoring_result_id: str | None = Query(default=None, min_length=36, max_length=36),
         row_index: int | None = Query(default=None, ge=0, le=2**63 - 1),
@@ -58,6 +59,7 @@ def job_router(store: Store, access: ResourceAccess) -> APIRouter:
             before=decode_cursor(cursor, "Job"),
             actor_id=None if actor.privileged else actor.id,
             kinds=kind,
+            dataset_id=dataset_id,
             model_revision_id=model_revision_id,
             scoring_result_id=scoring_result_id,
             row_index=row_index,

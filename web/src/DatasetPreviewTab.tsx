@@ -37,11 +37,12 @@ type DatasetQueryState = ReturnType<typeof useDatasetQuery>;
 
 /** 기본 미리보기와 적용한 조건 조회 결과를 구분해 보여주는 데이터 조회 탭. */
 export function DatasetPreviewPanel({ datasetId, revision, preview, previewStatus, previewError, overview,
-  columnNames, busy, query, onRetry }: {
+  columnNames, busy, query, onRetry, onUseObservation }: {
   datasetId: string; revision: number;
   preview: Preview | null; previewStatus: string; previewError: string;
   overview: DatasetOverview | null; columnNames: string[]; busy: boolean;
   query: DatasetQueryState; onRetry: () => void;
+  onUseObservation?: (row: Preview["rows"][number]) => void;
 }) {
   const { current } = query;
   const displayed = current?.data ?? preview;
@@ -56,12 +57,12 @@ export function DatasetPreviewPanel({ datasetId, revision, preview, previewStatu
           ? " · 전체 " + overview.row_count.toLocaleString("ko-KR") + "행" : ""}</span>
     </div>
     {preview && <DatasetQueryPanel key={datasetId + ":" + revision} datasetId={datasetId}
-      columns={columnNames} busy={busy} draft={query.draft}
+      columns={columnNames} columnTypes={preview.schema} busy={busy} draft={query.draft}
       onDraftChange={query.changeDraft} onResult={query.applyResult} onInvalidate={query.invalidate} />}
     {displayed && <div className="dw-query-result">
       <div className="dw-status-line" role="status"><span className="chip">{query.unapplied ? "변경 사항 미적용" : current ? "조건 조회 결과" : "기본 미리보기"}</span>
         <span className="muted">{query.unapplied ? "이전 조회 결과 표시 중" : current ? "최대 100행 · 조건 일치 전체 건수 미계산" : "최대 100행 미리보기"}</span></div>
-      <DataPreviewGrid key={datasetId + ":" + revision} data={displayed} columns={columns} label="데이터 조회 결과 표" />
+      <DataPreviewGrid key={datasetId + ":" + revision} data={displayed} columns={columns} label="데이터 조회 결과 표" onUseObservation={onUseObservation} />
     </div>}
     {previewStatus === "loading" && <p className="muted" role="status">미리보기 조회 중</p>}
     {previewStatus === "error" && <p role="alert">{previewError}</p>}

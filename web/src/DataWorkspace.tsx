@@ -35,11 +35,12 @@ export function isDataWorkspace(tab: Tab): boolean {
 /** 데이터와 관련된 선택·편집·조회·실행 상태를 소유한다.
  *  영역 간 연결에는 URL과 불변 리소스 참조를 사용한다.
  */
-export function DataWorkspace({ navigation, catalog, canWrite, canRun, canCancel, onStartScoring }: {
+export function DataWorkspace({ navigation, catalog, canWrite, canRun, canCancel, onStartScoring, onUseObservation }: {
   navigation: ReturnType<typeof useWorkspaceNavigation>;
   catalog: ReturnType<typeof useDatasetCatalog>;
   canWrite: boolean; canRun: boolean; canCancel: boolean;
   onStartScoring: (modelId: string, datasetId: string) => void;
+  onUseObservation?: (dataset: Dataset, row: Record<string,unknown>, modelId?:string) => void;
 }) {
   const { tab, context, navigate: setTab, navigateWithContext, selectContext } = navigation;
   const mounted = useRef(true);
@@ -354,7 +355,8 @@ export function DataWorkspace({ navigation, catalog, canWrite, canRun, canCancel
         </section>}
         {tab === "preview" && <DatasetPreviewPanel datasetId={selected} revision={reloadRevision}
           preview={preview} previewStatus={previewStatus} previewError={previewError} overview={overview}
-          columnNames={columnNames} busy={busy} query={query} onRetry={() => setReloadRevision(v => v + 1)} />}
+          columnNames={columnNames} busy={busy} query={query} onRetry={() => setReloadRevision(v => v + 1)}
+          onUseObservation={canRun && onUseObservation ? row=>onUseObservation(dataset,row,preparingModelId) : undefined} />}
         {tab === "profile" && <section className="dw-section" role="tabpanel"
           id="sos-panel-profile" aria-labelledby="sos-tab-profile" tabIndex={0}>
           <DiscoveryPanel key={selected + ":" + reloadRevision} datasetId={selected}

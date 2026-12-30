@@ -1,13 +1,14 @@
 import { useOfferedModels } from "./useOfferedModels";
 import { useEffect, useState } from "react";
 import { formatError, request } from "./api";
-import { usePagedJobs } from "./usePagedJobs";
+import { useCompletedScorings } from "./usePagedJobs";
+import { WorkbenchSelect } from "./WorkbenchSelect";
 import { MLScoringPanel } from "./MLScoringPanel";
 import type { Dataset, ModelRevision } from "./types";
 import { formatRecordedAt, modelDisplayName } from "./display-format";
 import { modelCreatedLabel } from "./ModelCreationEvidence";
 import { canApplyModel, modelAvailableForNewWork, useModelOffering } from "./ModelOffering";
-import { jobModelId, useModelNames } from "./analysis-history";
+import { jobModelId, useDatasetNames, useModelNames } from "./analysis-history";
 import { revisionId, shortId, JobRowSummary, type OpenResource } from "./analysis-resource-ui";
 
 /** 특정 학습 화면을 거치지 않고 Model Revision과 Dataset으로 Scoring한다. */
@@ -26,22 +27,31 @@ export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets,
   const offeredModels = useOfferedModels();
   const offered = offeredModels.items ?? [];
   const offeredCursor = offeredModels.nextCursor;
-  const scores = usePagedJobs("ml_score");
-  const modelName = useModelNames(scores.items.map(jobModelId));
+  const [newAnalysis,setNewAnalysis] = useState(Boolean(preferredModelId));
+  const [filterDataset,setFilterDataset] = useState(selectedDatasetId??"");
+  const [filterModel,setFilterModel] = useState("");
+  const [resultLoading,setResultLoading] = useState(true);
+  const [resultError,setResultError] = useState("");
+  const scores = useCompletedScorings({datasetId:filterDataset,modelId:filterModel});
+  const modelName = useModelNames([...scores.items.map(jobModelId),filterModel||null]);
+  const datasetName=useDatasetNames(scores.items.map(job=>job.dataset_id).filter(id=>!datasets.some(d=>d.id===id)));
   const [model, setModel] = useState<ModelRevision | null>(null);
   const [error, setError] = useState("");
   const [resultFocused, setResultFocused] = useState(false);
   const [showSetup, setShowSetup] = useState(false);
   const offering = useModelOffering(preferredModelId || null);
   useEffect(() => {
+    if (newAnalysis) return;
     let active = true;
-    void scores.refresh().catch(e => { if (active) setError(formatError(e)); });
+    setResultLoading(true);setResultError("");
+    void scores.refresh().catch(e => { if (active) setResultError(formatError(e)); }).finally(()=>{if(active)setResultLoading(false);});
     return () => { active = false; };
-  }, []);
+  }, [newAnalysis,filterDataset,filterModel]);
   useEffect(() => {
     let active = true;
     setModel(null); setResultFocused(false); setShowSetup(false);
     if (preferredModelId) {
+      setNewAnalysis(true);
       // 첫 목록 페이지 밖의 판본도 직접 연다. 적용 가능 여부는 제공 상태와 서버 검사를 따른다.
       void request<ModelRevision>(`/api/ml/models/${encodeURIComponent(preferredModelId)}`)
         .then(value => { if (active) { setModel(value); setError(""); } })
@@ -55,7 +65,47 @@ export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets,
   const description = state?.description ?? offered.find(item => item.model.id === preferredModelId)?.description;
   const listed = offered.some(item => item.model.id === preferredModelId);
   const collapsed = resultFocused && !showSetup;
+  const modelOptions=new Map<string,{value:string;label:string}>(offered.map(item=>[
+    item.model.id,{value:item.model.id,label:modelDisplayName(item.model)}
+  ]));
+  for (const item of scores.items) {
+    const id=jobModelId(item);
+    if (id && !modelOptions.has(id)) modelOptions.set(id,{value:id,label:modelName(id)??shortId(id)});
+  }
+  if (filterModel&&!modelOptions.has(filterModel)) modelOptions.set(filterModel,{value:filterModel,label:modelName(filterModel)??shortId(filterModel)});
   return <div className="ml-resource-workspace">
+    <div className="model-lab-result-toolbar">
+      <strong>{newAnalysis ? "데이터 분석" : "저장된 분석 결과"}</strong>
+      <div className="actions">
+        <button type="button" className="secondary" aria-pressed={!newAnalysis} onClick={()=>setNewAnalysis(false)}>분석 결과</button>
+        {canRun && <button type="button" className={newAnalysis?"secondary":""} aria-pressed={newAnalysis} onClick={()=>setNewAnalysis(true)}>새 데이터 분석</button>}
+      </div>
+    </div>
+    {!newAnalysis && <section className="panel">
+      <div className="panel-head"><div><h2>분석 결과 탐색</h2><p>데이터와 모델을 기준으로 이전 분석의 관측값을 다시 엽니다.</p></div>
+        <button className="secondary" onClick={() => {setResultLoading(true);setResultError("");void scores.refresh().catch(e=>setResultError(formatError(e))).finally(()=>setResultLoading(false));}}>새로고침</button>
+      </div>
+      <div className="form-row">
+        <WorkbenchSelect label="데이터 필터" value={filterDataset} options={[{value:"",label:"전체 데이터"},
+          ...(!filterDataset || datasets.some(d=>d.id===filterDataset)?[]:[{value:filterDataset,label:datasetName(filterDataset)??"선택한 데이터"}]),
+          ...datasets.map(d=>({value:d.id,label:d.name}))]} onChange={setFilterDataset}/>
+        <WorkbenchSelect label="모델 필터" value={filterModel} options={[{value:"",label:"전체 모델"},
+          ...modelOptions.values()]} onChange={setFilterModel}/>
+        {hasMoreDatasets&&onLoadMoreDatasets&&<button type="button" className="ghost" onClick={()=>void onLoadMoreDatasets().catch(e=>setResultError(formatError(e)))}>데이터 목록 추가</button>}
+        {offeredCursor&&<button type="button" className="ghost" onClick={()=>void offeredModels.loadMore()}>모델 목록 추가</button>}
+      </div>
+      {resultLoading && <p role="status">분석 결과 조회 중</p>}
+      {resultError && <p role="alert">{resultError}</p>}
+      <div className="ml-resource-list">
+        {scores.items.map(j=>revisionId(j,"scoring_result_id")&&<div key={j.id} className="ml-resource-row">
+          <JobRowSummary job={j} subject={datasets.find(d=>d.id===j.dataset_id)?.name??datasetName(j.dataset_id)??"데이터 분석"} detail={modelName(jobModelId(j))}/>
+          <button className="secondary" onClick={()=>onOpenResource("scoring",revisionId(j,"scoring_result_id")!)}>분석 결과 →</button>
+        </div>)}
+        {!resultLoading&&!resultError&&scores.items.length===0&&<p className="muted">해당 조건의 분석 결과가 없습니다.</p>}
+      </div>
+      {scores.nextCursor&&<button className="secondary" onClick={()=>void scores.loadMore().catch(e=>setResultError(formatError(e)))}>이전 분석 조회</button>}
+    </section>}
+    {newAnalysis && <>
     {resultFocused && current && <div className="model-lab-result-toolbar">
       <span>{modelDisplayName(current)} · 데이터셋 분석 결과</span>
       <button type="button" className="secondary" aria-expanded={showSetup}
@@ -64,7 +114,7 @@ export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets,
     </div>}
     {!collapsed && <section className="panel">
       <h2>적용할 모델</h2>
-      <p className="hint">데이터에 적용할 모델을 선택합니다. 기존 분석은 아래 이력에서 다시 열 수 있습니다.</p>
+      <p className="hint">데이터에 적용할 모델을 선택합니다. 이전 분석은 분석 결과에서 다시 열 수 있습니다.</p>
       {(error || offeredModels.error) && <p role="alert">{error || offeredModels.error}</p>}
       <label className="model-choice">제공 모델
         <select value={preferredModelId} aria-label="적용할 제공 모델 선택"
@@ -114,26 +164,7 @@ export function ScoringWorkspace({ selectedDatasetId, onSelectDataset, datasets,
       onOpenResult={id => onOpenResource("scoring", id)}
       onResultViewChange={setResultFocused}
       onPrepareInput={onPrepareInput ? (datasetId, focus) => onPrepareInput(datasetId, current.id, focus) : undefined} />}
-    {!collapsed && <section className="panel">
-      <div className="panel-head"><div><h2>전체 점수 계산 이력</h2>
-        <p>이 화면에서 실행하지 않은 기존 점수 계산도 찾을 수 있습니다. 현재 조회된 목록 기준입니다.</p></div>
-        <button className="secondary" onClick={() => void scores.refresh().catch(e => setError(formatError(e)))}>새로고침</button>
-      </div>
-      <div className="ml-resource-list">
-        {scores.items.map(j => <div key={j.id} className="ml-resource-row">
-          <JobRowSummary job={j} subject={datasets.find(d => d.id === j.dataset_id)?.name ??
-            (j.dataset_id ? shortId(j.dataset_id) : "데이터셋 정보 없음")} detail={modelName(jobModelId(j))} />
-          {revisionId(j,"scoring_result_id") &&
-            <button className="secondary"
-              onClick={() => onOpenResource("scoring", revisionId(j,"scoring_result_id")!)}>
-              점수 결과 상세 →
-            </button>}
-        </div>)}
-        {scores.items.length === 0 && <p className="muted">조회된 점수 계산이 없습니다.</p>}
-      </div>
-      {scores.nextCursor && <button className="secondary"
-        onClick={() => void scores.loadMore().catch(e => setError(formatError(e)))}>이전 작업 조회</button>}
-    </section>}
+    </>}
   </div>;
 }
 

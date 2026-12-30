@@ -17,8 +17,11 @@ export function useDecisionJobs(kind: JobKind, scoringId?: string) {
 
 
 /** 결과를 선택하는 화면에서는 실제로 완료한 분석만 페이지 단위로 조회한다. */
-export function useCompletedScorings() {
-  return usePagedList<JobSummary>("/api/jobs?kind=ml_score&status=Succeeded&limit=20", job => job.id);
+export function useCompletedScorings(filters: {datasetId?:string;modelId?:string} = {}) {
+  const path="/api/jobs?kind=ml_score&status=Succeeded&limit=20"+
+    (filters.datasetId?"&dataset_id="+encodeURIComponent(filters.datasetId):"")+
+    (filters.modelId?"&model_revision_id="+encodeURIComponent(filters.modelId):"");
+  return usePagedList<JobSummary>(path, job => job.id);
 }
 
 /** 완료되지 않은 이력이 있을 때만 실제 조회 범위를 갱신한다. */

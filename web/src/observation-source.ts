@@ -5,7 +5,16 @@ export const DEFAULT_OBSERVATION_ID_COLUMN = "sos_observation_id";
 const uuid4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 type Observation = ScoringObservations["items"][number];
 
-type SourceObservation = { datasetId: string; version: string; column: string; value: string };
+export type SourceObservation = { datasetId: string; version: string; column: string; value: string };
+
+/** 기본 UUID 컬럼이 실제 조회 행에 있을 때만 불변 원본 참조를 만든다. */
+export function datasetObservationRef(dataset: Pick<Dataset,"id"|"version">, row: Record<string,unknown>): SourceObservation | null {
+  const value = row[DEFAULT_OBSERVATION_ID_COLUMN];
+  return typeof value === "string" && uuid4.test(value)
+    ? {datasetId:dataset.id,version:dataset.version,column:DEFAULT_OBSERVATION_ID_COLUMN,value} : null;
+}
+
+export function isObservationId(value: string): boolean { return uuid4.test(value); }
 
 /** 순위나 결과 행 번호가 아니라 Scoring에 실제 고정된 Dataset 판본과 관측 ID만 연결한다. */
 export function sourceObservation(result: ScoringResult, observation: Observation): SourceObservation | null {

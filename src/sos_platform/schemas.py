@@ -1007,7 +1007,7 @@ class DatasetFilter(BaseModel):
     """필드 존재 여부를 검증한 뒤 안전한 SQL 바인딩으로 평가하는 조건."""
 
     column: str = Field(min_length=1, max_length=256)
-    op: Literal["eq", "ne", "lt", "lte", "gt", "gte", "is_null", "is_not_null"]
+    op: Literal["eq", "ne", "lt", "lte", "gt", "gte", "contains", "is_null", "is_not_null"]
     value: str | int | float | bool | None = None
 
     @model_validator(mode="after")

@@ -26,6 +26,11 @@ try {
   assert.equal(routeAt("/playground", "?model=model-a&scoring=score-v1&row=-1").context.observationRow, undefined);
   assert.deepEqual(nextNavigationContext(routeFromPath(contextPath("playground", observation)), "scoring"),
     {modelId:"model-a",datasetId:"data one"});
+  // 정렬·필터 후 화면 행 번호가 아닌 원본 Dataset UUID를 새 입력으로 연결한다.
+  const rawObservation={datasetId:"data one",modelId:"model-a",datasetObservation:{datasetId:"data one",
+    version:"v1",column:"sos_observation_id",value:"5c031136-96f6-4c74-a45d-23cb0cba30d9"}};
+  assert.deepEqual(routeFromPath(contextPath("playground",rawObservation)).context,rawObservation);
+  assert.equal(routeFromPath(contextPath("scoring",rawObservation)).context.datasetObservation,undefined);
   const result = routeFromPath(resourcePath("scoring", "score/with space"));
   assert.equal(nextNavigationContext(result, "policies").scoringId, "score/with space");
   assert.equal(nextNavigationContext(result, "evaluations").scoringId, "score/with space");

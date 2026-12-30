@@ -400,6 +400,11 @@ def query_dataset(store: Store, dataset: dict, query) -> dict:
                 where.append(f"{column} IS NULL")
             elif predicate.op == "is_not_null":
                 where.append(f"{column} IS NOT NULL")
+            elif predicate.op == "contains":
+                if available[predicate.column] != "String" or not isinstance(predicate.value, str):
+                    raise InvalidRequestError("문자열 컬럼에 문자열 포함 조건을 사용할 수 있습니다.")
+                where.append(f"contains(lower({column}), lower(?))")
+                params.append(predicate.value)
             else:
                 where.append(f"{column} {operators[predicate.op]} ?")
                 params.append(predicate.value)

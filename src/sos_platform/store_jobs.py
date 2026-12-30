@@ -172,6 +172,7 @@ class JobStoreMixin:
         before: dict | None = None,
         actor_id: str | None = None,
         kinds: Sequence[str] | None = None,
+        dataset_id: str | None = None,
         model_revision_id: str | None = None,
         scoring_result_id: str | None = None,
         row_index: int | None = None,
@@ -189,6 +190,8 @@ class JobStoreMixin:
             filters.append("owner_actor=:actor_id")
         if kinds:
             filters.append("kind = ANY(:kinds)")
+        if dataset_id is not None:
+            filters.append("dataset_id=:dataset_id")
         if model_revision_id is not None:
             # 모델 필터를 DB 페이지네이션 이전에 적용한다. 후처리 필터는
             # 다른 모델 실행에 밀려 있는 이력을 '없음'으로 잘못 보여준다.
@@ -214,6 +217,7 @@ class JobStoreMixin:
             "limit": limit,
             "actor_id": actor_id,
             "kinds": list(kinds or ()),
+            "dataset_id": dataset_id,
             "model_revision_id": model_revision_id,
             "scoring_result_id": scoring_result_id,
             "row_index": str(row_index) if row_index is not None else None,

@@ -5,11 +5,13 @@ import { Database, History, ChartNoAxesCombined } from "lucide-react";
 import { playgroundSummaryNames } from "./playground-presentation";
 import { WorkbenchSelect } from "./WorkbenchSelect";
 import { formatError, request } from "./api";
-import { observationInputForPlayground, scoredObservationInput, scoringReferenceFor, type ObservationExperiment } from "./playground-input-contract";
+import { datasetObservationInput, observationInputForPlayground, scoredObservationInput, scoringReferenceFor, type ObservationExperiment } from "./playground-input-contract";
 import { formatObservedAt, formatRecordedAt } from "./display-format";
 import type { DatasetModelPreview } from "./types";
 import { checkModelDatasetInput, ModelDatasetCompatibility } from "./ModelDatasetCompatibility";
 import { schemaColumns } from "./ModelInputPreparation";
+import { DatasetQueryPanel } from "./DatasetQueryPanel";
+import { useDatasetQuery } from "./DatasetPreviewTab";
 import type { Dataset, JobSummary, JobPage, ModelRevision, ScoringObservations, ScoringResult } from "./types";
 
 /** 저장 실험을 URL과 입력 선택기 양쪽에서 동일한 계약으로 복원한다. */
@@ -101,6 +103,7 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
   const [rowIndexText, setRowIndexText] = useState("");
   const [rowIndex, setRowIndex] = useState<number | null>(null);
   const [datasetLimit, setDatasetLimit] = useState(ROW_LIMIT);
+  const datasetQuery = useDatasetQuery(selectedDataset,retry);
   const [rowsBusy, setRowsBusy] = useState(false);
   const [datasetBusy, setDatasetBusy] = useState(false);
   const [datasetError, setDatasetError] = useState("");
@@ -158,12 +161,10 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
     } catch (cause) { setHistoryError(formatError(cause)); }
     finally { setHistoryBusy(""); }
   }
-  function datasetInput(row: Record<string, unknown>, index: number) {
-    const dataset = dataState?.dataset, prepared = observationInputForPlayground(model, row);
-    if (!dataset || !prepared.fields) return;
-    onSelectInput({ id: "dataset:" + dataset.id + ":" + dataset.version + ":" + index,
-      datasetId: dataset.id, datasetVersion: dataset.version, rowIndex: index, sourceName: dataset.name,
-      modelRevisionId: model.id, originalScore: null, fields: prepared.fields });
+  function datasetInput(row: Record<string, unknown>) {
+    const dataset = dataState?.dataset;
+    const input = dataset && datasetObservationInput(model,dataset,row);
+    if (input) onSelectInput(input);
   }
   return <section className="experience-source-picker" aria-label="입력 출처">
     <div className="source-tabs" role="group" aria-label="입력 출처 유형">
@@ -228,18 +229,23 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
       {selectedDataset && !dataState && <p role="status">데이터 미리보기 조회 중…</p>}
       {dataState?.error && <p role="alert">{dataState.error} <button type="button" className="ghost" onClick={() => setRetry(v => v+1)}>다시 조회</button></p>}
       {dataState?.data?.model_input?.model_revision_id === model.id && !compatible && <ModelDatasetCompatibility model={model} columns={cols} report={dataState.data.model_input} onPrepare={onPrepareData ? () => onPrepareData(selectedDataset) : undefined} />}
-      {compatible && dataState?.data && <div className="source-observations">
-        <div className="source-list-header"><span>데이터 관측값</span><span>계산 전</span></div>
-        {dataState.data.rows.map((row,index) => {
+      {compatible && dataState?.data && <>
+        <DatasetQueryPanel key={selectedDataset+":"+retry} datasetId={selectedDataset} columns={Object.keys(dataState.data.schema)}
+          columnTypes={dataState.data.schema} allowProjection={false} busy={false} draft={datasetQuery.draft}
+          onDraftChange={datasetQuery.changeDraft} onResult={datasetQuery.applyResult} onInvalidate={datasetQuery.invalidate}/>
+        <div className="source-observations">
+        <div className="source-list-header"><span>{datasetQuery.unapplied ? "이전 조회 결과" : datasetQuery.current ? "조건 조회 결과" : "기본 미리보기"}</span><span>계산 전</span></div>
+        {datasetQuery.current && <p className="muted">{datasetQuery.current.data.returned_rows}건 반환 · 전체 데이터 조건 조회</p>}
+        {(datasetQuery.current?.data ?? dataState.data).rows.map((row,index) => {
           const prepared = observationInputForPlayground(model,row);
-          return <button type="button" className="source-row" key={index} disabled={!prepared.fields} onClick={() => datasetInput(row,index)}>
-            <span><strong>미리보기 {index+1}행</strong><small>{rowSummary(model,row,presentation)}</small>
+          return <button type="button" className="source-row" key={index} disabled={!prepared.fields} onClick={() => datasetInput(row)}>
+            <span><strong>조회 결과 {index+1}</strong><small>{rowSummary(model,row,presentation)}</small>
               {!prepared.fields && <small>입력 자료형 확인 필요</small>}</span><span>선택 →</span>
           </button>;
         })}
-        {dataState.data.rows.length === 0 && <p className="muted">미리보기 행이 없습니다.</p>}
-        {dataState.data.rows.length === datasetLimit && datasetLimit < 100 && <button type="button" className="secondary" onClick={() => setDatasetLimit(limit => Math.min(100, limit + 16))}>미리보기 추가 조회</button>}
-      </div>}
+        {(datasetQuery.current?.data ?? dataState.data).rows.length === 0 && <p className="muted">조회 결과 없음</p>}
+        {!datasetQuery.current && dataState.data.rows.length === datasetLimit && datasetLimit < 100 && <button type="button" className="secondary" onClick={() => setDatasetLimit(limit => Math.min(100, limit + 16))}>미리보기 추가 조회</button>}
+      </div></>}
     </div>}
     {mode === "history" && <div className="source-body">
       {history.loading && <p role="status">이전 실험 조회 중…</p>}

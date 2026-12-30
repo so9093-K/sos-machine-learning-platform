@@ -4,8 +4,9 @@ import { formatDtype } from "./display-format";
 import type { Preview } from "./types";
 
 /** Small returned result table. Header selection opens column facts independently of query projection. */
-export function DataPreviewGrid({ data, columns = Object.keys(data.schema), label, inspect = true }: {
+export function DataPreviewGrid({ data, columns = Object.keys(data.schema), label, inspect = true, onUseObservation }: {
   data: Preview; columns?: string[]; label: string; inspect?: boolean;
+  onUseObservation?: (row: Preview["rows"][number]) => void;
 }) {
   const labelFor = (name: string) => featureLabel(name, data.column_metadata ?? undefined);
   const unitFor = (name: string) => featureUnit(name, data.column_metadata ?? undefined);
@@ -38,6 +39,7 @@ export function DataPreviewGrid({ data, columns = Object.keys(data.schema), labe
     </div>
     {inspect && selectedRow && <aside className="dw-inspector" aria-label="선택 행 상세">
       <div className="dw-section-head"><h4>{(rowIndex ?? 0) + 1}행 상세</h4><button type="button" className="ghost" onClick={() => setRowSelection(null)}>닫기</button></div>
+      {onUseObservation && <button type="button" onClick={()=>onUseObservation(selectedRow)}>Playground →</button>}
       <input type="search" aria-label="행의 컬럼 검색" placeholder="컬럼 검색" value={search} onChange={event => setSearch(event.target.value)}/>
       <dl className="dw-row-facts">{Object.entries(selectedRow).filter(([name]) => [name, labelFor(name)].some(label => label.toLocaleLowerCase().includes(search.toLocaleLowerCase()))).map(([name,value]) => <div key={name}><dt title={name}>{labelFor(name)}</dt><dd>{value == null ? "결측값" : String(value)}</dd></div>)}</dl>
     </aside>}

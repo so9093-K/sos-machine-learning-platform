@@ -26,6 +26,8 @@ export const emptyQueryDraft = (): QueryDraft => ({
 type Props = {
   datasetId: string;
   columns: string[];
+  columnTypes?: Record<string,string>;
+  allowProjection?: boolean;
   busy: boolean;
   draft: QueryDraft;
   onDraftChange: (draft: QueryDraft) => void;
@@ -34,7 +36,7 @@ type Props = {
 };
 
 export function DatasetQueryPanel({
-  datasetId, columns, busy, draft, onDraftChange, onResult, onInvalidate,
+  datasetId, columns, columnTypes, allowProjection = true, busy, draft, onDraftChange, onResult, onInvalidate,
 }: Props) {
   const requestVersion = useRef(0);
   const mounted = useRef(true);
@@ -56,6 +58,13 @@ export function DatasetQueryPanel({
     onDraftChange({ ...draft, ...change });
   }
   const found = columns.filter(column => column.toLowerCase().includes(search.toLowerCase()));
+  const isString = (name: string) => !columnTypes || /^(String|Utf8)$/.test(columnTypes[name] ?? "");
+  const operators: Array<{value:FilterOp;label:string}> = [
+    {value:"eq",label:"같음 (=)"},{value:"ne",label:"다름 (≠)"},
+    ...(isString(filterColumn) ? [{value:"contains" as const,label:"포함"}] : []),
+    {value:"lt",label:"미만 (<)"},{value:"lte",label:"이하 (≤)"},{value:"gt",label:"초과 (>)"},
+    {value:"gte",label:"이상 (≥)"},{value:"is_null",label:"결측값"},{value:"is_not_null",label:"결측값 제외"},
+  ];
 
   async function apply() {
     if (loading) return;
@@ -63,7 +72,7 @@ export function DatasetQueryPanel({
     setError(""); setLoading(true);
     try {
       const body: DatasetQuery = {
-        ...(chosen.length ? { columns: columns.filter(c => chosen.includes(c)) } : {}),
+        ...(allowProjection && chosen.length ? { columns: columns.filter(c => chosen.includes(c)) } : {}),
         ...(filterColumn ? { filters: [{
           column: filterColumn, op: filterOp,
           ...(!["is_null", "is_not_null"].includes(filterOp) ? { value: filterValue } : {}),
@@ -75,7 +84,7 @@ export function DatasetQueryPanel({
       const result = await jsonPost<Preview>(
         `/api/datasets/${encodeURIComponent(datasetId)}/query`, body,
       );
-      if (mounted.current && version === requestVersion.current) onResult(result, chosen.length > 0);
+      if (mounted.current && version === requestVersion.current) onResult(result, allowProjection && chosen.length > 0);
     } catch (cause) {
       if (mounted.current && version === requestVersion.current) setError(formatError(cause));
     } finally { if (mounted.current) setLoading(false); }
@@ -83,7 +92,7 @@ export function DatasetQueryPanel({
 
   return <div className="dw-query-tools">
     <div className="dw-query-toolbar">
-      <span className="chip">{chosen.length ? chosen.length + "개 컬럼 선택" : "전체 컬럼"}</span>
+      {allowProjection && <span className="chip">{chosen.length ? chosen.length + "개 컬럼 선택" : "전체 컬럼"}</span>}
       {filterColumn && <span className="chip">{filterColumn} 필터</span>}
       {sortColumn && <span className="chip">{sortColumn} · {descending ? "내림차순" : "오름차순"}</span>}
       <label className="dw-query-limit">표시 행 수 <WorkbenchSelect label="표시 행 수" value={String(limit)}
@@ -91,7 +100,8 @@ export function DatasetQueryPanel({
       <button type="button" disabled={busy || loading} onClick={() => void apply()}>{loading ? "조회 중" : "조회 적용"}</button>
       <button type="button" className="ghost" disabled={busy || loading} onClick={() => { invalidate(); onDraftChange(emptyQueryDraft()); setSearch(""); }}>초기화</button>
     </div>
-    <details className="dw-disclosure"><summary>컬럼 · 필터 · 정렬</summary>
+    <details className="dw-disclosure" open={allowProjection ? undefined : true}><summary>{allowProjection ? "컬럼 · 필터 · 정렬" : "필터 · 정렬"}</summary>
+      {allowProjection && <>
       <div className="form-row">
         <label>컬럼 검색 <input aria-label="컬럼 검색" value={search}
           onChange={event => { setSearch(event.target.value); }} placeholder="컬럼명 검색" /></label>
@@ -106,12 +116,13 @@ export function DatasetQueryPanel({
             }} />{name}
         </label>)}
       </div>
+      </>}
       <div className="dw-control-row">
         <label>필터 컬럼 <WorkbenchSelect label="필터 컬럼" value={filterColumn}
-          onChange={value=>edit({filterColumn:value})} options={[{value:"",label:"필터 없음"},...columns.map(c=>({value:c,label:c}))]}/></label>
+          onChange={value=>edit({filterColumn:value,...(!isString(value)&&filterOp==="contains"?{filterOp:"eq" as const}:{})})} options={[{value:"",label:"필터 없음"},...columns.map(c=>({value:c,label:c}))]}/></label>
         <label>비교 연산 <WorkbenchSelect label="비교 연산" value={filterOp}
           onChange={value=>edit({filterOp:value as FilterOp})} disabled={!filterColumn}
-          options={Object.entries({eq:"같음 (=)",ne:"다름 (≠)",lt:"미만 (<)",lte:"이하 (≤)",gt:"초과 (>)",gte:"이상 (≥)",is_null:"결측값",is_not_null:"결측값 제외"}).map(([value,label])=>({value,label}))}/></label>
+          options={operators}/></label>
         {filterColumn && !["is_null","is_not_null"].includes(filterOp) &&
           <label>비교 값 <input aria-label="비교 값" value={filterValue}
             onChange={event=>edit({filterValue:event.target.value})}/></label>}
