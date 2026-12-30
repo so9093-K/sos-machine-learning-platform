@@ -33,7 +33,7 @@ export function ClassificationResults({result,canRun,onTryObservation,onOpenData
  const [selectedRow,setSelected]=useState<Row|null>(null);
  const [query,setQuery]=useState("");
  const [search,setSearch]=useState("");
- const [contextOpen,setContextOpen]=useState(false);
+ const [contextVisited,setContextVisited]=useState(false);
  const [contextQuery,setContextQuery]=useState("");
  const [contextVersion,setContextVersion]=useState(0);
  const applyContext=useCallback((query:string)=>{setContextQuery(query);setPageCursors([null]);},[]);
@@ -124,8 +124,8 @@ export function ClassificationResults({result,canRun,onTryObservation,onOpenData
        </div>
      </section>}
    </div>
-   {(result.score_summary.observation_time_column||result.score_summary.observation_group_column)&&<details className="scoring-timeline-disclosure" onToggle={event=>setContextOpen(event.currentTarget.open)}>
-     <summary>관측 문맥 탐색</summary>{contextOpen&&<ScoringTimeline key={contextVersion} result={result} classification classNames={labels}
+   {(result.score_summary.observation_time_column||result.score_summary.observation_group_column)&&<details className="scoring-timeline-disclosure" onToggle={event=>{if(event.currentTarget.open)setContextVisited(true);}}>
+     <summary>관측 문맥 탐색</summary>{contextVisited&&<ScoringTimeline key={contextVersion} result={result} classification classNames={labels}
        selectedRow={selected?.row_index} selectedTime={selected?.observed_at} onContextFilter={applyContext}
        onSelectObservation={canRun&&onTryObservation?row=>onTryObservation(row.row_index):undefined} selectLabel="Playground →"/>}
    </details>}

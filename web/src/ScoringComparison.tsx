@@ -73,11 +73,12 @@ export function ScoringComparison({result,onOpenResult,onTryObservation,classNam
   const [topInput,setTopInput]=useState("");
   const [topCount,setTopCount]=useState<number|null>(null);
   const [selection,setSelection]=useState<ComparisonFilter>("different");
-  const [page,setPage]=useState<Comparison|null>(null);
+  const [pageState,setPageState]=useState<{path:string;value:Comparison}|null>(null);
   const [error,setError]=useState("");
   const [busy,setBusy]=useState(false);
   const [retry,setRetry]=useState(0);
   const requestGeneration=useRef(0);
+  const candidateGeneration=useRef(0);
   const base=`/api/ml/scoring/results/${encodeURIComponent(result.id)}`;
   const items=candidates?.items??[];
   const names=useModelNames([result.model_revision_id,...items.map(item=>item.model_revision_id)]);
@@ -89,27 +90,33 @@ export function ScoringComparison({result,onOpenResult,onTryObservation,classNam
   const linked=Boolean(candidate&&linkedColumn(result)&&linkedColumn(result)===linkedColumn(candidate));
   useEffect(()=>{
     if(!opened)return;
-    let active=true;setCandidates(null);setCandidateError("");
-    void request<ComparisonPage>(base+"/comparisons").then(value=>{if(active)setCandidates(value);})
-      .catch(cause=>{if(active)setCandidateError(formatError(cause));});
-    return()=>{active=false;};
+    let active=true;const generation=++candidateGeneration.current;setCandidates(null);setCandidateError("");setCandidateBusy(false);
+    void request<ComparisonPage>(base+"/comparisons").then(value=>{if(active&&generation===candidateGeneration.current)setCandidates(value);})
+      .catch(cause=>{if(active&&generation===candidateGeneration.current)setCandidateError(formatError(cause));});
+    return()=>{active=false;++candidateGeneration.current;};
   },[base,opened,candidateRetry]);
   async function moreCandidates(){
     if(candidateBusy||!candidates?.next_cursor)return;
+    const generation=candidateGeneration.current;
     setCandidateBusy(true);
     try{
       const next=await request<ComparisonPage>(base+"/comparisons?cursor="+encodeURIComponent(candidates.next_cursor));
-      setCandidates(previous=>previous?.next_cursor===candidates.next_cursor?{...next,items:[...previous.items,...next.items]}:previous);
-    }catch(cause){setCandidateError(formatError(cause));}finally{setCandidateBusy(false);}
+      if(generation===candidateGeneration.current)setCandidates(previous=>previous?.next_cursor===candidates.next_cursor?{...next,items:[...previous.items,...next.items]}:previous);
+    }catch(cause){if(generation===candidateGeneration.current)setCandidateError(formatError(cause));}finally{if(generation===candidateGeneration.current)setCandidateBusy(false);}
   }
   const path=linked&&(classification||topCount!=null)?
     base+"/compare-observations?"+new URLSearchParams({other_result_id:candidateId,selection,...(classification?{}:{top_count:String(topCount)})}):"";
+  // 후보·상위 건수·선택 집합이 바뀌면 이전 응답을 새 비교 화면에 노출하지 않는다.
+  const page=pageState?.path===path?pageState.value:null;
   useEffect(()=>{
-    let active=true;++requestGeneration.current;setPage(null);setError("");setBusy(Boolean(path));
-    if(path)void request<Comparison>(path).then(value=>{if(active)setPage(value);})
+    let active=true;++requestGeneration.current;setPageState(null);setError("");setBusy(Boolean(path));
+    if(path)void request<Comparison>(path).then(value=>{
+      if(value.left_result_id!==result.id||value.right_result_id!==candidateId)throw new Error("비교 분석 결과가 일치하지 않습니다.");
+      if(active)setPageState({path,value});
+    })
       .catch(cause=>{if(active)setError(formatError(cause));}).finally(()=>{if(active)setBusy(false);});
     return()=>{active=false;};
-  },[path,retry]);
+  },[path,retry,result.id,candidateId]);
   async function more(){
     if(!page?.next_cursor||busy)return;
     const generation=requestGeneration.current;
@@ -117,8 +124,8 @@ export function ScoringComparison({result,onOpenResult,onTryObservation,classNam
     try{
       const next=await request<Comparison>(path+"&cursor="+encodeURIComponent(page.next_cursor));
       if(generation===requestGeneration.current&&next.left_result_id===result.id&&next.right_result_id===candidateId)
-        setPage(previous=>previous?.next_cursor===page.next_cursor&&previous.right_result_id===candidateId?
-          {...next,items:[...previous.items,...next.items]}:previous);
+        setPageState(previous=>previous?.path===path&&previous.value.next_cursor===page.next_cursor?
+          {path,value:{...next,items:[...previous.value.items,...next.items]}}:previous);
     }catch(cause){if(generation===requestGeneration.current)setError(formatError(cause));}finally{if(generation===requestGeneration.current)setBusy(false);}
   }
   const chooseCandidate=(id:string)=>{setCandidateId(id);setTopCount(null);setTopInput("");setSelection("different");};
