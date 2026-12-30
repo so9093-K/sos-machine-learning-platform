@@ -44,6 +44,8 @@ def test_activity_days_keep_account_context_and_frozen_features(tmp_path, monkey
     assert manifest["summary"]["included_events"] == 6
     assert manifest["summary"]["event_types_absent_in_training"] == ["new_type"]
     assert "events__new_type" in rows.columns
+    assert manifest["column_metadata"]["events__file_accessed"]["label"] == "파일 접근"
+    assert manifest["column_metadata"]["events__new_type"]["label"] == "new_type"
     assert "events__new_type" not in manifest["production_example"]["features"]
     assert "uid" not in manifest["production_example"]["features"]
     assert manifest["observation"]["label_column"] is None

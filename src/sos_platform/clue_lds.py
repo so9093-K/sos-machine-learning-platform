@@ -48,6 +48,51 @@ ANALYSIS_FILE = "clue-lds-analysis-days.parquet"
 COUNT_PREFIX = "events__"
 TIME_DESCRIPTION = "실제 기록 시각을 UTC로 변환한 활성 계정별 일간 집계의 시작 시각."
 
+# 실제 CLUE-LDS 이벤트 코드의 표시 의미. 데이터 컬럼 및 모델 입력 키는 원본 코드를 유지한다.
+# 미래에 새 코드가 나타나면 원본 명칭을 보존하고 임의 의미를 추정하지 않는다.
+EVENT_PRESENTATION = {
+    "login_attempt": ("로그인 시도", "인증 활동"),
+    "login_failed": ("로그인 실패", "인증 활동"),
+    "login_successful": ("로그인 성공", "인증 활동"),
+    "logout_occured": ("로그아웃", "인증 활동"),
+    "file_accessed": ("파일 접근", "파일 활동"),
+    "file_created": ("파일 생성", "파일 활동"),
+    "file_deleted": ("파일 삭제", "파일 활동"),
+    "file_renamed": ("파일 이름 변경", "파일 활동"),
+    "file_updated": ("파일 업데이트", "파일 활동"),
+    "file_written": ("파일 쓰기", "파일 활동"),
+    "comment_added": ("댓글 추가", "파일 활동"),
+    "deleted_from_trashbin": ("휴지통에서 삭제", "파일 활동"),
+    "restored_from_trashbin": ("휴지통에서 복원", "파일 활동"),
+    "version_deleted": ("파일 버전 삭제", "파일 활동"),
+    "public_share_accessed": ("공개 공유 접근", "공유 활동"),
+    "public_share_expiration_date_changed": ("공개 공유 만료일 변경", "공유 활동"),
+    "public_share_password_changed": ("공개 공유 암호 변경", "공유 활동"),
+    "public_share_update_permission": ("공개 공유 권한 변경", "공유 활동"),
+    "shared_email": ("이메일 공유", "공유 활동"),
+    "shared_group": ("그룹 공유", "공유 활동"),
+    "shared_link": ("링크 공유", "공유 활동"),
+    "shared_user": ("사용자 공유", "공유 활동"),
+    "unshared_email": ("이메일 공유 해제", "공유 활동"),
+    "unshared_group": ("그룹 공유 해제", "공유 활동"),
+    "unshared_link": ("링크 공유 해제", "공유 활동"),
+    "unshared_user": ("사용자 공유 해제", "공유 활동"),
+    "email_changed": ("이메일 변경", "계정·관리 활동"),
+    "fullname_changed": ("이름 변경", "계정·관리 활동"),
+    "password_changed": ("암호 변경", "계정·관리 활동"),
+    "user_added_to_group": ("그룹 사용자 추가", "계정·관리 활동"),
+    "user_removed_from_group": ("그룹 사용자 제거", "계정·관리 활동"),
+    "user_assign": ("사용자 할당", "계정·관리 활동"),
+    "user_created": ("사용자 생성", "계정·관리 활동"),
+    "user_deleted": ("사용자 삭제", "계정·관리 활동"),
+    "user_data_viewed": ("사용자 데이터 조회", "계정·관리 활동"),
+    "admin_settings_changed": ("관리자 설정 변경", "계정·관리 활동"),
+    "app_disabled": ("앱 비활성화", "계정·관리 활동"),
+    "app_enabled": ("앱 활성화", "계정·관리 활동"),
+    "command_executed": ("명령 실행", "계정·관리 활동"),
+    "quota_changed": ("용량 할당량 변경", "계정·관리 활동"),
+}
+
 
 def _source_digest(stream: BinaryIO) -> dict:
     """공개 원본 체크섬을 확인하고 실제 입력 바이트의 SHA-256·크기를 계산한다."""
@@ -173,10 +218,11 @@ def column_metadata(columns: list[str]) -> dict[str, dict[str, str]]:
     for column in columns:
         if column.startswith(COUNT_PREFIX):
             action = column.removeprefix(COUNT_PREFIX)
+            label, group = EVENT_PRESENTATION.get(action, (action, "기타 활동"))
             metadata[column] = {
-                "label": action,
+                "label": label,
                 "unit": "회",
-                "display_group": "활동 유형",
+                "display_group": group,
                 "description": f"CLUE-LDS 원본 이벤트 유형 {action}의 해당 계정-일 기록 횟수",
             }
     return {name: metadata[name] for name in columns if name in metadata}
