@@ -53,6 +53,7 @@ export function MLScoringPanel({
   const [identityColumnChoice, setIdentityColumnChoice] = useState<string | null>(null);
   // null은 유일한 시간대 포함 Datetime 제안, 빈 문자열은 사용자가 보존하지 않음을 뜻한다.
   const [timeColumnChoice, setTimeColumnChoice] = useState<string | null>(null);
+  const [groupColumn, setGroupColumn] = useState("");
   const [columnStatus, setColumnStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [columnsDatasetId, setColumnsDatasetId] = useState("");
   const [columnError, setColumnError] = useState("");
@@ -84,6 +85,7 @@ export function MLScoringPanel({
     setLabelColumn("");
     setIdentityColumnChoice(null);
     setTimeColumnChoice(null);
+    setGroupColumn("");
     setColumnError("");
     setColumnStatus(datasetId ? "loading" : "idle");
     if (datasetId) {
@@ -143,6 +145,10 @@ export function MLScoringPanel({
   const timeColumns=timeOptions.candidates;
   const timeColumn=timeColumnChoice===null?timeOptions.suggested
     : timeColumns.some(col=>col.name===timeColumnChoice)?timeColumnChoice:"";
+  const groupColumns=checkedColumns?columns.filter(col=>col.name!==identityColumn&&col.name!==timeColumn&&col.name!==labelColumn&&
+    /^(String|Utf8|Boolean|U?Int(?:8|16|32|64))$/.test(col.dtype)&&
+    (!model.features.includes(col.name)||col.metadata?.value_kind==="binary")):[];
+  const selectedGroup=groupColumns.some(col=>col.name===groupColumn)?groupColumn:"";
   const inputReady = datasetId !== "" && inputCheck?.ready === true;
   const inputReadyHandler = useRef(onInputReadyChange);
   inputReadyHandler.current = onInputReadyChange;
@@ -158,6 +164,7 @@ export function MLScoringPanel({
     setLabelColumn("");
     setIdentityColumnChoice(null);
     setTimeColumnChoice(null);
+    setGroupColumn("");
     // 완료된 결과를 조사하는 동안 다른 Dataset을 준비하더라도 기존 근거는 유지한다.
     // 새 Job을 명시적으로 제출하거나 진행 중인 Job에서 전환할 때만 기존 선택을 해제한다.
     if (!visibleResult) {
@@ -195,6 +202,7 @@ export function MLScoringPanel({
         label_column: labelColumn || null,
         observation_id_column: identityColumn || null,
         observation_time_column: timeColumn || null,
+        ...(selectedGroup?{observation_group_column:selectedGroup}:{}),
       });
       // 선택한 Job/Result가 같으면 기존 결과를 유지한다. 새로운 판본은 위의 일치 검사로 격리한다.
       setSelectedJob(job);
@@ -392,14 +400,20 @@ export function MLScoringPanel({
             <option key={col.name} value={col.name}>{col.name} ({formatDtype(col.dtype)})</option>)}
         </select>
       </label>
-      {checkedColumns && <label>관측 시각 (선택)
+      {checkedColumns && <label>관측 시간 (선택)
         <select aria-label="관측 시각 항목" value={timeColumn}
           disabled={submitted || uploading}
           onChange={e => setTimeColumnChoice(e.target.value)}>
-          <option value="">관측 시각 보존 안 함</option>
+          <option value="">미지정</option>
           {timeColumns.map(col => <option key={col.name} value={col.name}>
             {col.name} ({formatDtype(col.dtype)})
           </option>)}
+        </select>
+      </label>}
+      {checkedColumns&&groupColumns.length>0&&<label>관측 그룹 (선택)
+        <select aria-label="관측 그룹 항목" value={selectedGroup} disabled={submitted||uploading} onChange={event=>setGroupColumn(event.target.value)}>
+          <option value="">미지정</option>
+          {groupColumns.map(col=><option key={col.name} value={col.name}>{col.metadata?.label??col.name}</option>)}
         </select>
       </label>}
       </div>
@@ -431,7 +445,7 @@ export function MLScoringPanel({
     <details className="scoring-input-guidance">
       <summary>입력 조건과 결과 해석 안내</summary>
       <p className="hint">모델 학습 때의 특성 이름·자료형이 일치해야 합니다. 값의 유효성은 계산 시 확인합니다.
-        평가 레이블: 순위 지표 산정. 관측 시각: 명시적 시간대의 원본 시각 보존. 시간 분할과 독립 평가는 별도 설정.</p>
+        평가 레이블: 순위 지표 산정. 관측 시간: 원본 시각 또는 날짜. 그룹: 선택한 원본 컬럼의 실제 값. 시간 분할과 독립 평가는 별도 설정.</p>
     </details>
     <details className="scoring-history" onToggle={event => {
       setHistoryOpen(event.currentTarget.open);

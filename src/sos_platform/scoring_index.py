@@ -21,7 +21,7 @@ from .duckdb_spill import SpillBudget, literal, quoted, spill_connection
 ORDER_PART_ROWS = 65_536
 POSITION_PART_ROWS = 1_048_576
 _ROW_GROUP_ROWS = 4_096
-_OBSERVATION_COLUMNS = ("row_index", "anomaly_score", "positive_score", "predicted_class", "label", "features", "observed_at", "observation_id")
+_OBSERVATION_COLUMNS = ("row_index", "anomaly_score", "positive_score", "predicted_class", "label", "features", "observed_at", "observation_id", "observation_group")
 
 
 class _PartWriter:

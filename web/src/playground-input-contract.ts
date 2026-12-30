@@ -68,7 +68,7 @@ function fieldText(value: unknown): string {
   return value === null ? MISSING : typeof value === "number" && Number.isFinite(value) ? String(value) : "";
 }
 export function sourceLabel(source: ObservationExperiment) {
-  return "scoreReference" in source ? `${source.sourceName ?? "분석 결과"} · ${source.observedAt ? formatObservedAt(source.observedAt) + " · " : ""}행 #${source.rowIndex}`
+  return "scoreReference" in source ? `${source.sourceName ?? "분석 결과"} · ${source.observedAt ? formatObservedAt(source.observedAt, source.scoreReference.score_summary.observation_time_kind) + " · " : ""}행 #${source.rowIndex}`
     : "datasetId" in source ? `${source.sourceName} · ${source.datasetReference ? "원본 관측값" : "조회 입력값"}` : source.sourceName;
 }
 

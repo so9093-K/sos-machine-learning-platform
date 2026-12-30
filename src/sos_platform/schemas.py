@@ -565,6 +565,7 @@ class MLScoringRequest(BaseModel):
     temporal_scope: MLScoringTemporalScope | None = None
     observation_id_column: str | None = Field(default=None, min_length=1, max_length=256)
     observation_time_column: str | None = Field(default=None, min_length=1, max_length=256)
+    observation_group_column: str | None = Field(default=None, min_length=1, max_length=256)
 
     @model_validator(mode="after")
     def validate_observation_column(self):
@@ -585,6 +586,11 @@ class MLScoringRequest(BaseModel):
             )
         ):
             raise ValueError("Observation time must be separate from label/ID and match temporal scope")
+        if self.observation_group_column is not None and self.observation_group_column in (
+            self.label_column, self.observation_id_column, self.observation_time_column,
+            self.temporal_scope.timestamp_column if self.temporal_scope is not None else None,
+        ):
+            raise ValueError("Observation group cannot also be the label, ID or time column")
         return self
 
 
@@ -607,6 +613,9 @@ class ScoreSummaryOut(TypedDict, total=False):
     training_data_reused: bool
     observation_time_column: str
     observation_time_description: str
+    observation_time_kind: Literal["instant", "source_clock", "calendar_date"]
+    observation_group_column: str
+    observation_group_label: str
     predicted_positive: int | None
     predicted_negative: int | None
     threshold: float | None

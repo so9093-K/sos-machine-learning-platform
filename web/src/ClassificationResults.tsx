@@ -6,6 +6,7 @@ import {ScoreDistribution,scoreText} from "./ScoreDistribution";
 import {ClassificationScore} from "./ClassificationScore";
 import {useModelNames} from "./analysis-history";
 import {SourceObservation} from "./SourceObservation";
+import {ScoringTimeline} from "./ScoringTimeline";
 import type {ScoringObservations,ScoringResult} from "./types";
 import type {MLResourceKind} from "./PlatformNavigation";
 import "./classification-workbench.css";
@@ -31,6 +32,7 @@ export function ClassificationResults({result,canRun,onTryObservation,onOpenData
  const [selectedRow,setSelected]=useState<Row|null>(null);
  const [query,setQuery]=useState("");
  const [search,setSearch]=useState("");
+ const [contextOpen,setContextOpen]=useState(false);
  const [comparisons,setComparisons]=useState<ScoringResult[]>([]);
  const [comparisonError,setComparisonError]=useState("");
  const [retry,setRetry]=useState(0);
@@ -127,6 +129,9 @@ export function ClassificationResults({result,canRun,onTryObservation,onOpenData
        </div>
      </section>}
    </div>
+   {(result.score_summary.observation_time_column||result.score_summary.observation_group_column)&&<details className="scoring-timeline-disclosure" onToggle={event=>setContextOpen(event.currentTarget.open)}>
+     <summary>관측 문맥 탐색</summary>{contextOpen&&<ScoringTimeline result={result} classification selectedRow={selected?.row_index} selectedTime={selected?.observed_at} onSelectObservation={setSelected}/>}
+   </details>}
    <section className="classification-explorer" aria-label="분류 관측 탐색">
      <div className="classification-explorer-heading">
        <div><h4>관측 탐색</h4><p className="muted">조회 범위: <strong>{activeScope}</strong>{search?" · "+search:""}</p></div>

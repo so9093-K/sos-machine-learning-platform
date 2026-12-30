@@ -48,7 +48,7 @@ export async function readSourceObservation(source: SourceObservation): Promise<
 /** 자료형이 시각임을 명시한 컬럼만 자동 제안한다. 문자열 시각은 사용자가 선택할 수 있다. */
 export function observationTimeOptions<T extends {name:string;dtype:string}>(columns: readonly T[]) {
   const aware=(col:T)=>/^Datetime\(.*time_zone='[^']+'\)$/.test(col.dtype);
-  const candidates=columns.filter(col=>aware(col)||/^(String|Utf8)$/i.test(col.dtype));
-  const dated=candidates.filter(aware);
+  const candidates=columns.filter(col=>aware(col)||col.dtype==="Date"||/^(String|Utf8)$/i.test(col.dtype));
+  const dated=candidates.filter(col=>aware(col)||col.dtype==="Date");
   return {candidates, suggested:dated.length===1?dated[0].name:""};
 }

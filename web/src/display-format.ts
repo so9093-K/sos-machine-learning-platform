@@ -23,13 +23,15 @@ export function formatDtype(dtype: string): string {
 }
 
 /** 관측 시각을 UTC 기준의 읽기 쉬운 형태로 보여준다. 해석할 수 없는 값은 그대로 둔다. */
-export function formatObservedAt(value: string): string {
+export type ObservationTimeKind = "instant" | "source_clock" | "calendar_date";
+export function formatObservedAt(value: string, kind?: ObservationTimeKind): string {
+  if (kind === "calendar_date" || /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   const time = Date.parse(value);
   if (Number.isNaN(time)) return value;
   // Date는 밀리초만 보존한다. 원본의 더 정밀한 소수 초는 시간대 변환 후에도 같다.
   const fraction=value.match(/\.(\d+)(?:Z|[+-]\d{2}:?\d{2})$/)?.[1]?.replace(/0+$/,"") ?? "";
   const iso=new Date(time).toISOString();
-  return iso.slice(0,19).replace("T"," ")+(fraction?"."+fraction:"")+" UTC";
+  return iso.slice(0,19).replace("T"," ")+(fraction?"."+fraction:"")+(kind==="instant"?" UTC":"");
 }
 
 const roleLabels: Record<string, string> = {
