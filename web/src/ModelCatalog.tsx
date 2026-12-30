@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Search, RefreshCw, ArrowRight, Box, Database, X } from "lucide-react";
 import { WorkbenchSelect } from "./WorkbenchSelect";
 import "./model-workbench.css";
@@ -30,18 +30,18 @@ export function ModelCatalog({ onOpenModel, onScoreModel, onTryModel, canRun = f
   onScoreModel: (model: ModelRevision) => void;
 }) {
   const headingPrefix = useId();
-  const offered = useOfferedModels();
-  const { nextCursor: cursor, loading, loadingMore, error, loadMore } = offered;
-  const items = offered.items ?? [];
   const [search, setSearch] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
   const [topicFilter, setTopicFilter] = useState("");
+  useEffect(() => {
+    const timer = window.setTimeout(() => setAppliedSearch(search.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+  const offered = useOfferedModels({topicId: topicFilter, search: appliedSearch});
+  const { nextCursor: cursor, loading, loadingMore, error, loadMore } = offered;
+  const shown = offered.items ?? [];
   const topicFor = (model: ModelRevision) => topics?.find(topic => belongsToTopic(model, topic));
-  const term = search.trim().toLocaleLowerCase();
-  const shown = items.filter(item =>
-    (!topicFilter || topicFor(item.model)?.id === topicFilter) &&
-    [modelTitle(item.model), topicFor(item.model)?.name, algorithmLabel(item.model.algorithm), modelVersionLabel(item.model), item.model.usage_description, item.model.id]
-      .some(value => value?.toLocaleLowerCase().includes(term)));
-  const loadedTopics = topics?.filter(topic => items.some(item => belongsToTopic(item.model, topic))) ?? [];
+  const availableTopics = topics ?? [];
   return <div className="model-discovery">
     <section className="model-version-panel" aria-labelledby="offered-models-heading">
       <div className="model-catalog-heading">
@@ -59,16 +59,16 @@ export function ModelCatalog({ onOpenModel, onScoreModel, onTryModel, canRun = f
       </div>}
       <div className="model-catalog-tools">
         <label className="model-catalog-search"><Search size={16} aria-hidden="true" />
-          <input type="search" aria-label="모델 검색" placeholder="모델 이름, 주제, 알고리즘, 버전, 설명" value={search}
+          <input type="search" aria-label="모델 검색" placeholder="모델 이름, 주제, 알고리즘, 버전, 설명" maxLength={256} value={search}
             onChange={e => setSearch(e.target.value)} /></label>
-        {loadedTopics.length > 0 && <WorkbenchSelect label="분석 주제로 필터" value={topicFilter} onChange={setTopicFilter}
-          options={[{value:"",label:"모든 주제"}, ...loadedTopics.map(t => ({value:t.id,label:t.name}))]} />}
-        <span className="muted" role="status">{loading ? "조회 중" : `불러온 ${items.length}개 중 ${shown.length}개`}</span>
+        {availableTopics.length > 0 && <WorkbenchSelect label="분석 주제로 필터" value={topicFilter} onChange={setTopicFilter}
+          options={[{value:"",label:"모든 주제"}, ...availableTopics.map(t => ({value:t.id,label:t.name}))]} />}
+        <span className="muted" role="status">{loading || search.trim() !== appliedSearch ? "조회 중" : `조회 ${shown.length}개${cursor ? " · 추가 결과" : ""}`}</span>
       </div>
       {loading && <p role="status">모델 목록 조회 중</p>}
       {error && <p role="alert">{error}</p>}
-      {!loading && !error && shown.length === 0 && <div className="model-selection-empty">
-        <p>{search || topicFilter ? "조건에 맞는 모델이 현재 목록에 없습니다."
+      {!loading && search.trim() === appliedSearch && !error && shown.length === 0 && <div className="model-selection-empty">
+        <p>{search || topicFilter ? "조건에 맞는 모델이 없습니다."
           : cursor ? "현재 불러온 목록에 해당 모델이 없습니다."
           : emptyMessage ?? "아직 준비된 모델이 없습니다."}</p>
         {(search || topicFilter) && <button className="ghost" type="button" onClick={() => { setSearch(""); setTopicFilter(""); }}>검색 조건 초기화</button>}

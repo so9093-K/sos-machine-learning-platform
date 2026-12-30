@@ -21,7 +21,7 @@ from typing_extensions import TypedDict
 
 from .analysis_topics import topic
 from .feature_metadata import FeatureMetadata, FeatureMetadataMap, feature_metadata
-from .ml_capabilities import ExplanationMethod, explanation_methods, playground_supported
+from .ml_capabilities import ExplanationMethod, explanation_methods, playground_input_kind, playground_supported
 from .ml_if_config import (
     DEFAULT_IF_CONFIG,
     IF_MAX_ESTIMATORS,
@@ -565,6 +565,7 @@ class MLScoringRequest(BaseModel):
     temporal_scope: MLScoringTemporalScope | None = None
     observation_id_column: str | None = Field(default=None, min_length=1, max_length=256)
     observation_time_column: str | None = Field(default=None, min_length=1, max_length=256)
+    observation_group_column: str | None = Field(default=None, min_length=1, max_length=256)
 
     @model_validator(mode="after")
     def validate_observation_column(self):
@@ -585,6 +586,11 @@ class MLScoringRequest(BaseModel):
             )
         ):
             raise ValueError("Observation time must be separate from label/ID and match temporal scope")
+        if self.observation_group_column is not None and self.observation_group_column in (
+            self.label_column, self.observation_id_column, self.observation_time_column,
+            self.temporal_scope.timestamp_column if self.temporal_scope is not None else None,
+        ):
+            raise ValueError("Observation group cannot also be the label, ID or time column")
         return self
 
 
@@ -607,6 +613,9 @@ class ScoreSummaryOut(TypedDict, total=False):
     training_data_reused: bool
     observation_time_column: str
     observation_time_description: str
+    observation_time_kind: Literal["instant", "source_clock", "calendar_date"]
+    observation_group_column: str
+    observation_group_label: str
     predicted_positive: int | None
     predicted_negative: int | None
     threshold: float | None
@@ -628,6 +637,57 @@ class ScoringResultOut(BaseModel):
     ranking_metrics: dict[str, object] | None
     label_column: str | None
     created_at: str
+
+
+class ScoringComparisonPageOut(BaseModel):
+    items: list[ScoringResultOut]
+    next_cursor: str | None
+
+
+class ScoringComparisonBoundaryOut(BaseModel):
+    score: float
+    split_tie: bool
+
+
+class ScoringComparisonInputOut(BaseModel):
+    features: dict[str, float | int | str | None]
+    observed_at: str | None
+    observation_group: str | None
+
+
+class ScoringComparisonRowOut(BaseModel):
+    observation_id: str
+    left_row_index: int
+    right_row_index: int
+    left_rank: int
+    right_rank: int
+    left_score: float
+    right_score: float
+    left_selected: bool
+    right_selected: bool
+    left_input: ScoringComparisonInputOut
+    right_input: ScoringComparisonInputOut
+    label: int | None
+
+
+class ScoringComparisonOut(BaseModel):
+    left_result_id: str
+    right_result_id: str
+    mode: Literal["model_class", "rank_count"]
+    top_count: int | None
+    left_boundary: ScoringComparisonBoundaryOut | None
+    right_boundary: ScoringComparisonBoundaryOut | None
+    left_threshold: float | None
+    right_threshold: float | None
+    matched_count: int
+    unmatched_left: int
+    unmatched_right: int
+    both: int
+    left_only: int
+    right_only: int
+    neither: int
+    items: list[ScoringComparisonRowOut]
+    next_cursor: str | None
 
 
 class MLTrainingInputPolicy(BaseModel):
@@ -783,6 +843,12 @@ class ModelRevisionBaseOut(BaseModel):
     def output_type(self) -> str:
         """학습 때 기록한 출력 계약. 응답의 공개 범위와 무관하게 같은 의미를 유지한다."""
         return revision_output_contract({"algorithm": self.algorithm, "runtime": self.runtime}).output_type
+
+    @computed_field
+    @property
+    def playground_input_kind(self) -> Literal["numeric", "url"] | None:
+        """실제 입력 계약을 소비 화면의 입력 표현으로 투영한다."""
+        return playground_input_kind({"features": self.features, "runtime": self.runtime})
 
     @computed_field
     @property
@@ -1007,7 +1073,7 @@ class DatasetFilter(BaseModel):
     """필드 존재 여부를 검증한 뒤 안전한 SQL 바인딩으로 평가하는 조건."""
 
     column: str = Field(min_length=1, max_length=256)
-    op: Literal["eq", "ne", "lt", "lte", "gt", "gte", "is_null", "is_not_null"]
+    op: Literal["eq", "ne", "lt", "lte", "gt", "gte", "contains", "is_null", "is_not_null"]
     value: str | int | float | bool | None = None
 
     @model_validator(mode="after")

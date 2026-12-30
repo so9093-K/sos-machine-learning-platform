@@ -15,13 +15,18 @@ import pyarrow.parquet as pq
 from .datasets import pinned_scan_dataset
 from .duckdb_spill import SpillBudget
 from .feature_metadata import dataset_column_metadata
-from .ml_score_statistics import score_statistics
+from .ml_inference import predict_observations
 from .ml_input import dataset_model_input_report, input_report_issues
 from .ml_numeric_matrix import feature_matrix
 from .ml_observation_identity import validate_observation_identity
-from .ml_outputs import ANOMALY_SCORE_V1, BINARY_CLASSIFICATION_V1, revision_output_contract, score_column
-from .ml_inference import predict_observations
+from .ml_outputs import (
+    ANOMALY_SCORE_V1,
+    BINARY_CLASSIFICATION_V1,
+    revision_output_contract,
+    score_column,
+)
 from .ml_runtime import load_model_revision
+from .ml_score_statistics import score_statistics
 from .ml_temporal_split import select_temporal_partition, utc_observation_time
 from .result_staging import result_parts_dir, result_stage, result_stage_bytes
 from .schemas import MLScoringTemporalScope
@@ -101,6 +106,12 @@ def run_dataset_scoring(store, dataset: dict, spec: dict, pending: Path) -> dict
     temporal = spec.get("temporal_scope")
     selected_time = spec.get("observation_time_column")
     timestamp_column = temporal["timestamp_column"] if temporal else selected_time
+    group_column = spec.get("observation_group_column")
+    if group_column is not None and (not isinstance(group_column, str) or not group_column
+            or group_column in (label, timestamp_column, identity_column)):
+        raise ValueError("Observation group must be separate from label, time and identity")
+    time_kind = None
+    column_metadata = dataset_column_metadata(dataset)
     if selected_time is not None and (
         not isinstance(selected_time, str)
         or not selected_time
@@ -115,6 +126,7 @@ def run_dataset_scoring(store, dataset: dict, spec: dict, pending: Path) -> dict
         *([label] if label else []),
         *([identity_column] if identity_column else []),
         *([timestamp_column] if timestamp_column and timestamp_column not in features else []),
+        *([group_column] if group_column and group_column not in features else []),
     ]
     scope_evidence = None
     pending.parent.mkdir(parents=True, exist_ok=True)
@@ -128,13 +140,22 @@ def run_dataset_scoring(store, dataset: dict, spec: dict, pending: Path) -> dict
                 )
             elif selected_time is not None:
                 # 시간 범위를 자르지 않고, 관측 시각만 검증·UTC 정규화해 보존한다.
-                source = source.with_columns(
-                    utc_observation_time(source, selected_time).alias(selected_time)
-                )
+                # 날짜에는 시간대를 추가하지 않는다. 시간 기반 학습 분할은 기존 엄격한 계약을 유지한다.
+                if source.collect_schema().get(selected_time) != pl.Date:
+                    source = source.with_columns(
+                        utc_observation_time(source, selected_time).alias(selected_time)
+                    )
                 invalid = source.select(pl.col(selected_time).is_null().sum()).collect().item()
                 if invalid:
                     raise ValueError("Observation time contains missing, unzoned or malformed timestamps")
             schema = source.collect_schema()
+            if timestamp_column:
+                time_kind = ("calendar_date" if schema.get(timestamp_column) == pl.Date else
+                    "source_clock" if column_metadata.get(timestamp_column, {}).get("temporal_semantics") == "source_clock" else "instant" if column_metadata.get(timestamp_column, {}).get("temporal_semantics") == "instant" else None)
+            if group_column:
+                dtype = schema.get(group_column)
+                if dtype is None or not (dtype in (pl.String, pl.Boolean) or dtype.is_integer()):
+                    raise ValueError("Observation group must be a string, boolean or integer column")
             issues = input_report_issues(dataset_model_input_report(
                 dataset, model, {name: str(dtype) for name, dtype in schema.items()},
             ))
@@ -193,7 +214,11 @@ def run_dataset_scoring(store, dataset: dict, spec: dict, pending: Path) -> dict
                         timestamp = frame[timestamp_column]
                         if isinstance(schema[timestamp_column], pl.Datetime):
                             timestamp = timestamp.dt.strftime("%+")
+                        elif schema[timestamp_column] == pl.Date:
+                            timestamp = timestamp.dt.strftime("%Y-%m-%d")
                         result = result.with_columns(timestamp.alias("observed_at"))
+                    if group_column is not None:
+                        result = result.with_columns(frame[group_column].cast(pl.String).alias("observation_group"))
                     if label is not None:
                         if frame[label].null_count():
                             raise ValueError("Labeled scoring requires complete binary labels")
@@ -235,9 +260,14 @@ def run_dataset_scoring(store, dataset: dict, spec: dict, pending: Path) -> dict
         score_summary["scope"] = "scoring_dataset"
         if timestamp_column:
             score_summary["observation_time_column"] = timestamp_column
-            time_description = dataset_column_metadata(dataset).get(timestamp_column, {}).get("description")
+            if time_kind is not None:
+                score_summary["observation_time_kind"] = time_kind
+            time_description = column_metadata.get(timestamp_column, {}).get("description")
             if time_description:
                 score_summary["observation_time_description"] = time_description
+        if group_column:
+            score_summary["observation_group_column"] = group_column
+            score_summary["observation_group_label"] = column_metadata.get(group_column, {}).get("label", group_column)
         score_summary["score_scale"] = contract.score_scale
         same_input_revision = (
             model.get("dataset_id") == dataset.get("id")

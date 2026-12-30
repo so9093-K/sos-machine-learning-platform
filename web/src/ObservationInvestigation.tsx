@@ -51,8 +51,9 @@ export function ObservationInvestigation({
       </div>}
     </div>
     <p className="observation-meta">
-      {candidate.observed_at&&<span title={candidate.observed_at}>{formatObservedAt(candidate.observed_at)}</span>}
+      {candidate.observed_at&&<span title={candidate.observed_at}>{formatObservedAt(candidate.observed_at, result.score_summary.observation_time_kind)}</span>}
       {candidate.observation_id&&<span title={candidate.observation_id}>관측 ID <strong>{candidate.observation_id.slice(0,8)}…</strong></span>}
+      {result.score_summary.observation_group_column&&<span>{result.score_summary.observation_group_label??result.score_summary.observation_group_column} <strong>{candidate.observation_group??"결측"}</strong></span>}
       <span>결과 행 #{candidate.row_index.toLocaleString("ko-KR")}</span>
     </p>
     <div className="observation-actions">

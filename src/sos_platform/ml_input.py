@@ -1,4 +1,4 @@
-"""현재 ML 어댑터들이 공유하는 수치형 입력 타입 계약.
+"""현재 ML 어댑터들이 공유하는 모델 입력 타입 계약.
 
 API 사전 검사도 사용하므로 ML 계산 라이브러리에 의존하지 않는다.
 """
@@ -90,8 +90,8 @@ def ordered_playground_input(model: dict, values: dict) -> list[float | str]:
         value = values[name]
         dtype = expected_dtypes[index]
         if dtype == "String":
-            from .ml_url import URL_STRUCTURE_PREPROCESSING, URL_TEXT_PREPROCESSING, model_url
-            if model["runtime"].get("preprocessing_mode") not in {URL_TEXT_PREPROCESSING, URL_STRUCTURE_PREPROCESSING}:
+            from .ml_url import URL_PREPROCESSING_MODES, model_url
+            if model["runtime"].get("preprocessing_mode") not in URL_PREPROCESSING_MODES:
                 raise ValueError("Unsupported string input preprocessing")
             ordered.append(model_url(value))
             continue

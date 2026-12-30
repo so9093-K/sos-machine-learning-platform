@@ -8,6 +8,7 @@ import { scoreHistogram, histogramBinStart } from "./score-distribution";
 import { featureLabel, formatFeatureValue, modelFeatureContext } from "./feature-presentation";
 import { formatObservedAt } from "./display-format";
 import { ObservationInvestigation, type RankedObservation } from "./ObservationInvestigation";
+import { ScoringComparison } from "./ScoringComparison";
 import { ScoringTimeline } from "./ScoringTimeline";
 import { useModelRevision } from "./ModelInputPreparation";
 import { rankScopeCount, ScoringRankScope, type RankScope } from "./ScoringRankScope";
@@ -41,7 +42,7 @@ function observationSelectionLabel(userSelected: boolean): string {
 }
 
 export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenResource, onTryObservation, onOpenDataset,
-  onSetPolicy, showHeading = true }: {
+  onSetPolicy, onTryComparisonObservation, showHeading = true }: {
   result: ScoringResult;
   /** 화면 제목이 이미 점수 결과일 때는 같은 제목을 반복하지 않는다. */
   showHeading?: boolean;
@@ -50,6 +51,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
   onOpenResource: (kind: MLResourceKind, id: string) => void;
   onOpenDataset?: (datasetId: string)=>void;
   onSetPolicy?: (alertFraction?: number)=>void;
+  onTryComparisonObservation?: (result:ScoringResult,rowIndex:number)=>void;
   onTryObservation?: (rowIndex: number) => void;
 }) {
   const [loaded, setLoaded] = useState<ScoringObservations | null>(null);
@@ -102,7 +104,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
   const previousItem = selectedIndex > 0 ? loadedItems[selectedIndex - 1] : null;
   const nextItem = selectedIndex >= 0 ? loadedItems[selectedIndex + 1] ?? null : null;
 
-  const hasTime=Boolean(result.score_summary.observation_time_column||timelineOpened||loaded?.items.some(item=>item.observed_at));
+  const hasTime=Boolean(result.score_summary.observation_group_column||result.score_summary.observation_time_column||timelineOpened||loaded?.items.some(item=>item.observed_at));
   useEffect(() => {
     pageRequest.current += 1; pendingMore.current=null; setLoadingMore(false);
     let active = true;
@@ -215,11 +217,12 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
       </> : <p className="hint">점수 분포 미집계 · 순위별 탐색 가능</p>}
     </section>
     {hasTime && <details key={result.id} className="scoring-timeline-disclosure" onToggle={event=>{if(event.currentTarget.open)setTimelineOpened(true);}}>
-      <summary>시간순 탐색</summary>
+      <summary>관측 문맥 탐색</summary>
       {timelineOpened && <ScoringTimeline key={result.id} result={result} presentation={presentation}
         selectedRow={selected?.row_index} selectedTime={selected?.observed_at}
         onSelectObservation={item=>{setChosen({item,source:"time"});setListCollapsed(false);showDetail();}}/>}
     </details>}
+    <ScoringComparison result={result} onOpenResult={id=>onOpenResource("scoring",id)} onOpenDataset={onOpenDataset} onTryObservation={canRun?onTryComparisonObservation:undefined}/>
     <div className={"scoring-observation-workspace" + (listCollapsed ? " list-collapsed" : "")}>
       {listCollapsed && selected && <div className="scoring-observation-compact-nav" role="group"
         aria-label="관측값 이동">
@@ -272,7 +275,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
               <span className="scoring-observation-rank">{firstRank + index + 1}</span>
               <span className="scoring-observation-identity">
                 <strong title={item.observed_at ?? undefined}>{item.observed_at
-                  ? formatObservedAt(item.observed_at) : "결과 행 #" + item.row_index.toLocaleString("ko-KR")}</strong>
+                  ? formatObservedAt(item.observed_at, result.score_summary.observation_time_kind) : "결과 행 #" + item.row_index.toLocaleString("ko-KR")}</strong>
                 {(item.observation_id || item.observed_at) && <small>
                   {item.observation_id ? "관측 ID " + item.observation_id.slice(0, 8) + "… · " : ""}
                   결과 행 #{item.row_index.toLocaleString("ko-KR")}</small>}

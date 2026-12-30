@@ -140,7 +140,8 @@ export function MLResourceDetail({ kind, id, onNavigateResult, onOpenResource, o
           canCancel={canCancel} onOpenResource={onOpenResource}
           onOpenDataset={datasetId=>onNavigateResult("preview",{datasetId})}
           onSetPolicy={alertFraction=>onNavigateResult("policies",{scoringId:r.id,alertFraction})}
-          onTryObservation={rowIndex=>onTryObservation(r.model_revision_id,r.dataset_id,r.id,rowIndex)} />
+          onTryObservation={rowIndex=>onTryObservation(r.model_revision_id,r.dataset_id,r.id,rowIndex)}
+          onTryComparisonObservation={(other,rowIndex)=>onTryObservation(other.model_revision_id,other.dataset_id,other.id,rowIndex)} />
         <div className="ml-resource-actions">
           <button type="button" className="secondary" onClick={() => onScoring(r.model_revision_id)}>
             이 모델로 다른 입력 분석 →</button>

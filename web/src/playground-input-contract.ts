@@ -1,6 +1,8 @@
 /** 모델 입력값과 계산 스냅샷의 변환. 화면·작업 실행에 의존하지 않는다. */
 import type { Job, ModelRevision, ScoringObservations, ScoringResult } from "./types";
 import { formatObservedAt } from "./display-format";
+import { datasetObservationRef, type SourceObservation } from "./observation-source";
+import type { Dataset } from "./types";
 
 export function exampleValues(model: ModelRevision): Record<string, string> | null {
   const medians = model.runtime?.feature_reference_medians;
@@ -39,32 +41,35 @@ export function scoringReferenceFor(result: ScoringResult): ScoringReference {
   return {id:result.id,model_revision_id:result.model_revision_id,dataset_id:result.dataset_id,row_count:result.row_count,score_summary:result.score_summary,feature_names:result.feature_names};
 }
 
+export type DatasetInputDraft = {token:string;dataset:Pick<Dataset,"id"|"version"|"name">;values:Record<string,unknown>};
 /** Dataset 관측값은 새로운 Job을 만들지 않고 편집 초깃값으로만 전달한다. */
 export type ObservationExperiment = {
   id: string;
   modelRevisionId: string;
-  rowIndex: number;
   fields: Record<string, string>;
+  /** 저장된 실제 클래스와 선택적 관측 레이블. 점수로 다시 추정하지 않는다. */
+  predictedClass?: 0|1;
+  observedLabel?: 0|1;
 } & (
-  | { observedAt?: string | null; scoreReference: ScoringReference; originalScore: number; sourceName?: string }
-  | { datasetId: string; datasetVersion: string; sourceName: string; originalScore: null }
-  | { jobId: string; sourceName: string; originalScore: number; job: Job }
+  | { rowIndex: number; observedAt?: string | null; scoreReference: ScoringReference; originalScore: number; sourceName?: string }
+  | { datasetId: string; datasetVersion: string; sourceName: string; originalScore: null; datasetReference?: SourceObservation }
+  | { jobId: string; rowIndex: number; sourceName: string; originalScore: number; job: Job }
 );
 
 const MISSING = "null";
 export function fieldValue(raw: string | undefined): number | null {
   return raw === MISSING || raw == null || !raw.trim() ? null : Number(raw);
 }
-export function playgroundFieldValid(raw: string, dtype: string): boolean {
-  if (dtype === "String") return raw.trim().length > 0 && /^https?:\/\//i.test(raw);
+export function playgroundFieldValid(raw: string, dtype: string, inputKind?: ModelRevision["playground_input_kind"]): boolean {
+  if (dtype === "String") return inputKind === "url" && raw.trim().length > 0 && /^https?:\/\//i.test(raw);
   return raw === MISSING ? playgroundNumberValid("0", dtype) : playgroundNumberValid(raw, dtype);
 }
 function fieldText(value: unknown): string {
   return value === null ? MISSING : typeof value === "number" && Number.isFinite(value) ? String(value) : "";
 }
 export function sourceLabel(source: ObservationExperiment) {
-  return "scoreReference" in source ? `${source.sourceName ?? "분석 결과"} · ${source.observedAt ? formatObservedAt(source.observedAt) + " · " : ""}행 #${source.rowIndex}`
-    : "datasetId" in source ? `${source.sourceName} · 미리보기 ${source.rowIndex + 1}행` : source.sourceName;
+  return "scoreReference" in source ? `${source.sourceName ?? "분석 결과"} · ${source.observedAt ? formatObservedAt(source.observedAt, source.scoreReference.score_summary.observation_time_kind) + " · " : ""}행 #${source.rowIndex}`
+    : "datasetId" in source ? `${source.sourceName} · ${source.datasetReference ? "원본 관측값" : "조회 입력값"}` : source.sourceName;
 }
 
 /** 관측값 전체가 선택 모델의 Playground 입력 계약에 맞을 때에만 전달한다. */
@@ -78,10 +83,20 @@ export function observationInputForPlayground(
     const value = values[name];
     const dtype = Array.isArray(dtypes) ? String(dtypes[index] ?? "") : "";
     const raw = dtype === "String" && typeof value === "string" ? value : fieldText(value);
-    if (!playgroundFieldValid(raw, dtype)) invalid.push(name);
+    if (!playgroundFieldValid(raw, dtype, model.playground_input_kind)) invalid.push(name);
     else fields[name] = raw;
   });
   return { fields: invalid.length ? null : fields, invalid };
+}
+
+/** 조회 결과의 위치가 아니라 실제 입력 또는 불변 UUID 참조를 이어 쓴다. */
+export function datasetObservationInput(model: ModelRevision, dataset: Pick<Dataset,"id"|"version"|"name">,
+  row: Record<string,unknown>, ref = datasetObservationRef(dataset,row)): ObservationExperiment | null {
+  const prepared = observationInputForPlayground(model,row);
+  if (!prepared.fields) return null;
+  return {id: ref ? "dataset:"+ref.datasetId+":"+ref.version+":"+ref.value : "dataset-input:"+dataset.id,
+    datasetId:dataset.id,datasetVersion:dataset.version,sourceName:dataset.name,modelRevisionId:model.id,
+    fields:prepared.fields,originalScore:null,...(ref?{datasetReference:ref}:{})};
 }
 
 /** URL·선택기·시간 탐색에서 같은 저장 관측을 같은 입력으로 사용한다. */
@@ -93,7 +108,9 @@ export function scoredObservationInput(model: ModelRevision, reference: ScoringR
   if (!prepared.fields) return null;
   return {id:"scoring:"+reference.id+":"+row.row_index, modelRevisionId:model.id,
     rowIndex:row.row_index, fields:prepared.fields, observedAt:row.observed_at,
-    originalScore:score, scoreReference:reference, sourceName};
+    originalScore:score, scoreReference:reference, sourceName,
+    ...(row.predicted_class===0||row.predicted_class===1?{predictedClass:row.predicted_class}:{}),
+    ...(row.label===0||row.label===1?{observedLabel:row.label}:{})};
 }
 
 /** 현재 편집값이 실제로 성공한 Job에서 제출한 값과 일치하는지 확인한다. */

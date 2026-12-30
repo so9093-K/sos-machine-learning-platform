@@ -22,6 +22,7 @@ class FeatureMetadata(BaseModel):
     description: Description | None = None
     display_group: Label | None = None
     value_kind: Literal["binary"] | None = None
+    temporal_semantics: Literal["source_clock", "instant"] | None = None
 
 
 FeatureMetadataMap = dict[str, FeatureMetadata]

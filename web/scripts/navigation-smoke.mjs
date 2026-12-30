@@ -26,6 +26,11 @@ try {
   assert.equal(routeAt("/playground", "?model=model-a&scoring=score-v1&row=-1").context.observationRow, undefined);
   assert.deepEqual(nextNavigationContext(routeFromPath(contextPath("playground", observation)), "scoring"),
     {modelId:"model-a",datasetId:"data one"});
+  // 정렬·필터 후 화면 행 번호가 아닌 원본 Dataset UUID를 새 입력으로 연결한다.
+  const rawObservation={datasetId:"data one",modelId:"model-a",datasetObservation:{datasetId:"data one",
+    version:"v1",column:"sos_observation_id",value:"5c031136-96f6-4c74-a45d-23cb0cba30d9"}};
+  assert.deepEqual(routeFromPath(contextPath("playground",rawObservation)).context,rawObservation);
+  assert.equal(routeFromPath(contextPath("scoring",rawObservation)).context.datasetObservation,undefined);
   const result = routeFromPath(resourcePath("scoring", "score/with space"));
   assert.equal(nextNavigationContext(result, "policies").scoringId, "score/with space");
   assert.equal(nextNavigationContext(result, "evaluations").scoringId, "score/with space");
@@ -129,7 +134,9 @@ try {
   assert.deepEqual(observationTimeOptions(timeCandidates).candidates.map(col=>col.name),["ts","recorded"]);
   assert.equal(observationTimeOptions(timeCandidates).suggested,"recorded");
   const {formatObservedAt} = await vite.ssrLoadModule("/src/display-format.ts");
-  assert.equal(formatObservedAt(savedRow.observed_at),"2026-01-01 00:00:00.123456 UTC");
+  assert.equal(formatObservedAt(savedRow.observed_at,"instant"),"2026-01-01 00:00:00.123456 UTC");
+  assert.equal(formatObservedAt(savedRow.observed_at,"source_clock"),"2026-01-01 00:00:00.123456");
+  assert.equal(formatObservedAt("2026-01-01","calendar_date"),"2026-01-01");
 
   // 모델 소속만으로 입력·출력 계약을 추측하지 않고, 미기록 임계값을 만들지 않는다.
   const {belongsToTopic} = await vite.ssrLoadModule("/src/ModelLabTaxonomy.ts");

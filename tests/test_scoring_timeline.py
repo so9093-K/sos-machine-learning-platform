@@ -4,9 +4,9 @@ from datetime import UTC, datetime
 
 import duckdb
 import pytest
-from sos_platform.errors import InvalidRequestError
 
 from sos_platform import scoring_timeline
+from sos_platform.errors import InvalidRequestError
 
 
 def test_timeline_returns_chronological_rows_and_interval_extrema(monkeypatch):
@@ -122,3 +122,66 @@ def test_timeline_api_reads_saved_parquet_only_for_owner(tmp_path, monkeypatch):
         assert payload["items"][0]["observation"]["observation_id"] == "obs-0"
         assert payload["items"][1]["feature_min"] == 4.0
         assert opened == [path]
+
+
+def test_date_and_group_context_filters_before_observation_selection(tmp_path, monkeypatch):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from sos_platform import discovery, scoring_observations
+    from sos_platform.security import CURRENT_ACTOR_DEP, Actor, resource_allowed
+
+    path = tmp_path / "date-scores.parquet"
+    pq.write_table(pa.Table.from_pylist([
+        {"row_index": i, "positive_score": float(score), "predicted_class": predicted,
+         "features": {"url": f"https://example.org/{i}"}, "observed_at": day, "observation_group": group}
+        for i, (score, predicted, day, group) in enumerate([
+            (.99, 1, "2026-01-02", "A"), (.80, 1, "2026-01-01", "A"),
+            (.60, 0, "2026-01-01", "B"), (.40, 0, "2026-01-01", "A"),
+            (.20, 0, "2026-01-01", "A"), (.10, 0, "2026-01-01", None),
+        ])
+    ]), path)
+
+    monkeypatch.setattr(discovery, "cached_dataset_file", lambda *_: nullcontext(path))
+    monkeypatch.setattr(discovery, "reserve_execution_memory", lambda *_: nullcontext())
+    monkeypatch.setattr(discovery, "discovery_slot", lambda *_: nullcontext())
+    result = {"id": "r", "score_direction": "higher_is_more_positive", "owner_actor": "alice",
+              "row_count": 6, "feature_names": ["url"], "location": "saved", "sha256": "0" * 64,
+              "score_summary": {"observation_time_column": "date", "observation_time_kind": "calendar_date",
+                                "observation_group_column": "account"}}
+    store = SimpleNamespace(home=tmp_path, get_scoring_result=lambda rid: result if rid == "r" else None)
+    from sos_platform.api_errors import register_error_handlers
+
+    app = FastAPI()
+    register_error_handlers(app)
+    app.include_router(scoring_observations.scoring_observations_router(
+        store, SimpleNamespace(check_ownership=lambda actor, owner, _kind, _id: resource_allowed(actor, owner)),
+    ))
+    app.dependency_overrides[CURRENT_ACTOR_DEP.dependency] = lambda: Actor("alice", "human", frozenset({"viewer"}))
+    filters = {"start_date": "2026-01-01", "end_date": "2026-01-01", "group_value": "A"}
+    base = "/api/ml/scoring/results/r"
+    with TestClient(app) as client:
+        timeline = client.get(base + "/timeline", params=filters).json()
+        assert timeline["count"] == 3
+        assert timeline["items"][0]["start"] == timeline["items"][0]["end"] == "2026-01-01"
+        assert timeline["items"][0]["predicted_positive"] == 1
+        assert timeline["items"][0]["predicted_negative"] == 2
+        first = client.get(base + "/observations", params={**filters, "limit": 1}).json()
+        assert first["items"][0]["row_index"] == 1
+        second = client.get(base + "/observations", params={**filters, "cursor": first["next_cursor"]}).json()
+        assert [row["row_index"] for row in second["items"]] == [3, 4]
+        # 클래스·문자열 조건을 기간과 그룹에 교차 적용한 뒤 제한한다.
+        scoped = client.get(base + "/observations", params={**filters, "predicted_class": 0,
+                            "search": "example.org/4", "limit": 1})
+        assert scoped.status_code == 200, scoped.text
+        assert [row["row_index"] for row in scoped.json()["items"]] == [4]
+        assert scoped.json()["next_cursor"] is None
+        groups = client.get(base + "/groups").json()["items"]
+        assert groups[0] == {"value": "A", "count": 4}
+        assert any(group == {"value": None, "count": 1} for group in groups)
+        assert client.get(base + "/timeline", params={"start": "2026-01-01T00:00:00Z"}).status_code == 422

@@ -2,7 +2,7 @@
 import base64
 import binascii
 import json
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -11,7 +11,8 @@ from pydantic import BaseModel
 from .api_access import ResourceAccess
 from .discovery import source_connection
 from .duckdb_spill import quoted
-from .ml_outputs import BINARY_CLASSIFICATION_OUTPUT
+from .ml_outputs import BINARY_CLASSIFICATION_OUTPUT, score_column
+from .scoring_context import context_predicates, observation_groups
 from .scoring_index import rank_of_row, ranked_rows
 from .scoring_timeline import scoring_timeline
 from .security import Actor, require
@@ -27,6 +28,7 @@ class ScoringObservationOut(BaseModel):
     features: dict[str, float | int | str | None]
     observed_at: str | None = None
     observation_id: str | None = None
+    observation_group: str | None = None
 
 
 class ScoringObservationsOut(BaseModel):
@@ -40,6 +42,8 @@ class ScoringTimeItem(BaseModel):
     count: int
     score_min: float
     score_max: float
+    predicted_positive: int | None = None
+    predicted_negative: int | None = None
     feature_min: float | int | None = None
     feature_max: float | int | None = None
     observation: ScoringObservationOut
@@ -55,6 +59,16 @@ class ScoringTimelineOut(BaseModel):
     count: int = 0
     feature: str | None
     items: list[ScoringTimeItem]
+
+
+class ObservationGroupOut(BaseModel):
+    value: str | None
+    count: int
+
+
+class ObservationGroupPageOut(BaseModel):
+    items: list[ObservationGroupOut]
+    has_more: bool
 
 
 _CURSOR_ERROR = "페이지 위치가 올바르지 않습니다. 목록을 새로 조회하세요."
@@ -111,7 +125,8 @@ def ranked_scoring_rows(
              "label": row.get("label"),
              "features": row.get("features") or {},
              "observed_at": row.get("observed_at"),
-             "observation_id": row.get("observation_id")}
+             "observation_id": row.get("observation_id"),
+             "observation_group": row.get("observation_group")}
             for row in rows
         ],
         "next_cursor": _encode_cursor(start + len(rows)) if has_more and rows else None,
@@ -119,17 +134,19 @@ def ranked_scoring_rows(
     }
 
 
-def search_classification_rows(store: Store, scoring: dict, search: str, limit: int, cursor: str | None) -> dict:
-    """저장된 문자열 관측을 전체 결과에서 검색하고 모델 점수 순서로 반환한다."""
-    if scoring["score_direction"] != BINARY_CLASSIFICATION_OUTPUT.score_direction or len(scoring["feature_names"]) != 1:
-        raise HTTPException(status_code=422, detail="문자열 분류 결과에서 검색할 수 있습니다.")
+def scoped_scoring_rows(
+    store: Store, scoring: dict, limit: int, cursor: str | None, *,
+    clauses: list[str], args: list,
+) -> dict:
+    """저장된 결과 전체에서 조건을 적용한 뒤 해당 범위를 점수 순서로 조회한다."""
     start = _cursor(cursor)
+    field = score_column(scoring["score_direction"])
     file = {"kind": "file", "location": scoring["location"], "version": scoring["sha256"]}
     with source_connection(store, file) as db:
         result = db.execute(
-            f"SELECT * FROM source WHERE contains(lower(struct_extract(features, ?)), lower(?)) "
-            f"ORDER BY {quoted('positive_score')} DESC, row_index ASC LIMIT ? OFFSET ?",
-            [scoring["feature_names"][0], search, limit + 1, start],
+            "SELECT * FROM source WHERE " + " AND ".join(clauses) +
+            f" ORDER BY {quoted(field)} DESC, row_index ASC LIMIT ? OFFSET ?",
+            [*args, limit + 1, start],
         )
         names = [item[0] for item in result.description]
         rows = [dict(zip(names, row, strict=True)) for row in result.fetchall()]
@@ -149,7 +166,7 @@ def scoring_observations_router(store: Store, access: ResourceAccess) -> APIRout
         summary="점수화 결과 관측치 탐색",
         description=(
             "보존된 점수와 관측 근거를 점수 내림차순(동점은 결과 행 번호 오름차순)으로 조회합니다. 결과마다 "
-            "한 번 만든 관측값 색인으로 조회하며 문자열 검색은 전체 저장 결과에서 수행합니다. 결과 행 번호는 "
+            "한 번 만든 관측값 색인을 조회하며 클래스·문자열·시간·그룹 조건은 전체 저장 결과에서 수행합니다. 결과 행 번호는 "
             "원본 이벤트의 고유 식별자가 아닙니다."
         ),
         response_model=ScoringObservationsOut,
@@ -160,17 +177,43 @@ def scoring_observations_router(store: Store, access: ResourceAccess) -> APIRout
         cursor: str | None = Query(default=None, max_length=160),
         row_index: int | None = Query(default=None, ge=0),
         search: str | None = Query(default=None, min_length=1, max_length=256),
+        predicted_class: int | None = Query(default=None, ge=0, le=1),
+        observed_label: int | None = Query(default=None, ge=0, le=1),
         start_rank: int | None = Query(default=None, ge=0, description="점수 내림차순 시작 순위(0부터). cursor 및 row_index와 함께 사용할 수 없음."),
+        start: datetime | None = None,
+        end: datetime | None = None,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        group_value: str | None = Query(default=None, max_length=1024),
+        group_missing: bool = False,
         actor: Actor = READ_JOB,
     ):
         scoring = store.get_scoring_result(result_id)
         if scoring is None:
             raise HTTPException(status_code=404, detail="점수 결과를 찾을 수 없습니다.")
         access.check_ownership(actor, scoring["owner_actor"], "scoring_result", result_id)
-        if search is not None:
+        clauses, args = context_predicates(scoring, start=start, end=end, start_date=start_date,
+            end_date=end_date, group_value=group_value, group_missing=group_missing)
+        if search is not None or predicted_class is not None or observed_label is not None:
+            if scoring["score_direction"] != BINARY_CLASSIFICATION_OUTPUT.score_direction:
+                raise HTTPException(status_code=422, detail="분류 결과에서 클래스 조건을 조회할 수 있습니다.")
+            if observed_label is not None and not scoring.get("label_column"):
+                raise HTTPException(status_code=422, detail="관측 레이블이 있는 분석에서 레이블 조건을 조회할 수 있습니다.")
+            if search is not None:
+                if len(scoring["feature_names"]) != 1:
+                    raise HTTPException(status_code=422, detail="문자열 분류 결과에서 검색할 수 있습니다.")
+                clauses.append("contains(lower(struct_extract(features, ?)), lower(?))")
+                args.extend([scoring["feature_names"][0], search])
+            if predicted_class is not None:
+                clauses.append("predicted_class = ?")
+                args.append(predicted_class)
+            if observed_label is not None:
+                clauses.append("label = ?")
+                args.append(observed_label)
+        if clauses:
             if row_index is not None or start_rank is not None:
-                raise HTTPException(status_code=422, detail="검색과 행·순위 조회는 별도입니다.")
-            return search_classification_rows(store, scoring, search, limit, cursor)
+                raise HTTPException(status_code=422, detail="조건 탐색과 행·순위 조회는 별도입니다.")
+            return scoped_scoring_rows(store, scoring, limit, cursor, clauses=clauses, args=args)
         return ranked_scoring_rows(store, scoring, limit, cursor, row_index=row_index, start_rank=start_rank)
 
     @router.get(
@@ -184,6 +227,10 @@ def scoring_observations_router(store: Store, access: ResourceAccess) -> APIRout
         result_id: str,
         start: datetime | None = None,
         end: datetime | None = None,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        group_value: str | None = Query(default=None, max_length=1024),
+        group_missing: bool = False,
         feature: str | None = Query(default=None, min_length=1, max_length=256),
         limit: int = Query(default=240, ge=2, le=500),
         actor: Actor = READ_JOB,
@@ -192,6 +239,17 @@ def scoring_observations_router(store: Store, access: ResourceAccess) -> APIRout
         if scoring is None:
             raise HTTPException(status_code=404, detail="점수 결과를 찾을 수 없습니다.")
         access.check_ownership(actor, scoring["owner_actor"], "scoring_result", result_id)
-        return scoring_timeline(store, scoring, start=start, end=end, feature=feature, limit=limit)
+        return scoring_timeline(store, scoring, start=start, end=end, feature=feature, limit=limit,
+            start_date=start_date, end_date=end_date, group_value=group_value, group_missing=group_missing)
+
+    @router.get("/api/ml/scoring/results/{result_id}/groups", tags=["Scoring"],
+                summary="저장 관측 그룹 조회", response_model=ObservationGroupPageOut)
+    def list_groups(result_id: str, search: str | None = Query(default=None, min_length=1, max_length=256),
+                    limit: int = Query(default=25, ge=1, le=100), actor: Actor = READ_JOB):
+        scoring = store.get_scoring_result(result_id)
+        if scoring is None:
+            raise HTTPException(status_code=404, detail="점수 결과를 찾을 수 없습니다.")
+        access.check_ownership(actor, scoring["owner_actor"], "scoring_result", result_id)
+        return observation_groups(store, scoring, search, limit)
 
     return router

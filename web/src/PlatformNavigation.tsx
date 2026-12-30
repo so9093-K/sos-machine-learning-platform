@@ -2,15 +2,20 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { House, Database, SlidersHorizontal, Boxes, ChartNoAxesCombined, History, Server, HardDrive, ShieldCheck } from "lucide-react";
 import type { ModelLabTree } from "./ModelLabTaxonomy";
 import type { TaxonomyLinks } from "./ModelLabGuide";
+import { isObservationId, type SourceObservation } from "./observation-source";
 
 export type WorkspaceTab =
   | "overview" | "understanding" | "preview" | "profile" | "preparation"
   | "learning" | "task" | "topic" | "ml" | "playground" | "scoring" | "policies" | "evaluations"
   | "jobs" | "ml-jobs" | "serving" | "storage" | "audit";
+
 export type MLResourceKind = "model" | "scoring" | "policy" | "evaluation" | "explanation";
 export type ResourceRoute = { kind: MLResourceKind; id: string } | null;
 export type MLNavigationContext = {
   datasetId?: string; modelId?: string; scoringId?: string; observationRow?: number;
+  datasetObservation?: SourceObservation;
+  /** 입력값은 URL에 기록하지 않고 현재 작업 공간에서만 유지한다. */
+  datasetDraftToken?: string;
   /** 점수 순위 탐색에서 가져온 판정 목표와 평가할 기준 판본. */
   alertFraction?: number; policyId?: string;
   dataJobId?: string;
@@ -47,13 +52,21 @@ function contextAt(tab: WorkspaceTab, search: string): MLNavigationContext {
   if (tab === "topic" || tab === "playground") {
     const row = params.get("row");
     const scoringId = params.get("scoring");
+    const datasetId = params.get("dataset");
+    const version = params.get("dataVersion");
+    const column = params.get("observationColumn");
+    const value = params.get("observation");
+    const datasetObservation = datasetId && version && column && value && isObservationId(value)
+      ? {datasetId,version,column,value} : undefined;
     const observationRow = row !== null && /^\d+$/.test(row) ? Number(row) : NaN;
     return { ...inputDatasetContext(params),
       ...(params.get("model") ? { modelId: params.get("model")! } : {}),
       ...(tab === "playground" && params.get("topic") ? { topicId: params.get("topic")! } : {}),
       ...(tab === "playground" && scoringId && Number.isSafeInteger(observationRow)
         ? { scoringId, observationRow }
-        : tab === "playground" && params.get("experiment") ? { playgroundJobId: params.get("experiment")! } : {}) };
+        : tab === "playground" && params.get("experiment") ? { playgroundJobId: params.get("experiment")! }
+        : datasetObservation ? {datasetObservation}
+        : tab === "playground" && params.get("datasetDraft") ? {datasetDraftToken:params.get("datasetDraft")!} : {}) };
   }
   if (DATA_TABS.includes(tab)) {
     return { datasetId: params.get("dataset") ?? "",
@@ -97,6 +110,12 @@ export function contextPath(tab: WorkspaceTab, context: MLNavigationContext): st
       Number.isSafeInteger(context.observationRow) && context.observationRow >= 0) {
     params.set("scoring", context.scoringId); params.set("row", String(context.observationRow));
   } else if (tab === "playground" && context.playgroundJobId) params.set("experiment", context.playgroundJobId);
+  else if ((tab === "playground" || tab === "topic") && context.datasetObservation &&
+      context.datasetId===context.datasetObservation.datasetId && isObservationId(context.datasetObservation.value)) {
+    params.set("dataVersion",context.datasetObservation.version);
+    params.set("observationColumn",context.datasetObservation.column);
+    params.set("observation",context.datasetObservation.value);
+  } else if (tab === "playground" && context.datasetDraftToken) params.set("datasetDraft",context.datasetDraftToken);
   if (context.datasetId && DATASET_CONTEXT_TABS.includes(tab)) params.set("dataset", context.datasetId);
   const base = TAXONOMY_TABS.includes(tab) && context.taxonomyId
     ? `${paths[tab]}/${encodeURIComponent(context.taxonomyId)}`

@@ -1,0 +1,18 @@
+.scoring-comparison>summary{cursor:pointer;padding:12px 0;font-weight:600}
+.scoring-comparison-body{display:grid;gap:12px;min-width:0;padding:14px;border:1px solid var(--sos-border);border-radius:12px}
+.scoring-comparison-body h4,.scoring-comparison-body p{margin:0}
+.scoring-comparison-body label{display:grid;gap:6px;min-width:0}
+.scoring-comparison-body select{width:100%;max-width:100%}
+.scoring-compare-counts,.scoring-compare-filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.scoring-compare-counts{font-size:13px;color:var(--sos-muted)}
+.scoring-compare-counts strong{color:var(--sos-text)}
+.scoring-compare-filters [aria-pressed=true]{border-color:var(--sos-accent)}
+.scoring-compare-rows{max-height:30rem;overflow:auto}
+.scoring-compare-rows td .ghost{display:block}
+.scoring-compare-input{max-width:30rem;min-width:10rem;overflow-wrap:anywhere}
+.scoring-compare-input>summary{font-weight:600;cursor:pointer}
+.scoring-compare-input small{color:var(--sos-muted)}
+.scoring-compare-input h5{margin:12px 0 6px}
+.scoring-compare-input dl{display:grid;gap:5px;margin:6px 0}
+.scoring-compare-input dl>div{display:grid;grid-template-columns:1fr 1fr;gap:6px;align-items:start}
+.scoring-compare-input dd{margin:0;text-align:right;overflow-wrap:anywhere}

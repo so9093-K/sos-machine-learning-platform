@@ -10,14 +10,15 @@ import { formatError, request } from "./api";
 import { formatRecordedAt, modelDisplayName, modelTitle, modelUsageSummary, modelVersionLabel } from "./display-format";
 import { ClassificationPlayground } from "./ClassificationPlayground";
 import { ModelLabPlayground } from "./ModelLabPlayground";
-import { exampleValues, scoredObservationInput, scoringReferenceFor, type ObservationExperiment, type LatestPlaygroundRun } from "./playground-input-contract";
+import { exampleValues, scoredObservationInput, scoringReferenceFor, datasetObservationInput, type DatasetInputDraft, type ObservationExperiment, type LatestPlaygroundRun } from "./playground-input-contract";
 import { ModelApiUsage, servesModel } from "./ModelApiUsage";
 import { canApplyModel, modelAvailableForNewWork, useModelOffering } from "./ModelOffering";
 import { belongsToTopic } from "./ModelLabTaxonomy";
 import { analysisTopicSummary, topicGuides, topicTree, TaxonomyTrail, type useTopicCatalog,
   type TaxonomyLinks } from "./ModelLabGuide";
 import type { MLResourceKind } from "./PlatformNavigation";
-import type { Dataset, ModelRevision, ScoringObservations, ScoringResult, ServingEndpoint } from "./types";
+import type { Dataset, DatasetColumns, ModelRevision, ScoringObservations, ScoringResult, ServingEndpoint } from "./types";
+import { readSourceObservation, type SourceObservation } from "./observation-source";
 
 type Choice = { model: ModelRevision; offered: boolean };
 type Selection =
@@ -43,7 +44,8 @@ function servingFor(items: ServingEndpoint[], modelId: string): ServingEndpoint 
  */
 export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAdministrator,
   canRun, canCancel, canInfer, onOpenResource, links, catalog, onAnalyze, onOpenCatalog, onOpenData,
-  observationSource, onClearObservation, experimentJobId, onClearExperiment, onBackToResult, datasets, selectedDatasetId, hasMoreDatasets,
+  observationSource, onClearObservation, experimentJobId, onClearExperiment, datasetObservation, datasetDraftToken, datasetDraft,
+  onSelectDatasetObservation, onClearDatasetObservation, onBackToResult, datasets, selectedDatasetId, hasMoreDatasets,
   onLoadMoreDatasets, onPrepareData }: {
   topicId?: string;
   preferredModelId?: string;
@@ -58,6 +60,11 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
   onOpenData: () => void;
   observationSource?: { resultId: string; rowIndex: number };
   onClearObservation: () => void;
+  datasetObservation?: SourceObservation;
+  datasetDraftToken?: string;
+  datasetDraft?: DatasetInputDraft;
+  onSelectDatasetObservation: (source:SourceObservation)=>void;
+  onClearDatasetObservation: ()=>void;
   experimentJobId?: string;
   onClearExperiment?: () => void;
   onBackToResult: (id: string) => void;
@@ -72,12 +79,12 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
   const topicGuide = topicId ? topicGuides[topicId] : undefined;
   const title = topic?.name ?? "Playground";
   const topicReady = !topicId || Boolean(topic);
-  const catalogModels = useOfferedModels();
+  const catalogModels = useOfferedModels({topicId});
   const { items: offered, error: offeredError, nextCursor, loading: loadingModels } = catalogModels;
   const [lastRun, setLastRun] = useState<LatestPlaygroundRun | null>(null);
   const models = topicReady && offered
     ? offered.filter(item => !topic || belongsToTopic(item.model, topic)) : [];
-  const selectionId = preferredModelId || (topicReady && models.length === 1 ? models[0].model.id : "");
+  const selectionId = preferredModelId || (topicReady && !loadingModels && !nextCursor && models.length === 1 ? models[0].model.id : "");
   const listed = selectionId ? models.find(item => item.model.id === selectionId) ?? null : null;
   const revision = useModelRevision(selectionId || undefined);
   const chosenOffering = useModelOffering(selectionId || null);
@@ -92,7 +99,9 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
     return { state: "ready", choice: { model, offered: state.offered } };
   })();
   const chosen = selection.state === "ready" ? selection.choice : null;
-  const Workbench = chosen?.model.output_type === "binary_classification_v1" ? ClassificationPlayground : ModelLabPlayground;
+  const Workbench = chosen?.model.playground_input_kind === "url" && chosen.model.output_type === "binary_classification_v1"
+    ? ClassificationPlayground : chosen?.model.playground_input_kind === "numeric" && chosen.model.output_type === "anomaly_score_v1"
+      ? ModelLabPlayground : null;
   const matchedTopic = topic ?? (chosen && catalog.items?.find(item => belongsToTopic(chosen.model, item)));
   const guide = topicGuide ?? (matchedTopic ? topicGuides[matchedTopic.id] : undefined);
   const topicError = topicId ? catalog.error : "";
@@ -113,11 +122,17 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
     setInputChoice(null); setPickerOpen(false); setExperimentBusy(false);
   }, [chosenId]);
   // 같은 모델로 다른 저장 결과를 직접 열었을 때 이전 편집 내용을 가져오지 않는다.
-  useEffect(() => { if (observationSource || experimentJobId) { setPickerOpen(false); setInputChoice(null); } },
-    [observationSource?.resultId, observationSource?.rowIndex, experimentJobId]);
+  const datasetSourceKey=datasetObservation ? JSON.stringify(datasetObservation) : datasetDraftToken ?? "";
+  useEffect(() => { if (observationSource || experimentJobId || datasetSourceKey) { setPickerOpen(false); setInputChoice(null); } },
+    [observationSource?.resultId, observationSource?.rowIndex, experimentJobId,datasetSourceKey]);
   function chooseInput(input: ObservationExperiment | null, mode: "empty" | "reference" = "empty") {
     setInputChoice(previous => ({ modelId: chosenId, input, mode, revision: (previous?.revision ?? 0) + 1 }));
     setPickerOpen(false); setLastRun(null);
+    if (input && "datasetId" in input && input.datasetReference) {
+      onSelectDatasetObservation(input.datasetReference);
+      return;
+    }
+    if (datasetSourceKey) onClearDatasetObservation();
     if (observationSource) onClearObservation();
     if (experimentJobId) onClearExperiment?.();
   }
@@ -134,7 +149,8 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
   const sourceId = observationSource?.resultId;
   const sourceRow = observationSource?.rowIndex;
   const sourceKey = chosen && sourceId && sourceRow !== undefined
-    ? `${chosenId}:${sourceId}:${sourceRow}` : chosen && experimentJobId ? `${chosenId}:job:${experimentJobId}` : null;
+    ? `${chosenId}:${sourceId}:${sourceRow}` : chosen && experimentJobId ? `${chosenId}:job:${experimentJobId}`
+    : chosen && datasetSourceKey ? chosenId+":dataset:"+datasetSourceKey : null;
   const [observation, setObservation] = useState<{ key: string; value: ObservationExperiment | null; error: string } | null>(null);
   const [observationRetry, setObservationRetry] = useState(0);
   useEffect(() => { setLastRun(null); }, [chosenId, sourceKey]);
@@ -144,6 +160,25 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
     let active = true;
     setObservation(null);
     if (!sourceId || sourceRow === undefined) {
+      if (datasetSourceKey) {
+        const read = async () => {
+          // 현재 화면의 선택 입력도 원본 Dataset과 모델 판본의 권한·입력 조건을 확인한 뒤 실험에 연결한다.
+          const source = datasetObservation ? await readSourceObservation(datasetObservation)
+            : datasetDraft && datasetDraft.token===datasetDraftToken ? {dataset:datasetDraft.dataset,row:datasetDraft.values} : null;
+          if (!source) throw new Error("이 작업 공간에서 저장된 조회 입력이 없습니다. 다른 관측값을 선택하세요.");
+          const path="/api/datasets/"+encodeURIComponent(source.dataset.id)+"/columns?model_revision_id="+encodeURIComponent(model.id);
+          const columns=await request<DatasetColumns>(path);
+          if (columns.dataset_id!==source.dataset.id || columns.version!==source.dataset.version ||
+              columns.model_input?.model_revision_id!==model.id || !columns.model_input.ready)
+            throw new Error("선택한 데이터의 입력 구조와 모델 입력 조건이 다릅니다.");
+          const value=datasetObservationInput(model,source.dataset,source.row,datasetObservation??null);
+          if (!value) throw new Error("선택한 조회 행에 필요한 모델 입력값이 없습니다. 원본 관측값 또는 전체 컬럼을 선택하세요.");
+          return value;
+        };
+        void read().then(value=>{if(active)setObservation({key:sourceKey,value,error:""});})
+          .catch(cause=>{if(active)setObservation({key:sourceKey,value:null,error:formatError(cause)});});
+        return ()=>{active=false;};
+      }
       if (experimentJobId) void loadPlaygroundExperiment(model, experimentJobId)
         .then(value => { if (active) setObservation({key: sourceKey, value, error: ""}); })
         .catch(cause => { if (active) setObservation({key: sourceKey, value: null, error: formatError(cause)}); });
@@ -202,6 +237,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
           제공 모델 중에서 다시 선택</button>}
       </div>}
       {selection.state === "none" && offered !== null && topicReady && <section className="model-selection-section">
+        {datasetSourceKey && <p className="muted">선택한 데이터 관측값에 적용할 모델을 고릅니다.</p>}
         <div><h2>모델 선택</h2><p className="muted">{topic ? analysisTopicSummary(topic) : "모델을 선택하면 Playground에서 입력값과 모델 응답을 탐색할 수 있습니다."}</p></div>
         {models.length > 0 ? <div className="model-selection-list">{models.map(item =>
           <button className="surface-button model-selection-row" key={item.model.id} type="button" onClick={() => onSelectModel(item.model.id)}>
@@ -245,14 +281,18 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
         {!canRun && <div className="playground-notice" role="status">
           <p>조회 전용 · 모델 상세 정보와 연동 방법을 확인할 수 있습니다.</p>
         </div>}
-        {canRun && !chosen.model.playground_supported && <p role="status">Playground 미지원 출력 유형</p>}
+        {canRun && !chosen.model.playground_supported && <p role="status">이 모델은 데이터 분석에서 이용할 수 있습니다.</p>}
         {canRun && chosen.model.playground_supported && sourceKey && !sourceState && <p role="status">선택한 입력을 불러오는 중입니다.</p>}
         {canRun && chosen.model.playground_supported && sourceState?.error && <div role="alert" className="playground-notice">
           <p>{sourceState.error}</p>
           <button type="button" className="secondary" onClick={() => setObservationRetry(n => n + 1)}>입력 다시 조회</button>{" "}
-          <button type="button" className="secondary" onClick={() => { onClearObservation(); onClearExperiment?.(); setPickerOpen(true); }}>다른 입력 선택</button>
+          <button type="button" className="secondary" onClick={() => {
+            if(datasetSourceKey) onClearDatasetObservation(); else if(observationSource) onClearObservation(); else onClearExperiment?.();
+            setPickerOpen(true);
+          }}>다른 입력 선택</button>
+          {datasetSourceKey && selectedDatasetId && onPrepareData && <button type="button" className="ghost" onClick={()=>onPrepareData(selectedDatasetId,chosen.model.id)}>데이터 준비 →</button>}
         </div>}
-        {canRun && chosen.model.playground_supported && (!sourceKey || sourceState?.value) && <Workbench
+        {canRun && chosen.model.playground_supported && Workbench && (!sourceKey || sourceState?.value) && <Workbench
           key={chosen.model.id} model={chosen.model}
           canRun={canRun} canCancel={canCancel} canInfer={canInfer} endpoint={endpoint}
           onRecheckEndpoint={() => setServingCheck(value => value + 1)}
@@ -294,6 +334,10 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
         <div id="model-api-usage">
         <ModelApiUsage key={"api:" + chosen.model.id} model={chosen.model} endpoint={endpoint} endpointError={current?.error ?? ""}
           onRecheckEndpoint={() => setServingCheck(value => value + 1)}
+          datasetId={(() => {
+            const input=sourceState?.value ?? ownChoice?.input;
+            return input ? "datasetId" in input ? input.datasetId : "scoreReference" in input ? input.scoreReference.dataset_id : undefined : undefined;
+          })()}
           lastRun={lastRun?.modelRevisionId === chosen.model.id ? lastRun : undefined} />
         </div>
       </>}

@@ -450,7 +450,7 @@ export interface paths {
         };
         /**
          * 작업 목록 조회
-         * @description 모든 종류의 Job을 최신순으로 조회합니다. `kind`를 반복 지정하면 그 종류만, `model_revision_id`를 지정하면 제출 명세에 그 모델 판본 ID를 직접 지정한 Job(Scoring·단일 입력 점수 계산)만 조회합니다. 다른 결과를 거쳐 모델을 간접 참조하는 Job은 포함하지 않습니다. `scoring_result_id`는 제출 명세가 직접 참조하는 점수 결과의 Job만 조회합니다. `row_index`·`playground_job_id`·`explanation_method`는 설명 Job의 대상 및 방법을 조회하며, `status`를 반복 지정하면 해당 상태의 Job만 반환합니다.
+         * @description 모든 종류의 Job을 최신순으로 조회합니다. `kind`를 반복 지정하면 그 종류만, `model_revision_id`를 지정하면 제출 명세에 그 모델 판본 ID를 직접 지정한 Job(Scoring·단일 입력 점수 계산)만 조회합니다. 다른 결과를 거쳐 모델을 간접 참조하는 Job은 포함하지 않습니다. `scoring_result_id`는 제출 명세가 직접 참조하는 점수 결과의 Job만 조회합니다. `row_index`·`playground_job_id`·`explanation_method`는 설명 Job의 대상 및 방법을 조회하며, `dataset_id`는 Job에 직접 기록한 Dataset만 조회하며, `status`는 해당 상태, `created_from`·`created_until`은 생성 시각 범위(시작 포함, 종료 제외)를 지정합니다.
          */
         get: operations["list_jobs_api_jobs_get"];
         put?: never;
@@ -953,6 +953,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ml/scoring/results/{result_id}/compare-observations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 동일 원본 관측의 모델별 결과 비교 */
+        get: operations["scoring_observation_comparison_api_ml_scoring_results__result_id__compare_observations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ml/scoring/results/{result_id}/comparisons": {
         parameters: {
             query?: never;
@@ -960,8 +977,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 동일 데이터의 분류 결과 비교 */
-        get: operations["classification_comparisons_api_ml_scoring_results__result_id__comparisons_get"];
+        /** 동일 데이터의 모델 결과 비교 대상 */
+        get: operations["scoring_comparisons_api_ml_scoring_results__result_id__comparisons_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ml/scoring/results/{result_id}/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 저장 관측 그룹 조회 */
+        get: operations["list_groups_api_ml_scoring_results__result_id__groups_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -979,7 +1013,7 @@ export interface paths {
         };
         /**
          * 점수화 결과 관측치 탐색
-         * @description 보존된 점수와 관측 근거를 점수 내림차순(동점은 결과 행 번호 오름차순)으로 조회합니다. 결과마다 한 번 만든 관측값 색인으로 조회하며 문자열 검색은 전체 저장 결과에서 수행합니다. 결과 행 번호는 원본 이벤트의 고유 식별자가 아닙니다.
+         * @description 보존된 점수와 관측 근거를 점수 내림차순(동점은 결과 행 번호 오름차순)으로 조회합니다. 결과마다 한 번 만든 관측값 색인을 조회하며 클래스·문자열·시간·그룹 조건은 전체 저장 결과에서 수행합니다. 결과 행 번호는 원본 이벤트의 고유 식별자가 아닙니다.
          */
         get: operations["list_scoring_observations_api_ml_scoring_results__result_id__observations_get"];
         put?: never;
@@ -1679,7 +1713,7 @@ export interface components {
              * Op
              * @enum {string}
              */
-            op: "eq" | "ne" | "lt" | "lte" | "gt" | "gte" | "is_null" | "is_not_null";
+            op: "eq" | "ne" | "lt" | "lte" | "gt" | "gte" | "contains" | "is_null" | "is_not_null";
             /** Value */
             value?: string | number | boolean | null;
         };
@@ -1996,6 +2030,8 @@ export interface components {
             display_group?: string | null;
             /** Label */
             label?: string | null;
+            /** Temporal Semantics */
+            temporal_semantics?: ("source_clock" | "instant") | null;
             /** Unit */
             unit?: string | null;
             /** Value Kind */
@@ -2457,6 +2493,8 @@ export interface components {
             label_column?: string | null;
             /** Model Revision Id */
             model_revision_id: string;
+            /** Observation Group Column */
+            observation_group_column?: string | null;
             /** Observation Id Column */
             observation_id_column?: string | null;
             /** Observation Time Column */
@@ -2894,6 +2932,11 @@ export interface components {
                 [key: string]: unknown;
             };
             /**
+             * Playground Input Kind
+             * @description 실제 입력 계약을 소비 화면의 입력 표현으로 투영한다.
+             */
+            readonly playground_input_kind: ("numeric" | "url") | null;
+            /**
              * Playground Supported
              * @description 이 판본의 실제 단일 입력 계산 지원 여부.
              */
@@ -2971,6 +3014,20 @@ export interface components {
         ModelTopicUpdate: {
             /** Topic Id */
             topic_id: string | null;
+        };
+        /** ObservationGroupOut */
+        ObservationGroupOut: {
+            /** Count */
+            count: number;
+            /** Value */
+            value: string | null;
+        };
+        /** ObservationGroupPageOut */
+        ObservationGroupPageOut: {
+            /** Has More */
+            has_more: boolean;
+            /** Items */
+            items: components["schemas"]["ObservationGroupOut"][];
         };
         /**
          * PolicyCalibrationSourceOut
@@ -3167,6 +3224,11 @@ export interface components {
              * @description 학습 때 기록한 출력 계약. 응답의 공개 범위와 무관하게 같은 의미를 유지한다.
              */
             readonly output_type: string;
+            /**
+             * Playground Input Kind
+             * @description 실제 입력 계약을 소비 화면의 입력 표현으로 투영한다.
+             */
+            readonly playground_input_kind: ("numeric" | "url") | null;
             /**
              * Playground Supported
              * @description 이 판본의 실제 단일 입력 계산 지원 여부.
@@ -3393,10 +3455,19 @@ export interface components {
         /** ScoreSummaryOut */
         ScoreSummaryOut: {
             histogram?: components["schemas"]["ScoreHistogramOut"];
+            /** Observation Group Column */
+            observation_group_column?: string;
+            /** Observation Group Label */
+            observation_group_label?: string;
             /** Observation Time Column */
             observation_time_column?: string;
             /** Observation Time Description */
             observation_time_description?: string;
+            /**
+             * Observation Time Kind
+             * @enum {string}
+             */
+            observation_time_kind?: "instant" | "source_clock" | "calendar_date";
             /** Predicted Negative */
             predicted_negative?: number | null;
             /** Predicted Positive */
@@ -3418,6 +3489,94 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** ScoringComparisonBoundaryOut */
+        ScoringComparisonBoundaryOut: {
+            /** Score */
+            score: number;
+            /** Split Tie */
+            split_tie: boolean;
+        };
+        /** ScoringComparisonInputOut */
+        ScoringComparisonInputOut: {
+            /** Features */
+            features: {
+                [key: string]: number | string | null;
+            };
+            /** Observation Group */
+            observation_group: string | null;
+            /** Observed At */
+            observed_at: string | null;
+        };
+        /** ScoringComparisonOut */
+        ScoringComparisonOut: {
+            /** Both */
+            both: number;
+            /** Items */
+            items: components["schemas"]["ScoringComparisonRowOut"][];
+            left_boundary: components["schemas"]["ScoringComparisonBoundaryOut"] | null;
+            /** Left Only */
+            left_only: number;
+            /** Left Result Id */
+            left_result_id: string;
+            /** Left Threshold */
+            left_threshold: number | null;
+            /** Matched Count */
+            matched_count: number;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "model_class" | "rank_count";
+            /** Neither */
+            neither: number;
+            /** Next Cursor */
+            next_cursor: string | null;
+            right_boundary: components["schemas"]["ScoringComparisonBoundaryOut"] | null;
+            /** Right Only */
+            right_only: number;
+            /** Right Result Id */
+            right_result_id: string;
+            /** Right Threshold */
+            right_threshold: number | null;
+            /** Top Count */
+            top_count: number | null;
+            /** Unmatched Left */
+            unmatched_left: number;
+            /** Unmatched Right */
+            unmatched_right: number;
+        };
+        /** ScoringComparisonPageOut */
+        ScoringComparisonPageOut: {
+            /** Items */
+            items: components["schemas"]["ScoringResultOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** ScoringComparisonRowOut */
+        ScoringComparisonRowOut: {
+            /** Label */
+            label: number | null;
+            left_input: components["schemas"]["ScoringComparisonInputOut"];
+            /** Left Rank */
+            left_rank: number;
+            /** Left Row Index */
+            left_row_index: number;
+            /** Left Score */
+            left_score: number;
+            /** Left Selected */
+            left_selected: boolean;
+            /** Observation Id */
+            observation_id: string;
+            right_input: components["schemas"]["ScoringComparisonInputOut"];
+            /** Right Rank */
+            right_rank: number;
+            /** Right Row Index */
+            right_row_index: number;
+            /** Right Score */
+            right_score: number;
+            /** Right Selected */
+            right_selected: boolean;
+        };
         /** ScoringObservationOut */
         ScoringObservationOut: {
             /** Anomaly Score */
@@ -3428,6 +3587,8 @@ export interface components {
             };
             /** Label */
             label?: number | null;
+            /** Observation Group */
+            observation_group?: string | null;
             /** Observation Id */
             observation_id?: string | null;
             /** Observed At */
@@ -3493,6 +3654,10 @@ export interface components {
             /** Feature Min */
             feature_min?: number | null;
             observation: components["schemas"]["ScoringObservationOut"];
+            /** Predicted Negative */
+            predicted_negative?: number | null;
+            /** Predicted Positive */
+            predicted_positive?: number | null;
             /** Score Max */
             score_max: number;
             /** Score Min */
@@ -4745,12 +4910,15 @@ export interface operations {
                 limit?: number;
                 cursor?: string | null;
                 kind?: ("profile" | "transform" | "iceberg_import" | "exploration" | "feature_register" | "feature_retrieve" | "feature_retire" | "ml_train" | "ml_import" | "ml_score" | "ml_playground" | "ml_policy" | "ml_evaluate" | "ml_explain" | "public_import")[] | null;
+                dataset_id?: string | null;
                 model_revision_id?: string | null;
                 scoring_result_id?: string | null;
                 row_index?: number | null;
                 playground_job_id?: string | null;
                 explanation_method?: string | null;
                 status?: ("Queued" | "Running" | "Succeeded" | "Failed" | "Cancelled")[] | null;
+                created_from?: string | null;
+                created_until?: string | null;
             };
             header?: never;
             path?: never;
@@ -5625,6 +5793,8 @@ export interface operations {
             query?: {
                 limit?: number;
                 cursor?: string | null;
+                topic_id?: string | null;
+                search?: string | null;
             };
             header?: never;
             path?: never;
@@ -5819,9 +5989,15 @@ export interface operations {
             };
         };
     };
-    classification_comparisons_api_ml_scoring_results__result_id__comparisons_get: {
+    scoring_observation_comparison_api_ml_scoring_results__result_id__compare_observations_get: {
         parameters: {
-            query?: never;
+            query: {
+                other_result_id: string;
+                top_count?: number | null;
+                selection?: "all" | "different" | "both" | "left" | "right" | "neither";
+                limit?: number;
+                cursor?: string | null;
+            };
             header?: never;
             path: {
                 result_id: string;
@@ -5836,7 +6012,75 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ScoringResultOut"][];
+                    "application/json": components["schemas"]["ScoringComparisonOut"];
+                };
+            };
+            /** @description Structured API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemOut"];
+                };
+            };
+        };
+    };
+    scoring_comparisons_api_ml_scoring_results__result_id__comparisons_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                result_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScoringComparisonPageOut"];
+                };
+            };
+            /** @description Structured API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemOut"];
+                };
+            };
+        };
+    };
+    list_groups_api_ml_scoring_results__result_id__groups_get: {
+        parameters: {
+            query?: {
+                search?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                result_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObservationGroupPageOut"];
                 };
             };
             /** @description Structured API error */
@@ -5857,8 +6101,16 @@ export interface operations {
                 cursor?: string | null;
                 row_index?: number | null;
                 search?: string | null;
+                predicted_class?: number | null;
+                observed_label?: number | null;
                 /** @description 점수 내림차순 시작 순위(0부터). cursor 및 row_index와 함께 사용할 수 없음. */
                 start_rank?: number | null;
+                start?: string | null;
+                end?: string | null;
+                start_date?: string | null;
+                end_date?: string | null;
+                group_value?: string | null;
+                group_missing?: boolean;
             };
             header?: never;
             path: {
@@ -5964,6 +6216,10 @@ export interface operations {
             query?: {
                 start?: string | null;
                 end?: string | null;
+                start_date?: string | null;
+                end_date?: string | null;
+                group_value?: string | null;
+                group_missing?: boolean;
                 feature?: string | null;
                 limit?: number;
             };

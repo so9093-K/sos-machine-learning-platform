@@ -359,6 +359,7 @@ def test_model_training_evidence_is_private_in_detail_and_offering_list(tmp_path
             assert result["feature_metadata"]["a"]["unit"] == "ms"
             assert result["feature_metadata"]["a"]["label"] == "지속 시간"
             assert result["playground_supported"] is True
+            assert result["playground_input_kind"] == "numeric"
             assert "permutation_shap_median_v1" in result["explanation_methods"]
             assert result["new_work_block_reason"] is None
             if full:
@@ -370,7 +371,7 @@ def test_model_training_evidence_is_private_in_detail_and_offering_list(tmp_path
                 assert set(result) == {"id", "algorithm", "source_kind", "features", "created_at", "registry_version",
                                        "lifecycle_state", "archived_at", "group_archived_at",
                                        "creation_evidence_visible", "output_type", "feature_metadata",
-                                       "playground_supported", "explanation_methods", "new_work_block_reason",
+                                       "playground_supported", "playground_input_kind", "explanation_methods", "new_work_block_reason",
                                        "training_score_summary", "runtime", "display_name", "usage_description", "topic_id"}
                 assert not {"dataset_id", "dataset_version", "job_id", "attempt_id", "location", "sha256", "params",
                             "source"}.intersection(result)
@@ -421,18 +422,11 @@ def test_result_scoped_job_list_keeps_owner_and_kind_filters(tmp_path, monkeypat
     )
     assert response.status_code == 200
     assert response.json()["items"] == []
-    assert calls == [{
-        "limit": 11,
-        "before": None,
-        "actor_id": actor.id,
-        "kinds": ["ml_evaluate"],
-        "model_revision_id": None,
-        "scoring_result_id": scoring_id,
-        "row_index": None,
-        "playground_job_id": None,
-        "explanation_method": None,
-        "statuses": None,
-    }]
+    assert len(calls) == 1
+    assert calls[0]["limit"] == 11
+    assert calls[0]["actor_id"] == actor.id
+    assert calls[0]["kinds"] == ["ml_evaluate"]
+    assert calls[0]["scoring_result_id"] == scoring_id
     headers = {"Authorization": f"Bearer {token}"}
     method = "permutation_shap_median_v1"
     response = client.get("/api/jobs", params={

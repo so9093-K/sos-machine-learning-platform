@@ -71,7 +71,7 @@ function ProducedTrainingInput({ model, source }: { model: ModelRevision; source
         <dd>{criterion.threshold.toLocaleString("ko-KR", { maximumFractionDigits: 5 })} · {criterion.condition}</dd></div>}
       {evaluation?.test && <div><dt>평가 검토 비율</dt><dd>{rate(evaluation.test.alert_rate)}
         {typeof evaluation.alert_fraction === "number" && ` · 기준 ${rate(evaluation.alert_fraction)}`}</dd></div>}
-      <div><dt>추론 결측 처리</dt><dd>{model.runtime.preprocessing_mode === "train_median_v1" ? "학습 중앙값 대체" : "미기록"}</dd></div>
+      <div><dt>추론 결측 처리</dt><dd>{model.runtime.preprocessing_mode === "train_median_v1" ? "학습 중앙값 대체" : model.playground_input_kind === "url" ? "URL 전처리" : "미기록"}</dd></div>
     </dl>
     {source.training?.data_reference && <p className="hint">학습 데이터 · {source.training.data_reference}</p>}
   </div>;

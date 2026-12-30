@@ -26,3 +26,8 @@
 .scoring-timeline-disclosure[open] > summary { margin-bottom:4px; }
 .playground-observation-time { margin-top:20px; }
 .playground-observation-time > p { margin:0 0 8px; font-size:13px; }
+.timeline-group-options { display:flex; flex-wrap:wrap; gap:8px; }
+.timeline-group-options button { max-width:100%; overflow-wrap:anywhere; white-space:normal; }
+.timeline-group-options button[aria-pressed=true] { border-color:var(--sos-accent); }
+.timeline-row-list { max-height:20rem; overflow:auto; display:grid; gap:8px; }
+.timeline-row-list .timeline-details-row { padding:8px 0; border-bottom:1px solid var(--sos-border); }

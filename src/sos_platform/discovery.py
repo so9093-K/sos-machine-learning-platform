@@ -19,9 +19,9 @@ from tempfile import TemporaryDirectory
 import duckdb
 from sqlalchemy import text
 
-from .feature_metadata import dataset_column_metadata, dataset_feature_metadata
 from .cache import cached_dataset_file
 from .errors import InvalidRequestError, PlatformError, RuntimeConfigurationError
+from .feature_metadata import dataset_column_metadata, dataset_feature_metadata
 from .file_formats import create_duckdb_file_view, dataset_reader
 from .iceberg_catalog import iceberg_catalog
 from .resource_admission import reserve_execution_memory
@@ -223,13 +223,15 @@ def discovery_slot(store: Store, policy: DiscoveryAdmission | None = None):
 
 @contextmanager
 def source_connection(
-    store: Store, dataset: dict, policy: DiscoveryPolicy | None = None
+    store: Store, dataset: dict, policy: DiscoveryPolicy | None = None, *, comparison: dict | None = None
 ) -> Iterator[duckdb.DuckDBPyConnection]:
     """작업마다 새로운 DuckDB 연결을 만들고 허용한 원본만 스캔한다.
 
     Iceberg는 PyIceberg가 지정 Snapshot과 삭제 파일을 해석한 Arrow 배치로 연결한다.
     """
     policy = policy or DiscoveryPolicy.from_env()
+    if comparison is not None and (dataset["kind"] != "file" or comparison["kind"] != "file"):
+        raise ValueError("Pair exploration requires two immutable file results")
     scratch_root = store.home / "cache" / "discovery-tmp"
     scratch_root.mkdir(parents=True, exist_ok=True)
     # 각 요청에만 속한 Spill 파일은 연결 종료 후 함께 정리한다.
@@ -248,6 +250,7 @@ def source_connection(
                 if dataset["kind"] == "file"
                 else None
             )
+            comparison_path = pins.enter_context(cached_dataset_file(store, comparison)) if comparison is not None else None
             connection = duckdb.connect(
                 database=":memory:",
                 config={
@@ -264,10 +267,13 @@ def source_connection(
             reader = None
             try:
                 if path is not None:
-                    connection.execute(f"SET allowed_paths = [{_literal(str(path))}]")
+                    paths = [path] if comparison_path is None else [path, comparison_path]
+                    connection.execute("SET allowed_paths = [" + ", ".join(_literal(str(item)) for item in paths) + "]")
                     connection.execute(f"SET allowed_directories = [{_literal(str(scratch))}]")
                     connection.execute("SET enable_external_access = false")
                     create_duckdb_file_view(connection, path, dataset, _literal, quoted)
+                    if comparison_path is not None:
+                        connection.execute(f"CREATE VIEW comparison_source AS SELECT * FROM read_parquet({_literal(str(comparison_path))})")
                 elif dataset["kind"] == "iceberg":
                     table = iceberg_catalog(store.database_url).load_table(dataset["location"])
                     snapshot = int(dataset["version"])
@@ -400,6 +406,11 @@ def query_dataset(store: Store, dataset: dict, query) -> dict:
                 where.append(f"{column} IS NULL")
             elif predicate.op == "is_not_null":
                 where.append(f"{column} IS NOT NULL")
+            elif predicate.op == "contains":
+                if available[predicate.column] != "String" or not isinstance(predicate.value, str):
+                    raise InvalidRequestError("문자열 컬럼에 문자열 포함 조건을 사용할 수 있습니다.")
+                where.append(f"contains(lower({column}), lower(?))")
+                params.append(predicate.value)
             else:
                 where.append(f"{column} {operators[predicate.op]} ?")
                 params.append(predicate.value)

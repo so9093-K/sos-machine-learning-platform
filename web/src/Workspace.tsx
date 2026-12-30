@@ -1,8 +1,11 @@
+import { useState } from "react";
 import { DataWorkspace, isDataWorkspace } from "./DataWorkspace";
 import { StoragePanel } from "./StoragePanel";
 import { ServingOperations } from "./ServingOperations";
 import { AuditPanel } from "./AuditPanel";
-import type { Identity, ModelRevision } from "./types";
+import type { Dataset, Identity, ModelRevision } from "./types";
+import { datasetObservationRef } from "./observation-source";
+import type { DatasetInputDraft } from "./playground-input-contract";
 import { useWorkspaceNavigation, nextNavigationContext } from "./PlatformNavigation";
 import { PlatformOverview } from "./PlatformOverview";
 import { PlatformShell } from "./PlatformShell";
@@ -41,6 +44,17 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
     selectContext, openResource } = navigation;
   const catalog = useDatasetCatalog(actor.capabilities.includes("dataset.read") && !["overview", "learning", "task", "serving", "storage", "audit"].includes(tab));
   const { datasets } = catalog;
+  const [datasetDraft,setDatasetDraft] = useState<DatasetInputDraft|null>(null);
+  function useObservation(dataset:Dataset,row:Record<string,unknown>,modelId?:string) {
+    const datasetObservation=datasetObservationRef(dataset,row);
+    if (datasetObservation) {
+      navigateWithContext("playground",{datasetId:dataset.id,modelId,datasetObservation});
+    } else {
+      const token=crypto.randomUUID?.() ?? Date.now()+"-"+Math.random().toString(36).slice(2);
+      setDatasetDraft({token,dataset:{id:dataset.id,version:dataset.version,name:dataset.name},values:row});
+      navigateWithContext("playground",{datasetId:dataset.id,modelId,datasetDraftToken:token});
+    }
+  }
   const taxonomyLinks: TaxonomyLinks = {
     onOpenLearningType: id => navigateWithContext("learning", { ...nextNavigationContext({ tab, resource, context }, "learning"), taxonomyId: id }),
     onOpenTask: id => navigateWithContext("task", { ...nextNavigationContext({ tab, resource, context }, "task"), taxonomyId: id }),
@@ -79,7 +93,7 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
     canInspectStorage={canInspectStorage} canViewAudit={canViewAudit}
     >
       {isDataWorkspace(tab) && <DataWorkspace navigation={navigation} catalog={catalog}
-        canWrite={canWrite} canRun={canRun} canCancel={canCancel} onStartScoring={startScoring} />}
+        canWrite={canWrite} canRun={canRun} canCancel={canCancel} onStartScoring={startScoring} onUseObservation={useObservation} />}
       {catalog.readError && ["topic", "playground", "ml", "scoring"].includes(tab) && <div role="alert" className="alert error">
         데이터 목록 조회 실패 · <button type="button" className="secondary" onClick={() => void catalog.retry()}>다시 조회</button>
       </div>}
@@ -93,6 +107,12 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
         observationSource={context.scoringId && context.observationRow !== undefined
           ? { resultId: context.scoringId, rowIndex: context.observationRow } : undefined}
         onClearObservation={() => selectContext({ ...context, scoringId: undefined, observationRow: undefined, playgroundJobId: undefined })}
+        datasetObservation={context.datasetObservation}
+        datasetDraftToken={context.datasetDraftToken}
+        datasetDraft={datasetDraft && datasetDraft.token===context.datasetDraftToken && datasetDraft.dataset.id===context.datasetId ? datasetDraft : undefined}
+        onSelectDatasetObservation={datasetObservation=>selectContext({...context,datasetId:datasetObservation.datasetId,
+          datasetObservation,datasetDraftToken:undefined,scoringId:undefined,observationRow:undefined,playgroundJobId:undefined})}
+        onClearDatasetObservation={()=>selectContext({...context,datasetObservation:undefined,datasetDraftToken:undefined})}
         experimentJobId={context.playgroundJobId}
         onClearExperiment={() => { if (context.playgroundJobId) selectContext({ ...context, scoringId: undefined, observationRow: undefined, playgroundJobId: undefined }); }}
         onBackToResult={id => openResource("scoring", id)}

@@ -3,9 +3,11 @@
 import math
 from collections.abc import Mapping
 from enum import StrEnum
+from typing import Literal
 
 from .ml_input import MAX_PLAYGROUND_FEATURES, NUMERIC_DTYPE_NAMES
 from .ml_outputs import ANOMALY_SCORE_V1, BINARY_CLASSIFICATION_V1, revision_output_contract
+from .ml_url import URL_PREPROCESSING_MODES
 
 
 class ExplanationMethod(StrEnum):
@@ -19,24 +21,29 @@ class ExplanationMethod(StrEnum):
 MAX_SHAP_FEATURES = MAX_PLAYGROUND_FEATURES
 
 
-def playground_supported(model: Mapping) -> bool:
-    """현재 단일 입력 Worker가 수용하는 출력과 입력 서명인지 판정한다."""
+def playground_input_kind(model: Mapping) -> Literal["numeric", "url"] | None:
+    """판본의 실제 입력 서명·전처리에서 직접 입력 표현을 결정한다."""
     features = model.get("features") or []
     runtime = model.get("runtime") or {}
     dtypes = runtime.get("feature_dtypes")
+    if (len(features) == 1 and dtypes == ["String"]
+            and runtime.get("preprocessing_mode") in URL_PREPROCESSING_MODES):
+        return "url"
+    if (1 <= len(features) <= MAX_PLAYGROUND_FEATURES and isinstance(dtypes, list)
+            and len(dtypes) == len(features) and all(dtype in NUMERIC_DTYPE_NAMES for dtype in dtypes)):
+        return "numeric"
+    return None
+
+
+def playground_supported(model: Mapping) -> bool:
+    """현재 단일 입력 계산과 화면이 지원하는 실제 입출력 조합."""
     try:
         output_type = revision_output_contract(model).output_type
     except ValueError:
         return False
-    if output_type == BINARY_CLASSIFICATION_V1:
-        return len(features) == 1 and dtypes == ["String"]
-    return (
-        output_type == ANOMALY_SCORE_V1
-        and 1 <= len(features) <= MAX_PLAYGROUND_FEATURES
-        and isinstance(dtypes, list)
-        and len(dtypes) == len(features)
-        and all(dtype in NUMERIC_DTYPE_NAMES for dtype in dtypes)
-    )
+    return (playground_input_kind(model), output_type) in {
+        ("numeric", ANOMALY_SCORE_V1), ("url", BINARY_CLASSIFICATION_V1),
+    }
 
 
 def explanation_methods(model: Mapping) -> list[str]:

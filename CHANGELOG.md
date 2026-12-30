@@ -4,12 +4,14 @@
 
 ## Unreleased
 
-- 지도학습의 피싱 URL 분류: 문자열 Playground, 모델 패키지·온라인 추론 및 Dataset 분류 분석을 연결. 실제 정규화 입력을 API 재사용에 연결하고 동일 데이터·클래스 조건의 분석을 비교한다.
+- 지도학습의 피싱 URL 분류: 문자열 Playground, 모델 패키지·온라인 추론 및 Dataset 분류 분석을 연결. 실제 정규화 입력을 API 재사용에 연결하며 저장 예측·레이블과 날짜·그룹 조건으로 관측을 탐색한다.
+- 조건 조회한 실제 Dataset 관측을 Playground로 연결하고 저장 분석을 먼저 탐색한다. 같은 데이터 판본과 범위의 모델 결과를 원본 관측 ID, 순위 또는 예측 클래스에 따라 비교한다.
 
 ### 데이터
 
 - CSV(UTF-8·쉼표·첫 행 헤더)·Parquet·헤더 유무를 지정한 탭 구분 TSV/TXT를 등록하고 원본 SHA-256과 해석 설정 및 선택적 컬럼 의미·단위를 보존하고 데이터 변환과 모델 활용에서 이어 사용한다. 형식이 불명확한 파일은 이유와 함께 거절한다.
 - 검증한 공개 데이터(고정 URL·SHA-256·이용 조건 판본)를 이용 조건 확인 후 `public_import` Job으로 가져와 출처가 기록된 일반 Dataset으로 만든다(`GET /api/public-datasets`). CIC-IDS2017 정정판과 MetroPT-3를 가져오며, 모델 입력 외 관측 문맥과 판본에 고정한 관측 ID를 보존한다. MetroPT-3는 레이블 없는 공기압축기 센서 관측과 후속 분석 구간을 제공한다.
+- CLUE-LDS 원본 zip에서 이름 기반 활성 계정별 UTC 일간 활동 Dataset 및 외부 Isolation Forest 생산 설정을 로컬에서 준비한다. 공격 레이블은 생성하지 않는다.
 - Iceberg 테이블 적재와 고정 Snapshot 참조, Dataset별 Snapshot Tag 보존, Catalog Table UUID·토큰에 고정한 테이블 쓰기 소유권을 제공한다. 파티션 테이블도 행 수 제한 없이 배치로 적재해 한 Snapshot으로 커밋한다.
 - Data Explorer에서 Dataset 선택·컬럼 정보와 표 중심 조회·Understanding Profile(역할·탐색 후보)·컬럼 투영·필터·정렬 조회·DuckDB 탐색을 제공하고, 기본 분석과 전체 집계는 명시적 Job으로 실행한다. 빠른 프로파일과 부분 집계는 전체 행에서 고정 시드로 고른 무작위 표본으로 계산한다. 결과마다 분석 범위·선택 방식·실제 분석 행 수·근사 여부를 구별한다.
 - Data Preparation에서 Polars Feature 변환(컬럼 이름 변경·무한값 결측 변환·그룹별 Lag·Rolling 등), 불투명 UUIDv4 관측치 ID 발급, Iceberg 적재를 독립 Job으로 실행한다. 변환 단계와 원본·변환 결과를 함께 탐색하며 Lag·Rolling 미리보기는 입력 행 수와 관계없이 전체 변환과 같은 결과 앞부분을 보이며, 한 요청의 계산 시간 한도를 넘으면 변환 Job으로 안내한다.

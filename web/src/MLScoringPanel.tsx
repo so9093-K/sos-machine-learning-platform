@@ -10,6 +10,8 @@ import type { Dataset, DatasetColumns, Job, ModelRevision, ScoringResult } from 
 import { formatDtype, formatRecordedAt, jobStatusLabel } from "./display-format";
 import { DEFAULT_OBSERVATION_ID_COLUMN, observationTimeOptions } from "./observation-source";
 import { WorkbenchSelect } from "./WorkbenchSelect";
+import { scoreHistogram } from "./score-distribution";
+import { ScoreDistribution,scoreText } from "./ScoreDistribution";
 
 type Props = {
   selectedDatasetId?: string;
@@ -51,6 +53,7 @@ export function MLScoringPanel({
   const [identityColumnChoice, setIdentityColumnChoice] = useState<string | null>(null);
   // null은 유일한 시간대 포함 Datetime 제안, 빈 문자열은 사용자가 보존하지 않음을 뜻한다.
   const [timeColumnChoice, setTimeColumnChoice] = useState<string | null>(null);
+  const [groupColumn, setGroupColumn] = useState("");
   const [columnStatus, setColumnStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [columnsDatasetId, setColumnsDatasetId] = useState("");
   const [columnError, setColumnError] = useState("");
@@ -82,6 +85,7 @@ export function MLScoringPanel({
     setLabelColumn("");
     setIdentityColumnChoice(null);
     setTimeColumnChoice(null);
+    setGroupColumn("");
     setColumnError("");
     setColumnStatus(datasetId ? "loading" : "idle");
     if (datasetId) {
@@ -141,6 +145,10 @@ export function MLScoringPanel({
   const timeColumns=timeOptions.candidates;
   const timeColumn=timeColumnChoice===null?timeOptions.suggested
     : timeColumns.some(col=>col.name===timeColumnChoice)?timeColumnChoice:"";
+  const groupColumns=checkedColumns?columns.filter(col=>col.name!==identityColumn&&col.name!==timeColumn&&col.name!==labelColumn&&
+    /^(String|Utf8|Boolean|U?Int(?:8|16|32|64))$/.test(col.dtype)&&
+    (!model.features.includes(col.name)||col.metadata?.value_kind==="binary")):[];
+  const selectedGroup=groupColumns.some(col=>col.name===groupColumn)?groupColumn:"";
   const inputReady = datasetId !== "" && inputCheck?.ready === true;
   const inputReadyHandler = useRef(onInputReadyChange);
   inputReadyHandler.current = onInputReadyChange;
@@ -156,6 +164,7 @@ export function MLScoringPanel({
     setLabelColumn("");
     setIdentityColumnChoice(null);
     setTimeColumnChoice(null);
+    setGroupColumn("");
     // 완료된 결과를 조사하는 동안 다른 Dataset을 준비하더라도 기존 근거는 유지한다.
     // 새 Job을 명시적으로 제출하거나 진행 중인 Job에서 전환할 때만 기존 선택을 해제한다.
     if (!visibleResult) {
@@ -193,6 +202,7 @@ export function MLScoringPanel({
         label_column: labelColumn || null,
         observation_id_column: identityColumn || null,
         observation_time_column: timeColumn || null,
+        ...(selectedGroup?{observation_group_column:selectedGroup}:{}),
       });
       // 선택한 Job/Result가 같으면 기존 결과를 유지한다. 새로운 판본은 위의 일치 검사로 격리한다.
       setSelectedJob(job);
@@ -243,6 +253,8 @@ export function MLScoringPanel({
     onResultViewChange?.(Boolean(visibleResult));
   }, [onResultViewChange, visibleResult !== null]);
 
+  const classification=model.runtime.classification;
+  const visibleHistogram=visibleResult?scoreHistogram(visibleResult.score_summary,visibleResult.row_count):null;
   const available = history.filter(job =>
     job.spec.model_revision_id === model.id);
   const value = (n: unknown) => typeof n === "number" && Number.isFinite(n)
@@ -277,8 +289,11 @@ export function MLScoringPanel({
         {selectedJob.error_code && <small> ({selectedJob.error_code})</small>}</p>}
       {/* 구조는 맞아도 값 때문에 실패할 수 있다. 무한값처럼 데이터 준비로 고칠 수 있는 원인을 안내한다. */}
       {selectedJob.status === "Failed" && selectedJob.error_code === "SOS-ML-INPUT-INVALID" && <div className="notice-blocked">
-        <p>입력 값 확인 필요 · 무한대처럼 정의되지 않은 값이 있으면 데이터 준비의 '무한값을 결측으로'를 적용한 뒤 다시 분석합니다.
-          결측은 모델의 학습 기준값으로 대체됩니다.</p>
+        <p>{["url_text_v1","url_structure_v1"].includes(model.runtime.preprocessing_mode??"")
+          ? "입력 값 확인 필요 · HTTP(S) URL 문자열과 모델의 입력 조건에 맞는 데이터를 선택하세요."
+          : model.runtime.preprocessing_mode==="train_median_v1"
+            ? "입력 값 확인 필요 · 무한값은 데이터 준비에서 결측으로 변환할 수 있습니다. 결측은 모델 학습 기준값으로 대체됩니다."
+            : "입력 값 확인 필요 · 모델 입력 조건과 원본 데이터의 값을 확인하세요."}</p>
         {onPrepareInput && <button type="button" className="secondary"
           onClick={() => onPrepareInput(selectedJob.dataset_id ?? datasetId)}>데이터 준비 · 입력 변환 →</button>}
       </div>}
@@ -299,9 +314,17 @@ export function MLScoringPanel({
           <p className="hint">동일 학습 데이터</p>}
         <div className="analysis-complete-summary">
           <CheckCircle2 size={26} aria-hidden="true" />
-          <div><strong>분석 완료</strong><p>{visibleResult.row_count.toLocaleString("ko-KR")}개 관측값 · 점수 결과 생성</p></div>
+          <div><strong>분석 완료</strong><p>{visibleResult.row_count.toLocaleString("ko-KR")}개 관측값 · {classification?"분류 결과":"이상 점수"}</p></div>
           <button type="button" onClick={() => onOpenResult(visibleResult.id)}>분석 결과 상세</button>
         </div>
+        {classification&&<div className="classification-counts">
+          <div className="classification-count"><span>{classification.labels[0]}</span><strong>{value(visibleResult.score_summary.predicted_negative)}건</strong></div>
+          <div className="classification-count"><span>{classification.labels[1]}</span><strong>{value(visibleResult.score_summary.predicted_positive)}건</strong></div>
+        </div>}
+        {visibleHistogram&&<ScoreDistribution histogram={visibleHistogram}
+          label={classification?"대상 클래스 점수 분포":"이상 점수 분포"} axisLabel={classification?"클래스 점수":"이상 점수"}
+          markers={classification&&classification.threshold<=1?[{label:"모델 기준",score:classification.threshold,kind:"threshold"}]:[]}/>}
+        {classification&&<p className="muted">모델 기준 {classification.threshold>1?"1 초과":scoreText(classification.threshold)}</p>}
         {(typeof visibleResult.ranking_metrics?.average_precision === "number" ||
           typeof visibleResult.ranking_metrics?.roc_auc === "number") && <details>
           <summary>순위 평가 지표</summary>
@@ -377,14 +400,20 @@ export function MLScoringPanel({
             <option key={col.name} value={col.name}>{col.name} ({formatDtype(col.dtype)})</option>)}
         </select>
       </label>
-      {checkedColumns && <label>관측 시각 (선택)
+      {checkedColumns && <label>관측 시간 (선택)
         <select aria-label="관측 시각 항목" value={timeColumn}
           disabled={submitted || uploading}
           onChange={e => setTimeColumnChoice(e.target.value)}>
-          <option value="">관측 시각 보존 안 함</option>
+          <option value="">미지정</option>
           {timeColumns.map(col => <option key={col.name} value={col.name}>
             {col.name} ({formatDtype(col.dtype)})
           </option>)}
+        </select>
+      </label>}
+      {checkedColumns&&groupColumns.length>0&&<label>관측 그룹 (선택)
+        <select aria-label="관측 그룹 항목" value={selectedGroup} disabled={submitted||uploading} onChange={event=>setGroupColumn(event.target.value)}>
+          <option value="">미지정</option>
+          {groupColumns.map(col=><option key={col.name} value={col.name}>{col.metadata?.label??col.name}</option>)}
         </select>
       </label>}
       </div>
@@ -416,7 +445,7 @@ export function MLScoringPanel({
     <details className="scoring-input-guidance">
       <summary>입력 조건과 결과 해석 안내</summary>
       <p className="hint">모델 학습 때의 특성 이름·자료형이 일치해야 합니다. 값의 유효성은 계산 시 확인합니다.
-        평가 레이블: 순위 지표 산정. 관측 시각: 명시적 시간대의 원본 시각 보존. 시간 분할과 독립 평가는 별도 설정.</p>
+        평가 레이블: 순위 지표 산정. 관측 시간: 원본 시각 또는 날짜. 그룹: 선택한 원본 컬럼의 실제 값. 시간 분할과 독립 평가는 별도 설정.</p>
     </details>
     <details className="scoring-history" onToggle={event => {
       setHistoryOpen(event.currentTarget.open);

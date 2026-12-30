@@ -5,12 +5,14 @@ import {formatError, request, submitJob} from "./api";
 import {cancelJob, isTerminalJobStatus, latestJobSnapshot, pollJob} from "./job-client";
 import {sourceLabel} from "./playground-input-contract";
 import {servesModel} from "./ModelApiUsage";
+import {ClassificationScore} from "./ClassificationScore";
+import {scoreText} from "./ScoreDistribution";
 import type {ModelLabPlaygroundProps} from "./ModelLabPlayground";
 import type {Job, Prediction} from "./types";
 import "./classification-workbench.css";
 
 type Contribution = {scale:string;baseline:number;positive_total:number;negative_total:number;terms:{term:string;contribution:number}[];other_total:number};
-type Run = {input:string; requested:string; score:number; predicted:number; contribution?:Contribution};
+type Run = {input:string; requested:string; score:number; predicted:number; observedLabel?:number; contribution?:Contribution};
 function contribution(value:unknown):Contribution|undefined {
  if(!value||typeof value!=="object"||!("scale" in value)||value.scale!=="log_odds"||!("terms" in value)||!Array.isArray(value.terms))return undefined;
  return value as Contribution;
@@ -18,7 +20,7 @@ function contribution(value:unknown):Contribution|undefined {
 function inputParts(value:string) {
  try {const parsed=new URL(value);return {domain:parsed.hostname,path:parsed.pathname};} catch {return null;}
 }
-const scoreText = (value:number) => value.toFixed(4);
+
 
 export function ClassificationPlayground({model, canRun, canCancel, canInfer, endpoint, selection, sourcePicker,
   onBackToAnalysis, onAnalyze, onBusyChange, onLatestRun}:ModelLabPlaygroundProps) {
@@ -39,11 +41,12 @@ export function ClassificationPlayground({model, canRun, canCancel, canInfer, en
   useEffect(()=>{
     abort.current?.abort(); abort.current=null;
     setInput(initial); setError("");setJob(null);setBusy(false);onBusyChange(false);
-    const saved = source?.originalScore != null ? {input:initial, requested:initial, score:source.originalScore,
-      predicted:source.originalScore>=threshold?1:0,contribution:"job" in source?contribution(source.job.result?.classification_contributions):undefined}:null;
+    const saved = source?.originalScore != null && source.predictedClass!=null ? {
+      input:initial, requested:initial, score:source.originalScore,predicted:source.predictedClass,
+      observedLabel:source.observedLabel,contribution:"job" in source?contribution(source.job.result?.classification_contributions):undefined}:null;
     if (saved) {setPrior(lastComputed.current);lastComputed.current=saved;}
     setRun(saved);
-    onLatestRun(null);
+    onLatestRun(saved?{modelRevisionId:model.id,features:{[name]:saved.input},score:saved.score}:null);
     return ()=>{abort.current?.abort();};
   },[selection.id,model.id]);
   const ready=Boolean(classification && labels.length===2);
@@ -85,6 +88,7 @@ export function ClassificationPlayground({model, canRun, canCancel, canInfer, en
     finally{if(abort.current===control){abort.current=null;setBusy(false);onBusyChange(false);}}
   }
   const parts=run?inputParts(run.input):null;
+  const maxContribution=run?.contribution?Math.max(0,...run.contribution.terms.map(term=>Math.abs(term.contribution))):0;
   const datasetId=source&&"scoreReference" in source?source.scoreReference.dataset_id:source&&"datasetId" in source?source.datasetId:undefined;
   return <div className="classification-workbench">
     <section className="classification-input">
@@ -94,7 +98,7 @@ export function ClassificationPlayground({model, canRun, canCancel, canInfer, en
       <label className="classification-url-label">URL
         <textarea rows={4} value={input} onChange={e=>setInput(e.target.value)} spellCheck={false} autoCapitalize="none" disabled={busy} placeholder="https://example.org/path"/>
       </label>
-      <p className="muted">HTTP(S) URL · 모델 입력: 호스트 및 경로</p>
+      <p className="muted">HTTP(S) 주소 · 호스트 및 경로 분석</p>
       <div className="classification-actions">
         <button type="button" disabled={!ready||!input.trim()||busy} onClick={()=>void execute()}><Play size={14}/> {busy?"분석 중":"분석"}</button>
         {canInfer&&servesModel(endpoint,model.id)&&<button type="button" className="secondary" disabled={busy||!input.trim()} onClick={()=>void execute(true)}>온라인 추론</button>}
@@ -107,15 +111,26 @@ export function ClassificationPlayground({model, canRun, canCancel, canInfer, en
       {!ready&&<p role="status">모델 분류 계약을 확인할 수 없습니다.</p>}
       {ready&&!run&&<p className="muted">URL을 입력하면 분류 결과와 클래스별 점수를 확인할 수 있습니다.</p>}
       {run&&ready&&<>
-        <div className="classification-primary"><span>예측 클래스</span><strong>{labels[run.predicted]}</strong><small>{changed?"이전 입력 결과":"모델 기준"}</small></div>
-        {labels.map((label,index)=>{const value=index===1?run.score:1-run.score;return <div key={label} className="classification-score"><span>{label}</span><div><i style={{width:(value*100)+"%"}}/></div><strong>{scoreText(value)}</strong></div>;})}
-        <div className="classification-reference"><span>{labels[1]} 판정 기준</span><strong>{scoreText(threshold)}</strong></div>
-        {prior&&<div className="classification-reference"><span>이전 대상 클래스 점수</span><strong>{scoreText(prior.score)} → {scoreText(run.score)}</strong></div>}
-        <div className="classification-source"><span>{run.input!==run.requested?"모델 입력":"분석 입력"}</span><p>{run.input}</p></div>
+        <div className="classification-primary">
+          <span>예측 클래스</span><strong>{labels[run.predicted]}</strong>
+          <small>{changed?"이전 입력 결과":"모델 기준"}{run.observedLabel!=null?" · 관측 레이블 "+labels[run.observedLabel]:""}</small>
+        </div>
+        <ClassificationScore score={run.score} threshold={threshold} target={labels[1]} prior={prior?.score}/>
+        {prior&&<section className="classification-comparison" aria-label="입력과 결과 비교">
+          <h4>입력 비교</h4>
+          <div className="classification-comparison-row"><span>이전</span><strong>{labels[prior.predicted]} · {scoreText(prior.score)}</strong><p>{prior.input}</p></div>
+          <div className="classification-comparison-row"><span>현재</span><strong>{labels[run.predicted]} · {scoreText(run.score)}</strong><p>{run.input}</p></div>
+          <div className="classification-reference"><span>점수 변화</span><strong title={String(run.score-prior.score)}>{run.score>prior.score?"+":""}{scoreText(run.score-prior.score)}</strong></div>
+        </section>}
+        {!prior&&<div className="classification-source"><span>{run.input!==run.requested?"모델 입력":"분석 입력"}</span><p>{run.input}</p></div>}
         {parts&&<><div className="classification-reference"><span>호스트</span><strong>{parts.domain}</strong></div><div className="classification-reference"><span>경로</span><strong>{parts.path}</strong></div></>}
         {run.contribution&&<details className="classification-attribution"><summary>문자열 패턴 기여도</summary>
-          <p className="muted">모델의 선형 출력(log-odds)에 대한 기여도 · 양수는 대상 클래스 점수 증가</p>
-          {run.contribution.terms.map(term=><div key={term.term} className="classification-reference"><code>{term.term}</code><strong>{term.contribution>0?"+":""}{term.contribution.toFixed(3)}</strong></div>)}
+          <p className="muted">선형 출력(log-odds)의 증가·감소 방향</p>
+          {run.contribution.terms.map(term=><div key={term.term} className="classification-contribution">
+            <code>{term.term}</code><div aria-hidden="true"><i className={term.contribution<0?"negative":"positive"}
+              style={{width:(maxContribution?Math.abs(term.contribution)/maxContribution*50:0)+"%"}}/></div>
+            <strong>{term.contribution>0?"+":""}{term.contribution.toFixed(3)}</strong>
+          </div>)}
           <div className="classification-reference"><span>나머지 패턴 합계</span><strong>{run.contribution.other_total.toFixed(3)}</strong></div>
         </details>}
         <details className="score-meaning"><summary>클래스 점수 정보</summary><p>모델의 분류 점수이며 실제 피해 확률과는 구별됩니다. 판정 기준 이상일 때 {labels[1]}로 분류됩니다.</p></details>

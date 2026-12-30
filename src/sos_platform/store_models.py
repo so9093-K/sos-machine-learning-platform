@@ -5,6 +5,7 @@ from collections.abc import Mapping
 
 from sqlalchemy import bindparam, text
 
+from .analysis_topics import topics
 from .errors import ERRORS, InvalidRequestError
 from .ml_policy_contract import require_matching_score_contract
 from .model_use import GROUP_ARCHIVED, GROUP_JOIN, USABLE_SQL, locked_model, use_blocked
@@ -162,10 +163,29 @@ class ModelStoreMixin:
             ).mappings().first()
         return None if row is None else dict(row)
 
-    def list_model_offerings(self, *, limit: int, before: dict | None = None) -> list[dict]:
-        """현재 제공 중이고 새 계산에 쓸 수 있는 판본을 최근 제공 순으로 반환한다."""
+    def list_model_offerings(self, *, limit: int, before: dict | None = None,
+                             topic_id: str | None = None, search: str | None = None,
+                             actor_id: str | None = None, privileged: bool = False) -> list[dict]:
+        """제공 중인 판본의 조회 조건을 페이지 제한 전에 적용한다."""
         filters = ["o.withdrawn_at IS NULL", USABLE_SQL]
         params: dict = {"limit": limit}
+        bindings = []
+        if topic_id is not None:
+            filters.append("m.topic_id=:topic_id")
+            params["topic_id"] = topic_id
+        if search and (term := search.strip().lower()):
+            params.update(search=term, actor_id=actor_id, privileged=privileged)
+            visible_group = "CASE WHEN m.registry_key <> 'default' AND (:privileged OR m.owner_actor=:actor_id) THEN g.title END"
+            columns = (f"COALESCE(o.title,{visible_group},'')", "o.description", "m.id",
+                       "replace(m.algorithm,'_',' ')", "m.algorithm", "m.topic_id", "m.registry_version",
+                       "concat('v',m.registry_version)")
+            matches = [f"strpos(lower(coalesce({column},'')), :search)>0" for column in columns]
+            matching_topics = [item["id"] for item in topics() if term in item["name"].lower()]
+            if matching_topics:
+                matches.append("m.topic_id IN :search_topics")
+                params["search_topics"] = matching_topics
+                bindings.append(bindparam("search_topics", expanding=True))
+            filters.append("(" + " OR ".join(matches) + ")")
         if before:
             filters.append("(o.offered_at, o.model_revision_id) < (:created_at, :id)")
             params.update(created_at=before["created_at"], id=before["id"])
@@ -176,7 +196,7 @@ class ModelStoreMixin:
                 f"ON m.id=o.model_revision_id {GROUP_JOIN} "
                 "WHERE " + " AND ".join(filters) + " "
                 "ORDER BY o.offered_at DESC, o.model_revision_id DESC LIMIT :limit"
-            ), params).mappings().all()
+            ).bindparams(*bindings), params).mappings().all()
         items = []
         for row in rows:
             model = _model_item({key: value for key, value in row.items()
@@ -316,17 +336,27 @@ class ModelStoreMixin:
                 item[field] = json.loads(item[field])
         return item
 
-    def list_classification_comparisons(self, target: dict, *, owner_actor: str | None, limit: int) -> list[dict]:
-        """같은 Dataset 판본·전체 행·레이블 의미의 분류 적용 결과를 조회한다."""
-        # 비교 조건을 조회 단계에서 적용해야 최근의 다른 클래스/기간으로 인해 결과가 사라지지 않는다.
+    def list_scoring_comparisons(
+        self, target: dict, *, owner_actor: str | None, limit: int, before: dict | None = None,
+    ) -> list[dict]:
+        """같은 불변 데이터 판본과 분석 범위의 모델 결과만 페이지 조회한다."""
         scope = target["score_summary"].get("temporal_scope")
         scope = {key: value for key, value in scope.items() if key != "model_revision_id"} if scope else None
+        classification = target["score_direction"] == "higher_is_more_positive"
         params = {"dataset": target["dataset_id"], "version": target["dataset_version"],
                   "direction": target["score_direction"], "rows": target["row_count"],
                   "label": target["label_column"], "owner": owner_actor, "limit": limit,
                   "id": target["id"], "model": target["model_revision_id"],
                   "scope": json.dumps(scope) if scope is not None else None}
         owner = "" if owner_actor is None else " AND s.owner_actor=:owner"
+        older = " AND (s.created_at,s.id)<(:created_at,:id)" if before else ""
+        if before:
+            params.update(before)
+        same_classes = (
+            "AND CAST(m.runtime AS jsonb)->'classification'->'labels' = "
+            "CAST(target.runtime AS jsonb)->'classification'->'labels' "
+            if classification else ""
+        )
         with self.connection() as db:
             candidates = db.execute(text(
                 "SELECT s.* FROM scoring_results s "
@@ -334,11 +364,10 @@ class ModelStoreMixin:
                 "JOIN model_revisions target ON target.id=:model "
                 "WHERE s.dataset_id=:dataset AND s.dataset_version=:version AND s.score_direction=:direction "
                 "AND s.row_count=:rows AND s.label_column IS NOT DISTINCT FROM :label AND s.id<>:id "
-                "AND CAST(m.runtime AS jsonb)->'classification'->'labels' = "
-                "CAST(target.runtime AS jsonb)->'classification'->'labels' "
+                + same_classes +
                 "AND ((CAST(s.score_summary AS jsonb)->'temporal_scope') - 'model_revision_id') "
                 "IS NOT DISTINCT FROM CAST(:scope AS jsonb)"
-                + owner + " ORDER BY s.created_at DESC,s.id DESC LIMIT :limit"
+                + owner + older + " ORDER BY s.created_at DESC,s.id DESC LIMIT :limit"
             ), params).mappings().all()
         items = []
         for row in candidates:

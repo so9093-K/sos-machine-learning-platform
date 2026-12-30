@@ -121,6 +121,21 @@ def test_playground_api_request_disallows_coerced_feature_types():
 
 
 
+def test_url_workbench_requires_declared_url_preprocessing():
+    from sos_platform.ml_capabilities import playground_input_kind, playground_supported
+    from sos_platform.ml_outputs import BINARY_CLASSIFICATION_OUTPUT
+
+    model = {"features": ["address"], "runtime": {
+        "feature_dtypes": ["String"], "output": BINARY_CLASSIFICATION_OUTPUT.record(),
+        "preprocessing_mode": "url_text_v1",
+    }}
+    assert playground_input_kind(model) == "url"
+    assert playground_supported(model)
+    model["runtime"]["preprocessing_mode"] = "unrelated_text"
+    assert playground_input_kind(model) is None
+    assert not playground_supported(model)
+
+
 def test_model_filtered_history_runs_filter_before_pagination():
     """Job 저장소의 SQL 모델 필터는 LIMIT 앞에서 적용되고 Actor 경계도 유지한다."""
     from contextlib import nullcontext

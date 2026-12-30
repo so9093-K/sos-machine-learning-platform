@@ -6,6 +6,7 @@
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from .analysis_topics import topic
 from .api_access import ResourceAccess
 from .model_use import use_blocked
 from .pagination import decode_cursor, page_from_rows
@@ -55,10 +56,15 @@ def model_offering_router(store: Store, access: ResourceAccess) -> APIRouter:
     def list_offered_models(
         limit: int = Query(default=50, ge=1, le=100),
         cursor: str | None = Query(default=None, max_length=512),
+        topic_id: str | None = Query(default=None, max_length=64),
+        search: str | None = Query(default=None, max_length=256),
         actor: Actor = READ_JOB,
     ):
+        if topic_id is not None and topic(topic_id) is None:
+            raise HTTPException(status_code=422, detail="등록되지 않은 분석 주제입니다.")
         rows = store.list_model_offerings(
-            limit=limit + 1, before=decode_cursor(cursor, "제공 모델")
+            limit=limit + 1, before=decode_cursor(cursor, "제공 모델"),
+            topic_id=topic_id, search=search, actor_id=actor.id, privileged=actor.privileged,
         )
         page = page_from_rows(rows, limit)
         page["items"] = [{**item, "model": access.model_response(item["model"], actor)}

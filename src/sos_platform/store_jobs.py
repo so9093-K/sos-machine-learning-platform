@@ -172,12 +172,15 @@ class JobStoreMixin:
         before: dict | None = None,
         actor_id: str | None = None,
         kinds: Sequence[str] | None = None,
+        dataset_id: str | None = None,
         model_revision_id: str | None = None,
         scoring_result_id: str | None = None,
         row_index: int | None = None,
         playground_job_id: str | None = None,
         explanation_method: str | None = None,
         statuses: Sequence[str] | None = None,
+        created_from: str | None = None,
+        created_until: str | None = None,
     ) -> list[dict]:
         """Job 페이지와 마지막 Attempt 요약. 대상·종류·상태 필터는 페이지네이션 전에 적용한다."""
         if not 1 <= limit <= 101:
@@ -189,6 +192,8 @@ class JobStoreMixin:
             filters.append("owner_actor=:actor_id")
         if kinds:
             filters.append("kind = ANY(:kinds)")
+        if dataset_id is not None:
+            filters.append("dataset_id=:dataset_id")
         if model_revision_id is not None:
             # 모델 필터를 DB 페이지네이션 이전에 적용한다. 후처리 필터는
             # 다른 모델 실행에 밀려 있는 이력을 '없음'으로 잘못 보여준다.
@@ -206,6 +211,10 @@ class JobStoreMixin:
             filters.append("(spec::jsonb ->> 'method')=:explanation_method")
         if statuses:
             filters.append("status = ANY(:statuses)")
+        if created_from is not None:
+            filters.append("CAST(created_at AS TIMESTAMPTZ) >= CAST(:created_from AS TIMESTAMPTZ)")
+        if created_until is not None:
+            filters.append("CAST(created_at AS TIMESTAMPTZ) < CAST(:created_until AS TIMESTAMPTZ)")
         predicate = ("WHERE " + " AND ".join(filters)) if filters else ""
         query = text(
             f"SELECT * FROM jobs {predicate} ORDER BY created_at DESC, id DESC LIMIT :limit"
@@ -214,12 +223,14 @@ class JobStoreMixin:
             "limit": limit,
             "actor_id": actor_id,
             "kinds": list(kinds or ()),
+            "dataset_id": dataset_id,
             "model_revision_id": model_revision_id,
             "scoring_result_id": scoring_result_id,
             "row_index": str(row_index) if row_index is not None else None,
             "playground_job_id": playground_job_id,
             "explanation_method": explanation_method,
             "statuses": list(statuses or ()),
+            "created_from": created_from, "created_until": created_until,
             **(before or {}),
         }
         with self.connection() as db:

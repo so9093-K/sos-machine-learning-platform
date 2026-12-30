@@ -51,7 +51,7 @@ _METADATA = {
     "Caudal_impulses": _state("공기 유량 펄스", "저장 탱크로 흐르는 공기의 펄스 신호"),
     "source_index": {"label": "원본 관측 인덱스", "description": "원본 CSV의 첫 컬럼"},
     "source_timestamp": {"label": "원본 기록 시각", "description": SOURCE_TIME_NOTE},
-    "ts": {"label": "관측 시각", "description": SOURCE_TIME_NOTE},
+    "ts": {"label": "관측 시각", "description": SOURCE_TIME_NOTE, "temporal_semantics": "source_clock"},
 }
 
 

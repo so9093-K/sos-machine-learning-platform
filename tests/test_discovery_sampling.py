@@ -99,3 +99,17 @@ def test_full_analysis_reads_every_row_without_sampling(dataset):
         assert (result["sampling_method"], result["sample_limit"], result["sample_seed"]) == (
             "full_scan", None, None,
         )
+
+
+def test_query_finds_string_observation_beyond_preview_with_literal_match(dataset):
+    from sos_platform.schemas import DatasetQuery
+
+    store, source = dataset(200)
+    values = ["ordinary"] * 198 + ["A%sample", "A_other_sample"]
+    pq.write_table(pa.table({"position": list(range(200)), "value": values}), source["path"])
+    # SQL 와일드카드가 아닌 문자열 자체를 비교하며, 원본 조회 위치를 유지한다.
+    result = discovery.query_dataset(store, source, DatasetQuery(
+        filters=[{"column": "value", "op": "contains", "value": "a%"}],
+        columns=["position", "value"], limit=10,
+    ))
+    assert result["rows"] == [{"position": 198, "value": "A%sample"}]

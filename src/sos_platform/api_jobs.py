@@ -4,6 +4,8 @@
 `Store.request_cancel`이 정한다.
 """
 
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 
 from .api_access import ResourceAccess
@@ -34,36 +36,48 @@ def job_router(store: Store, access: ResourceAccess) -> APIRouter:
         "점수 계산)만 조회합니다. 다른 결과를 거쳐 모델을 간접 참조하는 Job은 포함하지 않습니다. "
         "`scoring_result_id`는 제출 명세가 직접 참조하는 점수 결과의 Job만 조회합니다. "
         "`row_index`·`playground_job_id`·`explanation_method`는 설명 Job의 대상 및 방법을 조회하며, "
-        "`status`를 반복 지정하면 해당 상태의 Job만 반환합니다.",
+        "`dataset_id`는 Job에 직접 기록한 Dataset만 조회하며, `status`는 해당 상태, "
+        "`created_from`·`created_until`은 생성 시각 범위(시작 포함, 종료 제외)를 지정합니다.",
         response_model=JobPageOut,
     )
     def list_jobs(
         limit: int = Query(default=20, ge=1, le=100),
         cursor: str | None = Query(default=None, max_length=512),
         kind: list[JobKind] | None = KIND_FILTER,
+        dataset_id: str | None = Query(default=None, min_length=36, max_length=36),
         model_revision_id: str | None = Query(default=None, min_length=36, max_length=36),
         scoring_result_id: str | None = Query(default=None, min_length=36, max_length=36),
         row_index: int | None = Query(default=None, ge=0, le=2**63 - 1),
         playground_job_id: str | None = Query(default=None, min_length=36, max_length=36),
         explanation_method: str | None = Query(default=None, min_length=1, max_length=128),
         status: list[JobStatus] | None = STATUS_FILTER,
+        created_from: datetime | None = None,
+        created_until: datetime | None = None,
         actor: Actor = READ_JOB_DEP,
     ):
         if row_index is not None and scoring_result_id is None:
             raise HTTPException(status_code=422, detail="설명 행 조회에는 점수 결과 ID가 필요합니다.")
         if playground_job_id is not None and scoring_result_id is not None:
             raise HTTPException(status_code=422, detail="설명 대상은 점수 결과 또는 단일 입력 Job 중 하나입니다.")
+        if any(value is not None and (value.tzinfo is None or value.utcoffset() is None)
+               for value in (created_from, created_until)):
+            raise HTTPException(status_code=422, detail="분석 생성 시각에는 시간대가 필요합니다.")
+        if created_from is not None and created_until is not None and created_from >= created_until:
+            raise HTTPException(status_code=422, detail="시작 시각은 종료보다 빨라야 합니다.")
         rows = store.jobs(
             limit=limit + 1,
             before=decode_cursor(cursor, "Job"),
             actor_id=None if actor.privileged else actor.id,
             kinds=kind,
+            dataset_id=dataset_id,
             model_revision_id=model_revision_id,
             scoring_result_id=scoring_result_id,
             row_index=row_index,
             playground_job_id=playground_job_id,
             explanation_method=explanation_method,
             statuses=status,
+            created_from=created_from.astimezone(UTC).isoformat() if created_from is not None else None,
+            created_until=created_until.astimezone(UTC).isoformat() if created_until is not None else None,
         )
         return page_from_rows(rows, limit)
 
