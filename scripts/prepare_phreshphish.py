@@ -1,16 +1,16 @@
 """PhreshPhish 판본에서 URL 연구용 열만 스트리밍해 로컬 Parquet으로 준비한다."""
 import argparse
+import hashlib
 import io
 import json
 import time
-import hashlib
-from tempfile import TemporaryDirectory
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from urllib.request import Request, urlopen
 
-import pyarrow.parquet as pq
 import polars as pl
+import pyarrow.parquet as pq
 
 REPOSITORY = "phreshphish/phreshphish"
 REVISION = "eca603e0ecd4f698f8d4d226c088659e72681239"
@@ -119,6 +119,17 @@ def prepare(output: Path, *, workers: int = 4) -> dict:
     manifest = {"source": SOURCE, "revision": REVISION,
                 "terms": "CC BY 4.0; anti-phishing research",
                 "columns": list(COLUMNS), "parts": parts, "prepared": prepared,
+                "column_metadata": {
+                    "url": {"label": "URL"},
+                    "date": {"label": "수집 날짜"},
+                    "hostname": {"label": "호스트", "description": "정규화한 URL의 호스트 이름"},
+                    "hostname_seen_in_prior_data": {"label": "이전 데이터의 호스트 관측",
+                        "description": "이전 수집 데이터에 같은 호스트가 있었는지 여부"},
+                    "label": {"label": "관측 레이블"},
+                },
+                "scoring_example": {"observation_id_column": "sos_observation_id",
+                    "observation_time_column": "date", "observation_group_column": "hostname",
+                    "label_column": "label"},
                 "analysis": {"file": "phreshphish-analysis.parquet", "rows": analysis.height,
                              "label": {"0": "정상", "1": "피싱"}}}
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")

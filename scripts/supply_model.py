@@ -20,12 +20,13 @@ import uuid
 from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
+from typing import get_args
 from urllib.parse import urlencode
 
 import httpx
 
 from sos_platform.ml_if_config import IsolationForestConfig
-from sos_platform.ml_outputs import ISOLATION_FOREST_OUTPUT
+from sos_platform.ml_outputs import ISOLATION_FOREST_OUTPUT, ImportedModelAlgorithm
 
 TERMINAL = {"Succeeded", "Failed", "Cancelled"}
 PARAMS = asdict(IsolationForestConfig())
@@ -311,7 +312,7 @@ def main() -> None:
     source.add_argument("--dataset-file", type=Path, help="새로 등록할 CSV·Parquet 파일")
     source.add_argument("--dataset-id", help="기존 Dataset ID 또는 등록 응답 유실 후 확인한 ID")
     source.add_argument("--mlflow-model", help="아직 SOS에 연결하지 않은 MLflow 모델 이름(Dagster connect_to_sos=false)")
-    parser.add_argument("--algorithm", choices=("isolation_forest", "logistic_regression", "hist_gradient_boosting"), help="외부 연결 모델의 실제 알고리즘")
+    parser.add_argument("--algorithm", choices=get_args(ImportedModelAlgorithm), help="외부 연결 모델의 실제 알고리즘")
     parser.add_argument("--mlflow-version", help="연결할 MLflow 모델 버전 번호(--mlflow-model과 함께)")
     parser.add_argument("--title", help="모델 이용자에게 표시할 이름(생략하면 기존 이름 유지)")
     description = parser.add_mutually_exclusive_group(required=True)

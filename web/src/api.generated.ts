@@ -2429,7 +2429,7 @@ export interface components {
              * @default isolation_forest
              * @enum {string}
              */
-            algorithm: "isolation_forest" | "logistic_regression" | "hist_gradient_boosting";
+            algorithm: "isolation_forest" | "pca_reconstruction" | "logistic_regression" | "hist_gradient_boosting";
             /**
              * Feature Metadata
              * @description 공급 모델의 미기록 입력 의미를 명시

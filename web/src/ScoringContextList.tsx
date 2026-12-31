@@ -6,7 +6,7 @@ import type {ScoringObservations} from "./types";
 
 type Row=ScoringObservations["items"][number];
 export type ContextGroup={value:string|null;count:number};
-export function ContextGroupPicker({resultId,label,selected,onSelect}:{resultId:string;label:string;selected:ContextGroup|undefined;onSelect:(group:ContextGroup|undefined)=>void}){
+export function ContextGroupPicker({resultId,label,selected,onSelect}:{resultId:string;label:string;selected:Pick<ContextGroup,"value">|undefined;onSelect:(group:Pick<ContextGroup,"value">|undefined)=>void}){
   const [groups,setGroups]=useState<ContextGroup[]>([]);
   const [input,setInput]=useState("");
   const [search,setSearch]=useState("");
@@ -30,6 +30,7 @@ export function ContextGroupPicker({resultId,label,selected,onSelect}:{resultId:
     {error&&<p role="alert">{error} <button type="button" className="ghost" onClick={()=>setRetry(n=>n+1)}>다시 조회</button></p>}
     <div className="timeline-group-options">
       <button type="button" className="secondary" aria-pressed={selected===undefined} onClick={()=>onSelect(undefined)}>전체 그룹</button>
+      {selected!==undefined&&!groups.some(group=>group.value===selected.value)&&<button type="button" className="secondary" aria-pressed="true" onClick={()=>onSelect(selected)}>{selected.value??"결측"}</button>}
       {groups.map(group=><button type="button" className="secondary" key={JSON.stringify(group.value)}
         aria-pressed={selected!==undefined&&selected.value===group.value} onClick={()=>onSelect(group)}>
         {group.value??"결측"} · {group.count.toLocaleString("ko-KR")}건</button>)}
@@ -48,7 +49,7 @@ export function ScoringContextList({resultId,query,onSelect,timeKind,classificat
   const path=`/api/ml/scoring/results/${encodeURIComponent(resultId)}/observations?limit=25&${query}`;
   useEffect(()=>{
     let active=true;setError("");setLoading(true);setPage(null);setSelectionError("");
-    void request<ScoringObservations>(path).then(data=>{if(active)setPage(data);})
+    void request<ScoringObservations>(path).then(data=>{if(data.result_id!==resultId)throw new Error("분석 결과가 일치하지 않습니다.");if(active)setPage(data);})
       .catch(cause=>{if(active)setError(formatError(cause));}).finally(()=>{if(active)setLoading(false);});
     return()=>{active=false;};
   },[path,retry]);
@@ -57,6 +58,7 @@ export function ScoringContextList({resultId,query,onSelect,timeKind,classificat
     setLoading(true);setError("");
     try{
       const next=await request<ScoringObservations>(path+"&cursor="+encodeURIComponent(page.next_cursor));
+      if(next.result_id!==resultId)throw new Error("분석 결과가 일치하지 않습니다.");
       setPage(previous=>previous?.next_cursor===page.next_cursor?next:previous);
     }catch(cause){setError(formatError(cause));}finally{setLoading(false);}
   }

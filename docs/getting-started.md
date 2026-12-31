@@ -118,6 +118,23 @@ ops:
 
 성공한 `connect_to_sos` 단계의 `sos_model_revision` Materialization에서 `model_revision_id`를 확인한다. SOS의 `/models/<model_revision_id>`를 열어 모델 상세에서 제공 설명·모델 제공·선택적 온라인 배포를 진행한다. 이 판본을 제공·배포하려고 `--mlflow-model`로 다시 연결하지 않는다. 연결 성공은 사용자 제공이나 온라인 배포 완료를 의미하지 않는다.
 
+### 기존 모델 패키지 공급
+
+이미 생산한 `sos_model.json`과 `estimator.skops` 두 파일을 `dagster/inputs/<모델 디렉터리>`에 두면 `prepared_model_supply` Job으로 재학습 없이 MLflow 모델 버전을 등록하고 SOS에 연결할 수 있다. 이미 MLflow에 등록한 버전은 다시 등록하지 않고 기존 공급 스크립트로 연결한다. 이미 SOS에 연결한 판본은 모델 상세에서 제공한다.
+
+```yaml
+ops:
+  read_prepared_model_package:
+    config:
+      topic: activity_anomaly
+      package_dir: /data/inputs/clue-pca
+      registered_model: clue-lds-activity-pca
+      registry_key: clue-lds-account-day-pca
+      connect_to_sos: true
+```
+
+이 경로는 패키지의 원본 학습·평가 기록과 아티팩트를 바꾸지 않는다. 등록 자체는 학습이나 평가를 수행하지 않는다. `connect_to_sos: false`이면 등록한 고정 모델 버전을 공급 스크립트에서 연결한다.
+
 ### 피싱 URL 분류 모델 생산
 
 PhreshPhish의 고정 판본에서 URL·라벨·수집 날짜·원본 ID만 읽는다. HTML은 다운로드하지 않고 URL에 직접 접속하지 않는다. 자료는 CC BY 4.0이며 공급자의 이용 목적은 피싱 방어 연구다.
@@ -126,7 +143,7 @@ PhreshPhish의 고정 판본에서 URL·라벨·수집 날짜·원본 ID만 읽�
 uv run --locked python scripts/prepare_phreshphish.py --output dagster/inputs/phishing
 ```
 
-URL 문자열 원본 투영을 학습·테스트 파일로 보존하고, 동일한 전처리 및 학습 중복 제외를 적용한 `phreshphish-analysis.parquet`을 별도로 만든다. 이 분석 파일은 SOS Dataset으로 등록해 `url`을 모델 입력, `label`(0/1)을 선택 평가 레이블, `sos_observation_id`를 원본 관측 연결, `date`를 관측 날짜로 선택할 수 있다. `date`는 수집일이며 시간대가 있는 관측 시각이 아니다.
+URL 문자열 원본 투영을 학습·테스트 파일로 보존하고, 동일한 전처리 및 학습 중복 제외를 적용한 `phreshphish-analysis.parquet`을 별도로 만든다. 이 분석 파일은 SOS Dataset으로 등록해 `url`을 모델 입력, `label`(0/1)을 선택 평가 레이블, `sos_observation_id`를 원본 관측 연결, `date`를 관측 날짜로 선택할 수 있다. `date`는 수집일이며 시간대가 있는 관측 시각이 아니다. 준비 파일의 `hostname`은 URL 호스트 이름으로 관측 그룹을 구성할 수 있다. `hostname_seen_in_prior_data`는 이전 수집 데이터에서 해당 호스트를 관측했는지이며 모델 입력이 아니다. manifest의 컬럼 의미를 Dataset 등록 시 전달한다.
 
 Dagster의 `url_classification_production`은 학습 부분을 날짜로 분할한 뒤 두 CPU 모델을 비교하고 기준 설정 구간의 탐지 성능으로 하나를 선정한다. 테스트는 선정 기준에 사용하지 않는다.
 
@@ -174,7 +191,7 @@ uv run --locked python scripts/prepare_public_dataset.py --source-id metropt3 \
 
 전체 관측 파일(`metropt3-observations.parquet`)과 첫 두 달 이후 파일(`metropt3-later-observations.parquet`), 센서 의미·시간 경계를 담은 `manifest.json`이 생성된다. SOS 데이터 탐색의 가져오기에서도 같은 준비 규칙을 사용한다.
 
-Dagster의 기존 `anomaly_production`에서 `topic: equipment_anomaly`, `data_path: /data/inputs/equipment/metropt3-observations.parquet`를 지정한다. 생성된 manifest의 `production_example`에 있는 `features`, `feature_metadata`, `train_end`, `calibration_end`를 Run 설정에 함께 넣는다. `data_file`은 해당 예시의 준비 파일명이며 Run에서는 실제 마운트 경로 `data_path`를 지정한다. 명시적 경계 두 개를 지정하면 행 비율 대신 해당 시간 경계로 학습·기준 설정·후속 분석 구간을 나눈다. 연결·제공한 모델로 후속 센서 관측을 분석할 때 관측 시각과 관측 ID를 선택하며 정답 레이블은 필요하지 않다.
+Dagster의 기존 `anomaly_production`에서 `topic: equipment_anomaly`, `data_path: /data/inputs/equipment/metropt3-observations.parquet`를 지정한다. 생성된 manifest의 `production_example`에 있는 `features`, `feature_metadata`, `train_end`, `calibration_end`를 Run 설정에 함께 넣는다. `data_file`은 해당 예시의 준비 파일명이며 Run에서는 실제 마운트 경로 `data_path`를 지정한다. 명시적 경계 두 개를 지정하면 행 비율 대신 해당 시간 경계로 학습·기준 설정·후속 분석 구간을 나눈다. 연결·제공한 모델로 후속 센서 관측을 분석할 때 관측 시각과 관측 ID를 선택하며 정답 레이블은 필요하지 않다. 실제 운전 상태를 구분하려면 관측 그룹으로 `COMP`를 선택할 수 있다.
 
 ### 활동 이상 탐지 모델 생산
 
@@ -187,6 +204,12 @@ uv run --locked python scripts/prepare_clue_lds.py --source /path/to/clue.zip --
 학습·기준 설정·후속 기간의 기본 경계는 CLI 도움말에서 확인할 수 있다. 원본에서 확인한 활동 유형만 학습 입력으로 구성하고, 계정 식별자 및 활동일은 관측 문맥으로 보존한다. `clue-lds-activity-days.parquet`, `clue-lds-analysis-days.parquet`, `manifest.json`, `dagster-run.json`이 만들어진다. Run 설정을 기존 `anomaly_production`에서 사용하되 `data_path`를 실제 마운트 위치(`/data/inputs/clue/clue-lds-activity-days.parquet`)로 지정한다.
 
 후속 분석 Dataset은 manifest의 `column_metadata`를 파일 등록 API의 같은 이름 JSON 필드로 전달해 컬럼 의미를 함께 기록한다. 분석 입력은 manifest의 `scoring_example`을 참고한다. 관측 ID `sos_observation_id`, 날짜 `activity_date`, 그룹 `uid`를 선택하며 레이블은 없다. 모델 점수는 전체 활성 계정-일의 학습 분포에서의 이례성을 나타낸다.
+
+### 동일 데이터의 PCA 재구성 오차 모델 비교
+
+`anomaly_production`의 기존 시간 경계와 특성 설정을 유지하고 `algorithm: pca_reconstruction`, `pca_variance_fraction: 0.9`로 선택할 수 있다. 학습 구간에서만 결측 중앙값, StandardScaler 및 PCA를 적합한다. 이상 점수는 표준화된 입력과 재구성의 평균제곱오차다. 모든 특성을 유지하는 분산 비율은 재구성 이상 탐지에 적절하지 않아 더 낮은 비율을 선택하도록 안내한다. 기본 알고리즘은 Isolation Forest이며 PCA는 외부 생산 및 연결 경로로 제공한다.
+
+같은 원본 후속 관측 Parquet을 **한 번 등록한 Dataset 판본**에 두 모델을 적용한다. 관측 ID를 보존하고 같은 날짜·그룹·분석 조건을 선택한다. 이전 데이터를 다시 준비하면 UUID가 새로 발급되므로 이전 결과와 비교할 때 기존 준비 파일을 재사용한다. 서로 다른 점수 척도를 직접 빼지 않고 같은 상위 검토 건수에서 공통·상이 관측을 비교한다.
 
 ### 공급 스크립트
 

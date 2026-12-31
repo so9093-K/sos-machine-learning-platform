@@ -40,17 +40,32 @@ from sos_platform.ml_if_config import (
     IsolationForestConfig,
 )
 from sos_platform.ml_if_training import fit_if_training
+from sos_platform.ml_inference import AnomalyScorer
 from sos_platform.ml_input import NUMERIC
-from sos_platform.ml_isolation_forest import TrainedIsolationForest
-from sos_platform.ml_model_package import ESTIMATOR_FILE, MANIFEST_FILE, package_isolation_forest, package_url_classifier
-from sos_platform.ml_url_training import ALGORITHMS, compare
+from sos_platform.ml_model_package import (
+    ESTIMATOR_FILE,
+    MANIFEST_FILE,
+    MAX_ESTIMATOR_BYTES,
+    MAX_MANIFEST_BYTES,
+    package_numeric_anomaly_model,
+    package_url_classifier,
+    read_manifest,
+)
 from sos_platform.ml_numeric_matrix import feature_matrix
-from sos_platform.ml_outputs import ANOMALY_SCORE_V1
-from sos_platform.ml_staged_matrix import write_feature_matrix
+from sos_platform.ml_outputs import ANOMALY_SCORE_V1, PCA_ALGORITHM
+from sos_platform.ml_pca_runtime import fit_pca
+from sos_platform.ml_staged_matrix import (
+    fit_staged_medians,
+    staged_model_input,
+    write_feature_matrix,
+)
 from sos_platform.ml_temporal_split import select_temporal_partition, utc_observation_time
+from sos_platform.ml_training_evidence import feature_training_profile, training_score_summary
+from sos_platform.ml_url_training import ALGORITHMS, compare
 from sos_platform.mlflow_client import MLflowClient
 from sos_platform.mlflow_config import MLflowSettings
 from sos_platform.mlflow_errors import MLflowDeliveryError
+from sos_platform.mlflow_registry import REGISTRY_PREFIXES
 from sos_platform.production_presets import default_production
 from sos_platform.score_files import ScoreWriter, quantile_threshold_file, summarize_scores
 
@@ -59,11 +74,13 @@ TIMESTAMP = "ts"
 
 class ProductionConfig(Config):
     topic: str = Field(description="생산할 모델의 SOS 분석 주제 ID")
+    algorithm: str = Field(default="isolation_forest", description="isolation_forest 또는 pca_reconstruction")
+    pca_variance_fraction: float = Field(default=0.9, gt=0, lt=1, description="PCA 학습 분산 유지 비율")
     features: list[str] | None = Field(default=None, description="모델 입력 특성. 생략하면 주제의 기본 생산 예시")
     feature_metadata: dict[str, dict[str, str]] | None = Field(default=None, description="생산 입력의 명시적 의미·단위·표시 정의")
     data_path: str = Field(description="CSV·Parquet 경로. ts(UTC 오프셋 포함)와 선택한 입력 특성이 필요하다.")
     registered_model: str | None = Field(
-        default=None, description="등록할 MLflow 모델 이름. 생략하면 <주제>-if(예: activity-anomaly-if)",
+        default=None, description="등록할 MLflow 모델 이름. 생략하면 주제와 알고리즘으로 이름을 정합니다",
     )
     train_fraction: float = Field(default=0.6, gt=0, lt=1, description="시간순 Train 구간 비율")
     calibration_fraction: float = Field(default=0.2, gt=0, lt=1, description="Train 다음 Calibration 구간 비율")
@@ -129,7 +146,7 @@ def _nearest_rank(count: int, fraction: float) -> int:
     return math.floor((count - 1) * fraction + 0.5)
 
 
-def _score_partition(model: TrainedIsolationForest, scan: pl.LazyFrame, path: Path,
+def _score_partition(model: AnomalyScorer, scan: pl.LazyFrame, path: Path,
                      features: list[str]) -> int:
     """구간을 배치로 읽어 이상 점수를 파일에 쓴다. 결측은 학습 중앙값으로 대체하고 무한값은 거부한다."""
     with ScoreWriter(path) as writer:
@@ -144,7 +161,7 @@ def _score_partition(model: TrainedIsolationForest, scan: pl.LazyFrame, path: Pa
     return writer.count
 
 
-@op(description="시간순 Train·Calibration·Test로 나누어 Isolation Forest를 학습하고, Calibration 점수로 판정 기준을 정해 Test 구간을 평가합니다. 결과를 SOS 모델 패키지로 만듭니다.")
+@op(description="시간순 Train·Calibration·Test로 나누어 선택한 이상 탐지 모델을 학습하고, Calibration 점수로 판정 기준을 정해 Test 구간을 평가합니다. 결과를 SOS 모델 패키지로 만듭니다.")
 def train_and_evaluate(context: OpExecutionContext, config: ProductionConfig) -> dict:
     """입력 크기와 관계없이 같은 경로로 생산한다.
 
@@ -152,6 +169,8 @@ def train_and_evaluate(context: OpExecutionContext, config: ProductionConfig) ->
     디스크 Memmap에 기록하며, Calibration·Test 점수는 배치로 계산해 파일에서 임계값·평가를 구한다.
     모델 적합(fit)이 요구하는 메모리만 알고리즘의 실행 조건으로 남는다.
     """
+    if config.algorithm not in {"isolation_forest", PCA_ALGORITHM}:
+        raise Failure("지원하지 않는 이상 탐지 알고리즘입니다.")
     if (config.train_end is None) != (config.calibration_end is None):
         raise Failure("시간 경계는 train_end와 calibration_end를 함께 지정하세요.")
     explicit = config.train_end is not None
@@ -179,7 +198,7 @@ def train_and_evaluate(context: OpExecutionContext, config: ProductionConfig) ->
         if missing:
             raise Failure("필수 컬럼 없음: " + ", ".join(missing[:12]))
         if any(schema[name] not in NUMERIC for name in features):
-            raise Failure("Isolation Forest 입력 Feature는 숫자형이어야 합니다.")
+            raise Failure("이상 탐지 입력 Feature는 숫자형이어야 합니다.")
         budget = SpillBudget(
             stage=stage, memory_mib=config.memory_mib, max_stage_bytes=config.stage_mib * 1024 * 1024,
             stage_error="SOS-ML-TRAIN-STAGE-LIMIT", capacity_error="SOS-ML-TRAIN-CAPACITY",
@@ -229,11 +248,19 @@ def train_and_evaluate(context: OpExecutionContext, config: ProductionConfig) ->
         except ValueError as exc:
             raise Failure(f"시간 분할 실패: {exc}") from exc
 
-        config_params = IsolationForestConfig(
-            n_estimators=config.n_estimators, random_state=config.random_state,
-        )
-        fitted = fit_if_training(train, features, config_params, budget, staged=True)
-        model, summary, profile = fitted.model, fitted.score_summary, fitted.feature_profile
+        if config.algorithm == PCA_ALGORITHM:
+            preprocessing = fit_staged_medians(train, features)
+            transformed = staged_model_input(train, preprocessing, stage=stage)
+            model = fit_pca(transformed, preprocessing, config.pca_variance_fraction)
+            summary, _ = training_score_summary(model, transformed, budget)
+            profile = feature_training_profile(transformed, features)
+            del transformed
+        else:
+            config_params = IsolationForestConfig(
+                n_estimators=config.n_estimators, random_state=config.random_state,
+            )
+            fitted = fit_if_training(train, features, config_params, budget, staged=True)
+            model, summary, profile = fitted.model, fitted.score_summary, fitted.feature_profile
         _score_partition(model, calibration_scan, stage / "calibration-scores.parquet", features)
         threshold = quantile_threshold_file(
             stage / "calibration-scores.parquet", config.alert_fraction, budget,
@@ -242,7 +269,7 @@ def train_and_evaluate(context: OpExecutionContext, config: ProductionConfig) ->
         test_evaluation = summarize_scores(stage / "test-scores.parquet", threshold=threshold)
         del train
     rows = {key: split[f"{key}_rows"] for key in ("train", "calibration", "test")}
-    files = package_isolation_forest(
+    files = package_numeric_anomaly_model(
         model,
         feature_dtypes=[str(schema[name]) for name in features],
         feature_metadata=config.feature_metadata,
@@ -271,12 +298,15 @@ def train_and_evaluate(context: OpExecutionContext, config: ProductionConfig) ->
     )
     return {
         "topic": config.topic,
-        "registered_model": config.registered_model or production["default_model"],
+        "registered_model": config.registered_model or (production["slug"] + "-pca" if config.algorithm == PCA_ALGORITHM else production["default_model"]),
+        "algorithm": config.algorithm,
         "connect_to_sos": config.connect_to_sos,
         "registry_key": config.registry_key,
         "files": files,
         "params": {
-            "n_estimators": config.n_estimators, "random_state": config.random_state,
+            "algorithm": config.algorithm,
+            **({"variance_fraction": config.pca_variance_fraction} if config.algorithm == PCA_ALGORITHM
+               else {"n_estimators": config.n_estimators, "random_state": config.random_state}),
             **({"train_end": split["train_end"], "calibration_end": split["calibration_end"]}
                if explicit else {"train_fraction": config.train_fraction,
                                  "calibration_fraction": config.calibration_fraction}),
@@ -321,6 +351,8 @@ def _ensure_registered_model(client: MLflowClient, name: str) -> None:
 @op(description="학습·평가 기록과 모델 패키지를 MLflow Run에 남기고, 그 패키지를 MLflow 모델 버전으로 등록합니다.")
 def register_in_mlflow(context: OpExecutionContext, produced: dict) -> dict:
     production = _production_topic(produced["topic"])
+    if produced["registered_model"].startswith(tuple(REGISTRY_PREFIXES.values())):
+        raise Failure("SOS가 소유한 모델 그룹 이름은 생산·공급 Registry 이름으로 사용할 수 없습니다.")
     client = _mlflow()
     started = int(time.time() * 1000)
     run = client.post("runs/create", {
@@ -328,8 +360,9 @@ def register_in_mlflow(context: OpExecutionContext, produced: dict) -> dict:
         "run_name": f"{production['slug']}-{context.run_id[:8]}",
         "start_time": started,
         "tags": [
-            {"key": "sos.producer", "value": production["producer"]},
+            {"key": "sos.producer", "value": produced.get("producer", production["producer"])},
             {"key": "sos.topic", "value": produced["topic"]},
+            {"key": "sos.algorithm", "value": produced.get("algorithm", "isolation_forest")},
             {"key": "dagster.run_id", "value": context.run_id},
         ],
     })["run"]["info"]
@@ -489,4 +522,37 @@ def url_classification_production():
     connect_to_sos(register_in_mlflow(train_url_classifier()))
 
 
-defs = Definitions(jobs=[anomaly_production, url_classification_production])
+class PreparedPackageConfig(Config):
+    topic: str = Field(description="연결할 모델의 분석 주제")
+    package_dir: str = Field(description="이미 생산한 sos_model.json 및 estimator.skops의 디렉터리")
+    registered_model: str = Field(description="아직 등록하지 않은 패키지의 MLflow 모델 이름")
+    registry_key: str = Field(description="SOS 모델 그룹")
+    connect_to_sos: bool = True
+
+
+@op(description="이미 생산한 모델 패키지를 재학습 없이 등록할 수 있도록 읽습니다.")
+def read_prepared_model_package(context: OpExecutionContext, config: PreparedPackageConfig) -> dict:
+    _production_topic(config.topic)
+    source = Path(config.package_dir)
+    files = {}
+    for name, limit in ((MANIFEST_FILE, MAX_MANIFEST_BYTES), (ESTIMATOR_FILE, MAX_ESTIMATOR_BYTES)):
+        with (source / name).open("rb") as handle:
+            files[name] = handle.read(limit + 1)
+        if not files[name] or len(files[name]) > limit:
+            raise Failure(f"모델 패키지 파일 크기를 확인하세요: {name}")
+    manifest = read_manifest(files[MANIFEST_FILE])
+    # 원래 모델의 생산·평가 기록과 바이너리는 변경하지 않는다. 연결 시 SOS가 실제 복원 조건을 판단한다.
+    context.log.info("기존 %s 모델 패키지 등록 요청", manifest["algorithm"])
+    return {"topic": config.topic, "algorithm": manifest["algorithm"],
+            "registered_model": config.registered_model, "registry_key": config.registry_key,
+            "connect_to_sos": config.connect_to_sos, "files": files,
+            "params": {"algorithm": manifest["algorithm"], **manifest["params"]},
+            "metrics": {}, "producer": "dagster:prepared_model_supply"}
+
+
+@job(executor_def=in_process_executor, description="기존 모델 패키지의 MLflow 등록과 선택적 SOS 연결")
+def prepared_model_supply():
+    connect_to_sos(register_in_mlflow(read_prepared_model_package()))
+
+
+defs = Definitions(jobs=[anomaly_production, url_classification_production, prepared_model_supply])

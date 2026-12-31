@@ -2,6 +2,7 @@
 import { useEffect,useRef,useState } from "react";
 import { formatError,request } from "./api";
 import { useModelNames } from "./analysis-history";
+import {observationContextLabel} from "./observation-context";
 import { formatObservedAt,formatRecordedAt } from "./display-format";
 import { featureLabel,formatFeatureValue,modelFeatureContext,type FeaturePresentationContext } from "./feature-presentation";
 import { useModelRevision } from "./ModelInputPreparation";
@@ -33,8 +34,7 @@ function observationTitle(input:Input, result:ScoringResult, presentation:Featur
     const url=Object.values(input.features).find(value=>typeof value==="string");
     if(typeof url==="string")return url;
   }
-  if(input.observed_at)return formatObservedAt(input.observed_at,result.score_summary.observation_time_kind);
-  if(input.observation_group!=null)return (result.score_summary.observation_group_label??"그룹")+" · "+input.observation_group;
+  if(input.observed_at||result.score_summary.observation_group_column)return observationContextLabel(input,result.score_summary);
   return Object.entries(input.features).slice(0,2).map(([key,value])=>featureLabel(key,presentation)+" "+inputValue(key,value,presentation)).join(" · ")||"원본 관측";
 }
 function ComparisonObservation({item,result,candidate,leftPresentation,rightPresentation,classification,onOpenDataset}:{

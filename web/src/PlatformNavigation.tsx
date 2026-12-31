@@ -140,10 +140,16 @@ const resourcePaths: Record<MLResourceKind, { base: string; tab: WorkspaceTab }>
   evaluation: { base: "/evaluations", tab: "evaluations" },
   explanation: { base: "/explanations", tab: "scoring" },
 };
+function resultObservationContext(search:string):MLNavigationContext {
+  const value=new URLSearchParams(search).get("row");
+  const row=value!==null&&/^\d+$/.test(value)?Number(value):NaN;
+  return Number.isSafeInteger(row)?{observationRow:row}:{};
+}
 export function resourcePath(kind: MLResourceKind, id: string, context: MLNavigationContext = {}): string {
   const path = `${resourcePaths[kind].base}/${encodeURIComponent(id)}`;
   const params = new URLSearchParams();
   if (context.datasetId && kind === "model") params.set("dataset", context.datasetId);
+  if(kind==="scoring" && context.observationRow!==undefined && Number.isSafeInteger(context.observationRow) && context.observationRow>=0) params.set("row",String(context.observationRow));
   return path + (params.size ? "?" + params.toString() : "");
 }
 
@@ -172,7 +178,7 @@ export function routeAt(pathname: string, search: string): WorkspaceRoute {
       const id = pathname.slice(config.base.length + 1);
       if (id && !id.includes("/")) {
         try { return { tab: config.tab, resource: { kind, id: decodeURIComponent(id) },
-          context: kind === "model" ? inputDatasetContext(new URLSearchParams(search)) : {} }; }
+          context: kind === "model" ? inputDatasetContext(new URLSearchParams(search)) : kind === "scoring" ? resultObservationContext(search) : {} }; }
         catch { break; }
       }
     }
@@ -274,11 +280,11 @@ export function useWorkspaceNavigation() {
     current.current = next;
     setRoute(next);
   }, [update]);
-  const openResource = useCallback((kind: MLResourceKind, id: string) => {
+  const openResource = useCallback((kind: MLResourceKind, id: string, observationRow?:number) => {
     if (!id) return;
     const previous = current.current;
     const context: MLNavigationContext = kind === "model" && previous.context.datasetId
-      ? { datasetId: previous.context.datasetId } : {};
+      ? { datasetId: previous.context.datasetId } : kind==="scoring"&&observationRow!==undefined?{observationRow}:{};
     update({ tab: resourcePaths[kind].tab, resource: { kind, id }, context },
       resourcePath(kind, id, context));
   }, [update]);

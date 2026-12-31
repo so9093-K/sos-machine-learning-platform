@@ -1,6 +1,7 @@
 """URL 이진 분류 모델 생산. 학습과 실행의 전처리는 ml_url이 소유한다."""
 from datetime import date
 from pathlib import Path
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 import numpy as np
@@ -61,7 +62,13 @@ def analysis_dataset(train_path: Path, test_path: Path) -> pl.DataFrame:
     train, _ = load_split(train_path)
     test, _ = load_split(test_path)
     result = test.join(train.select("url"), on="url", how="anti")
-    return result.with_columns(pl.Series("sos_observation_id", [str(uuid4()) for _ in range(result.height)], dtype=pl.String))
+    hosts = {urlsplit(value).hostname for value in train["url"]}
+    hostnames = [urlsplit(value).hostname for value in result["url"]]
+    return result.with_columns(
+        pl.Series("hostname", hostnames, dtype=pl.String),
+        pl.Series("hostname_seen_in_prior_data", [host in hosts for host in hostnames], dtype=pl.Boolean),
+        pl.Series("sos_observation_id", [str(uuid4()) for _ in range(result.height)], dtype=pl.String),
+    )
 
 
 def select_threshold(y, scores, *, false_positive_rate: float = .001) -> float:

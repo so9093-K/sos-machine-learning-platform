@@ -103,7 +103,9 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
       {(tab === "topic" || tab === "playground") && <ModelExperience
         key={tab === "topic" ? topicId : "playground"} topicId={tab === "topic" ? topicId : undefined}
         preferredModelId={context.modelId}
-        onSelectModel={modelId => selectContext({ ...context, modelId, topicId: tab === "topic" ? context.topicId : undefined, scoringId: undefined, observationRow: undefined, playgroundJobId: undefined })}
+        onSelectModel={(modelId,source) => selectContext({ ...context, modelId,
+          topicId: tab === "topic" ? context.topicId : undefined, scoringId: undefined, observationRow: undefined, playgroundJobId: undefined,
+          datasetObservation:source, datasetDraftToken:undefined,...(source?{datasetId:source.datasetId}:{}) })}
         observationSource={context.scoringId && context.observationRow !== undefined
           ? { resultId: context.scoringId, rowIndex: context.observationRow } : undefined}
         onClearObservation={() => selectContext({ ...context, scoringId: undefined, observationRow: undefined, playgroundJobId: undefined })}
@@ -115,7 +117,7 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
         onClearDatasetObservation={()=>selectContext({...context,datasetObservation:undefined,datasetDraftToken:undefined})}
         experimentJobId={context.playgroundJobId}
         onClearExperiment={() => { if (context.playgroundJobId) selectContext({ ...context, scoringId: undefined, observationRow: undefined, playgroundJobId: undefined }); }}
-        onBackToResult={id => openResource("scoring", id)}
+        onBackToResult={(id,rowIndex) => openResource("scoring", id,rowIndex)}
         isAdministrator={actor.roles.includes("administrator")}
         canRun={canRun} canCancel={canCancel} canInfer={actor.capabilities.includes("model.infer")}
         onOpenResource={openResource} links={taxonomyLinks} catalog={topicCatalog} onAnalyze={startScoring}
@@ -131,8 +133,8 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
         onOpenTopic={openTopic} onOpenTask={taxonomyLinks.onOpenTask}
         onOpenModel={id => openResource("model", id)} onTryModel={tryModel}
         onScoreModel={model => startScoring(model.id)} />}
-      {resource && <MLResourceDetail key={resource.kind + ":" + resource.id}
-        kind={resource.kind} id={resource.id} onOpenResource={openResource} topics={topicCatalog.items}
+      {resource && <MLResourceDetail key={resource.kind + ":" + resource.id + ":" + (context.observationRow??"")}
+        kind={resource.kind} id={resource.id} initialObservationRow={context.observationRow} onOpenResource={openResource} topics={topicCatalog.items}
         onNavigateResult={navigateWithContext}
         canRun={canRun} canCancel={canCancel}
         canManageModel={actor.capabilities.includes("model.manage")} isAdministrator={actor.roles.includes("administrator")}

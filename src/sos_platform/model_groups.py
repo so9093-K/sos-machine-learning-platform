@@ -10,10 +10,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import Connection, text
 
 from .errors import PlatformError, RuntimeConfigurationError
+from .mlflow_client import MLflowClient
 from .mlflow_config import MLflowSettings
 from .mlflow_errors import MLflowDeliveryError
-from .mlflow_registry import registered_model_name
-from .mlflow_client import MLflowClient
+from .mlflow_registry import REGISTRY_PREFIXES, registered_model_name
 from .model_use import locked_model
 from .schemas import (
     ModelArchiveOut,
@@ -156,9 +156,9 @@ def model_groups_router(store: Store) -> APIRouter:
             ensure_empty(db)
         client = _mlflow()
         if client is not None:
-            names = [registered_model_name({"owner_actor": actor.id, "algorithm": algorithm,
+            names = list(dict.fromkeys(registered_model_name({"owner_actor": actor.id, "algorithm": algorithm,
                                              "registry_key": registry_key})
-                     for algorithm in ("isolation_forest", "logistic_regression")]
+                     for algorithm in REGISTRY_PREFIXES))
             for name in names:
                 try:
                     remaining = client.get("model-versions/search", {

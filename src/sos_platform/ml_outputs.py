@@ -8,6 +8,7 @@
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
+from typing import Literal
 
 
 @dataclass(frozen=True)
@@ -23,6 +24,8 @@ class OutputContract:
 
 # 관측마다 이상 점수 하나. 척도는 알고리즘마다 다를 수 있어 점수는 같은 판본끼리 비교한다.
 ANOMALY_SCORE_V1 = "anomaly_score_v1"
+PCA_ALGORITHM = "pca_reconstruction"
+ImportedModelAlgorithm = Literal["isolation_forest", "pca_reconstruction", "logistic_regression", "hist_gradient_boosting"]
 BINARY_CLASSIFICATION_V1 = "binary_classification_v1"
 # 출력 종류마다 관측 하나의 결과 구조. 출력 종류를 더할 때는 그 종류를 만드는 계산과 이 구조·검증을
 # 함께 더한다. 메타데이터만 바꿔 다른 종류를 기존 구조로 내보내지 않게 한다.
@@ -32,6 +35,11 @@ ISOLATION_FOREST_OUTPUT = OutputContract(
     output_type=ANOMALY_SCORE_V1,
     score_direction="higher_is_more_anomalous",
     score_scale="negative_sklearn_score_samples",
+)
+PCA_RECONSTRUCTION_OUTPUT = OutputContract(
+    output_type=ANOMALY_SCORE_V1,
+    score_direction="higher_is_more_anomalous",
+    score_scale="standardized_mean_squared_reconstruction_error",
 )
 BINARY_CLASSIFICATION_OUTPUT = OutputContract(
     output_type=BINARY_CLASSIFICATION_V1,

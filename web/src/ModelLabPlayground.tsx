@@ -25,7 +25,8 @@ export type ModelLabPlaygroundProps = {
   endpoint: ServingEndpoint | null; onRecheckEndpoint: () => void;
   selection: { id: string; input?: ObservationExperiment | null; mode: "empty" | "reference" };
   sourcePicker: (busy: boolean, inputLabel: string, sourceKind: SourceKind) => ReactNode;
-  onBackToAnalysis: (id: string) => void;
+  onBackToAnalysis: (id: string, rowIndex: number) => void;
+  onActiveOrigin?: (origin:ObservationExperiment|null)=>void;
   onSelectInput: (input: ObservationExperiment) => void;
   onLatestRun: (run: LatestPlaygroundRun | null) => void;
   onAnalyze: (datasetId?: string) => void;
@@ -33,7 +34,7 @@ export type ModelLabPlaygroundProps = {
 };
 
 export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoint, onRecheckEndpoint,
-  selection, sourcePicker, onBackToAnalysis, onSelectInput, onLatestRun, onAnalyze, onBusyChange }: ModelLabPlaygroundProps) {
+  selection, sourcePicker, onBackToAnalysis, onActiveOrigin, onSelectInput, onLatestRun, onAnalyze, onBusyChange }: ModelLabPlaygroundProps) {
   const reference = exampleValues(model);
   const dtypes = model.runtime.feature_dtypes ?? [];
   const defaultFields = () => selection.input?.fields ??
@@ -99,6 +100,7 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
     // selection.id는 동일 모델에서 명시적으로 다른 입력을 선택했을 때만 바뀐다.
   }, [selection.id]);
   useEffect(() => { onLatestRun(current ?? null); }, [current]);
+  useEffect(()=>{onActiveOrigin?.(origin);},[origin,onActiveOrigin]);
   useEffect(() => { onBusyChange(busy !== null); return () => onBusyChange(false); }, [busy, onBusyChange]);
   useEffect(() => () => controller.current?.abort(), []);
 
@@ -262,7 +264,7 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
     }}>데이터 분석 <ArrowRight size={14} aria-hidden="true"/></button>
   </div>;
   // 현재 복원·선택한 입력 원본은 이 작업 공간이 소유한다. 다른 화면 선택의 시간 추이를 섞지 않는다.
-  const timelineOrigin=origin && "scoreReference" in origin && origin.observedAt ? origin : null;
+  const timelineOrigin=origin && "scoreReference" in origin && (origin.observedAt || origin.scoreReference.score_summary.observation_group_column) ? origin : null;
   return <> <section className="pg-workbench" aria-label="모델 Playground">
     <div className="pg-compact-summary">
       <button type="button" className="ghost pg-output-jump" aria-label="모델 출력으로 이동" onClick={showOutput}>{editing ? "이전 점수" : "이상 점수"} <strong>{current ? formatPlaygroundScore(current.score) : "—"}</strong><ArrowRight size={14} aria-hidden="true"/></button>
@@ -285,7 +287,7 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
           sourceLabel={inputName || label}
           sourceControl={sourcePicker(busy !== null, inputName || label, sourceKind)}
           sourceActions={origin && "scoreReference" in origin ? <button type="button" className="ghost pg-origin-link"
-            disabled={!!busy} onClick={() => onBackToAnalysis(origin.scoreReference.id)}>원본 분석 <ArrowRight size={14} aria-hidden="true"/></button> : undefined}
+            disabled={!!busy} onClick={() => onBackToAnalysis(origin.scoreReference.id,origin.rowIndex)}>원본 분석 <ArrowRight size={14} aria-hidden="true"/></button> : undefined}
           onChange={setValue} onReplaceFields={setFields}
           focusFeature={focusFeature} selectionKey={selection.id + ":" + restoreSequence} />
       </section>
@@ -322,7 +324,7 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
   {timelineOrigin && <section className="playground-observation-time" aria-label="원본 관측의 시간 문맥">
     <p className="muted">원본 관측의 시간 추이</p>
     <ScoringTimeline key={timelineOrigin.scoreReference.id} result={timelineOrigin.scoreReference}
-      presentation={presentation} selectedRow={timelineOrigin.rowIndex} selectedTime={timelineOrigin.observedAt}
+      presentation={presentation} selectedRow={timelineOrigin.rowIndex} selectedTime={timelineOrigin.observedAt} selectedGroup={timelineOrigin.observationGroup} followObservationGroup
       initialWindow="around" disabled={!!busy} selectLabel="관측 입력 적용"
       onSelectObservation={row => {
         const input=scoredObservationInput(model,timelineOrigin.scoreReference,row,timelineOrigin.sourceName);
