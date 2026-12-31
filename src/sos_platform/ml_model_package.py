@@ -33,7 +33,19 @@ from .ml_if_preprocessing import FittedIFMedianImputer
 from .ml_if_runtime import PREPROCESSING_MODE, load_skops_estimator
 from .ml_input import MAX_EXACT_FLOAT64_INTEGER, NUMERIC_DTYPE_NAMES
 from .ml_isolation_forest import TrainedIsolationForest
-from .ml_outputs import BINARY_CLASSIFICATION_OUTPUT, ISOLATION_FOREST_OUTPUT, OutputContract
+from .ml_outputs import (
+    BINARY_CLASSIFICATION_OUTPUT,
+    ISOLATION_FOREST_OUTPUT,
+    PCA_ALGORITHM,
+    PCA_RECONSTRUCTION_OUTPUT,
+    OutputContract,
+)
+from .ml_pca_runtime import (
+    PCA_SKOPS_SCHEMA,
+    TrainedPCA,
+    restore_estimator,
+    variance_fraction,
+)
 from .schemas import ScoreSummaryOut, TrainingFeatureProfileOut
 
 MANIFEST_FILE = "sos_model.json"
@@ -140,8 +152,9 @@ def read_manifest(raw: bytes) -> dict:
         normalize_feature_metadata(manifest["feature_metadata"], features)
     preprocessing = manifest["preprocessing"]
     params = manifest["params"]
-    if algorithm == "isolation_forest":
-        if (manifest_output_contract(manifest) != ISOLATION_FOREST_OUTPUT
+    if algorithm in {"isolation_forest", PCA_ALGORITHM}:
+        expected_output = ISOLATION_FOREST_OUTPUT if algorithm == "isolation_forest" else PCA_RECONSTRUCTION_OUTPUT
+        if (manifest_output_contract(manifest) != expected_output
                 or any(dtype not in NUMERIC_DTYPE_NAMES for dtype in manifest["feature_dtypes"])):
             raise ValueError("Model package output or features are not produced by this runtime")
         if (
@@ -152,9 +165,14 @@ def read_manifest(raw: bytes) -> dict:
             or any(not _number(value) for value in preprocessing["medians"])
         ):
             raise ValueError("Model package preprocessing is invalid")
-        if not isinstance(params, dict) or set(params) != {item.name for item in fields(IsolationForestConfig)}:
-            raise ValueError("Model package parameters are invalid")
-        IsolationForestConfig(**params)
+        if algorithm == "isolation_forest":
+            if not isinstance(params, dict) or set(params) != {item.name for item in fields(IsolationForestConfig)}:
+                raise ValueError("Model package parameters are invalid")
+            IsolationForestConfig(**params)
+        else:
+            if not isinstance(params, dict) or set(params) != {"variance_fraction"} or len(features) < 2:
+                raise ValueError("PCA package parameters are invalid")
+            variance_fraction(params["variance_fraction"])
     elif algorithm in CLASSIFIER_MODES:
         if (manifest_output_contract(manifest) != BINARY_CLASSIFICATION_OUTPUT
                 or len(features) != 1 or manifest["feature_dtypes"] != ["String"]
@@ -183,8 +201,8 @@ def read_manifest(raw: bytes) -> dict:
     return manifest
 
 
-def package_isolation_forest(
-    model: TrainedIsolationForest,
+def package_numeric_anomaly_model(
+    model: TrainedIsolationForest | TrainedPCA,
     *,
     feature_dtypes: list[str],
     training_score_summary: dict | None = None,
@@ -214,16 +232,22 @@ def package_isolation_forest(
     if preprocessing is None:
         raise ValueError("Model package requires train-median preprocessing")
     features = list(preprocessing.feature_names)
+    if isinstance(model, TrainedPCA):
+        algorithm, output = PCA_ALGORITHM, PCA_RECONSTRUCTION_OUTPUT
+        params = {"variance_fraction": variance_fraction(model.estimator.named_steps["pca"].n_components)}
+    else:
+        algorithm, output = "isolation_forest", ISOLATION_FOREST_OUTPUT
+        params = asdict(model.config)
     manifest = {
         "schema": MANIFEST_SCHEMA,
-        "algorithm": "isolation_forest",
-        "output": ISOLATION_FOREST_OUTPUT.record(),
+        "algorithm": algorithm,
+        "output": output.record(),
         "features": features,
         "feature_dtypes": list(feature_dtypes),
         **({"feature_metadata": normalize_feature_metadata(feature_metadata, features)}
            if feature_metadata is not None else {}),
         "preprocessing": {"mode": PREPROCESSING_MODE, "medians": list(preprocessing.medians)},
-        "params": asdict(model.config),
+        "params": params,
         "runtime": {
             "python": platform.python_version(),
             "numpy": np.__version__,
@@ -240,6 +264,19 @@ def package_isolation_forest(
     if buffer.getbuffer().nbytes > MAX_ESTIMATOR_BYTES:
         raise ValueError("Model package estimator is too large")
     return {MANIFEST_FILE: raw, ESTIMATOR_FILE: buffer.getvalue()}
+
+
+def package_isolation_forest(
+    model: TrainedIsolationForest, *, feature_dtypes: list[str],
+    training_score_summary: dict | None = None, feature_training_profile: dict | None = None,
+    training: dict | None = None, feature_metadata: dict | None = None,
+) -> dict[str, bytes]:
+    """외부 Isolation Forest 생산 코드의 명시적 진입점."""
+    return package_numeric_anomaly_model(
+        model, feature_dtypes=feature_dtypes, training_score_summary=training_score_summary,
+        feature_training_profile=feature_training_profile, training=training,
+        feature_metadata=feature_metadata,
+    )
 
 
 def restore_package(manifest: dict, estimator_path: Path):
@@ -260,6 +297,9 @@ def restore_package(manifest: dict, estimator_path: Path):
     if manifest["algorithm"] in CLASSIFIER_MODES:
         return BinaryClassifier(load_estimator(estimator_path, manifest["algorithm"]),
                                 manifest["preprocessing"]["mode"], manifest["classification"])
+    if manifest["algorithm"] == PCA_ALGORITHM:
+        return restore_estimator(estimator_path, manifest["features"],
+                                 manifest["preprocessing"]["medians"], manifest["params"])
     estimator = load_skops_estimator(estimator_path)
     features = manifest["features"]
     config = IsolationForestConfig(**manifest["params"])
@@ -306,5 +346,6 @@ def package_runtime_fields(manifest: dict) -> dict:
                 "preprocessing_mode": manifest["preprocessing"]["mode"],
                 "classification": manifest["classification"]}
     from .ml_if_runtime import IF_SKOPS_SCHEMA
-    return {"artifact_schema": IF_SKOPS_SCHEMA, "preprocessing_mode": PREPROCESSING_MODE,
+    return {"artifact_schema": PCA_SKOPS_SCHEMA if manifest["algorithm"] == PCA_ALGORITHM else IF_SKOPS_SCHEMA,
+            "preprocessing_mode": PREPROCESSING_MODE,
             "feature_reference_medians": manifest["preprocessing"]["medians"]}

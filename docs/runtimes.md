@@ -137,6 +137,8 @@ SELECT만 허용하며, DDL·Feature 적용·폐기 권한을 주지 않는다. 
 - **입력과 의존성:** 학습 입력 파일은 읽기 전용 마운트(`/data/inputs`)로 전달한다. PostgreSQL 드라이버는 현재 dagster-postgres의 upstream psycopg2 의존성과 맞추어 유지한다.
 - **활동 원본 준비:** CLUE-LDS의 로컬 원본 파일은 [활동 이상 탐지 모델 생산](getting-started.md#활동-이상-탐지-모델-생산)의 절차로 준비한다.
 
+이미 생산한 모델 패키지는 Dagster의 `prepared_model_supply`를 통해 재학습 없이 등록할 수 있다. PCA 재구성 오차 모델은 기존 숫자 입력 전처리와 표준화·PCA Pipeline의 안전한 skops 복원, 모델별 점수 계약을 사용한다.
+
 현재 프로젝트의 Python 3.12·잠금 의존성과 Compose 실행 형태는 **개발·배치 환경의 선택**이지 모든 모델 Runtime의 고정 명세가 아니다. 정확한 환경변수·예산 기본값 및 구현 세부사항은 `src/sos_platform/execution_budget.py`, `resource_admission.py`, `cgroup.py`, `worker.py`와 실행 설정이 정본이다.
 
 설치와 설정 방법은 [Getting Started](getting-started.md)를 따른다. 실행 상태·복구는 [Workflows](workflows.md), 저장 결과의 의미는 [Contracts](contracts.md)를 따른다.

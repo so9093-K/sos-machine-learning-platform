@@ -8,7 +8,15 @@ SOS 학습 판본과 MLflow에서 연결한 판본은 소유자의 SOS 모델 �
 import hashlib
 import re
 
+from .ml_outputs import PCA_ALGORITHM
 from .mlflow_errors import MLflowDeliveryError
+
+REGISTRY_PREFIXES = {
+    "isolation_forest": "sos-if-",
+    PCA_ALGORITHM: "sos-pca-",
+    "logistic_regression": "sos-clf-",
+    "hist_gradient_boosting": "sos-clf-",
+}
 
 
 def registered_model_name(model: dict) -> str:
@@ -17,12 +25,12 @@ def registered_model_name(model: dict) -> str:
     algorithm = model.get("algorithm")
     if not isinstance(owner, str) or not owner:
         raise MLflowDeliveryError("SOS-MLFLOW-MODEL-INVALID")
-    if algorithm not in {"isolation_forest", "logistic_regression", "hist_gradient_boosting"}:
+    if algorithm not in REGISTRY_PREFIXES:
         raise MLflowDeliveryError("SOS-MLFLOW-MODEL-INVALID")
     registry_key = model.get("registry_key") or "default"
     if not isinstance(registry_key, str) or not re.fullmatch(r"[a-z][a-z0-9-]{0,39}", registry_key):
         raise MLflowDeliveryError("SOS-MLFLOW-MODEL-INVALID")
-    base = ("sos-if-" if algorithm == "isolation_forest" else "sos-clf-") + hashlib.sha256(owner.encode("utf-8")).hexdigest()[:24]
+    base = REGISTRY_PREFIXES[algorithm] + hashlib.sha256(owner.encode("utf-8")).hexdigest()[:24]
     return base if registry_key == "default" else base + "-" + registry_key
 
 

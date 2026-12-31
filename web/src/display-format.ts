@@ -74,6 +74,10 @@ export function modelOutputLabel(outputType: string): string {
 }
 
 type ModelOutput = Pick<ModelRevision, "output_type" | "runtime">;
+export function scoreScaleLabel(scale:unknown):string|undefined {
+  return scale==="standardized_mean_squared_reconstruction_error"?"표준화 재구성 평균제곱오차":
+    scale==="negative_sklearn_score_samples"?"Isolation Forest 이상 점수":undefined;
+}
 export function modelOutputSummary(model: ModelOutput): string {
   if (!isAnomalyScoreOutput(model.output_type)) return "출력 형식 · " + modelOutputLabel(model.output_type);
   const output = model.runtime.output;
@@ -81,7 +85,8 @@ export function modelOutputSummary(model: ModelOutput): string {
     ? output.score_direction : null;
   const directionLabel = typeof direction === "string" && Object.hasOwn(scoreDirectionLabels, direction)
     ? scoreDirectionLabels[direction] : undefined;
-  return "관측당 이상 점수 1개" + (directionLabel ? " · " + directionLabel : "");
+  const scale=output&&typeof output==="object"&&"score_scale" in output?scoreScaleLabel(output.score_scale):undefined;
+  return "관측당 이상 점수 1개" + (scale?" · "+scale:"") + (directionLabel ? " · " + directionLabel : "");
 }
 
 /** 활용 목적 미지정 판본은 주제의 활용 안내로 대체하지 않고 실제 출력만 소개한다. */
@@ -95,7 +100,7 @@ export function modelLifecycleLabel(model: Pick<ModelRevision, "lifecycle_state"
   return model.archived_at || model.group_archived_at ? "보관됨" : "활성";
 }
 
-const algorithmLabels: Record<string, string> = { isolation_forest: "Isolation Forest", logistic_regression: "Logistic Regression", hist_gradient_boosting: "Gradient Boosting" };
+const algorithmLabels: Record<string, string> = { isolation_forest: "Isolation Forest", pca_reconstruction: "PCA 재구성 오차", logistic_regression: "Logistic Regression", hist_gradient_boosting: "Gradient Boosting" };
 const explanationMethodLabels: Record<string, string> = {
   [SHAP_METHOD]: "특성별 점수 기여도 (SHAP)",
   [MEDIAN_REPLACEMENT_METHOD]: "특성 치환 민감도",

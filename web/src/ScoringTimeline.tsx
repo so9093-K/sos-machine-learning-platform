@@ -99,10 +99,11 @@ function classCountOption(data:Timeline,names:readonly string[],kind?:Observatio
     }},series:[series(false),series(true)]};
 }
 
-export function ScoringTimeline({result, presentation, selectedRow, selectedTime, onSelectObservation,
+export function ScoringTimeline({result, presentation, selectedRow, selectedTime, selectedGroup, followObservationGroup=false, onSelectObservation,
   initialWindow="all", disabled=false, selectLabel="관측값 상세 →", classification=false,classNames,onContextFilter}: {
     result: TimelineResult; presentation?: FeaturePresentationContext;
     selectedRow?: number | null; selectedTime?: string | null;
+    selectedGroup?:string|null; followObservationGroup?:boolean;
     onSelectObservation?: (observation: Observation) => void | string;
     initialWindow?: "all" | "around"; disabled?: boolean; selectLabel?: string; classification?:boolean; classNames?:readonly string[];
     onContextFilter?:(query:string)=>void;
@@ -111,7 +112,15 @@ export function ScoringTimeline({result, presentation, selectedRow, selectedTime
   const dateOnly=kind==="calendar_date";
   const hasRecordedTime=Boolean(result.score_summary.observation_time_column);
   const groupLabel=result.score_summary.observation_group_label??result.score_summary.observation_group_column;
-  const [group,setGroup]=useState<ContextGroup|undefined>();
+  const scopeKey=followObservationGroup?result.id+":"+selectedRow+":"+JSON.stringify(selectedGroup):result.id;
+  type GroupSelection=Pick<ContextGroup,"value">;
+  const [groupSelection,setGroupSelection]=useState<{key:string;group:GroupSelection|undefined}>();
+  const group=groupSelection?.key===scopeKey?groupSelection.group:
+    followObservationGroup&&groupLabel&&selectedGroup!==undefined?{value:selectedGroup}:undefined;
+  const groupValue=group?.value;
+  const groupSelected=group!==undefined;
+  const sourceInScope=!followObservationGroup||!groupSelected||selectedGroup===undefined||groupValue===selectedGroup;
+  const setGroup=(value:GroupSelection|undefined)=>setGroupSelection({key:scopeKey,group:value});
   const [range, setRange] = useState<Range | null>(() => initialWindow === "around"&&!dateOnly ? around(selectedTime) : null);
   const [startField, setStartField] = useState("");
   const [endField, setEndField] = useState("");
@@ -148,17 +157,17 @@ export function ScoringTimeline({result, presentation, selectedRow, selectedTime
         setStartField(dateField(data.start,dateOnly)); setEndField(dateField(data.end,dateOnly));
       }).catch(cause => {if (active) setError(formatError(cause));});
     return () => {active = false;};
-  }, [result.id, range?.start, range?.end, feature, retry, group, dateOnly, hasRecordedTime]);
+  }, [result.id, range?.start, range?.end, feature, retry, groupSelected, groupValue, dateOnly, hasRecordedTime]);
 
   const label = featureLabel(feature, presentation);
   const unit = featureUnit(feature, presentation);
   const labels=classNames??["기타 클래스","대상 클래스"];
   const scoreTitle=classification?"대상 클래스 점수":"이상 점수";
-  const scoreOption = useMemo(() => page ? chartOption(page, false, scoreTitle, "", selectedTime, kind) : null, [page, selectedTime,scoreTitle,kind]);
-  const featureOption = useMemo(() => page && feature ? chartOption(page, true, label, unit, selectedTime, kind) : null,
-    [page, feature, label, unit, selectedTime,kind]);
+  const scoreOption = useMemo(() => page ? chartOption(page, false, scoreTitle, "", sourceInScope?selectedTime:undefined, kind) : null, [page, selectedTime,sourceInScope,scoreTitle,kind]);
+  const featureOption = useMemo(() => page && feature ? chartOption(page, true, label, unit, sourceInScope?selectedTime:undefined, kind) : null,
+    [page, feature, label, unit, selectedTime,sourceInScope,kind]);
   const classOption=classification&&page?classCountOption(page,labels,kind):null;
-  const selectedIndex = itemIndex ?? page?.items.findIndex(item => item.observation.row_index === selectedRow) ?? -1;
+  const selectedIndex = itemIndex ?? page?.items.findIndex(item => sourceInScope&&item.observation.row_index === selectedRow) ?? -1;
   const item = page?.items[selectedIndex];
   function choose(index: number) {
     setItemIndex(index); setSelectionError("");
@@ -196,7 +205,16 @@ export function ScoringTimeline({result, presentation, selectedRow, selectedTime
       {hasRecordedTime&&feature && <WorkbenchSelect label="추이 특성" value={feature} onChange={setInterest}
         options={result.feature_names.map(name => ({value:name, label:featureLabel(name,presentation)}))}/>}
     </header>
-    {groupLabel&&<ContextGroupPicker resultId={result.id} label={groupLabel} selected={group} onSelect={setGroup}/>}
+    {groupLabel&&(followObservationGroup&&selectedGroup!==undefined?
+      <div className="timeline-scope">
+        <div className="pg-actions" role="group" aria-label="관측 그룹 범위">
+          <button type="button" className="secondary" aria-pressed={groupSelected&&groupValue===selectedGroup} onClick={()=>setGroup({value:selectedGroup})}>선택 {groupLabel} · {selectedGroup??"결측"}</button>
+          <button type="button" className="secondary" aria-pressed={!groupSelected} onClick={()=>setGroup(undefined)}>전체 그룹</button>
+        </div>
+        {groupSelected&&groupValue!==selectedGroup&&<p className="muted">조회 그룹 · {groupValue??"결측"}</p>}
+        <details><summary>다른 그룹 선택</summary><ContextGroupPicker resultId={result.id} label={groupLabel} selected={group} onSelect={setGroup}/></details>
+      </div>:
+      <ContextGroupPicker resultId={result.id} label={groupLabel} selected={group} onSelect={setGroup}/>) }
     {hasRecordedTime&&<div className="timeline-range">
       <label>시작 ({scopeLabel})<input type={dateOnly?"date":"datetime-local"} step={dateOnly?undefined:"0.001"} value={startField} onChange={e=>setStartField(e.target.value)} /></label>
       <label>종료 ({scopeLabel})<input type={dateOnly?"date":"datetime-local"} step={dateOnly?undefined:"0.001"} value={endField} onChange={e=>setEndField(e.target.value)} /></label>
@@ -226,7 +244,8 @@ export function ScoringTimeline({result, presentation, selectedRow, selectedTime
             label:`${formatObservedAt(entry.start,kind)}${entry.count>1 ? ` · ${entry.count.toLocaleString("ko-KR")}건` : ""} · ${scoreText(entry.score_max)}`}))}/>
         {item && <div className="timeline-details-row">
           <div><strong>{page.mode === "intervals" ? "최고 점수 관측" : "선택 관측"}</strong>
-            <span>{formatObservedAt(item.observation.observed_at ?? item.start,kind)}</span></div>
+            <span>{formatObservedAt(item.observation.observed_at ?? item.start,kind)}</span>
+            {groupLabel&&<span>{groupLabel} · {item.observation.observation_group??"결측"}</span>}</div>
           <div><span>{scoreTitle}</span><strong>{scoreText(item.observation.anomaly_score ?? item.observation.positive_score ?? NaN)}</strong></div>
           {classification&&item.predicted_positive!=null&&<div><span>모델 분류 건수</span><strong>{labels[1]} {item.predicted_positive.toLocaleString("ko-KR")} · {labels[0]} {item.predicted_negative?.toLocaleString("ko-KR")}</strong></div>}
           {feature && <div><span>{label}</span><strong>{item.observation.features[feature]==null ? "결측값" :

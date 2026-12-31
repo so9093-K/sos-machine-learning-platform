@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback,useEffect, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { ArrowLeft, ArrowRight, Database, ChevronDown, PencilLine, X } from "lucide-react";
 import { WorkbenchSelect } from "./WorkbenchSelect";
@@ -49,7 +49,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
   onLoadMoreDatasets, onPrepareData }: {
   topicId?: string;
   preferredModelId?: string;
-  onSelectModel: (id: string) => void;
+  onSelectModel: (id: string, source?:SourceObservation) => void;
   isAdministrator: boolean;
   canRun: boolean; canCancel: boolean; canInfer: boolean;
   onOpenResource: (kind: MLResourceKind, id: string) => void;
@@ -67,7 +67,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
   onClearDatasetObservation: ()=>void;
   experimentJobId?: string;
   onClearExperiment?: () => void;
-  onBackToResult: (id: string) => void;
+  onBackToResult: (id: string, rowIndex: number) => void;
   datasets: readonly Dataset[];
   selectedDatasetId?: string;
   hasMoreDatasets: boolean;
@@ -113,6 +113,9 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
   const [inputChoice, setInputChoice] = useState<{
     modelId: string; input: ObservationExperiment | null; mode: "empty" | "reference"; revision: number
   } | null>(null);
+  const [activeOrigin,setActiveOrigin]=useState<ObservationExperiment|null>(null);
+  const rememberOrigin=useCallback((origin:ObservationExperiment|null)=>setActiveOrigin(origin),[]);
+  const retainedSource=activeOrigin?.modelRevisionId===chosenId&&"datasetReference" in activeOrigin?activeOrigin.datasetReference:undefined;
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerMode, setPickerMode] = useState<"dataset" | "observations" | "history">("dataset");
   const [experimentBusy, setExperimentBusy] = useState(false);
@@ -267,10 +270,11 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
           </div>
           <div className="model-usage-actions">
             {models.some(item => item.model.id !== chosen.model.id) && <WorkbenchSelect label="다른 모델 선택" value={chosen.model.id} disabled={experimentBusy}
-              onChange={id => { if (experimentJobId) onClearExperiment?.(); onSelectModel(id); }} options={[
+              onChange={id => onSelectModel(id,retainedSource)} options={[
                 ...(!listed ? [{ value: chosen.model.id, label: modelDisplayName(chosen.model) }] : []),
                 ...models.map(item => ({ value: item.model.id, label: modelDisplayName(item.model) }))
               ]} />}
+            {retainedSource&&models.some(item=>item.model.id!==chosen.model.id)&&<small className="muted">모델 변경 시 원본 관측 유지</small>}
             {nextCursor && <button type="button" className="ghost" disabled={loadingModels || catalogModels.loadingMore || experimentBusy} onClick={() => void catalogModels.loadMore()}>다른 모델 조회</button>}
             <button type="button" className="secondary" onClick={() => onOpenResource("model", chosen.model.id)}>모델 상세 <ArrowRight size={14} aria-hidden="true" /></button>
             {canRun && !chosen.model.playground_supported && <button type="button" onClick={() => onAnalyze(chosen.model.id)}>데이터 분석 <ArrowRight size={14} aria-hidden="true" /></button>}
@@ -325,6 +329,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
               aria-pressed={sourceKind === "manual"} onClick={()=>{if(sourceKind !== "manual") chooseInput(null,"empty");}}><PencilLine size={15} aria-hidden="true"/>직접 입력</button>
           </div>}
           onSelectInput={chooseInput}
+          onActiveOrigin={rememberOrigin}
           onLatestRun={setLastRun} onBusyChange={setExperimentBusy} onBackToAnalysis={onBackToResult}
           onAnalyze={datasetId => onAnalyze(chosen.model.id, datasetId ?? selectedDatasetId)} />}
         {guide?.input.steps && <details className="guide-reference"><summary>주제의 기본 데이터 준비 예시</summary>

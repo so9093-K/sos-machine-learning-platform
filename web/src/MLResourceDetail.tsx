@@ -63,10 +63,10 @@ function ExplanationEvidence({ result }: { result: ExplanationResult }) {
 }
 
 /** 불변 ID로 직접 조회하므로 목록 첫 페이지나 이전 학습 화면을 요구하지 않는다. */
-export function MLResourceDetail({ kind, id, onNavigateResult, onOpenResource, onScoring, onTryModel, onTryObservation, canRun, canCancel,
+export function MLResourceDetail({ kind, id, initialObservationRow, onNavigateResult, onOpenResource, onScoring, onTryModel, onTryObservation, canRun, canCancel,
   canManageModel = false, isAdministrator = false, onOpenModelCatalog, onOpenServing, topics = null }: {
   onNavigateResult: (tab: WorkspaceTab, context: MLNavigationContext) => void;
-  kind: MLResourceKind; id: string; onOpenResource: OpenResource;
+  kind: MLResourceKind; id: string; initialObservationRow?:number; onOpenResource: OpenResource;
   topics?: readonly AnalysisTopic[] | null;
   onScoring: (modelId: string) => void;
   onTryModel: (model: ModelRevision) => void;
@@ -136,7 +136,7 @@ export function MLResourceDetail({ kind, id, onNavigateResult, onOpenResource, o
       const Explorer = r.score_direction === "higher_is_more_positive" ? ClassificationResults : ScoringObservationExplorer;
       return <>
         <div className="scoring-detail-context"><strong>{datasetName}</strong><span>{scoringModelName(r.model_revision_id) ?? "모델 조회 중"} · {formatRecordedAt(r.created_at)}</span></div>
-        <Explorer key={r.id} result={r} canRun={canRun} showHeading={false}
+        <Explorer key={r.id} result={r} initialObservationRow={initialObservationRow} canRun={canRun} showHeading={false}
           canCancel={canCancel} onOpenResource={onOpenResource}
           onOpenDataset={datasetId=>onNavigateResult("preview",{datasetId})}
           onSetPolicy={alertFraction=>onNavigateResult("policies",{scoringId:r.id,alertFraction})}

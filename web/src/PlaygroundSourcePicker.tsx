@@ -1,3 +1,4 @@
+import {observationContextLabel} from "./observation-context";
 import { readJob } from "./job-client";
 import { featureLabel, formatFeatureValue, modelFeatureContext, type FeaturePresentationContext } from "./feature-presentation";
 import { useEffect, useState } from "react";
@@ -6,7 +7,7 @@ import { playgroundSummaryNames } from "./playground-presentation";
 import { WorkbenchSelect } from "./WorkbenchSelect";
 import { formatError, request } from "./api";
 import { datasetObservationInput, observationInputForPlayground, scoredObservationInput, scoringReferenceFor, type ObservationExperiment } from "./playground-input-contract";
-import { formatObservedAt, formatRecordedAt } from "./display-format";
+import { formatRecordedAt } from "./display-format";
 import type { DatasetModelPreview } from "./types";
 import { checkModelDatasetInput, ModelDatasetCompatibility } from "./ModelDatasetCompatibility";
 import { schemaColumns } from "./ModelInputPreparation";
@@ -199,8 +200,8 @@ export function PlaygroundSourcePicker({ model, datasets, selectedDatasetId, has
               datasets.find(item=>item.id===result.dataset_id)?.name) : null;
             return <button type="button" key={row.row_index} className="source-row"
               disabled={!input} onClick={()=>{if(input)onSelectInput(input);}}>
-              <span><strong>{row.observed_at ? formatObservedAt(row.observed_at) : "결과 행 #" + row.row_index}</strong>
-              {row.observed_at && <small>결과 행 #{row.row_index}</small>}<small>{rowSummary(model, row.features,presentation)}</small>
+              <span><strong>{result ? observationContextLabel(row,result.score_summary) : "결과 행 #" + row.row_index}</strong>
+              {(row.observed_at||row.observation_group!=null) && <small>결과 행 #{row.row_index}</small>}<small>{rowSummary(model, row.features,presentation)}</small>
               {!input && <small>입력 자료형 확인 필요</small>}</span>
               <strong>{(row.positive_score ?? row.anomaly_score)?.toFixed(4) ?? "—"}</strong><span aria-hidden="true">→</span>
             </button>;

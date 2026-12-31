@@ -1,4 +1,6 @@
 /** 독립 Scoring 결과는 점수 분포와 실제 관측값을 한 문맥에서 탐구한다. */
+import {observationContextLabel} from "./observation-context";
+import {useFocusedObservation} from "./useFocusedObservation";
 import { useEffect, useRef, useState } from "react";
 import { WorkbenchSelect } from "./WorkbenchSelect";
 import { Maximize2, ArrowLeft, ChevronRight } from "lucide-react";
@@ -6,7 +8,6 @@ import { formatError, request } from "./api";
 import { ScoreDistribution, ScoreMeaning, scoreText } from "./ScoreDistribution";
 import { scoreHistogram, histogramBinStart } from "./score-distribution";
 import { featureLabel, formatFeatureValue, modelFeatureContext } from "./feature-presentation";
-import { formatObservedAt } from "./display-format";
 import { ObservationInvestigation, type RankedObservation } from "./ObservationInvestigation";
 import { ScoringComparison } from "./ScoringComparison";
 import { ScoringTimeline } from "./ScoringTimeline";
@@ -41,9 +42,10 @@ function observationSelectionLabel(userSelected: boolean): string {
   return userSelected ? "선택 관측값" : "기본 선택";
 }
 
-export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenResource, onTryObservation, onOpenDataset,
+export function ScoringObservationExplorer({ result, initialObservationRow, canRun, canCancel, onOpenResource, onTryObservation, onOpenDataset,
   onSetPolicy, onTryComparisonObservation, showHeading = true }: {
   result: ScoringResult;
+  initialObservationRow?:number;
   /** 화면 제목이 이미 점수 결과일 때는 같은 제목을 반복하지 않는다. */
   showHeading?: boolean;
   canRun: boolean;
@@ -80,8 +82,9 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
   const partitionLabel = scope?.partition === "test" ? "평가 시간 구간"
     : scope?.partition === "calibration" ? "판정 기준 산정 시간 구간"
     : scope?.partition === "train" ? "학습 시간 구간" : null;
-  const selected = chosen?.item ?? loaded?.items[0];
-  const userSelected = Boolean(chosen);
+  const focus=useFocusedObservation(result.id,initialObservationRow);
+  const selected = focus.active ? focus.row??undefined : chosen?.item ?? loaded?.items[0];
+  const userSelected = focus.active || Boolean(chosen);
   const selectedScore = finiteNumber(selected?.anomaly_score);
   const histogram = scoreHistogram(summary, result.row_count);
   const activeBin = histogram && selectedBin !== undefined && histogram.counts[selectedBin] > 0 ? selectedBin : undefined;
@@ -137,11 +140,12 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
 
   function chooseObservation(item: Observation) {
     // 기본 미리보기와 같은 행도 직접 선택하면 상세로 이동한다.
-    setChosen({item,source:"rank"});
+    focus.dismiss();setChosen({item,source:"rank"});
     showDetail();
   }
 
   function returnToList() {
+    if(focus.active)focus.dismiss();
     if(chosen?.source==="time" && selectedRankIndex<0) setChosen(null);
     setListCollapsed(false);
     window.requestAnimationFrame(() => {
@@ -190,7 +194,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
     </div>
     <section className="scoring-distribution" aria-label="전체 이상 점수 분포">
       <div className="scoring-rank-action-row"><ScoringRankScope key={rankScope.mode==="all"?"all":rankScope.mode+":"+rankScope.value} scope={rankScope} total={result.row_count}
-        onChange={scope=>{setRankScope(scope);setListCollapsed(false);}}/>
+        onChange={scope=>{focus.dismiss();setRankScope(scope);setListCollapsed(false);}}/>
       {canRun && onSetPolicy && <div className="scoring-policy-transition">
         <button type="button" className="ghost" onClick={()=>onSetPolicy(activeBin===undefined && rankCount<result.row_count && rankCount>0
           ? rankScope.mode==="percent"?rankScope.value/100:rankCount/result.row_count : undefined)}>
@@ -202,17 +206,17 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
           markers={[...(selectedScore!==null?[{label:userSelected?"선택 관측값":"기본 선택",shortLabel:"현재",score:selectedScore}]:[]),
             ...(comparison&&comparison.observation.row_index!==selected?.row_index?[{label:"기준 관측",shortLabel:"기준",score:comparison.observation.anomaly_score!,kind:"comparison" as const}]:[])]}
           rankRange={rankCount<result.row_count||activeBin!==undefined?{start:firstRank,count:availableCount}:undefined}
-          directMarkers showLegend={false} selectedBin={activeBin} onSelect={bin => { setSelectedBin(activeBin === bin ? undefined : bin); setListCollapsed(false); }} />
+          directMarkers showLegend={false} selectedBin={activeBin} onSelect={bin => { focus.dismiss();setSelectedBin(activeBin === bin ? undefined : bin); setListCollapsed(false); }} />
         <div className="distribution-filter">
           <div className="scoring-scope-control"><span>점수 구간</span>
             <WorkbenchSelect label="점수 구간 선택" value={activeBin === undefined ? "all" : String(activeBin)}
               options={[{ value: "all", label: "전체 구간" },
                 ...histogram.counts.flatMap((count, i) => count > 0 ? [{ value: String(i),
                   label: `${scoreText(histogram.edges[i])}–${scoreText(histogram.edges[i + 1])} · ${count.toLocaleString("ko-KR")}건` }] : [])]}
-              onChange={value => { setSelectedBin(value === "all" ? undefined : Number(value)); setListCollapsed(false); }} />
+              onChange={value => { focus.dismiss();setSelectedBin(value === "all" ? undefined : Number(value)); setListCollapsed(false); }} />
           </div>
           {(rankCount<result.row_count||activeBin!==undefined)&&<span className="scoring-scope-legend"><i/> 탐색 관측 수</span>}
-          <ScoreMeaning />
+          <ScoreMeaning scale={result.score_summary.score_scale} />
         </div>
       </> : <p className="hint">점수 분포 미집계 · 순위별 탐색 가능</p>}
     </section>
@@ -220,13 +224,13 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
       <summary>관측 문맥 탐색</summary>
       {timelineOpened && <ScoringTimeline key={result.id} result={result} presentation={presentation}
         selectedRow={selected?.row_index} selectedTime={selected?.observed_at}
-        onSelectObservation={item=>{setChosen({item,source:"time"});setListCollapsed(false);showDetail();}}/>}
+        onSelectObservation={item=>{focus.dismiss();setChosen({item,source:"time"});setListCollapsed(false);showDetail();}}/>}
     </details>}
     <ScoringComparison result={result} onOpenResult={id=>onOpenResource("scoring",id)} onOpenDataset={onOpenDataset} onTryObservation={canRun?onTryComparisonObservation:undefined}/>
     <div className={"scoring-observation-workspace" + (listCollapsed ? " list-collapsed" : "")}>
       {listCollapsed && selected && <div className="scoring-observation-compact-nav" role="group"
         aria-label="관측값 이동">
-        <span>{observationSelectionLabel(userSelected)} · {scoreOrder !== undefined ? "점수 순위 " + scoreOrder.toLocaleString("ko-KR") : "시간순 관측값"}
+        <span>{observationSelectionLabel(userSelected)} · {scoreOrder !== undefined ? "점수 순위 " + scoreOrder.toLocaleString("ko-KR") : "선택 관측값"}
           {" "}/ 전체 {result.row_count.toLocaleString("ko-KR")}건 · 점수 {readable(selected.anomaly_score)}</span>
         <button type="button" className="secondary" disabled={!previousItem}
           onClick={() => previousItem && chooseObservation(previousItem)}>← 이전 관측값</button>
@@ -274,8 +278,7 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
               onClick={() => chooseObservation(item)}>
               <span className="scoring-observation-rank">{firstRank + index + 1}</span>
               <span className="scoring-observation-identity">
-                <strong title={item.observed_at ?? undefined}>{item.observed_at
-                  ? formatObservedAt(item.observed_at, result.score_summary.observation_time_kind) : "결과 행 #" + item.row_index.toLocaleString("ko-KR")}</strong>
+                <strong title={observationContextLabel(item,result.score_summary)}>{observationContextLabel(item,result.score_summary)}</strong>
                 {(item.observation_id || item.observed_at) && <small>
                   {item.observation_id ? "관측 ID " + item.observation_id.slice(0, 8) + "… · " : ""}
                   결과 행 #{item.row_index.toLocaleString("ko-KR")}</small>}
@@ -294,6 +297,9 @@ export function ScoringObservationExplorer({ result, canRun, canCancel, onOpenRe
       </section>
       <section className="scoring-observation-detail" ref={detailRef} tabIndex={-1}
         aria-label="현재 표시 중인 관측값 상세">
+        {focus.active&&<div className="pg-actions"><span className="muted">원본 분석 · 선택 관측 #{initialObservationRow}</span><button className="ghost" type="button" onClick={focus.dismiss}>목록 관측</button></div>}
+        {focus.loading&&<p role="status">선택 관측 조회 중</p>}
+        {focus.error&&<p role="alert">{focus.error} <button className="ghost" type="button" onClick={focus.retry}>다시 조회</button></p>}
         {selected && !listCollapsed && <button type="button" className="secondary observation-return"
           onClick={returnToList}>← 관측값 목록</button>}
         {selected

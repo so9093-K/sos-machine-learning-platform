@@ -3,7 +3,8 @@ import {useEffect, useRef, useState} from "react";
 import {ArrowRight, Play, RotateCcw} from "lucide-react";
 import {formatError, request, submitJob} from "./api";
 import {cancelJob, isTerminalJobStatus, latestJobSnapshot, pollJob} from "./job-client";
-import {sourceLabel} from "./playground-input-contract";
+import {ScoringTimeline} from "./ScoringTimeline";
+import {scoredObservationInput,sourceLabel} from "./playground-input-contract";
 import {servesModel} from "./ModelApiUsage";
 import {ClassificationScore} from "./ClassificationScore";
 import {scoreText} from "./ScoreDistribution";
@@ -23,10 +24,11 @@ function inputParts(value:string) {
 
 
 export function ClassificationPlayground({model, canRun, canCancel, canInfer, endpoint, selection, sourcePicker,
-  onBackToAnalysis, onAnalyze, onBusyChange, onLatestRun}:ModelLabPlaygroundProps) {
+  onBackToAnalysis, onAnalyze, onBusyChange, onLatestRun,onSelectInput,onActiveOrigin}:ModelLabPlaygroundProps) {
   const name = model.features[0];
   const source = selection.input;
   const initial = source?.fields[name] ?? "";
+  useEffect(()=>{onActiveOrigin?.(source??null);},[source,onActiveOrigin]);
   const classification = model.runtime.classification;
   const threshold = classification?.threshold ?? NaN;
   const labels = classification?.labels ?? [];
@@ -37,6 +39,8 @@ export function ClassificationPlayground({model, canRun, canCancel, canInfer, en
   const [error,setError]=useState("");
   const abort=useRef<AbortController|null>(null);
   const [prior,setPrior]=useState<Run|null>(null);
+  const [pinned,setPinned]=useState<Run|null>(null);
+  const comparison=pinned??prior;
   const lastComputed=useRef<Run|null>(null);
   useEffect(()=>{
     abort.current?.abort(); abort.current=null;
@@ -52,7 +56,7 @@ export function ClassificationPlayground({model, canRun, canCancel, canInfer, en
   const ready=Boolean(classification && labels.length===2);
   const changed=run!==null && input!==run.requested;
   async function execute(online=false) {
-    if (!ready || !canRun || busy || !input.trim()) return;
+    if (!ready || !canRun || busy || abort.current || !input.trim()) return;
     const control=new AbortController();abort.current=control;
     setBusy(true);onBusyChange(true);setError("");setJob(null);
     try {
@@ -90,7 +94,7 @@ export function ClassificationPlayground({model, canRun, canCancel, canInfer, en
   const parts=run?inputParts(run.input):null;
   const maxContribution=run?.contribution?Math.max(0,...run.contribution.terms.map(term=>Math.abs(term.contribution))):0;
   const datasetId=source&&"scoreReference" in source?source.scoreReference.dataset_id:source&&"datasetId" in source?source.datasetId:undefined;
-  return <div className="classification-workbench">
+  return <><div className="classification-workbench">
     <section className="classification-input">
       <header><h3>URL 입력</h3><button type="button" className="ghost" disabled={busy||input===initial} onClick={()=>setInput(initial)}><RotateCcw size={14}/> 복원</button></header>
       {sourcePicker(busy,source?sourceLabel(source):"직접 입력",source?"observation":"manual")}
@@ -115,14 +119,16 @@ export function ClassificationPlayground({model, canRun, canCancel, canInfer, en
           <span>예측 클래스</span><strong>{labels[run.predicted]}</strong>
           <small>{changed?"이전 입력 결과":"모델 기준"}{run.observedLabel!=null?" · 관측 레이블 "+labels[run.observedLabel]:""}</small>
         </div>
-        <ClassificationScore score={run.score} threshold={threshold} target={labels[1]} prior={prior?.score}/>
-        {prior&&<section className="classification-comparison" aria-label="입력과 결과 비교">
+        <ClassificationScore score={run.score} threshold={threshold} target={labels[1]} prior={comparison?.score} priorLabel={pinned?"비교 기준":"이전"}/>
+        {comparison&&<section className="classification-comparison" aria-label="입력과 결과 비교">
           <h4>입력 비교</h4>
-          <div className="classification-comparison-row"><span>이전</span><strong>{labels[prior.predicted]} · {scoreText(prior.score)}</strong><p>{prior.input}</p></div>
+          <div className="classification-comparison-row"><span>{pinned?"비교 기준":"이전"}</span><strong>{labels[comparison.predicted]} · {scoreText(comparison.score)}</strong><p>{comparison.input}</p></div>
           <div className="classification-comparison-row"><span>현재</span><strong>{labels[run.predicted]} · {scoreText(run.score)}</strong><p>{run.input}</p></div>
-          <div className="classification-reference"><span>점수 변화</span><strong title={String(run.score-prior.score)}>{run.score>prior.score?"+":""}{scoreText(run.score-prior.score)}</strong></div>
+          <div className="classification-reference"><span>점수 변화</span><strong title={String(run.score-comparison.score)}>{run.score>comparison.score?"+":""}{scoreText(run.score-comparison.score)}</strong></div>
         </section>}
-        {!prior&&<div className="classification-source"><span>{run.input!==run.requested?"모델 입력":"분석 입력"}</span><p>{run.input}</p></div>}
+        <div className="pg-actions"><button type="button" className="secondary" disabled={busy||pinned===run} onClick={()=>setPinned(run)}>현재 결과를 비교 기준으로</button>
+          {pinned&&<button type="button" className="ghost" disabled={busy} onClick={()=>setPinned(null)}>비교 기준 해제</button>}</div>
+        {!comparison&&<div className="classification-source"><span>{run.input!==run.requested?"모델 입력":"분석 입력"}</span><p>{run.input}</p></div>}
         {parts&&<><div className="classification-reference"><span>호스트</span><strong>{parts.domain}</strong></div><div className="classification-reference"><span>경로</span><strong>{parts.path}</strong></div></>}
         {run.contribution&&<details className="classification-attribution"><summary>문자열 패턴 기여도</summary>
           <p className="muted">선형 출력(log-odds)의 증가·감소 방향</p>
@@ -135,7 +141,18 @@ export function ClassificationPlayground({model, canRun, canCancel, canInfer, en
         </details>}
         <details className="score-meaning"><summary>클래스 점수 정보</summary><p>모델의 분류 점수이며 실제 피해 확률과는 구별됩니다. 판정 기준 이상일 때 {labels[1]}로 분류됩니다.</p></details>
       </>}
-      {source&&"scoreReference" in source&&<button type="button" className="secondary" onClick={()=>onBackToAnalysis(source.scoreReference.id)}>원본 분석 →</button>}
+      {source&&"scoreReference" in source&&<button type="button" className="secondary" onClick={()=>onBackToAnalysis(source.scoreReference.id,source.rowIndex)}>원본 분석 →</button>}
     </section>
-  </div>;
+  </div>
+  {source&&"scoreReference" in source&&(source.observedAt||source.scoreReference.score_summary.observation_group_column)&&
+    <section className="playground-observation-time" aria-label="원본 관측의 시간 문맥">
+      <ScoringTimeline key={source.scoreReference.id} result={source.scoreReference} classification classNames={labels}
+        selectedRow={source.rowIndex} selectedTime={source.observedAt} selectedGroup={source.observationGroup} followObservationGroup
+        initialWindow="around" disabled={busy} selectLabel="관측 입력 적용" onSelectObservation={row=>{
+          const value=scoredObservationInput(model,source.scoreReference,row,source.sourceName);
+          if(!value)return "모델 입력과 관측값을 확인해 주세요.";
+          onSelectInput(value);
+        }}/>
+    </section>}
+  </>;
 }

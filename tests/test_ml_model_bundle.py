@@ -234,3 +234,55 @@ def test_external_model_package_without_training_statistics_can_score(monkeypatc
     restored = restore_model(imported, artifact)
     values = [[np.nan, 17.0], [20.0, 1.0]]
     np.testing.assert_array_equal(restored.score_anomalies(values), model.score_anomalies(values))
+
+
+def test_pca_external_model_uses_same_batch_and_single_score(monkeypatch, tmp_path):
+    from sos_platform import ml_import, ml_playground
+    from sos_platform.ml_if_preprocessing import fit_if_median_imputer
+    from sos_platform.ml_model_package import package_numeric_anomaly_model
+    from sos_platform.ml_pca_runtime import fit_pca
+
+    features = ["x", "y", "z"]
+    matrix = np.array([[i, i * 2, i * 3] for i in range(1, 20)], dtype=np.float64)
+    preprocessing = fit_if_median_imputer(matrix, feature_names=features)
+    model = fit_pca(preprocessing.transform(matrix, feature_names=features), preprocessing, .9)
+    files = package_numeric_anomaly_model(model, feature_dtypes=["Float64"] * 3)
+
+    class Registry:
+        def get(self, endpoint, params):
+            return {"model_version": {"name": "pca", "version": "1", "status": "READY"}}
+
+        def model_version_artifact(self, name, version, filename, destination, *, limit):
+            destination.write(files[filename])
+
+    monkeypatch.setattr(ml_import.MLflowSettings, "from_env", lambda: object())
+    monkeypatch.setattr(ml_import, "MLflowClient", lambda settings: Registry())
+    path = tmp_path / "pca.skops"
+    imported = ml_import.import_registered_model(
+        {"mlflow_model": "pca", "mlflow_version": "1", "algorithm": "pca_reconstruction"}, path)
+    key = "results/job-pca/attempt-pca.model.skops"
+    objects = LocalObjects({key: path})
+    monkeypatch.setattr(ml_runtime, "ObjectStore", lambda: objects)
+    revision = {**imported, "id": "pca", "job_id": "job-pca", "attempt_id": "attempt-pca",
+                "owner_actor": "owner", "location": objects.location(key),
+                "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+    (tmp_path / "cache").mkdir()
+    store = SimpleNamespace(home=tmp_path, get_model_revision=lambda _: revision)
+    data = pl.DataFrame({"x": [2.0, 2.0], "y": [4.0, 40.0], "z": [6.0, None]})
+
+    @contextmanager
+    def scan(_store, _dataset):
+        yield data.lazy()
+
+    monkeypatch.setattr(ml_scoring, "pinned_scan_dataset", scan)
+    pending = tmp_path / "scores.parquet"
+    result = ml_scoring.run_dataset_scoring(
+        store, {"id": "dataset", "version": "v1"},
+        {"model_revision_id": "pca", "model_owner_actor": "owner", "dataset_version": "v1"}, pending)
+    scores = pl.read_parquet(pending)["anomaly_score"]
+    single = ml_playground.run_playground_scoring(
+        store, {"model_revision_id": "pca", "model_owner_actor": "owner",
+                "features": {"x": 2.0, "y": 40.0, "z": None}})
+    assert scores[1] == pytest.approx(single["anomaly_score"])
+    assert scores[1] > scores[0]
+    assert result["score_summary"]["score_scale"] == "standardized_mean_squared_reconstruction_error"

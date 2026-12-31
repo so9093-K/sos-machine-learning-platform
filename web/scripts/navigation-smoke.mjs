@@ -32,6 +32,8 @@ try {
   assert.deepEqual(routeFromPath(contextPath("playground",rawObservation)).context,rawObservation);
   assert.equal(routeFromPath(contextPath("scoring",rawObservation)).context.datasetObservation,undefined);
   const result = routeFromPath(resourcePath("scoring", "score/with space"));
+  assert.equal(routeFromPath(resourcePath("scoring", "score/with space",{observationRow:137})).context.observationRow,137);
+  assert.equal(routeAt("/scoring/results/score", "?row=-1").context.observationRow,undefined);
   assert.equal(nextNavigationContext(result, "policies").scoringId, "score/with space");
   assert.equal(nextNavigationContext(result, "evaluations").scoringId, "score/with space");
   const topic = routeAt("/topics/network-flow-anomaly", "?model=model-a&dataset=data+one");

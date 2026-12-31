@@ -1,3 +1,5 @@
+import {useFocusedObservation} from "./useFocusedObservation";
+import {observationContextLabel} from "./observation-context";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {formatError,request} from "./api";
 import {useModelRevision} from "./ModelInputPreparation";
@@ -17,8 +19,8 @@ const num=(v:unknown)=>typeof v==="number"?v.toLocaleString("ko-KR"):"—";
 const percent=(v:unknown)=>typeof v==="number"?v.toLocaleString("ko-KR",{style:"percent",maximumSignificantDigits:4}):"—";
 const score=(value:number|null|undefined)=>typeof value==="number"?scoreText(value):"—";
 
-export function ClassificationResults({result,canRun,onTryObservation,onOpenDataset,onSetPolicy,onOpenResource,onTryComparisonObservation}:{
- result:ScoringResult;canRun:boolean;canCancel:boolean;showHeading?:boolean;
+export function ClassificationResults({result,initialObservationRow,canRun,onTryObservation,onOpenDataset,onSetPolicy,onOpenResource,onTryComparisonObservation}:{
+ result:ScoringResult;initialObservationRow?:number;canRun:boolean;canCancel:boolean;showHeading?:boolean;
  onOpenResource:(kind:MLResourceKind,id:string)=>void;
  onTryComparisonObservation?:(result:ScoringResult,rowIndex:number)=>void;
  onTryObservation?:(rowIndex:number)=>void;onOpenDataset?:(id:string)=>void;onSetPolicy?:(fraction?:number)=>void;
@@ -50,7 +52,8 @@ export function ClassificationResults({result,canRun,onTryObservation,onOpenData
  if(cursor)params.set("cursor",cursor);
  const path="/api/ml/scoring/results/"+encodeURIComponent(result.id)+"/observations?"+params;
  const page=pageState?.path===path?pageState.page:null;
- const selected=page?selectedRow:null;
+ const focus=useFocusedObservation(result.id,initialObservationRow);
+ const selected=focus.active?focus.row:page?selectedRow:null;
 
  useEffect(()=>{
    let alive=true;setPageState(null);setSelected(null);setError("");setLoading(true);
@@ -62,11 +65,11 @@ export function ClassificationResults({result,canRun,onTryObservation,onOpenData
  },[path,retry,result.id]);
 
  function chooseFilter(next:ClassFilter){
-   setFilter(next);setPageCursors([null]);
+   focus.dismiss();setFilter(next);setPageCursors([null]);
  }
  function filterMatches(next:ClassFilter){return filter.predicted===next.predicted&&filter.observed===next.observed;}
  function chooseRow(row:Row){
-   setSelected(row);
+   focus.dismiss();setSelected(row);
    if(window.matchMedia("(max-width: 900px)").matches) requestAnimationFrame(()=>{
      inspector.current?.focus({preventScroll:true});
      inspector.current?.scrollIntoView({block:"nearest",behavior:"auto"});
@@ -134,7 +137,7 @@ export function ClassificationResults({result,canRun,onTryObservation,onOpenData
        <div><h4>관측 탐색</h4><p className="muted">조회 범위: <strong>{activeScope}</strong>{search?" · "+search:""}{contextQuery?" · 선택 기간·그룹":""}</p></div>
        {(!filterMatches({})||search||contextQuery)&&<button type="button" className="ghost" onClick={()=>{setQuery("");setSearch("");chooseFilter({});setContextQuery("");setContextVersion(n=>n+1);}}>전체 관측</button>}
      </div>
-     <form className="form-row" onSubmit={e=>{e.preventDefault();setSearch(query.trim());setPageCursors([null]);}}>
+     <form className="form-row" onSubmit={e=>{e.preventDefault();focus.dismiss();setSearch(query.trim());setPageCursors([null]);}}>
        <label>URL 검색 <input value={query} onChange={e=>setQuery(e.target.value)} placeholder="호스트 또는 경로" maxLength={256}/></label>
        <button type="submit" className="secondary">검색</button>
      </form>
@@ -154,16 +157,19 @@ export function ClassificationResults({result,canRun,onTryObservation,onOpenData
          {loading&&!error&&<p role="status">관측값 조회 중</p>}
          {page&&<div className="classification-pagination">
            <button type="button" className="secondary" disabled={loading||pageCursors.length===1}
-             onClick={()=>setPageCursors(previous=>previous.slice(0,-1))}>이전</button>
+             onClick={()=>{focus.dismiss();setPageCursors(previous=>previous.slice(0,-1));}}>이전</button>
            <span>{pageCursors.length}페이지 · {num(page.items.length)}건</span>
            <button type="button" className="secondary" disabled={loading||!page.next_cursor}
-             onClick={()=>{if(page?.next_cursor)setPageCursors(previous=>[...previous,page.next_cursor!]);}}>다음</button>
+             onClick={()=>{focus.dismiss();if(page?.next_cursor)setPageCursors(previous=>[...previous,page.next_cursor!]);}}>다음</button>
          </div>}
        </div>
        <aside className="classification-inspector" ref={inspector} tabIndex={-1} aria-label="선택 관측 상세">
          <h4>관측 상세</h4>
+         {focus.active&&<div className="pg-actions"><span className="muted">원본 분석 · 선택 관측 #{initialObservationRow}</span><button className="ghost" type="button" onClick={focus.dismiss}>목록 관측</button></div>}
+         {focus.loading&&<p role="status">선택 관측 조회 중</p>}{focus.error&&<p role="alert">{focus.error} <button type="button" className="ghost" onClick={focus.retry}>다시 조회</button></p>}
          {selected ? <>
            <p className="classification-selected-url">{text(selected)}</p>
+           {(selected.observed_at||result.score_summary.observation_group_column)&&<p className="muted">{observationContextLabel(selected,result.score_summary)}</p>}
            <div className="classification-reference"><span>예측 클래스</span><strong>{label(selected.predicted_class)}</strong></div>
            {selected.label!=null&&<div className="classification-reference"><span>관측 레이블</span><strong>{label(selected.label)}</strong></div>}
            {typeof selected.positive_score==="number"&&<ClassificationScore target={label(1)} score={selected.positive_score} threshold={threshold??NaN}/>}

@@ -21,7 +21,12 @@ from typing_extensions import TypedDict
 
 from .analysis_topics import topic
 from .feature_metadata import FeatureMetadata, FeatureMetadataMap, feature_metadata
-from .ml_capabilities import ExplanationMethod, explanation_methods, playground_input_kind, playground_supported
+from .ml_capabilities import (
+    ExplanationMethod,
+    explanation_methods,
+    playground_input_kind,
+    playground_supported,
+)
 from .ml_if_config import (
     DEFAULT_IF_CONFIG,
     IF_MAX_ESTIMATORS,
@@ -29,7 +34,8 @@ from .ml_if_config import (
     IsolationForestConfig,
 )
 from .ml_input import MAX_PLAYGROUND_FEATURES
-from .ml_outputs import revision_output_contract
+from .ml_outputs import ImportedModelAlgorithm, revision_output_contract
+from .mlflow_registry import REGISTRY_PREFIXES
 from .model_use import use_blocked
 
 
@@ -1331,7 +1337,7 @@ class MLModelImportRequest(BaseModel):
 
     topic_id: TopicId | None = Field(default=None, description="연결한 모델의 분석 목적. 생략하면 독립 모델")
     feature_metadata: FeatureMetadataMap | None = Field(default=None, description="공급 모델의 미기록 입력 의미를 명시")
-    algorithm: Literal["isolation_forest", "logistic_regression", "hist_gradient_boosting"] = "isolation_forest"
+    algorithm: ImportedModelAlgorithm = "isolation_forest"
     mlflow_model: str = Field(min_length=1, max_length=256, description="MLflow Registered Model 이름")
     mlflow_version: str = Field(pattern=r"^[1-9][0-9]{0,9}$", description="연결할 모델 버전 번호")
     registry_key: str = Field(
@@ -1342,7 +1348,7 @@ class MLModelImportRequest(BaseModel):
     @model_validator(mode="after")
     def reject_sos_group(self):
         # SOS 모델 그룹의 버전은 이미 SOS 판본이다. 같은 모델을 두 판본으로 만들지 않는다.
-        if self.mlflow_model.startswith(("sos-if-", "sos-clf-")):
+        if self.mlflow_model.startswith(tuple(REGISTRY_PREFIXES.values())):
             raise ValueError("SOS 모델 그룹의 버전은 연결 대상이 아닙니다.")
         return self
 

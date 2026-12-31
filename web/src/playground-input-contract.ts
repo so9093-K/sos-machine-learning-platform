@@ -1,7 +1,7 @@
 /** 모델 입력값과 계산 스냅샷의 변환. 화면·작업 실행에 의존하지 않는다. */
 import type { Job, ModelRevision, ScoringObservations, ScoringResult } from "./types";
-import { formatObservedAt } from "./display-format";
-import { datasetObservationRef, type SourceObservation } from "./observation-source";
+import { observationContextLabel } from "./observation-context";
+import { datasetObservationRef, sourceObservation, type SourceObservation } from "./observation-source";
 import type { Dataset } from "./types";
 
 export function exampleValues(model: ModelRevision): Record<string, string> | null {
@@ -36,9 +36,9 @@ export function playgroundNumberValid(raw: string, dtype: string): boolean {
 }
 
 /** 분석 입력 선택에서 이미 조회한 불변 결과의 집계만 함께 보존한다. */
-export type ScoringReference = Pick<ScoringResult,"id"|"model_revision_id"|"dataset_id"|"row_count"|"score_summary"|"feature_names">;
+export type ScoringReference = Pick<ScoringResult,"id"|"model_revision_id"|"dataset_id"|"dataset_version"|"row_count"|"score_summary"|"feature_names">;
 export function scoringReferenceFor(result: ScoringResult): ScoringReference {
-  return {id:result.id,model_revision_id:result.model_revision_id,dataset_id:result.dataset_id,row_count:result.row_count,score_summary:result.score_summary,feature_names:result.feature_names};
+  return {id:result.id,model_revision_id:result.model_revision_id,dataset_id:result.dataset_id,dataset_version:result.dataset_version,row_count:result.row_count,score_summary:result.score_summary,feature_names:result.feature_names};
 }
 
 export type DatasetInputDraft = {token:string;dataset:Pick<Dataset,"id"|"version"|"name">;values:Record<string,unknown>};
@@ -51,7 +51,7 @@ export type ObservationExperiment = {
   predictedClass?: 0|1;
   observedLabel?: 0|1;
 } & (
-  | { rowIndex: number; observedAt?: string | null; scoreReference: ScoringReference; originalScore: number; sourceName?: string }
+  | { rowIndex: number; observedAt?: string | null; observationGroup?: string | null; datasetReference?:SourceObservation; scoreReference: ScoringReference; originalScore: number; sourceName?: string }
   | { datasetId: string; datasetVersion: string; sourceName: string; originalScore: null; datasetReference?: SourceObservation }
   | { jobId: string; rowIndex: number; sourceName: string; originalScore: number; job: Job }
 );
@@ -68,7 +68,7 @@ function fieldText(value: unknown): string {
   return value === null ? MISSING : typeof value === "number" && Number.isFinite(value) ? String(value) : "";
 }
 export function sourceLabel(source: ObservationExperiment) {
-  return "scoreReference" in source ? `${source.sourceName ?? "분석 결과"} · ${source.observedAt ? formatObservedAt(source.observedAt, source.scoreReference.score_summary.observation_time_kind) + " · " : ""}행 #${source.rowIndex}`
+  return "scoreReference" in source ? `${source.sourceName ?? "분석 결과"} · ${observationContextLabel({observed_at:source.observedAt,observation_group:source.observationGroup,row_index:source.rowIndex},source.scoreReference.score_summary)}`
     : "datasetId" in source ? `${source.sourceName} · ${source.datasetReference ? "원본 관측값" : "조회 입력값"}` : source.sourceName;
 }
 
@@ -106,9 +106,12 @@ export function scoredObservationInput(model: ModelRevision, reference: ScoringR
   if (reference.model_revision_id !== model.id || typeof score !== "number" || !Number.isFinite(score)) return null;
   const prepared = observationInputForPlayground(model, row.features);
   if (!prepared.fields) return null;
+  const datasetReference=sourceObservation(reference,row);
   return {id:"scoring:"+reference.id+":"+row.row_index, modelRevisionId:model.id,
     rowIndex:row.row_index, fields:prepared.fields, observedAt:row.observed_at,
+    ...(reference.score_summary.observation_group_column ? {observationGroup:row.observation_group} : {}),
     originalScore:score, scoreReference:reference, sourceName,
+    ...(datasetReference?{datasetReference}:{}),
     ...(row.predicted_class===0||row.predicted_class===1?{predictedClass:row.predicted_class}:{}),
     ...(row.label===0||row.label===1?{observedLabel:row.label}:{})};
 }

@@ -1,3 +1,4 @@
+import {scoreScaleLabel} from "./display-format";
 import { useId } from "react";
 import { histogramBinOfScore, histogramBinStart } from "./score-distribution";
 
@@ -6,9 +7,9 @@ export const scoreText = (value: number) => value !== 0 && Math.abs(value) < 0.0
 const axisText = (value: number) => value !== 0 && Math.abs(value) < 0.0001
   ? value.toExponential(2) : value.toLocaleString("ko-KR", { maximumSignificantDigits: 4 });
 
-export function ScoreMeaning() {
+export function ScoreMeaning({scale}:{scale?:unknown}={}) {
   return <details className="score-meaning"><summary>이상 점수 정보</summary>
-    <p>학습 패턴 대비 이례성의 상대적 지표. 동일 모델의 점수끼리 비교하며, 판정 기준을 적용해 검토 대상을 선별합니다.</p>
+    <p>{scoreScaleLabel(scale)?scoreScaleLabel(scale)+" · ":""}학습 패턴 대비 이례성의 상대적 지표. 동일 모델의 점수끼리 비교하며, 판정 기준을 적용해 검토 대상을 선별합니다.</p>
   </details>;
 }
 type Histogram = { edges: number[]; counts: number[] };
