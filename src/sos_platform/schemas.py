@@ -1316,7 +1316,8 @@ class PublicEventOut(BaseModel):
     description: str
     start: str = Field(description="원본 관측 시각과 같은 시간 축의 시작 시각")
     end: str
-    features: list[str] = Field(description="사건 전후의 변화가 드러나는 원본 컬럼")
+    features: list[str] = Field(description="사건 전후의 변화가 드러나는 원본 컬럼. 지정하지 않으면 빈 목록")
+    group: str | None = Field(description="사건이 일어난 관측 그룹(호스트 등)의 값. 그룹이 없는 원본이면 null")
 
 
 class PublicSourceOut(BaseModel):

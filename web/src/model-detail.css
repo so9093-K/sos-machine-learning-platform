@@ -8,7 +8,7 @@
 .md-model-icon { display:grid; width:48px; height:48px; place-items:center; border:1px solid var(--sos-border); border-radius:12px; background:var(--sos-raised); color:var(--sos-accent); flex-shrink:0; }
 .md-heading-line h2 { font-size:clamp(21px,2.4vw,28px); line-height:1.25; overflow-wrap:anywhere; }
 .md-meta { margin-top:7px; font-size:13px; color:var(--sos-muted); }
-.md-meta > span + span::before { content:"·"; margin-right:10px; color:var(--sos-muted); }
+.md-meta > span:not(:last-child)::after { content:"·"; margin-left:10px; color:var(--sos-muted); }
 .md-status-available { color:var(--sos-success); }
 .md-status-blocked { color:var(--sos-warning); }
 .md-tag { display:inline-flex; align-items:center; font-size:12px; border:1px solid var(--sos-border); padding:4px 8px; border-radius:6px; background:var(--sos-raised); color:var(--sos-muted); font-weight:500; }
@@ -27,7 +27,13 @@
 .md-topic-editor { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
 .md-topic-editor .wb-select-trigger { min-width: min(100%, 220px); }
 .md-topic-editor [role="alert"] { flex-basis:100%; }
-.md-description { max-width:76ch; overflow-wrap:anywhere; white-space:pre-wrap; font-size:14px; line-height:1.8; color:var(--sos-text); margin:0; }
+.md-surface > p.md-description { max-width:76ch; overflow-wrap:anywhere; white-space:pre-wrap; font-size:15px; line-height:1.7; color:var(--sos-text); margin:0; }
+.md-usage-facts { display:grid; margin:0; }
+.md-usage-facts > div { display:grid; grid-template-columns:120px minmax(0,1fr); gap:4px 16px; padding:12px 0; border-top:1px solid var(--sos-border); }
+.md-usage-facts > div:last-child { padding-bottom:0; }
+.md-usage-facts dt { color:var(--sos-muted); font-size:13px; line-height:1.7; }
+.md-usage-facts dd { max-width:84ch; margin:0; font-size:14px; line-height:1.65; overflow-wrap:anywhere; white-space:pre-wrap; }
+@media(max-width:600px) { .md-usage-facts > div { grid-template-columns:minmax(0,1fr); } }
 .md-section-title { justify-content:space-between; }
 .md-section-title h3,.md-surface h3 { font-size:17px; line-height:1.4; }
 .md-section-title p,.md-surface > p,.md-topic-summary,.md-caption { color:var(--sos-muted); font-size:13px; line-height:1.6; margin:3px 0 0; }

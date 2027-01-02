@@ -10,7 +10,12 @@ from sklearn.ensemble import IsolationForest
 
 from .errors import PlatformError
 from .ml_if_config import IsolationForestConfig
-from .ml_if_preprocessing import FittedIFMedianImputer
+from .ml_if_preprocessing import (
+    LOG_PREPROCESSING_MODE,
+    MEDIAN_PREPROCESSING_MODES,
+    PREPROCESSING_MODE,
+    FittedIFMedianImputer,
+)
 from .ml_isolation_forest import TrainedIsolationForest
 from .ml_outputs import ISOLATION_FOREST_OUTPUT, revision_output_contract
 from .model_artifacts import JOBLIB, SAFE_LOADING, SKOPS, TRUSTED_LOADING
@@ -20,7 +25,6 @@ IF_BUNDLE_SCHEMA = "if_model_with_preprocessing_v1"
 IF_SKOPS_SCHEMA = "if_estimator_skops_v1"
 # IsolationForest 복원에 필요한 skops 비기본 타입. 이 밖의 타입이 있으면 복원하지 않는다.
 SKOPS_TRUSTED_TYPES = ("sklearn.tree._tree.Tree",)
-PREPROCESSING_MODE = "train_median_v1"
 
 
 def _python_minor(version: object) -> tuple[str, str] | None:
@@ -52,7 +56,7 @@ def assert_runtime_compatible(revision: dict) -> None:
             raise ValueError("Unknown model artifact schema")
     elif contract == (SKOPS, SAFE_LOADING):
         if (runtime.get("artifact_schema") != IF_SKOPS_SCHEMA
-                or runtime.get("preprocessing_mode") != PREPROCESSING_MODE):
+                or runtime.get("preprocessing_mode") not in MEDIAN_PREPROCESSING_MODES):
             raise ValueError("Unknown model artifact schema")
     else:
         raise ValueError("Unsupported model serialization contract")
@@ -124,4 +128,5 @@ def restore_model(revision: dict, path: Path) -> TrainedIsolationForest:
     parameters = IsolationForestConfig(**revision["params"])
     if estimator.n_estimators != parameters.n_estimators:
         raise ValueError("Model artifact parameters do not match the revision")
-    return TrainedIsolationForest(estimator, parameters, n_features, preprocessing=preprocessing)
+    return TrainedIsolationForest(estimator, parameters, n_features, preprocessing=preprocessing,
+                                  log_scale=runtime["preprocessing_mode"] == LOG_PREPROCESSING_MODE)

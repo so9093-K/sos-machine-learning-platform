@@ -3160,9 +3160,14 @@ export interface components {
             end: string;
             /**
              * Features
-             * @description 사건 전후의 변화가 드러나는 원본 컬럼
+             * @description 사건 전후의 변화가 드러나는 원본 컬럼. 지정하지 않으면 빈 목록
              */
             features: string[];
+            /**
+             * Group
+             * @description 사건이 일어난 관측 그룹(호스트 등)의 값. 그룹이 없는 원본이면 null
+             */
+            group: string | null;
             /**
              * Start
              * @description 원본 관측 시각과 같은 시간 축의 시작 시각

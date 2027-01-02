@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 
 from sos_platform import production_presets, public_datasets
 from sos_platform.api import create_app
+from sos_platform.cic_host_minutes import HOST_MINUTE_FEATURES, prepare_host_minutes
 from sos_platform.cic_ids2017 import CIC_FLOW_FEATURES, prepare_cic_part
 from sos_platform.errors import PlatformError
 from sos_platform.public_datasets import SOURCES, fetch_archive, import_part
@@ -79,6 +80,65 @@ def test_source_without_required_columns_is_rejected(tmp_path):
                   "Attempted Category": [-1]}).write_csv(path)
     with pytest.raises(ValueError, match="필수 컬럼 없음"):
         prepare_cic_part(path, "evaluation", tmp_path / "out.parquet")
+
+
+SERVER, CLIENT, OUTSIDE = "192.168.10.50", "192.168.10.9", "172.16.0.1"
+
+
+def _connections(path: Path, rows: list[tuple]) -> Path:
+    """(시각, 출발, 도착, 도착 포트, 보낸 바이트, 받은 바이트, 패킷 수, 레이블, 시도 분류) 행의 원본 형식 CSV."""
+    columns = ("Timestamp", "Src IP", "Dst IP", "Dst Port", "Total Length of Fwd Packet",
+               "Total Length of Bwd Packet", "Total Fwd Packet", "Label", "Attempted Category")
+    pl.DataFrame(rows, schema=columns, orient="row").with_columns(pl.lit(1).alias("Total Bwd packets")).write_csv(path)
+    return path
+
+
+def test_host_minutes_count_each_direction_of_internal_hosts(tmp_path):
+    source = _connections(tmp_path / "tuesday.csv", [
+        ("2017-07-04 17:10:05.5", OUTSIDE, SERVER, 22, 10, 30, 1, "SSH-Patator", -1),
+        ("2017-07-04 17:10:20", OUTSIDE, SERVER, 22, 10, 0, 3, "SSH-Patator", -1),
+        ("2017-07-04 17:10:59.9", CLIENT, SERVER, 80, 5, 100, 9, "BENIGN", -1),
+        ("2017-07-04 17:11:00", CLIENT, "192.168.10.255", 137, 7, 0, 1, "BENIGN", -1),
+    ])
+    record = prepare_host_minutes([source], "evaluation", tmp_path / "out.parquet")
+    rows = {(row["ts"].strftime("%H:%M"), row["host"]): row for row in pl.read_parquet(tmp_path / "out.parquet").to_dicts()}
+    # 브로드캐스트와 외부 주소는 호스트로 세지 않는다.
+    assert set(rows) == {("17:10", SERVER), ("17:10", CLIENT), ("17:11", CLIENT)}
+    server = rows["17:10", SERVER]
+    assert {name.removeprefix("in_"): server[name] for name in HOST_MINUTE_FEATURES if name.startswith("in_")} == {
+        "flow_count": 3, "peer_count": 2, "port_count": 2, "repeat_count": 2, "no_reply_percent": pytest.approx(100 / 3),
+        "packet_median": 4.0, "sent_bytes": 130.0, "received_bytes": 25.0}
+    assert all(server[name] == 0 for name in HOST_MINUTE_FEATURES if name.startswith("out_"))
+    assert (server["label"], server["attack"]) == (1, "SSH-Patator")
+    client = rows["17:10", CLIENT]
+    assert (client["label"], client["attack"]) == (0, "BENIGN")
+    assert (client["out_sent_bytes"], client["out_received_bytes"], client["in_flow_count"]) == (5.0, 100.0, 0)
+    assert record["attacks"] == {"BENIGN": 2, "SSH-Patator": 1}
+    assert set(record["column_metadata"]) >= set(HOST_MINUTE_FEATURES)
+
+
+def test_host_minutes_leave_out_minutes_known_only_from_attempted_attacks(tmp_path):
+    rows = [("2017-07-07 13:10:00", OUTSIDE, SERVER, 80, 1, 1, 1, "Botnet - Attempted", 6),
+            ("2017-07-07 13:11:00", OUTSIDE, SERVER, 80, 1, 1, 1, "Botnet - Attempted", 6),
+            ("2017-07-07 13:11:30", OUTSIDE, SERVER, 80, 1, 1, 1, "Botnet", -1)]
+    source = _connections(tmp_path / "friday.csv", rows)
+    record = prepare_host_minutes([source], "evaluation", tmp_path / "out.parquet")
+    prepared = pl.read_parquet(tmp_path / "out.parquet")
+    # 공격이 확인된 분은 같은 분의 시도까지 포함한 실제 연결 수를 유지한다.
+    assert prepared.select("attack", "in_flow_count").rows() == [("Botnet", 2)]
+    assert record["excluded_attempted"] == {"minutes": 1}
+    with pytest.raises(ValueError, match="정상"):
+        prepare_host_minutes([source], "train", tmp_path / "train.parquet")
+
+
+def test_recorded_attacks_name_the_host_and_stay_within_the_analyzed_days():
+    from datetime import datetime
+
+    source = next(item for item in public_datasets.catalog() if item["id"] == "cic-ids2017-host-minutes")
+    bounds = [(datetime.fromisoformat(event["start"]), datetime.fromisoformat(event["end"])) for event in source["events"]]
+    assert bounds == sorted(bounds) and all(start < end and start.date() == end.date() for start, end in bounds)
+    assert {start.day for start, _ in bounds} == {4, 5, 6, 7}
+    assert all(event["group"].startswith("192.168.10.") for event in source["events"])
 
 
 def _archive(tmp_path: Path) -> tuple[bytes, object]:
@@ -208,8 +268,8 @@ def test_metropt3_preserves_unlabeled_observations_and_later_period(tmp_path):
     }).write_csv(source)
     metro = SOURCES["metropt3"]
     whole, later = tmp_path / "all.parquet", tmp_path / "later.parquet"
-    metro.prepare(source, "observations", whole)
-    record = metro.prepare(source, "analysis", later)
+    metro.prepare([source], "observations", whole)
+    record = metro.prepare([source], "analysis", later)
     observed = pl.read_parquet(whole)
     analysis = pl.read_parquet(later)
     assert observed.height == 3 and analysis.height == 1

@@ -29,8 +29,13 @@ from .ml_classifier_runtime import (
     load_estimator,
 )
 from .ml_if_config import IsolationForestConfig
-from .ml_if_preprocessing import FittedIFMedianImputer
-from .ml_if_runtime import PREPROCESSING_MODE, load_skops_estimator
+from .ml_if_preprocessing import (
+    LOG_PREPROCESSING_MODE,
+    MEDIAN_PREPROCESSING_MODES,
+    PREPROCESSING_MODE,
+    FittedIFMedianImputer,
+)
+from .ml_if_runtime import load_skops_estimator
 from .ml_input import MAX_EXACT_FLOAT64_INTEGER, NUMERIC_DTYPE_NAMES
 from .ml_isolation_forest import TrainedIsolationForest
 from .ml_outputs import (
@@ -157,9 +162,10 @@ def read_manifest(raw: bytes) -> dict:
         if (manifest_output_contract(manifest) != expected_output
                 or any(dtype not in NUMERIC_DTYPE_NAMES for dtype in manifest["feature_dtypes"])):
             raise ValueError("Model package output or features are not produced by this runtime")
+        modes = MEDIAN_PREPROCESSING_MODES if algorithm == "isolation_forest" else {PREPROCESSING_MODE}
         if (
             not isinstance(preprocessing, dict) or set(preprocessing) != {"mode", "medians"}
-            or preprocessing["mode"] != PREPROCESSING_MODE
+            or preprocessing["mode"] not in modes
             or not isinstance(preprocessing["medians"], list)
             or len(preprocessing["medians"]) != len(features)
             or any(not _number(value) for value in preprocessing["medians"])
@@ -235,9 +241,11 @@ def package_numeric_anomaly_model(
     if isinstance(model, TrainedPCA):
         algorithm, output = PCA_ALGORITHM, PCA_RECONSTRUCTION_OUTPUT
         params = {"variance_fraction": variance_fraction(model.estimator.named_steps["pca"].n_components)}
+        mode = PREPROCESSING_MODE
     else:
         algorithm, output = "isolation_forest", ISOLATION_FOREST_OUTPUT
         params = asdict(model.config)
+        mode = LOG_PREPROCESSING_MODE if model.log_scale else PREPROCESSING_MODE
     manifest = {
         "schema": MANIFEST_SCHEMA,
         "algorithm": algorithm,
@@ -246,7 +254,7 @@ def package_numeric_anomaly_model(
         "feature_dtypes": list(feature_dtypes),
         **({"feature_metadata": normalize_feature_metadata(feature_metadata, features)}
            if feature_metadata is not None else {}),
-        "preprocessing": {"mode": PREPROCESSING_MODE, "medians": list(preprocessing.medians)},
+        "preprocessing": {"mode": mode, "medians": list(preprocessing.medians)},
         "params": params,
         "runtime": {
             "python": platform.python_version(),
@@ -311,7 +319,8 @@ def restore_package(manifest: dict, estimator_path: Path):
     preprocessing = FittedIFMedianImputer(
         tuple(features), tuple(manifest["preprocessing"]["medians"])
     )
-    return TrainedIsolationForest(estimator, config, len(features), preprocessing=preprocessing)
+    return TrainedIsolationForest(estimator, config, len(features), preprocessing=preprocessing,
+                                  log_scale=manifest["preprocessing"]["mode"] == LOG_PREPROCESSING_MODE)
 
 
 def package_url_classifier(estimator, algorithm: str, *, feature: str, labels: list[str],
@@ -347,5 +356,5 @@ def package_runtime_fields(manifest: dict) -> dict:
                 "classification": manifest["classification"]}
     from .ml_if_runtime import IF_SKOPS_SCHEMA
     return {"artifact_schema": PCA_SKOPS_SCHEMA if manifest["algorithm"] == PCA_ALGORITHM else IF_SKOPS_SCHEMA,
-            "preprocessing_mode": PREPROCESSING_MODE,
+            "preprocessing_mode": manifest["preprocessing"]["mode"],
             "feature_reference_medians": manifest["preprocessing"]["medians"]}

@@ -15,6 +15,7 @@ import pyarrow.parquet as pq
 from .datasets import pinned_scan_dataset
 from .duckdb_spill import SpillBudget
 from .feature_metadata import dataset_column_metadata
+from .ml_if_preprocessing import MEDIAN_PREPROCESSING_MODES
 from .ml_inference import predict_observations
 from .ml_input import dataset_model_input_report, input_report_issues
 from .ml_numeric_matrix import feature_matrix
@@ -172,7 +173,7 @@ def run_dataset_scoring(store, dataset: dict, spec: dict, pending: Path) -> dict
             if identity_column is not None else None
         )
         model_adapter = load_model_revision(model, store.home / "cache")
-        supports_missing = model["runtime"].get("preprocessing_mode") == "train_median_v1"
+        supports_missing = model["runtime"].get("preprocessing_mode") in MEDIAN_PREPROCESSING_MODES
         count = 0
         positives = 0
         score_sums: list[float] = []

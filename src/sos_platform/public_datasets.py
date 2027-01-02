@@ -11,12 +11,19 @@ import os
 import urllib.error
 import urllib.request
 import zipfile
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 
-from .cic_ids2017 import CIC_RECIPE_VERSION, CIC_SOURCE_ID, prepare_cic_part
+from .cic_host_minutes import (
+    CIC_ATTACKS,
+    HOST_MINUTE_FEATURES,
+    HOST_MINUTE_RECIPE_VERSION,
+    HOST_MINUTE_SOURCE_ID,
+    prepare_host_minutes,
+)
+from .cic_ids2017 import CIC_FLOW_FEATURES, CIC_RECIPE_VERSION, CIC_SOURCE_ID, prepare_cic_part
 from .errors import PlatformError
 from .metropt3 import (
     METROPT3_AIR_LEAKS,
@@ -32,12 +39,12 @@ _CHUNK = 1_048_576
 
 @dataclass(frozen=True)
 class PublicPart:
-    """원본에서 만드는 Dataset 하나. role은 활용 목적이며 레이블의 존재를 단정하지 않는다."""
+    """원본 파일 하나 이상에서 만드는 Dataset 하나. role은 활용 목적이며 레이블의 존재를 단정하지 않는다."""
 
     id: str
     title: str
     description: str
-    member: str
+    members: tuple[str, ...]
     role: str
 
 
@@ -45,23 +52,30 @@ class PublicPart:
 class PublicEvent:
     """제공처가 원본과 함께 기록한 사건의 시간 구간. 관측별 정답 레이블로 쓰지 않는다.
 
-    시각은 원본 관측의 시간 축을 따른다. features는 사건 전후의 변화가 드러나는 원본 컬럼이다.
+    시각은 원본 관측의 시간 축을 따른다. features는 사건 전후의 변화가 드러나는 원본 컬럼이며,
+    group은 사건이 일어난 관측 그룹(호스트 등)의 값이다.
     """
 
     title: str
     description: str
     start: str
     end: str
-    features: tuple[str, ...]
+    features: tuple[str, ...] = ()
+    group: str | None = None
 
 
 @dataclass(frozen=True)
 class SourceProductionExample:
-    """원본의 선택적 생산 예시. Topic의 실제 모델 입력 계약에는 영향을 주지 않는다."""
+    """원본의 선택적 생산 예시. Topic의 실제 모델 입력 계약에는 영향을 주지 않는다.
+
+    features를 생략하면 주제의 기본 생산 입력을 쓴다. options는 생산 Pipeline 설정에 그대로 더하는 학습 조건이다.
+    """
 
     part_id: str
     train_end: str | None = None
     calibration_end: str | None = None
+    features: tuple[str, ...] | None = None
+    options: dict[str, int | bool] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -79,7 +93,7 @@ class PublicSource:
     recipe_version: str
     citations: tuple[str, ...]
     parts: tuple[PublicPart, ...]
-    prepare: Callable[[Path, str, Path], dict]
+    prepare: Callable[[Sequence[Path], str, Path], dict]
     production_example: SourceProductionExample | None = None
     events: tuple[PublicEvent, ...] = ()
 
@@ -96,6 +110,16 @@ class PublicSource:
         }
 
 
+def _single_file(prepare: Callable[[Path, str, Path], dict]) -> Callable[[Sequence[Path], str, Path], dict]:
+    """원본 파일 하나를 읽는 준비 함수를 여러 파일을 받는 카탈로그 계약에 맞춘다."""
+
+    def run(sources: Sequence[Path], role: str, output: Path) -> dict:
+        source, = sources
+        return prepare(source, role, output)
+
+    return run
+
+
 _CIC = PublicSource(
     id=CIC_SOURCE_ID,
     title="CIC-IDS2017 정정판 (CNS2022)",
@@ -109,8 +133,8 @@ _CIC = PublicSource(
           "원본을 포함하지 않고 원본 위치에서 받는다. 업무·상업 목적 사용은 원본 제공처의 조건을 따로 확인한다.",
     terms_version="2026-11-20",
     recipe_version=CIC_RECIPE_VERSION,
-    prepare=prepare_cic_part,
-    production_example=SourceProductionExample("train-monday"),
+    prepare=_single_file(prepare_cic_part),
+    production_example=SourceProductionExample("train-monday", features=CIC_FLOW_FEATURES),
     citations=(
         "Sharafaldin, Habibi Lashkari, Ghorbani. Toward Generating a New Intrusion Detection Dataset and "
         "Intrusion Traffic Characterization. ICISSP 2018.",
@@ -120,16 +144,38 @@ _CIC = PublicSource(
         "and CSE-CIC-IDS-2018. IEEE CNS 2022.",
     ),
     parts=(
-        PublicPart("train-monday", "월요일 · 정상 트래픽", "학습·정상 기준. 공격 없음.", "monday.csv", "train"),
+        PublicPart("train-monday", "월요일 · 정상 트래픽", "학습·정상 기준. 공격 없음.", ("monday.csv",), "train"),
         PublicPart("evaluation-tuesday", "화요일 · 무차별 대입", "FTP·SSH 무차별 대입 공격 포함.",
-                   "tuesday.csv", "evaluation"),
+                   ("tuesday.csv",), "evaluation"),
         PublicPart("evaluation-wednesday", "수요일 · 서비스 거부(DoS)", "DoS Hulk·GoldenEye·Slowloris 등. "
-                   "공격이 흐름의 약 35%로 많다.", "wednesday.csv", "evaluation"),
+                   "공격이 흐름의 약 35%로 많다.", ("wednesday.csv",), "evaluation"),
         PublicPart("evaluation-thursday", "목요일 · 웹 공격·침투", "웹 공격·침투·포트 스캔 포함.",
-                   "thursday.csv", "evaluation"),
+                   ("thursday.csv",), "evaluation"),
         PublicPart("evaluation-friday", "금요일 · 봇넷·포트 스캔·DDoS", "봇넷·포트 스캔·DDoS 포함.",
-                   "friday.csv", "evaluation"),
+                   ("friday.csv",), "evaluation"),
     ),
+)
+
+_HOST_MINUTES = replace(
+    _CIC,
+    id=HOST_MINUTE_SOURCE_ID,
+    title="CIC-IDS2017 정정판 · 호스트별 1분",
+    summary="연구용 내부망의 기기 14대가 1분마다 주고받은 연결의 수·상대·포트·데이터 크기. 월요일은 정상 "
+            "트래픽만, 화~금은 제공처가 실행한 공격이 섞여 있다. CNS2022 정정판의 네트워크 흐름을 집계한다.",
+    recipe_version=HOST_MINUTE_RECIPE_VERSION,
+    prepare=prepare_host_minutes,
+    production_example=SourceProductionExample(
+        "train-monday", features=HOST_MINUTE_FEATURES,
+        options={"n_estimators": 500, "max_samples": 2048, "log_scale": True},
+    ),
+    parts=(
+        PublicPart("train-monday", "월요일 · 정상 트래픽", "학습·정상 기준. 공격 없음.", ("monday.csv",), "train"),
+        PublicPart("evaluation-week", "화~금요일 · 공격 포함",
+                   "무차별 대입·서비스 거부·웹 공격·침투·봇넷·스캔·DDoS가 실행된 나흘.",
+                   ("tuesday.csv", "wednesday.csv", "thursday.csv", "friday.csv"), "evaluation"),
+    ),
+    events=tuple(PublicEvent(title, description, start.isoformat(), end.isoformat(), group=host)
+                 for title, description, host, start, end in CIC_ATTACKS),
 )
 
 _METROPT3 = PublicSource(
@@ -148,11 +194,11 @@ _METROPT3 = PublicSource(
                "UCI Machine Learning Repository. https://doi.org/10.24432/C5VW3R.",),
     parts=(
         PublicPart("observations", "전체 센서 관측", "2020년 2월~9월 1일 원본 기록. 시각·센서·상태 신호.",
-                   "MetroPT3(AirCompressor).csv", "observations"),
+                   ("MetroPT3(AirCompressor).csv",), "observations"),
         PublicPart("later-observations", "후속 센서 관측", "2020년 4월 이후 관측. 첫 두 달 이후 모델 적용.",
-                   "MetroPT3(AirCompressor).csv", "analysis"),
+                   ("MetroPT3(AirCompressor).csv",), "analysis"),
     ),
-    prepare=prepare_metropt3_part,
+    prepare=_single_file(prepare_metropt3_part),
     production_example=SourceProductionExample(
         "observations", METROPT3_TRAIN_END.isoformat(), METROPT3_CALIBRATION_END.isoformat(),
     ),
@@ -162,7 +208,7 @@ _METROPT3 = PublicSource(
     ) for start, end in METROPT3_AIR_LEAKS),
 )
 
-SOURCES: dict[str, PublicSource] = {item.id: item for item in (_CIC, _METROPT3)}
+SOURCES: dict[str, PublicSource] = {item.id: item for item in (_CIC, _HOST_MINUTES, _METROPT3)}
 
 
 def catalog() -> list[dict]:
@@ -174,7 +220,7 @@ def catalog() -> list[dict]:
         "parts": [{"id": part.id, "title": part.title, "description": part.description, "role": part.role}
                   for part in item.parts],
         "events": [{"title": event.title, "description": event.description, "start": event.start,
-                    "end": event.end, "features": list(event.features)} for event in item.events],
+                    "end": event.end, "features": list(event.features), "group": event.group} for event in item.events],
     } for item in SOURCES.values()]
 
 
@@ -231,14 +277,15 @@ def prepare_archive_part(source: PublicSource, part: PublicPart, bundle: zipfile
                          directory: Path, output: Path) -> dict:
     """이미 판본이 확인된 zip에서 해당 부분을 준비한다.
 
-    directory는 같은 zip을 위한 호출자의 임시 디렉터리다. 같은 member를 쓰는
-    부분은 압축을 다시 풀지 않으며, 한 원본의 첫 번째 member로 다른 부분을 추정하지 않는다.
+    directory는 같은 zip을 위한 호출자의 임시 디렉터리다. 같은 원본 파일을 쓰는
+    부분은 압축을 다시 풀지 않으며, 한 원본의 첫 번째 파일로 다른 부분을 추정하지 않는다.
     """
-    if part.member not in bundle.namelist():
+    if not set(part.members) <= set(bundle.namelist()):
         raise PlatformError("SOS-PUBLIC-DATA-MISMATCH")
-    extracted = directory / part.member
-    if not extracted.is_file():
-        extracted = Path(bundle.extract(part.member, directory))
+    extracted = [directory / member for member in part.members]
+    for path, member in zip(extracted, part.members, strict=True):
+        if not path.is_file():
+            bundle.extract(member, directory)
     return {
         "dataset_name": prepared_dataset_name(source, part),
         "public_source": {**source.provenance(), "part": part.id, "part_title": part.title, "role": part.role},

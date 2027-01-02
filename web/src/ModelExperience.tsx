@@ -7,16 +7,17 @@ import { PlaygroundSourcePicker, loadPlaygroundExperiment } from "./PlaygroundSo
 import { useOfferedModels } from "./useOfferedModels";
 import { useModelRevision } from "./ModelInputPreparation";
 import { formatError, request } from "./api";
-import { formatRecordedAt, modelDisplayName, modelTitle, modelUsageSummary, modelVersionLabel } from "./display-format";
+import { formatRecordedDate, modelDisplayName, modelTitle, modelUsageSummary, modelVersionLabel } from "./display-format";
 import { ClassificationPlayground } from "./ClassificationPlayground";
 import { ModelLabPlayground } from "./ModelLabPlayground";
 import { ObservationDayComparison } from "./ObservationDayComparison";
 import { GroupDayComparison } from "./GroupDayComparison";
+import { HostMinuteComparison } from "./HostMinuteComparison";
 import { exampleValues, scoredObservationInput, scoringReferenceFor, datasetObservationInput, type DatasetInputDraft, type ObservationExperiment, type LatestPlaygroundRun } from "./playground-input-contract";
 import { ModelApiUsage, servesModel } from "./ModelApiUsage";
 import { canApplyModel, modelAvailableForNewWork, useModelOffering } from "./ModelOffering";
 import { belongsToTopic } from "./ModelLabTaxonomy";
-import { analysisTopicSummary, topicGuides, topicTree, TaxonomyTrail, type useTopicCatalog,
+import { analysisTopicSummary, PreparationSteps, topicGuides, topicTree, TaxonomyTrail, type useTopicCatalog,
   type TaxonomyLinks } from "./ModelLabGuide";
 import { TopicStart } from "./TopicStart";
 import type { MLResourceKind } from "./PlatformNavigation";
@@ -258,7 +259,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
         {models.length > 0 ? <div className="model-selection-list">{models.map(item =>
           <button className="surface-button model-selection-row" key={item.model.id} type="button" onClick={() => onSelectModel(item.model.id)}>
             <span><strong>{modelDisplayName(item.model)}</strong><small>{modelUsageSummary(item.model)}</small></span>
-            <span className="model-selection-meta">{item.model.features.length}개 특성 · 제공 {formatRecordedAt(item.offered_at)}</span>
+            <span className="model-selection-meta">{item.model.features.length}개 특성 · 제공 {formatRecordedDate(item.offered_at)}</span>
             <ArrowRight size={16} aria-hidden="true" />
           </button>)}</div> : <div className="model-selection-empty">
           <p>{nextCursor ? "현재 목록에 사용할 모델이 없습니다. 다음 제공 모델을 조회할 수 있습니다."
@@ -311,7 +312,8 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
         </div>}
         {canRun && chosen.model.playground_supported && Workbench === ModelLabPlayground && <>
           <ObservationDayComparison model={chosen.model} disabled={experimentBusy} onSelectInput={chooseInput} />
-          <GroupDayComparison model={chosen.model} disabled={experimentBusy} onSelectInput={chooseInput} /></>}
+          <GroupDayComparison model={chosen.model} disabled={experimentBusy} onSelectInput={chooseInput} />
+          <HostMinuteComparison model={chosen.model} disabled={experimentBusy} onSelectInput={chooseInput} /></>}
         {canRun && chosen.model.playground_supported && Workbench && (!sourceKey || sourceState?.value) && <Workbench
           key={chosen.model.id} model={chosen.model}
           canRun={canRun} canCancel={canCancel} canInfer={canInfer} endpoint={endpoint}
@@ -349,7 +351,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
           onLatestRun={setLastRun} onBusyChange={setExperimentBusy} onBackToAnalysis={onBackToResult}
           onAnalyze={datasetId => onAnalyze(chosen.model.id, datasetId ?? selectedDatasetId)} />}
         {guide?.input.steps && <details className="guide-reference"><summary>주제의 기본 데이터 준비 예시</summary>
-          <ul className="experience-guide-list">{guide.input.steps.map(item => <li key={item.title}><strong>{item.title}</strong><p>{item.text}</p></li>)}</ul>
+          <PreparationSteps steps={guide.input.steps} />
           <button type="button" className="ghost" onClick={onOpenData}>데이터 탐색 <ArrowRight size={14} aria-hidden="true" /></button>
         </details>}
         <div id="model-api-usage">
@@ -364,13 +366,14 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
       </>}
     </section>
     {!chosen && !startingTopic && guide && <details className="experience-meta" open>
-      <summary>주제 활용 및 기본 입력 예시</summary>
+      <summary>주제 안내</summary>
+      <h3>활용</h3>
       <ul className="experience-guide-list">{guide.uses.map(item =>
         <li key={item.title}><strong>{item.title}</strong><p>{item.text}</p></li>)}</ul>
+      <h3>입력 준비</h3>
       <p>{guide.input.summary}</p>
-      {guide.input.steps && <ul className="experience-guide-list">{guide.input.steps.map(item =>
-        <li key={item.title}><strong>{item.title}</strong><p>{item.text}</p></li>)}</ul>}
-      {guide.analysisExample && <p>{guide.analysisExample}</p>}
+      {guide.input.steps && <PreparationSteps steps={guide.input.steps} />}
+      {guide.analysisExample && <><h3>데이터 분석</h3><p>{guide.analysisExample}</p></>}
       <button type="button" className="secondary" onClick={onOpenData}>데이터 탐색 →</button>
     </details>}
   </div>;

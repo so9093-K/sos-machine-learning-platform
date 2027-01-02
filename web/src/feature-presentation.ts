@@ -258,7 +258,9 @@ export function formatFeatureNumber(value: number, significantDigits = 4, useGro
 }
 export function formatFeatureValue(feature: string | undefined, value: number, significantDigits = 4, presentation?: FeaturePresentationContext): string {
   const unit = preferredFeatureUnit(feature,value,presentation);
-  return formatFeatureNumber(value / 10**unit.exponent, significantDigits) + (unit.label ? "\u00a0" + unit.label : "");
+  // "4건", "25%"처럼 한글 단위와 %는 붙여 쓰고 "14 kB"처럼 기호 단위는 띄어 쓴다.
+  const gap = /^[가-힣%]/.test(unit.label) ? "" : "\u00a0";
+  return formatFeatureNumber(value / 10**unit.exponent, significantDigits) + (unit.label ? gap + unit.label : "");
 }
 
 /** 서로 다른 두 실제 값이 표시 반올림으로 같아질 때만 정밀도를 늘린다. */
