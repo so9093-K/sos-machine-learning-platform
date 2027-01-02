@@ -6,7 +6,12 @@ from enum import StrEnum
 from typing import Literal
 
 from .ml_input import MAX_PLAYGROUND_FEATURES, NUMERIC_DTYPE_NAMES
-from .ml_outputs import ANOMALY_SCORE_V1, BINARY_CLASSIFICATION_V1, revision_output_contract
+from .ml_outputs import (
+    ANOMALY_SCORE_V1,
+    BINARY_CLASSIFICATION_V1,
+    VALUE_PREDICTION_V1,
+    revision_output_contract,
+)
 from .ml_url import URL_PREPROCESSING_MODES
 
 
@@ -42,7 +47,7 @@ def playground_supported(model: Mapping) -> bool:
     except ValueError:
         return False
     return (playground_input_kind(model), output_type) in {
-        ("numeric", ANOMALY_SCORE_V1), ("url", BINARY_CLASSIFICATION_V1),
+        ("numeric", ANOMALY_SCORE_V1), ("url", BINARY_CLASSIFICATION_V1), ("numeric", VALUE_PREDICTION_V1),
     }
 
 

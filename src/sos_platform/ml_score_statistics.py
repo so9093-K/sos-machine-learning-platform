@@ -6,7 +6,7 @@
 
 import math
 
-from .ml_outputs import ISOLATION_FOREST_OUTPUT
+from .ml_outputs import ISOLATION_FOREST_OUTPUT, VALUE_PREDICTION_OUTPUT
 
 
 def histogram_edges(low: float, high: float, *, bins: int = 32) -> list[float]:
@@ -99,6 +99,12 @@ def score_statistics(
         "alert_rate": None,
         "evaluation_kind": "unlabeled",
     }
+    if direction == VALUE_PREDICTION_OUTPUT.score_direction:
+        # 예측값에는 임계값으로 나누는 판정이 없다.
+        if threshold is not None or confusion is not None:
+            raise ValueError("Value predictions do not support decision thresholds")
+        return {name: result[name] for name in
+                ("score_direction", "score_count", "score_min", "score_max", "score_mean")}
     if threshold is not None:
         result.update(
             threshold=float(threshold),

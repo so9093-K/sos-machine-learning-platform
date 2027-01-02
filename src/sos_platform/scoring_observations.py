@@ -26,6 +26,8 @@ class ScoringObservationOut(BaseModel):
     positive_score: float | None = None
     predicted_class: int | None = None
     label: int | None = None
+    predicted_value: float | None = None
+    actual_value: float | None = None
     features: dict[str, float | int | str | None]
     observed_at: str | None = None
     observation_id: str | None = None
@@ -126,6 +128,7 @@ def ranked_scoring_rows(
             {"row_index": row["row_index"], "anomaly_score": row.get("anomaly_score"),
              "positive_score": row.get("positive_score"), "predicted_class": row.get("predicted_class"),
              "label": row.get("label"),
+             "predicted_value": row.get("predicted_value"), "actual_value": row.get("actual_value"),
              "features": row.get("features") or {},
              "observed_at": row.get("observed_at"),
              "observation_id": row.get("observation_id"),

@@ -9,6 +9,7 @@ from .api_access import ResourceAccess
 from .discovery import columns as discovery_columns
 from .ml_capabilities import explanation_methods
 from .ml_input import dataset_model_input_report, input_report_issues, ordered_playground_input
+from .ml_outputs import VALUE_PREDICTION_OUTPUT
 from .ml_policy_contract import validate_policy_for_scoring
 from .pagination import decode_cursor, page_from_rows
 from .schemas import (
@@ -147,6 +148,13 @@ def ml_results_router(store: Store, access: ResourceAccess) -> APIRouter:
         access.check_ownership(actor, scoring["owner_actor"], "scoring_result", result_id)
         return scoring
 
+    def decidable_scoring_result(result_id: str, actor: Actor) -> dict:
+        """임계값으로 나누는 판정을 적용할 수 있는 점수 결과. 예측값에는 판정이 없다."""
+        scoring = required_scoring_result(result_id, actor)
+        if scoring["score_direction"] == VALUE_PREDICTION_OUTPUT.score_direction:
+            raise HTTPException(status_code=422, detail="값 예측 결과에는 판정 기준을 적용하지 않습니다.")
+        return scoring
+
     @router.post(
         "/api/ml/policies/jobs",
         tags=["Decision Policies"],
@@ -167,7 +175,7 @@ def ml_results_router(store: Store, access: ResourceAccess) -> APIRouter:
             pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]*$",
         ),
     ):
-        score = required_scoring_result(body.scoring_result_id, actor)
+        score = decidable_scoring_result(body.scoring_result_id, actor)
         access.require_submission_key(idempotency_key)
         return store.create_job(
             kind="ml_policy",
@@ -202,7 +210,7 @@ def ml_results_router(store: Store, access: ResourceAccess) -> APIRouter:
             pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]*$",
         ),
     ):
-        score = required_scoring_result(body.scoring_result_id, actor)
+        score = decidable_scoring_result(body.scoring_result_id, actor)
         if body.policy_revision_id:
             policy = store.get_decision_policy_revision(body.policy_revision_id)
             if policy is None:

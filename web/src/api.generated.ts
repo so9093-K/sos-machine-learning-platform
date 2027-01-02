@@ -2127,6 +2127,13 @@ export interface components {
             /** Timestamp Column */
             timestamp_column: string;
         };
+        /** GroupContributionOut */
+        GroupContributionOut: {
+            /** Contribution */
+            contribution: number;
+            /** Label */
+            label: string;
+        };
         /**
          * HealthOut
          * @description API 프로세스가 HTTP 요청에 응답하는지 나타낸다.
@@ -2328,6 +2335,8 @@ export interface components {
             positive_score?: number;
             /** Predicted Class */
             predicted_class?: number;
+            /** Predicted Value */
+            predicted_value?: number;
             /** Row Count */
             row_count?: number;
             /** Scoring Result Id */
@@ -2447,7 +2456,7 @@ export interface components {
              * @default isolation_forest
              * @enum {string}
              */
-            algorithm: "isolation_forest" | "pca_reconstruction" | "logistic_regression" | "hist_gradient_boosting";
+            algorithm: "isolation_forest" | "pca_reconstruction" | "logistic_regression" | "hist_gradient_boosting" | "ridge_gradient_boosting";
             /**
              * Feature Metadata
              * @description 공급 모델의 미기록 입력 의미를 명시
@@ -2507,7 +2516,10 @@ export interface components {
         MLScoringRequest: {
             /** Dataset Id */
             dataset_id: string;
-            /** Label Column */
+            /**
+             * Label Column
+             * @description 평가에 쓰는 관측 컬럼. 이상 탐지·분류는 0/1 레이블, 값 예측은 실제값이다
+             */
             label_column?: string | null;
             /** Model Revision Id */
             model_revision_id: string;
@@ -2976,6 +2988,7 @@ export interface components {
             preprocessing_mode?: string;
             /** Python */
             python?: string;
+            regression?: components["schemas"]["RegressionOut"];
             /** Scikit Learn */
             scikit_learn?: string;
             /** Skops */
@@ -3027,7 +3040,7 @@ export interface components {
              * Contributions
              * @description 요청한 경우 관측별 입력 기여도. 기여도를 지원하지 않는 모델의 관측은 null이다.
              */
-            contributions?: (components["schemas"]["InputContributionsOut"] | components["schemas"]["FeatureContributionsOut"] | null)[] | null;
+            contributions?: (components["schemas"]["InputContributionsOut"] | components["schemas"]["FeatureContributionsOut"] | components["schemas"]["ValueContributionsOut"] | null)[] | null;
             /** Endpoint Id */
             endpoint_id: string;
             /** Model Revision Id */
@@ -3057,7 +3070,7 @@ export interface components {
         PredictionRequest: {
             /**
              * Contribution Reference
-             * @description 기여도를 구할 때 비교할 기준 관측값. inputs와 같은 입력 서명을 따른다. 문자열 분류 모델은 모델의 기본값을 기준으로 하므로 사용하지 않는다.
+             * @description 기여도를 구할 때 비교할 기준 관측값. inputs와 같은 입력 서명을 따른다. 문자열 분류 모델은 모델의 기본값을, 값 예측 모델은 판본에 기록한 기준 조건을 쓰므로 사용하지 않는다.
              */
             contribution_reference?: {
                 [key: string]: number | string | null;
@@ -3446,6 +3459,41 @@ export interface components {
              */
             storage: "ready" | "unavailable";
         };
+        /** RegressionGroupOut */
+        RegressionGroupOut: {
+            /** Label */
+            label: string;
+            /** Reference */
+            reference: {
+                [key: string]: number;
+            };
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * RegressionOut
+         * @description 예측 대상, 정해진 값만 받는 입력의 범위, 예측 설명이 비교하는 기준 조건.
+         */
+        RegressionOut: {
+            /** Contribution Groups */
+            contribution_groups: components["schemas"]["RegressionGroupOut"][];
+            /** Input Ranges */
+            input_ranges: {
+                [key: string]: number[];
+            };
+            target: components["schemas"]["RegressionTargetOut"];
+        } & {
+            [key: string]: unknown;
+        };
+        /** RegressionTargetOut */
+        RegressionTargetOut: {
+            /** Label */
+            label: string;
+            /** Unit */
+            unit: string;
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * ReusablePolicyOut
          * @description 현재 분석에 적용 가능한 기준. 과거 산정량과 현재 적용 결과를 섞지 않는다.
@@ -3481,6 +3529,10 @@ export interface components {
         /** ScoreSummaryOut */
         ScoreSummaryOut: {
             histogram?: components["schemas"]["ScoreHistogramOut"];
+            /** Mean Absolute Error */
+            mean_absolute_error?: number;
+            /** Mean Absolute Percentage Error */
+            mean_absolute_percentage_error?: number | null;
             /** Observation Group Column */
             observation_group_column?: string;
             /** Observation Group Label */
@@ -3605,6 +3657,8 @@ export interface components {
         };
         /** ScoringObservationOut */
         ScoringObservationOut: {
+            /** Actual Value */
+            actual_value?: number | null;
             /** Anomaly Score */
             anomaly_score?: number | null;
             /** Features */
@@ -3623,6 +3677,8 @@ export interface components {
             positive_score?: number | null;
             /** Predicted Class */
             predicted_class?: number | null;
+            /** Predicted Value */
+            predicted_value?: number | null;
             /** Row Index */
             row_index: number;
         };
@@ -4072,6 +4128,24 @@ export interface components {
             max_size_bytes: number;
             /** Supported Extensions */
             supported_extensions: string[];
+        };
+        /**
+         * ValueContributionsOut
+         * @description 판본에 기록한 기준 조건과 예측값이 달라진 만큼의 입력 묶음별 기여도. 모두 더하면 예측값이다.
+         */
+        ValueContributionsOut: {
+            /**
+             * Baseline
+             * @description 모든 묶음이 기준 조건일 때의 예측값. 나머지 입력은 관측값과 같다.
+             */
+            baseline: number;
+            /** Groups */
+            groups: components["schemas"]["GroupContributionOut"][];
+            /**
+             * Scale
+             * @constant
+             */
+            scale: "target_unit";
         };
         /** WorkRequest */
         WorkRequest: {

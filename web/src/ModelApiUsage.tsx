@@ -22,9 +22,11 @@ function CodeBlock({ code, label }: { code: string; label: string }) {
  *  기준값이 없는 모델에 임의 값을 채워 실행 가능한 예시처럼 보이지 않게 한다.
  */
 function exampleInput(model: ModelRevision, lastRun?: LatestPlaygroundRun) {
+  const target = model.runtime.regression?.target;
   if (lastRun) return {
     features: Object.fromEntries(model.features.map(name => [name, lastRun.features[name] ?? null])),
-    source: `마지막 계산 입력 · ${model.output_type === "binary_classification_v1" ? "대상 클래스 점수" : "이상 점수"} ${formatPlaygroundScore(lastRun.score)}. ` +
+    source: `마지막 계산 입력 · ${target ? `${target.label} ${Math.round(lastRun.score).toLocaleString("ko-KR")}${target.unit}`
+      : `${model.output_type === "binary_classification_v1" ? "대상 클래스 점수" : "이상 점수"} ${formatPlaygroundScore(lastRun.score)}`}. ` +
       "선택한 버전으로 같은 입력을 외부 서비스에서 사용할 수 있습니다.",
   };
   if (model.playground_input_kind === "url") return {
@@ -72,7 +74,8 @@ export function ModelApiUsage({ model, datasetId, lastRun, endpoint, endpointErr
     { title: "온라인 추론 요청", result: `관측값마다 모델 입력 특성 ${model.features.length}개를 보냅니다(한 번에 최대 100건). ${input.source}`,
       command: `curl -X POST "$SOS_API/api/serving/endpoints/${endpoint.id}/predict" ${auth} \\\n` +
         `  -H "Content-Type: application/json" \\\n  -d '${onlineBody.replaceAll("'", "'\\''")}'`,
-      note: model.output_type === "binary_classification_v1" ? "outputs[i].positive_score · predicted_class: 클래스 점수 및 분류 결과." : "outputs[i].anomaly_score: 관측별 이상 점수. model_revision_id: 모델 버전. 실시간 추론 응답." },
+      note: model.runtime.regression ? `outputs[i].predicted_value: 관측별 ${model.runtime.regression.target.label} 예측값(${model.runtime.regression.target.unit}). include_contributions를 true로 보내면 예측 설명 포함.`
+        : model.output_type === "binary_classification_v1" ? "outputs[i].positive_score · predicted_class: 클래스 점수 및 분류 결과." : "outputs[i].anomaly_score: 관측별 이상 점수. model_revision_id: 모델 버전. 실시간 추론 응답." },
   ] : [];
   const datasetSteps: Step[] = [
     { title: "데이터 등록", result: "응답의 id가 데이터셋 ID입니다. 이미 등록한 데이터셋이면 건너뜁니다.",

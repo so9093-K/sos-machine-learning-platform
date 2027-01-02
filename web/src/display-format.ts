@@ -59,9 +59,9 @@ export function formatRecordedDate(value: string): string {
 }
 
 const learningTypeLabels: Record<string, string> = { unsupervised: "비지도 학습", supervised: "지도 학습" };
-const taskTypeLabels: Record<string, string> = { anomaly_detection: "이상 탐지", classification: "분류" };
+const taskTypeLabels: Record<string, string> = { anomaly_detection: "이상 탐지", classification: "분류", regression: "회귀" };
 const ANOMALY_SCORE_OUTPUT = "anomaly_score_v1";
-const outputTypeLabels: Record<string, string> = { [ANOMALY_SCORE_OUTPUT]: "관측별 이상 점수", binary_classification_v1: "이진 분류" };
+const outputTypeLabels: Record<string, string> = { [ANOMALY_SCORE_OUTPUT]: "관측별 이상 점수", binary_classification_v1: "이진 분류", value_prediction_v1: "값 예측" };
 
 export function learningTypeLabel(id: string): string {
   return Object.hasOwn(learningTypeLabels, id) ? learningTypeLabels[id] : id;
@@ -84,6 +84,8 @@ export function scoreScaleLabel(scale:unknown):string|undefined {
     scale==="negative_sklearn_score_samples"?"Isolation Forest 이상 점수":undefined;
 }
 export function modelOutputSummary(model: ModelOutput): string {
+  const target = model.runtime.regression?.target;
+  if (target) return "관측당 " + target.label + " 예측값 1개 · " + target.unit;
   if (!isAnomalyScoreOutput(model.output_type)) return "출력 형식 · " + modelOutputLabel(model.output_type);
   const output = model.runtime.output;
   const direction = output && typeof output === "object" && "score_direction" in output
@@ -106,7 +108,7 @@ export function modelLifecycleLabel(model: Pick<ModelRevision, "lifecycle_state"
   return model.archived_at || model.group_archived_at ? "보관됨" : "활성";
 }
 
-const algorithmLabels: Record<string, string> = { isolation_forest: "Isolation Forest", pca_reconstruction: "PCA 재구성 오차", logistic_regression: "Logistic Regression", hist_gradient_boosting: "Gradient Boosting" };
+const algorithmLabels: Record<string, string> = { isolation_forest: "Isolation Forest", pca_reconstruction: "PCA 재구성 오차", logistic_regression: "Logistic Regression", hist_gradient_boosting: "Gradient Boosting", ridge_gradient_boosting: "Ridge + Gradient Boosting" };
 const explanationMethodLabels: Record<string, string> = {
   [SHAP_METHOD]: "특성별 점수 기여도 (SHAP)",
   [MEDIAN_REPLACEMENT_METHOD]: "특성 치환 민감도",
@@ -117,6 +119,7 @@ const policyModeLabels: Record<string, string> = {
 const scoreDirectionLabels: Record<string, string> = {
   higher_is_more_anomalous: "높을수록 이례적",
   higher_is_more_positive: "높을수록 대상 클래스에 가까움",
+  predicted_quantity: "예측 대상의 크기",
 };
 
 /** 모델 판본 표시. MLflow 등록 기록이 있으면 그 버전을, 없으면 SOS 판본 ID 앞부분을 보인다. */

@@ -15,11 +15,11 @@ export function analysisReader(signal: AbortSignal) {
   return { read, readExisting };
 }
 
-/** 최근에 완료한 순서의 분석 결과. */
+/** 최근에 완료한 순서의 분석 결과. labeled는 정답이나 실제값 컬럼을 지정한 분석이다. */
 export async function completedScores(model: ModelRevision, read: Read) {
   const page = await read<JobPage>("/api/jobs?kind=ml_score&status=Succeeded&limit=20&model_revision_id=" + encodeURIComponent(model.id));
   return page.items.flatMap(job => typeof job.result?.scoring_result_id === "string" && job.dataset_id
-    ? [{ resultId: job.result.scoring_result_id, datasetId: job.dataset_id }] : []);
+    ? [{ resultId: job.result.scoring_result_id, datasetId: job.dataset_id, labeled: typeof job.spec.label_column === "string" }] : []);
 }
 
 export const timelinePath = (resultId: string, query: URLSearchParams) =>

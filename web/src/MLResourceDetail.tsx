@@ -3,6 +3,7 @@ import { describeError, request, type ErrorNotice as Notice } from "./api";
 import { ErrorNotice } from "./ErrorNotice";
 import { ClassificationResults } from "./ClassificationResults";
 import { ScoringObservationExplorer } from "./ScoringObservationExplorer";
+import { ValuePredictionResults } from "./ValuePredictionResults";
 import { ShapContributionChart } from "./ShapExplanation";
 import { explanationSourceMatches, MEDIAN_REPLACEMENT_METHOD, SHAP_METHOD } from "./explanation-contract";
 import { SensitivityChart } from "./FeatureSensitivity";
@@ -116,10 +117,12 @@ export function MLResourceDetail({ kind, id, initialObservationRow, onNavigateRe
   if (!current?.data) return <section className="panel" role="status">결과를 불러오는 중입니다.</section>;
   const data = current.data;
   // 주소의 임의 쿼리 대신 조회한 결과가 참조하는 점수만 전달한다.
-  const scoringId = "scoring_result_id" in data ? data.scoring_result_id : undefined;
+  const scoringId = kind === "scoring" ? id : "scoring_result_id" in data ? data.scoring_result_id : undefined;
+  // 예측값에는 판정 기준과 평가가 없어 결과 도구를 잇지 않는다.
+  const predictsValue = "score_direction" in data && data.score_direction === "predicted_quantity";
   // 화면 제목은 셸이 보이므로 여기서는 생성 시각만 덧붙인다.
   return <section className={kind === "model" ? "ml-resource-detail md-resource" : "panel ml-resource-detail" + (kind === "scoring" ? " scoring-detail" : "")}>
-    {scoringId && (kind === "evaluation" || kind === "policy" || kind === "explanation") &&
+    {scoringId && kind !== "model" && !predictsValue &&
       <ModelAreaNavigation active={kind === "evaluation" ? "evaluations" : kind === "policy" ? "policies" : "scoring"}
         resource={{ kind, id }} context={{ scoringId }}
         onOpenScoring={id => onOpenResource("scoring", id)}
@@ -136,12 +139,12 @@ export function MLResourceDetail({ kind, id, initialObservationRow, onNavigateRe
       const Explorer = r.score_direction === "higher_is_more_positive" ? ClassificationResults : ScoringObservationExplorer;
       return <>
         <div className="scoring-detail-context"><strong>{datasetName}</strong><span>{scoringModelName(r.model_revision_id) ?? "모델 조회 중"} · {formatRecordedAt(r.created_at)}</span></div>
-        <Explorer key={r.id} result={r} initialObservationRow={initialObservationRow} canRun={canRun} showHeading={false}
+        {predictsValue ? <ValuePredictionResults key={r.id} result={r} onTryModel={onTryModel} /> : <Explorer key={r.id} result={r} initialObservationRow={initialObservationRow} canRun={canRun} showHeading={false}
           canCancel={canCancel} onOpenResource={onOpenResource}
           onOpenDataset={datasetId=>onNavigateResult("preview",{datasetId})}
           onSetPolicy={alertFraction=>onNavigateResult("policies",{scoringId:r.id,alertFraction})}
           onTryObservation={rowIndex=>onTryObservation(r.model_revision_id,r.dataset_id,r.id,rowIndex)}
-          onTryComparisonObservation={(other,rowIndex)=>onTryObservation(other.model_revision_id,other.dataset_id,other.id,rowIndex)} />
+          onTryComparisonObservation={(other,rowIndex)=>onTryObservation(other.model_revision_id,other.dataset_id,other.id,rowIndex)} />}
         <div className="ml-resource-actions">
           <button type="button" className="secondary" onClick={() => onScoring(r.model_revision_id)}>
             이 모델로 다른 입력 분석 →</button>
@@ -153,11 +156,11 @@ export function MLResourceDetail({ kind, id, initialObservationRow, onNavigateRe
               onOpen={() => onOpenResource("model", r.model_revision_id)} /></Field>
             <Field label="데이터셋 ID · 버전">{r.dataset_id} · {r.dataset_version}</Field>
             <Field label="분석 결과 ID">{r.id}</Field>
-            <Field label="최고 점수">{amount(r.score_summary.score_max)}</Field>
-            <Field label="평균 점수">{amount(r.score_summary.score_mean)}</Field>
+            <Field label={predictsValue ? "최대 예측" : "최고 점수"}>{amount(r.score_summary.score_max)}</Field>
+            <Field label={predictsValue ? "평균 예측" : "평균 점수"}>{amount(r.score_summary.score_mean)}</Field>
             <Field label="입력 특성">{r.feature_names.join(", ")}</Field>
-            <Field label="점수 방향">{scoreDirectionLabel(r.score_direction)}</Field>
-            <Field label="정답 레이블">{r.label_column ?? "없음"}</Field>
+            {!predictsValue && <Field label="점수 방향">{scoreDirectionLabel(r.score_direction)}</Field>}
+            <Field label={predictsValue ? "실제값" : "정답 레이블"}>{r.label_column ?? "없음"}</Field>
             {typeof r.ranking_metrics?.average_precision === "number" &&
               <Field label="Average Precision">{amount(r.ranking_metrics.average_precision)}</Field>}
             {typeof r.ranking_metrics?.roc_auc === "number" &&

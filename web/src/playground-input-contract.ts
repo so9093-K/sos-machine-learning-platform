@@ -101,9 +101,10 @@ export function datasetObservationInput(model: ModelRevision, dataset: Pick<Data
     fields:prepared.fields,originalScore:null,...(ref?{datasetReference:ref}:{})};
 }
 
-/** 모델의 출력 형식이 정한 점수. 분류 모델은 대상 클래스 점수, 나머지는 이상 점수이며 계산되지 않은 값은 null이다. */
+const OUTPUT_FIELDS: Record<string, string> = { binary_classification_v1: "positive_score", value_prediction_v1: "predicted_value" };
+/** 모델의 출력 형식이 정한 값. 분류 모델은 대상 클래스 점수, 값 예측 모델은 예측값, 나머지는 이상 점수이며 계산되지 않은 값은 null이다. */
 export function outputScore(model: ModelRevision, output: object | null | undefined): number | null {
-  const score = (output as Record<string, unknown> | null | undefined)?.[model.output_type === "binary_classification_v1" ? "positive_score" : "anomaly_score"];
+  const score = (output as Record<string, unknown> | null | undefined)?.[OUTPUT_FIELDS[model.output_type] ?? "anomaly_score"];
   return typeof score === "number" && Number.isFinite(score) ? score : null;
 }
 

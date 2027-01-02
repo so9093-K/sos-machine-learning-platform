@@ -273,6 +273,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,su
 /* 불변 ML 리소스: 실행 폼과 판본 상세를 분리하며 ID·근거가 긴 경우에도 읽을 수 있게 한다. */
 .ml-resource-workspace { display:grid; gap:16px; min-width:0; }
 .ml-resource-workspace .panel, .ml-resource-detail { min-width:0; }
+.value-results { display:grid; grid-template-columns:minmax(0,1fr); gap:20px; }
+.value-results > * { margin:0; }
 .ml-resource-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:16px 0; }
 .ml-resource-field { min-width:0; border:1px solid var(--sos-border); border-radius:8px; padding:12px; }
 .ml-resource-field dt { color:var(--sos-muted); font-size:12px; margin-bottom:7px; }

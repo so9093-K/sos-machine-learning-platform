@@ -160,6 +160,33 @@ ops:
 외부 연결 시 실제 생산 알고리즘(`logistic_regression` 또는 `hist_gradient_boosting`)을 `--algorithm`으로 지정한다. URL 모델은 문자열만 분석하며 사이트 접속이나 외부 조회를 하지 않는다. 학습과 추론 모두 쿼리·fragment를 제외한다.
 
 
+### 전력수요 예측 모델 생산
+
+한국전력거래소의 [시간별 전국 전력수요량](https://www.data.go.kr/data/15065266/fileData.do)(이용허락범위 제한 없음)에 [Open-Meteo](https://open-meteo.com/)의 여섯 도시 시간별 날씨(CC BY 4.0, 무료 API는 비상업 용도)와 공휴일을 붙인다. 전력수요 파일은 고정한 SHA-256으로 확인한다.
+
+```bash
+uv run --locked --group dagster python scripts/prepare_power_demand.py --output dagster/inputs/power-demand
+```
+
+2020~2024년의 학습 파일과 2025년의 분석 파일, 컬럼 의미를 담은 `manifest.json`이 생성된다. 시각은 한국 표준시이며 비교용 +00:00 시간 축으로 표기한다. Dagster의 `power_demand_production`은 `evaluation_start` 이전 기록으로 학습하고 이후 기록으로 예측 오차를 계산한다. `refit: true`는 오차를 계산한 뒤 이후 기록까지 넣어 다시 학습하는 설정이며, 앞으로의 날짜를 예측하는 모델에 사용한다.
+
+```yaml
+ops:
+  train_power_demand:
+    config:
+      data_paths:
+        - /data/inputs/power-demand/power-demand-train.parquet
+        - /data/inputs/power-demand/power-demand-analysis.parquet
+      evaluation_start: "2025-01-01"
+      connect_to_sos: true
+```
+
+외부 연결 시 알고리즘은 `ridge_gradient_boosting`이다. 연결·제공한 모델로 분석 파일을 분석할 때 `demand`를 실제값, `ts`를 관측 시각, `sos_observation_id`를 원본 관측 연결로 선택하면 Playground에서 날짜별 24시간 예측을 볼 수 있다. 지난 날씨 기록을 입력한 오차이므로 일기예보를 입력하면 예보 오차가 더해진다.
+
+`power_demand_outlook`은 내일부터 7일의 일기예보를 받아 Dataset으로 등록하고, `power_demand` 주제에서 제공 중인 모델로 시간별 전력수요를 계산한다. 제공 중인 모델이 하나가 아니면 실패한다. 매일 06:30(한국 표준시)에 실행하는 Schedule `power_demand_outlook_daily`는 꺼진 상태로 등록되므로, 모델을 제공한 설치의 Dagster 화면에서 켠다. 예보를 받지 못한 날에는 이전 전망이 남는다. 전망 결과는 자동화 계정 소유이며 관리자도 조회할 수 있다.
+
+지난 기록과 전망을 함께 표시하려면 평가 연도를 학습하지 않은 버전으로 분석 파일을 분석한 뒤, 같은 Endpoint를 `refit` 버전으로 전환한다.
+
 <a name="네트워크-흐름-이상-탐지-공개-데이터로-학습기준-평가"></a>
 
 ### 네트워크 흐름 이상 탐지 모델의 공개 데이터 학습 및 기준 평가

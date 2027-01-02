@@ -6,6 +6,8 @@
 _TOPICS = (
     {"id": "phishing_url_detection", "name": "피싱 URL 탐지",
      "learning_type": "supervised", "task_type": "classification"},
+    {"id": "power_demand", "name": "전력수요 예측",
+     "learning_type": "supervised", "task_type": "regression"},
     {
         "id": "activity_anomaly",
         "name": "활동 이상 탐지",

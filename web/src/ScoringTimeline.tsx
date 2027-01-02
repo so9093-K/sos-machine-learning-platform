@@ -100,13 +100,17 @@ function classCountOption(data:Timeline,names:readonly string[],kind?:Observatio
 }
 
 export function ScoringTimeline({result, presentation, selectedRow, selectedTime, selectedGroup, followObservationGroup=false, onSelectObservation,
-  initialWindow="all", disabled=false, selectLabel="관측값 상세 →", classification=false,classNames,onContextFilter}: {
+  initialWindow="all", disabled=false, selectLabel="관측값 상세 →", classification=false,classNames,onContextFilter,valueTitle,firstFeature}: {
     result: TimelineResult; presentation?: FeaturePresentationContext;
     selectedRow?: number | null; selectedTime?: string | null;
     selectedGroup?:string|null; followObservationGroup?:boolean;
     onSelectObservation?: (observation: Observation) => void | string;
     initialWindow?: "all" | "around"; disabled?: boolean; selectLabel?: string; classification?:boolean; classNames?:readonly string[];
     onContextFilter?:(query:string)=>void;
+    /** 값 예측 결과에서 예측값을 부르는 이름. 이상 점수·클래스 점수 대신 쓴다. */
+    valueTitle?:string;
+    /** 처음에 함께 그릴 입력. 없으면 입력 메타데이터의 대표 순서를 따른다. */
+    firstFeature?:string;
   }) {
   const kind=result.score_summary.observation_time_kind;
   const dateOnly=kind==="calendar_date";
@@ -125,7 +129,7 @@ export function ScoringTimeline({result, presentation, selectedRow, selectedTime
   const [range, setRange] = useState<Range | null>(() => initialWindow === "around"&&!dateOnly ? around(selectedTime) : null);
   const [startField, setStartField] = useState("");
   const [endField, setEndField] = useState("");
-  const recommended = featureOverviewNames(result.feature_names, presentation);
+  const recommended = firstFeature ? [firstFeature] : featureOverviewNames(result.feature_names, presentation);
   const [interest, setInterest] = useState("");
   const feature = classification?"":result.feature_names.includes(interest) ? interest : (recommended[0] ?? result.feature_names[0] ?? "");
   const [page, setPage] = useState<Timeline | null>(null);
@@ -163,7 +167,8 @@ export function ScoringTimeline({result, presentation, selectedRow, selectedTime
   const label = featureLabel(feature, presentation);
   const unit = featureUnit(feature, presentation);
   const labels=classNames??["기타 클래스","대상 클래스"];
-  const scoreTitle=classification?"대상 클래스 점수":"이상 점수";
+  const shownScore=(value:number)=>valueTitle?value.toLocaleString("ko-KR",{maximumFractionDigits:1}):scoreText(value);
+  const scoreTitle=valueTitle??(classification?"대상 클래스 점수":"이상 점수");
   const scoreOption = useMemo(() => page ? chartOption(page, false, scoreTitle, "", sourceInScope?selectedTime:undefined, kind) : null, [page, selectedTime,sourceInScope,scoreTitle,kind]);
   const featureOption = useMemo(() => page && feature ? chartOption(page, true, label, unit, sourceInScope?selectedTime:undefined, kind) : null,
     [page, feature, label, unit, selectedTime,sourceInScope,kind]);
@@ -201,7 +206,7 @@ export function ScoringTimeline({result, presentation, selectedRow, selectedTime
   const scopeLabel=dateOnly?"원본 날짜":kind==="instant"?"UTC":"원본 기록 시각";
   return <section className="scoring-timeline" aria-label="관측 문맥 탐색">
     <header className="timeline-heading"><div><h4>{hasRecordedTime?"관측 시간 추이":"관측 그룹"}</h4>
-      {hasRecordedTime&&<span className="muted">점수 및 관측값 · {scopeLabel}</span>}
+      {hasRecordedTime&&<span className="muted">{valueTitle ? "예측값" : "점수"} 및 관측값 · {scopeLabel}</span>}
       {result.score_summary.observation_time_description&&<span className="muted">{result.score_summary.observation_time_description}</span>}</div>
       {hasRecordedTime&&feature && <WorkbenchSelect label="추이 특성" value={feature} onChange={setInterest}
         options={result.feature_names.map(name => ({value:name, label:featureLabel(name,presentation)}))}/>}
@@ -242,12 +247,12 @@ export function ScoringTimeline({result, presentation, selectedRow, selectedTime
         <WorkbenchSelect label={page.mode==="points"?"관측 시각 선택":"시간 구간 선택"} value={item?String(selectedIndex):""}
           onChange={value=>{if(value!=="")choose(Number(value));}} placeholder="그래프 또는 시간 선택"
           options={page.items.map((entry,index)=>({value:String(index),
-            label:`${formatObservedAt(entry.start,kind)}${entry.count>1 ? ` · ${entry.count.toLocaleString("ko-KR")}건` : ""} · ${scoreText(entry.score_max)}`}))}/>
+            label:`${formatObservedAt(entry.start,kind)}${entry.count>1 ? ` · ${entry.count.toLocaleString("ko-KR")}건` : ""} · ${shownScore(entry.score_max)}`}))}/>
         {item && <div className="timeline-details-row">
-          <div><strong>{page.mode === "intervals" ? "최고 점수 관측" : "선택 관측"}</strong>
+          <div><strong>{page.mode === "intervals" ? valueTitle ? "최대 예측 관측" : "최고 점수 관측" : "선택 관측"}</strong>
             <span>{formatObservedAt(item.observation.observed_at ?? item.start,kind)}</span>
             {groupLabel&&<span>{groupLabel} · {item.observation.observation_group??"결측"}</span>}</div>
-          <div><span>{scoreTitle}</span><strong>{scoreText(item.observation.anomaly_score ?? item.observation.positive_score ?? NaN)}</strong></div>
+          <div><span>{scoreTitle}</span><strong>{shownScore(item.observation.anomaly_score ?? item.observation.positive_score ?? item.observation.predicted_value ?? NaN)}</strong></div>
           {classification&&item.predicted_positive!=null&&<div><span>모델 분류 건수</span><strong>{labels[1]} {item.predicted_positive.toLocaleString("ko-KR")} · {labels[0]} {item.predicted_negative?.toLocaleString("ko-KR")}</strong></div>}
           {feature && <div><span>{label}</span><strong>{item.observation.features[feature]==null ? "결측값" :
             typeof item.observation.features[feature]==="number" ? formatFeatureValue(feature,Number(item.observation.features[feature]),5,presentation) : String(item.observation.features[feature])}</strong></div>}
@@ -260,6 +265,6 @@ export function ScoringTimeline({result, presentation, selectedRow, selectedTime
       </div>
     </>}
     {!onContextFilter&&listQuery.size>0&&<ScoringContextList key={result.id+":"+listQuery.toString()} resultId={result.id} query={listQuery.toString()}
-      classification={classification} timeKind={kind} groupLabel={groupLabel} onSelect={onSelectObservation} disabled={disabled} selectLabel={selectLabel}/>}
+      classification={classification} timeKind={kind} groupLabel={groupLabel} onSelect={onSelectObservation} disabled={disabled} selectLabel={selectLabel} scoreTitle={valueTitle}/>}
   </section>;
 }

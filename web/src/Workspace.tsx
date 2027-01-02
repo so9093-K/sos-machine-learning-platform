@@ -83,7 +83,7 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
     pageTitle={tab === "learning" ? (context.taxonomyId ? learningTypeLabel(context.taxonomyId) : undefined)
       : tab === "task" ? (context.taxonomyId ? taskTypeLabel(context.taxonomyId) : undefined)
       : tab === "topic" ? topicCatalog.items?.find(item => item.id === topicId)?.name
-      : resource ? { model: "모델 상세", scoring: "점수 결과", policy: "판정 기준",
+      : resource ? { model: "모델 상세", scoring: "분석 결과 상세", policy: "판정 기준",
         evaluation: "평가 결과", explanation: "설명 결과" }[resource.kind] : undefined}
     modelResource={resource} onNavigate={setTab} onOpenScoring={id => openResource("scoring", id)}
     taxonomy={{ tree: topicCatalog.tree, loading: !topicCatalog.items && !topicCatalog.error, error: topicCatalog.error, onRetry: topicCatalog.reload, links: taxonomyLinks }}

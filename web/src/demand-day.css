@@ -1,0 +1,57 @@
+.demand-controls { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:10px 20px; padding:10px 14px; border-radius:8px; background:var(--sos-field); }
+.demand-controls label { min-width:0; display:grid; grid-template-columns:auto minmax(80px,1fr) 212px; align-items:center; gap:12px; font-size:var(--sos-caption-size); }
+.demand-controls input { min-width:0; width:100%; margin:0; padding:0; accent-color:var(--sos-chart-negative); }
+.demand-controls output { color:var(--sos-muted); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.demand-controls output strong { display:inline-block; min-width:48px; color:var(--sos-text); }
+.demand-kinds { display:flex; flex-wrap:wrap; gap:6px; }
+.demand-controls button { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
+.demand-body { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:16px 24px; align-items:start; }
+.demand-plots { min-width:0; display:grid; grid-template-columns:minmax(0,1fr); gap:4px; }
+.demand-plot { position:relative; min-width:0; }
+.demand-plot .chart { height:300px; margin:0; }
+.demand-plot .day-plot-pointer { bottom:24px; }
+.demand-explanation { min-height:150px; }
+.demand-explanation .chart { height:150px; }
+.demand-explanation .day-plot-pointer { bottom:0; }
+.demand-values { width:100%; min-width:0; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+.demand-values th,.demand-values td { padding:7px 0; border:0; background:none; text-align:right; font-weight:400; white-space:nowrap; }
+.demand-values th:first-child { text-align:left; }
+.demand-values thead th { color:var(--sos-muted); font-size:var(--sos-caption-size); }
+.demand-values tbody th { color:var(--sos-text); font-size:var(--sos-caption-size); }
+.demand-values tbody td { font-size:16px; font-weight:650; }
+.demand-values i { display:inline-block; width:14px; height:0; margin-right:8px; vertical-align:middle; border-top:3px solid transparent; }
+.demand-values [data-swatch="actual"] { border-top:2px dashed var(--sos-chart-label); }
+.demand-values [data-swatch="predicted"] { border-color:var(--sos-chart-positive); }
+.demand-values [data-swatch="altered"] { border-color:var(--sos-chart-negative); }
+.demand-values [data-swatch="group-0"] { border-top-width:9px; border-color:var(--sos-chart-threshold); }
+.demand-values [data-swatch="group-1"] { border-top-width:9px; border-color:var(--sos-chart-third); }
+.demand-explained tr:first-child th { padding-top:18px; color:var(--sos-muted); }
+.demand-explained td { font-weight:400; }
+.demand-notice { margin:0; color:var(--sos-muted); }
+@media(max-width:1180px) { .demand-controls { grid-template-columns:minmax(0,1fr) auto; } .demand-controls label { grid-column:1 / -1; } }
+@media(max-width:900px) { .demand-body { grid-template-columns:minmax(0,1fr); } }
+@media(max-width:600px) {
+  .demand-controls { padding:10px 12px; }
+  .demand-controls label { grid-template-columns:auto minmax(0,1fr); }
+  .demand-controls output { grid-column:1 / -1; }
+  .demand-plot .chart { height:230px; }
+  .demand-explanation { min-height:120px; }
+  .demand-explanation .chart { height:120px; }
+}
+.demand-loading { min-height:480px; margin:0; }
+.demand-day h4 { margin:4px 0 -4px; font-size:16px; }
+.demand-week { min-width:0; display:grid; grid-template-columns:minmax(0,1fr); gap:2px; }
+.demand-week p { margin:0; color:var(--sos-muted); font-size:var(--sos-caption-size); }
+.demand-week-days { display:grid; }
+.demand-week-days button.ghost { min-width:0; display:grid; justify-items:center; gap:2px; padding:8px 2px; border:1px solid transparent; border-radius:8px 8px 0 0; color:var(--sos-muted); font-size:var(--sos-caption-size); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.demand-week-days strong { color:var(--sos-text); font-size:18px; }
+.demand-week-days small { font-weight:400; }
+.demand-week-days button.ghost[aria-pressed="true"] { background:var(--sos-accent-bg); color:var(--sos-text); }
+.demand-week .demand-plot .chart { height:130px; }
+.demand-week .day-plot-pointer { bottom:0; cursor:pointer; }
+.demand-week-selected { position:absolute; inset-block:0; background:var(--sos-accent); opacity:.1; pointer-events:none; }
+@media(max-width:600px) {
+  .demand-week-days strong { font-size:14px; }
+  .demand-week-days small,.demand-week p span { display:none; }
+  .demand-week-days button.ghost { padding:6px 0; font-size:12px; }
+}

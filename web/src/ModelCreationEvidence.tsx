@@ -6,14 +6,14 @@ function recordedRows(value: unknown): string {
 }
 
 type ProducedEvaluation = { alert_fraction?: number; calibration_threshold?: number;
-  test?: { alert_rate?: number; predicted_anomalies?: number; score_count?: number };
+  test?: { alert_rate?: number; predicted_anomalies?: number; score_count?: number; mean_absolute_percentage_error?: number };
   fit_rows?:number; calibration_rows?:number; test_novel_rows?:number; selected_algorithm?:string;
   algorithms?:Record<string,{test?:{recall?:number;false_positive_rate?:number;precision?:number;rows?:number}}> };
 /** MLflow에서 연결한 판본의 출처. 학습 파이프라인이 기록한 학습 근거를 SOS가 그대로 보관한다. */
 type ModelImportSource = {
   mlflow_model: string; mlflow_version: string; run_id?: string | null;
   training?: { producer?: string; data_reference?: string | null;
-    rows?: { train?: number; calibration?: number; test?: number }; evaluation?: ProducedEvaluation };
+    rows?: { train?: number; refit?: number; calibration?: number; test?: number }; evaluation?: ProducedEvaluation };
 };
 
 /** 외부 Pipeline이 생산해 MLflow에서 연결한 판본이면 그 출처, SOS가 학습한 판본이면 null이다. */
@@ -64,14 +64,15 @@ function ProducedTrainingInput({ model, source }: { model: ModelRevision; source
   return <div className="model-training-input">
     <dl className="execution-facts">
       <div><dt>학습 파이프라인</dt><dd>{source.training?.producer ?? "기록 없음"}</dd></div>
-      <div><dt>학습 입력</dt><dd>{recordedRows(rows?.train)} × {model.features.length} 개 특성</dd></div>
+      <div><dt>학습 입력</dt><dd>{recordedRows(rows?.refit ?? rows?.train)} × {model.features.length} 개 특성</dd></div>
       {rows?.calibration != null && <div><dt>보정 구간</dt><dd>{recordedRows(rows.calibration)}</dd></div>}
       {rows?.test != null && <div><dt>평가 구간</dt><dd>{recordedRows(rows.test)}</dd></div>}
       {criterion && <div><dt>학습 시 설정한 임계값</dt>
         <dd>{criterion.threshold.toLocaleString("ko-KR", { maximumFractionDigits: 5 })} · {criterion.condition}</dd></div>}
-      {evaluation?.test && <div><dt>평가 검토 비율</dt><dd>{rate(evaluation.test.alert_rate)}
+      {typeof evaluation?.test?.mean_absolute_percentage_error === "number" && <div><dt>평가 구간의 평균 오차</dt><dd>{rate(evaluation.test.mean_absolute_percentage_error)}</dd></div>}
+      {evaluation?.test && !model.runtime.regression && <div><dt>평가 검토 비율</dt><dd>{rate(evaluation.test.alert_rate)}
         {typeof evaluation.alert_fraction === "number" && ` · 기준 ${rate(evaluation.alert_fraction)}`}</dd></div>}
-      <div><dt>추론 결측 처리</dt><dd>{imputesTrainingMedian(model) ? "학습 중앙값 대체" : model.playground_input_kind === "url" ? "URL 전처리" : "미기록"}</dd></div>
+      <div><dt>추론 결측 처리</dt><dd>{model.runtime.regression ? "결측 입력 거부" : imputesTrainingMedian(model) ? "학습 중앙값 대체" : model.playground_input_kind === "url" ? "URL 전처리" : "미기록"}</dd></div>
       {model.runtime.preprocessing_mode === "train_median_log1p_v1" && <div><dt>입력 변환</dt><dd>로그(log1p)</dd></div>}
     </dl>
     {source.training?.data_reference && <p className="hint">학습 데이터 · {source.training.data_reference}</p>}
@@ -126,7 +127,7 @@ export function ModelCreationEvidence({ model, datasetName }: {
         <dl className="md-facts-grid">
           {imported ? <div><dt>MLflow 모델</dt><dd>{imported.mlflow_model} v{imported.mlflow_version}</dd></div>
             : <div><dt>학습 데이터</dt><dd>{datasetName ?? "미기록"}</dd></div>}
-          {!model.runtime.classification&&<div><dt>학습 점수 계산</dt><dd>{recordedRows(creation.training_score_summary.score_count)}</dd></div>}
+          {!model.runtime.classification&&!model.runtime.regression&&<div><dt>학습 점수 계산</dt><dd>{recordedRows(creation.training_score_summary.score_count)}</dd></div>}
         </dl>
         <ModelTrainingInput model={creation} />
       </section>

@@ -118,7 +118,10 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
   // 처음 펼칠 때 만들고, 다시 접어도 편집한 값을 유지한다.
   const [inputOpened, setInputOpened] = useState(false);
   const rememberRecords = useCallback((modelId: string, state: RecordState) => setRecords({ modelId, state }), []);
-  const recordState: RecordState = Workbench !== ModelLabPlayground || !canRun ? "none"
+  // 값 예측 모델은 실제 기록으로 만든 화면에서만 입력을 바꾼다.
+  const predictsValue = chosen?.model.output_type === "value_prediction_v1";
+  const usesRecords = Workbench === ModelLabPlayground || predictsValue;
+  const recordState: RecordState = !usesRecords || !canRun ? "none"
     : records?.modelId === chosen?.model.id ? records!.state : "searching";
   const topicError = topicId ? catalog.error : "";
   // 선택한 판본의 온라인 API. 준비 중이면 준비될 때까지 다시 확인하고, 없거나 확인하지 못하면
@@ -316,9 +319,12 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
           {datasetSourceKey && selectedDatasetId && onPrepareData && <button type="button" className="ghost" onClick={()=>onPrepareData(selectedDatasetId,chosen.model.id)}>데이터 준비 →</button>}
         </div>}
         <div className="playground-flow" data-source={sourceKey ? "" : undefined}>
-        {canRun && chosen.model.playground_supported && Workbench === ModelLabPlayground && <div className="playground-records"><RecordPlayground
+        {canRun && chosen.model.playground_supported && usesRecords && <div className="playground-records"><RecordPlayground
           context={{ model: chosen.model, endpoint, canInfer, canRun, canCancel, onRecheckEndpoint: () => setServingCheck(value => value + 1), onBusyChange: setExperimentBusy }}
-          disabled={experimentBusy} onState={rememberRecords} onOpenInput={input => { chooseInput(input); setFullInput(true); setInputOpened(true); }} /></div>}
+          disabled={experimentBusy} onState={rememberRecords} onLatestRun={setLastRun} onOpenInput={input => { chooseInput(input); setFullInput(true); setInputOpened(true); }} /></div>}
+        {canRun && predictsValue && recordState === "none" && <div className="playground-notice" role="status">
+          <p>시간별 날짜·날씨의 분석 결과가 있으면 하루 단위로 예측을 표시합니다.</p>
+          <button type="button" className="secondary" onClick={() => onAnalyze(chosen.model.id)}>데이터 분석 <ArrowRight size={14} aria-hidden="true" /></button></div>}
         {canRun && chosen.model.playground_supported && Workbench && (!sourceKey || sourceState?.value) && recordState !== "searching" &&
         <details className="playground-full-input" data-plain={recordState === "none" || undefined} open={recordState === "none" || fullInput || Boolean(sourceKey)}
           onToggle={event => { if (event.target !== event.currentTarget) return;

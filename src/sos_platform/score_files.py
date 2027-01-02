@@ -118,6 +118,30 @@ def summarize_scores(path: Path, *, threshold: float | None = None, labeled: boo
     )
 
 
+def value_errors(path: Path) -> dict:
+    """실제값을 기록한 예측 결과의 오차. 평균은 모든 행의 정확 합(fsum)으로 계산한다.
+
+    Returns:
+        `mean_absolute_error`는 대상 단위, `mean_absolute_percentage_error`는 비율이다. 실제값에 0이 있으면
+        백분율 오차는 정의하지 않고 None으로 둔다.
+    """
+    absolute: list[float] = []
+    relative: list[float] = []
+    count, zeros = 0, False
+    for batch in _batches(path, ["predicted_value", "actual_value"]):
+        predicted, actual = (_finite(batch.column(index).to_numpy(zero_copy_only=False)) for index in (0, 1))
+        errors = np.abs(predicted - actual)
+        absolute.append(math.fsum(errors.tolist()))
+        zeros = zeros or bool((actual == 0).any())
+        if not zeros:
+            relative.append(math.fsum((errors / np.abs(actual)).tolist()))
+        count += len(actual)
+    if not count:
+        raise ValueError("Predicted values must not be empty")
+    return {"mean_absolute_error": math.fsum(absolute) / count,
+            "mean_absolute_percentage_error": None if zeros else math.fsum(relative) / count}
+
+
 def score_histogram_file(
     path: Path, *, low: float, high: float, expected_rows: int, bins: int = 32, score_field: str = SCORE,
 ) -> dict:
