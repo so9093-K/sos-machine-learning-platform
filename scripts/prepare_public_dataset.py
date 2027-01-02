@@ -42,19 +42,21 @@ def main(argv: list[str] | None = None) -> None:
     manifest = {"source": source.provenance(), "parts": parts}
     example = source.production_example
     preset = default_production(source.topic)
-    if example is not None and preset is not None:
+    features = example and (example.features or (preset.features if preset else None))
+    if example is not None and features:
         # 실제 준비 컬럼 의미만 생산 설정에 전달한다. 기본 예시가 바뀌거나 사라져도
         # 준비 파일은 그대로 있고 해당 입력을 사용자가 직접 선택할 수 있다.
         record = parts[example.part_id]
         names = pl.scan_parquet(args.output / record["dataset_name"]).collect_schema().names()
-        if set(preset.features).issubset(names):
+        if set(features).issubset(names):
             manifest["production_example"] = {
                 "topic": source.topic, "data_file": record["dataset_name"],
-                "features": list(preset.features),
-                "feature_metadata": {name: record["column_metadata"][name] for name in preset.features
+                "features": list(features),
+                "feature_metadata": {name: record["column_metadata"][name] for name in features
                                      if name in record.get("column_metadata", {})},
                 **({"train_end": example.train_end, "calibration_end": example.calibration_end}
                    if example.train_end is not None else {}),
+                **example.options,
             }
     (args.output / "manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"

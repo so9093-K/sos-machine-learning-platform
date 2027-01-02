@@ -165,7 +165,7 @@ Feast는 등록 Entity·Feature View·Feature Service와 Historical Retrieval의
 ### 5.3.1 모델 출처와 연결
 
 - **출처:** Model Revision의 `source_kind`는 `sos_training`(SOS가 Dataset 판본으로 학습) 또는 `mlflow_registry`(외부 생산 Pipeline이 MLflow에 등록한 고정 버전을 연결)다. SOS 학습 판본은 학습 Dataset·판본을, 연결한 판본은 `source`(MLflow 모델·버전·Run, 생산 측 학습 근거)를 갖는다. `job_id`·`attempt_id`는 판본을 게시한 SOS Job(학습 또는 연결)이다.
-- **모델 패키지:** 연결 대상 버전의 아티팩트 위치에는 `sos_model.json`과 `estimator.skops`가 있어야 한다(`ml_model_package.py`). `sos_model.json`은 입력 Feature·자료형, 학습 중앙값 전처리, 매개변수, 생산 시 확정한 출력 계약, 생산 Runtime(Python·numpy·scikit-learn·skops)을 담는다. 학습 점수 요약·입력 분포·입력 의미 및 단위·생산 측 학습 기록은 선택 정보다.
+- **모델 패키지:** 연결 대상 버전의 아티팩트 위치에는 `sos_model.json`과 `estimator.skops`가 있어야 한다(`ml_model_package.py`). `sos_model.json`은 입력 Feature·자료형, 학습 중앙값 전처리, 매개변수, 생산 시 확정한 출력 계약, 생산 Runtime(Python·numpy·scikit-learn·skops)을 담는다. 학습 점수 요약·입력 분포·입력 의미 및 단위·생산 측 학습 기록은 선택 정보다. 전처리 `train_median_log1p_v1`은 결측을 중앙값으로 대체한 뒤 부호를 유지한 log1p를 적용하며 Isolation Forest만 지원한다. 입력값·중앙값·학습 분포는 변환 전 단위로 기록하고, 변환은 모델이 점수를 계산할 때 적용한다.
 - **연결 검증:** 연결 Job은 버전이 READY인지, 패키지 구조·값 범위, 생산 Runtime 호환성, 허용 타입만 있는 skops 복원, 서명·매개변수 일치를 확인한 뒤 게시한다. 전처리는 역직렬화하지 않고 기록한 중앙값으로 다시 구성한다. 버전은 번호로 고정하며 SOS 모델 그룹(`sos-if-*`)의 버전은 연결하지 않는다.
 - **연결 후:** 아티팩트는 게시 Attempt의 SOS 저장 위치로 옮기고 판본은 소유자의 SOS 모델 그룹에 속한다. SOS 그룹 이름으로 MLflow에 등록 기록을 남기며(원본 모델·버전·Run은 `sos.source_*` 태그), 이 기록은 사용 조건이 아니다. 제공·Scoring·Playground·온라인 서빙·삭제는 SOS 학습 판본과 같다. 연결한 판본은 SOS 학습 Dataset이 없으므로 학습 시간 경계를 재사용하는 시간 구간 Scoring은 쓸 수 없다.
 

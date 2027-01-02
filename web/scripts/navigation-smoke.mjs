@@ -157,7 +157,7 @@ try {
   assert.equal(policyMetrics(null, { label_column: null }), "레이블 없음");
   assert.equal(policyMetrics({ label_coverage: "none", decision_metrics: {} }, { label_column: null }), "레이블 없음");
   // 평소 하루는 사건이 없고 기록이 온전한 날에서만 고르며, 기록이 끊긴 시간은 값으로 채우지 않는다.
-  const {dailyQuery,dayTrace,eventDay,eventWindow,groupDays,nearestObservation,typicalObservation,usualDay} = await vite.ssrLoadModule("/src/observation-days.ts");
+  const {dailyQuery,dayTrace,eventDay,eventWindow,groupDays,groupMinuteQueries,groupMinutes,nearestObservation,differingFeatures, typicalObservation,usualDay} = await vite.ssrLoadModule("/src/observation-days.ts");
   const leak = {start:"2020-05-29T23:30:00+00:00",end:"2020-05-30T06:00:00+00:00"};
   const daily = [["2020-05-28",8600,.5],["2020-05-29",8600,.52],["2020-05-30",8600,.7],["2020-05-31",300,.51],["2020-06-01",8600,.56],["2020-06-02",8600,.54]]
     .map(([date,count,score])=>({date,count,score}));
@@ -177,6 +177,20 @@ try {
   const accountDays = groupDays({items:[active("2022-04-01",0,2),active("2022-04-02",1,2),active("2022-04-03",24003,11),active("2022-04-04",2,40),active("2022-04-05",1,3)]});
   assert.equal(typicalObservation(accountDays,["files","logins"]).observed_at,"2022-04-05");
   assert.equal(groupDays({items:[active("2022-04-01",0,2),active("2022-04-02",1,2,3)]}),null);
+  // 강조는 마지막 순위와 차이가 같은 특성을 함께 포함한다. 같은 변화 중 일부만 진하게 표시하지 않는다.
+  const counts=(files,links,shares,logins)=>({observed_at:"2022-04-01",anomaly_score:.3,features:{files,links,shares,logins}});
+  assert.deepEqual(differingFeatures(counts(0,0,0,2),counts(190,3,3,2),["logins","links","shares","files"],2,true),["files","links","shares"]);
+  assert.deepEqual(differingFeatures(counts(0,0,0,2),counts(190,3,3,2),["logins","links","shares","files"],2),["files","links"]);
+  // 호스트의 1분 기록은 집계되지 않는 구간으로 나누어 모두 읽고, 한 분에 관측이 여럿이면 비교하지 않는다.
+  const spans = groupMinuteQueries("192.168.10.50","2017-07-04");
+  assert.deepEqual(spans.map(query=>[query.get("start"),query.get("end")]),[
+    ["2017-07-04T00:00:00Z","2017-07-04T07:59:59.999999Z"],["2017-07-04T08:00:00Z","2017-07-04T15:59:59.999999Z"],
+    ["2017-07-04T16:00:00Z","2017-07-04T23:59:59.999999Z"]]);
+  assert.ok(spans.every(query=>query.get("group_value")==="192.168.10.50"&&Number(query.get("limit"))>=480));
+  const counted = (time,count=1)=>({count,observation:{row_index:0,anomaly_score:.5,observed_at:`2017-07-04T${time}+00:00`,features:{}}});
+  assert.equal(groupMinutes([{items:[counted("07:59:00")]},{items:[counted("08:00:00"),counted("08:01:00")]}]).length,3);
+  assert.equal(groupMinutes([{items:[counted("08:00:00",2)]}]),null);
+  assert.equal(groupMinutes([{items:[counted("08:00:00"),counted("08:00:30")]}]),null);
   console.log("Navigation and input behavior: passed");
 } finally {
   await vite.close();

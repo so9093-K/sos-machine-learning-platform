@@ -1,17 +1,16 @@
 /** 평소 하루와 사건이 기록된 날의 실제 관측을 같은 시각으로 비교하고, 고른 시점을 실험 입력으로 넘긴다. */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import type { EChartsCoreOption } from "echarts";
-import "./observation-day-comparison.css";
+import { ComparisonLoader, scrollToInput, useTimelines } from "./ComparisonParts";
 import { CHART_COLORS, DataChart } from "./DataChart";
-import { formatError, request } from "./api";
 import { featureLabel, formatFeatureValue, modelFeatureContext, type FeaturePresentationContext } from "./feature-presentation";
-import { DAY_MINUTES, dailyQuery, dayQuery, dayTrace, eventDay, eventOn, eventWindow, nearestObservation,
+import { DAY_MINUTES, clock, dailyQuery, dayQuery, dayTrace, eventDay, eventOn, eventWindow, nearestObservation,
   observationDays, sharedAxis, traceValue, usualDay, type MinuteWindow, type ObservationDay, type RecordedEvent } from "./observation-days";
-import { analysisReader, completedScores } from "./playground-analyses";
+import { analysesWithEvents, analysisReader, timelinePath } from "./playground-analyses";
 import { scoredObservationInput, scoringReferenceFor, type ObservationExperiment } from "./playground-input-contract";
 import { PLOT, PlotPointer } from "./PlotPointer";
-import type { Dataset, Job, ModelRevision, PublicSource, ScoringResult, ScoringTimeline } from "./types";
+import type { ModelRevision, ScoringResult, ScoringTimeline } from "./types";
 
 type Trace = [number, number | null][];
 type Comparison = {
@@ -21,68 +20,22 @@ type Comparison = {
 const SCORE = "";
 const MOMENT_DELAY_MS = 150;
 
-const timelinePath = (resultId: string, query: URLSearchParams) =>
-  "/api/ml/scoring/results/" + encodeURIComponent(resultId) + "/timeline?" + query;
-const clock = (minute: number) =>
-  String(Math.floor(minute / 60)).padStart(2, "0") + ":" + String(Math.floor(minute % 60)).padStart(2, "0");
 const dayLabel = (date: string) => Number(date.slice(5, 7)) + "월 " + Number(date.slice(8)) + "일";
 
-/** 이 모델로 계산한 분석 중 제공처의 사건 기록이 있는 원본을 찾는다. 없으면 null.
- *  onFound는 분석을 찾은 즉시 호출한다. 기록을 읽는 동안 아래 입력 영역이 밀리지 않게 자리를 먼저 잡는다. */
+/** 이 모델로 계산한 분석 중 제공처의 사건 기록이 있는 원본을 찾는다. 없으면 null. */
 async function loadComparison(model: ModelRevision, signal: AbortSignal, onFound: () => void): Promise<Comparison | null> {
-  const { read, readExisting } = analysisReader(signal);
-  const sources = (await read<PublicSource[]>("/api/public-datasets"))
-    .filter(source => source.topic === model.topic_id && source.events.length);
-  if (!sources.length) return null;
-  const checked = new Map<string, { name: string; source?: PublicSource }>();
-  for (const { resultId, datasetId } of await completedScores(model, read)) {
-    let origin = checked.get(datasetId);
-    if (!origin) {
-      const dataset = await readExisting<Dataset>("/api/datasets/" + encodeURIComponent(datasetId));
-      const producer = dataset?.source_job_id
-        ? await readExisting<Job>("/api/jobs/" + encodeURIComponent(dataset.source_job_id)) : null;
-      const provenance = producer?.result?.public_source as { id?: unknown } | undefined;
-      origin = { name: dataset?.name ?? "", source: sources.find(source => source.id === provenance?.id) };
-      checked.set(datasetId, origin);
-    }
-    if (!origin.source) continue;
-    const result = await readExisting<ScoringResult>("/api/ml/scoring/results/" + encodeURIComponent(resultId));
-    if (!result || result.model_revision_id !== model.id || result.score_summary.observation_time_kind === "calendar_date") continue;
+  const { read } = analysisReader(signal);
+  for await (const { result, sourceName, source } of analysesWithEvents(model, signal, event => event.group === null)) {
     onFound();
-    const range = await read<ScoringTimeline>(timelinePath(resultId, new URLSearchParams({ limit: "2" })));
+    const range = await read<ScoringTimeline>(timelinePath(result.id, new URLSearchParams({ limit: "2" })));
     if (!range.range_start || !range.range_end) continue;
-    const days = observationDays(await read<ScoringTimeline>(timelinePath(resultId, dailyQuery(range.range_start, range.range_end))));
-    const events = origin.source.events.filter(event => eventDay(event, days));
+    const days = observationDays(await read<ScoringTimeline>(timelinePath(result.id, dailyQuery(range.range_start, range.range_end))));
+    const events = source.events.filter(event => eventDay(event, days));
     const features = [...new Set(events.flatMap(event => event.features))].filter(name => result.feature_names.includes(name));
     const usual = usualDay(days, events);
-    if (events.length && features.length && usual)
-      return { result, sourceName: origin.name, events, features, days, usual };
+    if (events.length && features.length && usual) return { result, sourceName, events, features, days, usual };
   }
   return null;
-}
-
-/** 조회를 하나씩 순서대로 실행한다. 저장 결과 조회는 동시 실행 수가 제한되어 한꺼번에 요청하면 거절될 수 있다.
- *  이미 읽은 구간은 다시 읽지 않으며, 더 이상 표시하지 않는 구간의 대기는 중단한다. */
-function useTimelines(paths: readonly string[], retry: number, delay = 0) {
-  const cache = useRef(new Map<string, ScoringTimeline>());
-  const [, setVersion] = useState(0);
-  const [error, setError] = useState("");
-  const key = paths.join("\n");
-  useEffect(() => {
-    const abort = new AbortController();
-    setError("");
-    const timer = window.setTimeout(() => void (async () => {
-      try {
-        for (const path of paths) {
-          if (cache.current.has(path)) continue;
-          cache.current.set(path, await request<ScoringTimeline>(path, { signal: abort.signal }));
-          setVersion(value => value + 1);
-        }
-      } catch (cause) { if (!abort.signal.aborted) setError(formatError(cause)); }
-    })(), delay);
-    return () => { window.clearTimeout(timer); abort.abort(); };
-  }, [key, retry]);
-  return { pages: paths.map(path => cache.current.get(path)), error };
 }
 
 function traceOption(trace: Trace, axis: NonNullable<ReturnType<typeof sharedAxis>>, color: string, event: MinuteWindow | null): EChartsCoreOption {
@@ -112,23 +65,9 @@ function DayTrace({ trace, axis, color, event, ariaLabel }: {
 export function ObservationDayComparison({ model, disabled, onSelectInput }: {
   model: ModelRevision; disabled: boolean; onSelectInput: (input: ObservationExperiment) => void;
 }) {
-  const [loaded, setLoaded] = useState<{ modelId: string; state: "found" | "done"; comparison?: Comparison | null; error?: string } | null>(null);
-  const [retry, setRetry] = useState(0);
-  useEffect(() => {
-    const abort = new AbortController(), modelId = model.id;
-    setLoaded(null);
-    void loadComparison(model, abort.signal, () => setLoaded({ modelId, state: "found" }))
-      .then(comparison => { if (!abort.signal.aborted) setLoaded({ modelId, state: "done", comparison }); })
-      .catch(cause => { if (!abort.signal.aborted) setLoaded({ modelId, state: "done", error: formatError(cause) }); });
-    return () => abort.abort();
-  }, [model.id, retry]);
-  if (loaded?.modelId !== model.id) return null;
-  if (loaded.state === "found") return <section className="day-comparison day-comparison-loading" aria-label="하루 기록 비교">
-    <p role="status" className="muted">하루 기록 불러오는 중</p></section>;
-  if (loaded.error) return <p role="alert" className="day-comparison-error">하루 기록 조회 실패 · {loaded.error}{" "}
-    <button type="button" className="ghost" onClick={() => setRetry(value => value + 1)}>다시 조회</button></p>;
-  return loaded.comparison ? <DayComparison key={loaded.comparison.result.id} model={model} comparison={loaded.comparison}
-    disabled={disabled} onSelectInput={onSelectInput} /> : null;
+  return <ComparisonLoader model={model} label="하루 기록 비교" load={loadComparison}>{comparison =>
+    <DayComparison key={comparison.result.id} model={model} comparison={comparison} disabled={disabled} onSelectInput={onSelectInput} />}
+  </ComparisonLoader>;
 }
 
 function DayComparison({ model, comparison, disabled, onSelectInput }: {
@@ -190,8 +129,7 @@ function DayComparison({ model, comparison, disabled, onSelectInput }: {
     const input = row && scoredObservationInput(model, scoringReferenceFor(result), row, comparison.sourceName);
     if (!input) return;
     onSelectInput(input);
-    requestAnimationFrame(() => endRef.current?.scrollIntoView({ block: "start",
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
+    scrollToInput(endRef);
   }
 
   return <section className="day-comparison" aria-label="하루 기록 비교">

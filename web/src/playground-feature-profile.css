@@ -13,7 +13,7 @@
 .feature-profile-marker.current { fill:var(--sos-accent); }
 .feature-profile-marker.comparison { fill:var(--sos-chart-third); }
 .feature-profile-marker.outside { stroke:var(--sos-warning); stroke-width:1.5; }
-button.ghost.feature-profile-axis { box-sizing:border-box; position:absolute; display:block; width:22%; max-width:100px; min-width:0; min-height:32px; padding:3px 2px; line-height:1.35; color:var(--sos-muted); font-size:12px; text-align:left; white-space:normal; overflow-wrap:anywhere; word-break:keep-all; z-index:1; }
+button.ghost.feature-profile-axis { box-sizing:border-box; position:absolute; display:block; width:22%; max-width:100px; min-width:0; min-height:32px; padding:3px 2px; line-height:1.35; color:var(--sos-muted); font-size:12px; text-align:left; white-space:normal; overflow-wrap:anywhere; word-break:keep-all; text-wrap:balance; z-index:1; }
 button.ghost.feature-profile-axis.left { transform:translate(-100%,-50%); text-align:right; }
 button.ghost.feature-profile-axis.right { transform:translate(0,-50%); }
 button.ghost.feature-profile-axis.center { width:46%; max-width:176px; text-align:center; }

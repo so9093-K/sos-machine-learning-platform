@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ArrowRight, Box, Braces, Columns3, Database, Play, Search } from "lucide-react";
 import type { AnalysisTopic, ModelRevision } from "./types";
 import type { MLResourceKind } from "./PlatformNavigation";
-import { algorithmLabel, explanationMethodLabel, formatDtype, isAnomalyScoreOutput, modelLifecycleLabel, modelOutputLabel, modelOutputSummary, modelTitle, modelVersionLabel } from "./display-format";
+import { algorithmLabel, imputesTrainingMedian, explanationMethodLabel, formatDtype, isAnomalyScoreOutput, modelLifecycleLabel, modelOutputLabel, modelOutputSummary, modelTitle, modelVersionLabel } from "./display-format";
 import { featureLabel, featureUnit, modelFeatureContext } from "./feature-presentation";
 import { belongsToTopic } from "./ModelLabTaxonomy";
 import { MEDIAN_REPLACEMENT_METHOD } from "./explanation-contract";
@@ -131,6 +131,16 @@ function ModelTopicEditor({model, topics, onSaved}: {
   </form>;
 }
 
+/** 활용 설명의 "이름: 내용" 문단을 항목별로 나누어 표시한다. 다른 형식이 섞인 설명은 입력한 그대로 표시한다. */
+function UsageDescription({ text }: { text: string }) {
+  const paragraphs = text.split(/\n\s*\n/).map(item => item.trim()).filter(Boolean);
+  const facts = paragraphs.map(item => /^([^\n:.]{1,14}):\s+([\s\S]+)$/.exec(item));
+  const first = facts.findIndex(Boolean);
+  if (first < 0 || facts.slice(first).includes(null)) return <p className="md-description">{text}</p>;
+  return <>{first > 0 && <p className="md-description">{paragraphs.slice(0, first).join("\n\n")}</p>}
+    <dl className="md-usage-facts">{facts.slice(first).map(fact => <div key={fact![1]}><dt>{fact![1]}</dt><dd>{fact![2]}</dd></div>)}</dl></>;
+}
+
 export function ModelDetail({ model, topics, offeringState, datasetName, canRun,
   canManageModel, isAdministrator, onTryModel, onModelUpdated, onScoring, onOpenResource, onOpenCatalog, onOpenServing }: DetailProps) {
   const [view, setView] = useState<DetailView>("overview");
@@ -210,7 +220,7 @@ export function ModelDetail({ model, topics, offeringState, datasetName, canRun,
     </nav>
     <div className="md-content" id={tabsId+"-panel"} role="tabpanel" aria-labelledby={tabsId+"-"+view} tabIndex={0}>
       {view === "overview" && <>
-        {usage && <section className="md-surface"><h3>활용 목적</h3><p className="md-description">{usage}</p></section>}
+        {usage && <section className="md-surface"><h3>활용 목적</h3><UsageDescription text={usage} /></section>}
         <section className="md-surface">
           <div className="md-section-title"><h3>입출력 구조</h3>
             <button type="button" className="ghost" onClick={() => setView("io")}>입출력 상세 <ArrowRight size={15} aria-hidden="true" /></button></div>
@@ -229,7 +239,7 @@ export function ModelDetail({ model, topics, offeringState, datasetName, canRun,
         <section className="md-surface"><div className="md-section-title"><h3>입출력 구조</h3></div>
           <ModelIO model={model} />
 
-          {model.runtime.preprocessing_mode === "train_median_v1" && <p className="md-caption">결측 입력: 학습 중앙값으로 대체</p>}
+          {imputesTrainingMedian(model) && <p className="md-caption">결측 입력: 학습 중앙값으로 대체</p>}
           {model.runtime.classification && <p className="md-caption">분류 클래스: {model.runtime.classification.labels.join(" · ")} · 대상 클래스 기준 {model.runtime.classification.threshold.toFixed(4)}</p>}
           {anomaly && <p className="md-caption">같은 모델의 점수를 비교해 검토 순서를 정합니다. 판정은 분석 결과에서 별도 기준으로 설정합니다.</p>}
         </section>

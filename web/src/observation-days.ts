@@ -14,6 +14,9 @@ const midnight = (date: string) => Date.parse(date + "T00:00:00Z");
 export const dateOf = (time: string | number) => new Date(time).toISOString().slice(0, 10);
 export const minuteOf = (time: string) => (Date.parse(time) - midnight(dateOf(time))) / 60_000;
 
+export const clock = (minute: number) =>
+  String(Math.floor(minute / 60)).padStart(2, "0") + ":" + String(Math.floor(minute % 60)).padStart(2, "0");
+
 /** 범위의 양 끝은 포함되므로 다음 날 첫 관측이 섞이지 않도록 마지막 마이크로초까지만 조회한다. */
 export function dayQuery(date: string): URLSearchParams {
   return new URLSearchParams({ start: date + "T00:00:00Z", end: date + "T23:59:59.999999Z" });
@@ -118,7 +121,23 @@ export function groupDays(page: ScoringTimeline): GroupObservation[] | null {
   return days.length === page.items.length && days.length ? days : null;
 }
 
-/** 특성별 중앙값에 가장 가까운 실제 하루. 횟수는 규모가 크게 다르므로 로그에 가까운 척도로 거리를 잰다. */
+/** 한 그룹의 하루를 1분 간격 관측을 모두 읽을 수 있는 구간으로 나눈 조회 조건. 구간마다 집계 상한보다 적은 480분이다. */
+export function groupMinuteQueries(group: string, date: string): URLSearchParams[] {
+  return [0, 8, 16].map(hour => {
+    const at = (value: number, rest: string) => date + "T" + String(value).padStart(2, "0") + rest;
+    return new URLSearchParams({ group_value: group, start: at(hour, ":00:00Z"), end: at(hour + 7, ":59:59.999999Z"), limit: "500" });
+  });
+}
+
+/** 구간별 조회에서 모은 1분 간격 실제 관측. 한 분에 여러 관측이 있으면 대표 하나로 줄이지 않고 null을 반환한다. */
+export function groupMinutes(pages: readonly ScoringTimeline[]): GroupObservation[] | null {
+  const items = pages.flatMap(page => page.items);
+  const minutes = items.flatMap(item => item.count === 1 && item.observation.observed_at ? [item.observation as GroupObservation] : []);
+  const distinct = new Set(minutes.map(row => Math.floor(minuteOf(row.observed_at))));
+  return minutes.length === items.length && distinct.size === minutes.length ? minutes : null;
+}
+
+/** 특성별 중앙값에 가장 가까운 실제 기록. 횟수는 규모가 크게 다르므로 로그에 가까운 척도로 거리를 잰다. */
 export function typicalObservation(days: readonly GroupObservation[], features: readonly string[]): GroupObservation {
   const value = (day: GroupObservation, name: string) => Math.asinh(Number(day.features[name] ?? 0));
   const centers = features.map(name => {
@@ -129,10 +148,11 @@ export function typicalObservation(days: readonly GroupObservation[], features: 
   return days.reduce((best, day) => distance(day) < distance(best) ? day : best);
 }
 
-/** 두 날의 차이가 큰 순서의 특성. */
-export function differingFeatures(a: GroupObservation, b: GroupObservation, features: readonly string[], limit: number): string[] {
+/** 두 기록의 차이가 큰 순서의 특성. ties이면 마지막 순위와 차이가 같은 특성을 모두 포함한다. */
+export function differingFeatures(a: GroupObservation, b: GroupObservation, features: readonly string[], limit: number, ties = false): string[] {
   const difference = (name: string) => Math.abs(Math.asinh(Number(a.features[name] ?? 0)) - Math.asinh(Number(b.features[name] ?? 0)));
-  return features.filter(name => difference(name) > 0).sort((x, y) => difference(y) - difference(x)).slice(0, limit);
+  const ranked = features.filter(name => difference(name) > 0).sort((x, y) => difference(y) - difference(x));
+  return ranked.filter((name, index) => index < limit || ties && difference(name) === difference(ranked[limit - 1]));
 }
 
 /** 1과 수만 회를 한 축에서 읽기 위한 로그 눈금의 막대 길이(0~1). */

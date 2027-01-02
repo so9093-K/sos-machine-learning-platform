@@ -13,7 +13,7 @@ from sklearn.preprocessing import StandardScaler
 
 from .errors import PlatformError
 from .ml_if_preprocessing import FittedIFMedianImputer
-from .ml_if_runtime import PREPROCESSING_MODE
+from .ml_if_preprocessing import PREPROCESSING_MODE
 from .ml_input import NUMERIC_DTYPE_NAMES
 from .ml_outputs import PCA_ALGORITHM, PCA_RECONSTRUCTION_OUTPUT, revision_output_contract
 from .model_artifacts import SAFE_LOADING, SKOPS

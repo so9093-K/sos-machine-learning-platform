@@ -36,6 +36,7 @@
 .day-strip-plot .chart { height:104px; margin:0; }
 .day-strip-plot .day-plot-pointer { bottom:22px; cursor:pointer; }
 .day-comparison-error { margin:0; }
+.day-comparison-end { margin-top:-14px; }
 /* 기록을 읽은 뒤의 높이와 맞춰 아래 입력 영역의 이동을 줄인다. */
 .day-comparison-loading { min-height:760px; align-content:start; }
 @media(max-width:900px) { .day-panels { grid-template-columns:minmax(0,1fr); } }
@@ -48,6 +49,9 @@
 .group-list button[aria-pressed="true"] { border-color:var(--sos-chart-negative); background:var(--sos-raised); }
 .group-list strong { max-width:100%; font-size:var(--sos-caption-size); font-weight:600; color:var(--sos-text); overflow-wrap:anywhere; }
 .group-list small { color:var(--sos-muted); font-variant-numeric:tabular-nums; }
+.attack-list > div > div { display:grid; gap:2px; }
+.attack-list > div > div > small { padding:6px 10px 2px; font-size:12px; }
+.attack-list button { grid-template-columns:minmax(0,1fr) auto; align-items:baseline; gap:10px; padding:5px 10px; }
 /* 계정을 바꿔 기록을 읽는 동안 아래 입력 영역이 움직이지 않게 한다. */
 .group-days { min-width:0; min-height:560px; display:grid; gap:16px; align-content:start; }
 .group-strip { padding-top:0; border-top:0; }
@@ -67,16 +71,26 @@
 .day-count > div { height:10px; border-radius:3px; background:var(--sos-field); }
 .day-count i { display:block; height:100%; border-radius:3px; background:var(--sos-chart-positive); }
 .day-count-event i { background:var(--sos-chart-negative); }
+.day-count-row[data-similar] > span { color:var(--sos-muted); }
+.day-count-row[data-similar] .day-count i { opacity:.4; }
+.day-count-row[data-similar] .day-count strong { color:var(--sos-muted); font-weight:400; }
 .day-count strong { text-align:right; font-size:var(--sos-caption-size); font-variant-numeric:tabular-nums; }
 .day-count[data-empty] strong { color:var(--sos-muted); font-weight:400; }
 .day-counts-actions small { color:var(--sos-muted); font-size:12px; }
 .day-counts-actions button { justify-self:end; display:inline-flex; align-items:center; gap:6px; }
 @media(max-width:900px) {
   .group-comparison { grid-template-columns:minmax(0,1fr); }
-  .group-list > div { max-height:176px; overflow:auto; }
+  .group-list > div { grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr)); }
+  /* 공격 목록은 날짜를 앞에 두고 이름을 이어 놓아 스크롤 없이 모두 보인다. */
+  .attack-list > div { grid-template-columns:minmax(0,1fr); gap:8px; }
+  .attack-list > div > div { position:relative; display:flex; flex-wrap:wrap; gap:6px; padding-left:58px; }
+  .attack-list > div > div > small { position:absolute; left:0; padding:6px 0; }
+  .attack-list button { display:inline-flex; border-color:var(--sos-border); }
 }
 @media(max-width:600px) {
   .day-counts-head,.day-count-row,.day-counts-actions { grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 14px; }
+  .group-list:not(.attack-list) > div { max-height:222px; padding-bottom:24px; overflow:auto; mask-image:linear-gradient(#000 calc(100% - 32px),transparent); }
+  .attack-list button small { display:none; }
   .day-counts-head > span { display:none; }
   .day-count-row > span,.day-counts-actions small { grid-column:1 / -1; }
   .day-count { grid-template-columns:minmax(0,1fr) 58px; }

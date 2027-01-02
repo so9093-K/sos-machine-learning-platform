@@ -236,6 +236,46 @@ def test_external_model_package_without_training_statistics_can_score(monkeypatc
     np.testing.assert_array_equal(restored.score_anomalies(values), model.score_anomalies(values))
 
 
+def test_log_scaled_model_keeps_original_input_units_and_scores_after_import(monkeypatch, tmp_path):
+    from sos_platform import ml_import
+    from sos_platform.duckdb_spill import SpillBudget
+    from sos_platform.ml_if_config import IsolationForestConfig
+    from sos_platform.ml_if_preprocessing import LOG_PREPROCESSING_MODE
+    from sos_platform.ml_if_runtime import restore_model
+    from sos_platform.ml_if_training import fit_if_training
+    from sos_platform.ml_model_package import package_numeric_anomaly_model
+
+    rng = np.random.default_rng(0)
+    matrix = np.column_stack([np.r_[rng.integers(0, 6, 190), rng.integers(50_000, 90_000, 10)], rng.normal(0, 3, 200)])
+    budget = SpillBudget(stage=tmp_path, memory_mib=256, max_stage_bytes=64 * 1024 * 1024,
+                         stage_error="STAGE", capacity_error="CAPACITY")
+    fitted = {scaled: fit_if_training(matrix, ["count", "delta"], IsolationForestConfig(), budget,
+                                      staged=False, log_scale=scaled) for scaled in (False, True)}
+    # 몇천 배 큰 값이 섞인 학습에서도 작은 값의 차이를 구별한다.
+    gap = {scaled: np.subtract(*item.model.score_anomalies([[40.0, 0.0], [3.0, 0.0]])) for scaled, item in fitted.items()}
+    assert gap[True] > 1.5 * gap[False]
+    assert fitted[True].feature_profile["features"]["count"] == fitted[False].feature_profile["features"]["count"]
+
+    model = fitted[True].model
+    files = package_numeric_anomaly_model(model, feature_dtypes=["Int64", "Float64"])
+
+    class Registry:
+        def get(self, endpoint, params):
+            return {"model_version": {"name": "external", "version": "1", "status": "READY"}}
+
+        def model_version_artifact(self, name, version, filename, destination, *, limit):
+            destination.write(files[filename])
+
+    monkeypatch.setattr(ml_import.MLflowSettings, "from_env", lambda: object())
+    monkeypatch.setattr(ml_import, "MLflowClient", lambda settings: Registry())
+    artifact = tmp_path / "log.skops"
+    imported = ml_import.import_registered_model({"mlflow_model": "external", "mlflow_version": "1"}, artifact)
+    assert imported["runtime"]["preprocessing_mode"] == LOG_PREPROCESSING_MODE
+    restored = restore_model(imported, artifact)
+    values = [[np.nan, -8.0], [40.0, 1.0], [70_000.0, 0.0]]
+    np.testing.assert_array_equal(restored.score_anomalies(values), model.score_anomalies(values))
+
+
 def test_pca_external_model_uses_same_batch_and_single_score(monkeypatch, tmp_path):
     from sos_platform import ml_import, ml_playground
     from sos_platform.ml_if_preprocessing import fit_if_median_imputer

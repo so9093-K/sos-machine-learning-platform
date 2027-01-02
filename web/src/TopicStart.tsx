@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { PublicDataImport } from "./PublicDataImport";
-import type { TopicGuide } from "./ModelLabGuide";
+import { PreparationSteps, type TopicGuide } from "./ModelLabGuide";
 import { dagsterUrl, isLocalOperatorHost } from "./operator-tools";
 import type { Dataset } from "./types";
 
@@ -31,8 +31,7 @@ export function TopicStart({ topicId, summary, guide, canImport, canProduce, onR
         <li key={item.title}><strong>{item.title}</strong><p>{item.text}</p></li>)}</ul>
       <p className="muted">입력 · {guide.input.summary}</p>
       {guide.input.steps && <details className="guide-reference"><summary>입력 준비 순서</summary>
-        <ul className="experience-guide-list">{guide.input.steps.map(item =>
-          <li key={item.title}><strong>{item.title}</strong><p>{item.text}</p></li>)}</ul></details>}
+        <PreparationSteps steps={guide.input.steps} /></details>}
     </section>}
     <section className="guide-section" aria-labelledby="topic-start-data">
       <div className="topic-start-heading"><h2 id="topic-start-data">공개 데이터</h2>

@@ -53,6 +53,11 @@ export function formatRecordedAt(value: string): string {
   return Number.isNaN(time) ? value : new Date(time).toLocaleString("ko-KR");
 }
 
+export function formatRecordedDate(value: string): string {
+  const time = Date.parse(value);
+  return Number.isNaN(time) ? value : new Date(time).toLocaleDateString("ko-KR");
+}
+
 const learningTypeLabels: Record<string, string> = { unsupervised: "비지도 학습", supervised: "지도 학습" };
 const taskTypeLabels: Record<string, string> = { anomaly_detection: "이상 탐지", classification: "분류" };
 const ANOMALY_SCORE_OUTPUT = "anomaly_score_v1";
@@ -89,9 +94,10 @@ export function modelOutputSummary(model: ModelOutput): string {
   return "관측당 이상 점수 1개" + (scale?" · "+scale:"") + (directionLabel ? " · " + directionLabel : "");
 }
 
-/** 활용 목적 미지정 판본은 주제의 활용 안내로 대체하지 않고 실제 출력만 소개한다. */
+/** 목록과 화면 머리에서 쓰는 소개. 활용 설명의 첫 문단이며 나머지는 모델 상세에서 보인다.
+ *  활용 목적 미지정 판본은 주제의 활용 안내로 대체하지 않고 실제 출력만 소개한다. */
 export function modelUsageSummary(model: ModelOutput & Pick<ModelRevision, "usage_description">): string {
-  return model.usage_description?.trim() || modelOutputSummary(model);
+  return model.usage_description?.trim().split(/\n\s*\n/)[0] || modelOutputSummary(model);
 }
 
 export function modelLifecycleLabel(model: Pick<ModelRevision, "lifecycle_state" | "archived_at" | "group_archived_at">): string {
@@ -116,6 +122,11 @@ const scoreDirectionLabels: Record<string, string> = {
 /** 모델 판본 표시. MLflow 등록 기록이 있으면 그 버전을, 없으면 SOS 판본 ID 앞부분을 보인다. */
 export function modelVersionLabel(model: { id: string; registry_version?: string | null }): string {
   return model.registry_version ? "v" + model.registry_version : "버전 " + model.id.slice(0, 8);
+}
+
+/** 결측 입력을 학습 중앙값으로 대체하는 전처리. 로그 변환 여부와 관계없다. */
+export function imputesTrainingMedian(model: { runtime: { preprocessing_mode?: string | null } }): boolean {
+  return ["train_median_v1", "train_median_log1p_v1"].includes(model.runtime.preprocessing_mode ?? "");
 }
 
 /** 모델 이름은 조회 API가 권한에 맞춰 선택한다. 이름 없는 판본은 실제 ID로 구분한다. */

@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from .cic_ids2017 import CIC_FLOW_FEATURES
+from .cic_host_minutes import HOST_MINUTE_FEATURES
 from .metropt3 import METROPT3_ANALOG_FEATURES
 from .ml_outputs import ISOLATION_FOREST_OUTPUT
 
@@ -69,8 +69,8 @@ _DEFAULTS = {
     # 연속 센서와 운전 상태의 관계를 탐색하는 최초 생산 예시. 나머지 상태 신호는 Dataset에 보존한다.
     "equipment_anomaly": ProductionPreset((*METROPT3_ANALOG_FEATURES, "COMP"), ISOLATION_FOREST_OUTPUT.output_type),
     "activity_anomaly": ProductionPreset(_ACTIVITY_INPUTS, ISOLATION_FOREST_OUTPUT.output_type),
-    # 현재 예시는 정정판 준비 Dataset의 전체 통계 컬럼을 학습한다.
-    "network_flow_anomaly": ProductionPreset(CIC_FLOW_FEATURES, ISOLATION_FOREST_OUTPUT.output_type),
+    # 공격은 흐름 하나보다 호스트 하나의 1분에 쌓인 연결의 양과 대상에서 드러난다.
+    "network_flow_anomaly": ProductionPreset(HOST_MINUTE_FEATURES, ISOLATION_FOREST_OUTPUT.output_type),
 }
 
 

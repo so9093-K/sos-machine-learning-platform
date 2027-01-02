@@ -7,7 +7,7 @@ import { checkModelDatasetInput, ModelDatasetCompatibility } from "./ModelDatase
 import { usePagedJobs } from "./usePagedJobs";
 import { CheckCircle2 } from "lucide-react";
 import type { Dataset, DatasetColumns, Job, ModelRevision, ScoringResult } from "./types";
-import { formatDtype, formatRecordedAt, jobStatusLabel } from "./display-format";
+import { formatDtype, formatRecordedAt, imputesTrainingMedian, jobStatusLabel } from "./display-format";
 import { DEFAULT_OBSERVATION_ID_COLUMN, observationTimeOptions } from "./observation-source";
 import { WorkbenchSelect } from "./WorkbenchSelect";
 import { scoreHistogram } from "./score-distribution";
@@ -291,7 +291,7 @@ export function MLScoringPanel({
       {selectedJob.status === "Failed" && selectedJob.error_code === "SOS-ML-INPUT-INVALID" && <div className="notice-blocked">
         <p>{["url_text_v1","url_structure_v1"].includes(model.runtime.preprocessing_mode??"")
           ? "입력 값 확인 필요 · HTTP(S) URL 문자열과 모델의 입력 조건에 맞는 데이터를 선택하세요."
-          : model.runtime.preprocessing_mode==="train_median_v1"
+          : imputesTrainingMedian(model)
             ? "입력 값 확인 필요 · 무한값은 데이터 준비에서 결측으로 변환할 수 있습니다. 결측은 모델 학습 기준값으로 대체됩니다."
             : "입력 값 확인 필요 · 모델 입력 조건과 원본 데이터의 값을 확인하세요."}</p>
         {onPrepareInput && <button type="button" className="secondary"

@@ -88,7 +88,12 @@ class ProductionConfig(Config):
     calibration_end: str | None = Field(default=None, description="명시적 기준 설정 종료 경계(UTC 오프셋 포함)")
     alert_fraction: float = Field(default=0.005, gt=0, lt=1, description="Calibration 점수로 정하는 판정 비율")
     n_estimators: int = Field(default=DEFAULT_IF_CONFIG.n_estimators, ge=1, le=IF_MAX_ESTIMATORS)
+    max_samples: int | None = Field(default=None, ge=2, description="트리마다 뽑는 학습 행 수. 생략하면 scikit-learn의 auto(최대 256)")
     random_state: int = Field(default=DEFAULT_IF_CONFIG.random_state, ge=0, le=IF_MAX_RANDOM_STATE)
+    log_scale: bool = Field(
+        default=False,
+        description="Isolation Forest 입력을 부호를 유지한 log1p로 바꿔 학습한다. 입력 데이터와 학습 분포는 원래 단위를 유지한다",
+    )
     memory_mib: int = Field(
         default=2048, ge=256,
         description="외부 정렬·집계의 메모리 예산(MiB). 이 중 일부만 DuckDB에 주고 넘치면 디스크로 Spill한다",
@@ -171,6 +176,8 @@ def train_and_evaluate(context: OpExecutionContext, config: ProductionConfig) ->
     """
     if config.algorithm not in {"isolation_forest", PCA_ALGORITHM}:
         raise Failure("지원하지 않는 이상 탐지 알고리즘입니다.")
+    if config.algorithm != "isolation_forest" and (config.log_scale or config.max_samples is not None):
+        raise Failure("log_scale·max_samples는 isolation_forest에만 적용됩니다.")
     if (config.train_end is None) != (config.calibration_end is None):
         raise Failure("시간 경계는 train_end와 calibration_end를 함께 지정하세요.")
     explicit = config.train_end is not None
@@ -258,8 +265,13 @@ def train_and_evaluate(context: OpExecutionContext, config: ProductionConfig) ->
         else:
             config_params = IsolationForestConfig(
                 n_estimators=config.n_estimators, random_state=config.random_state,
+                max_samples=DEFAULT_IF_CONFIG.max_samples if config.max_samples is None else config.max_samples,
             )
-            fitted = fit_if_training(train, features, config_params, budget, staged=True)
+            try:
+                fitted = fit_if_training(train, features, config_params, budget, staged=True,
+                                         log_scale=config.log_scale)
+            except ValueError as exc:
+                raise Failure(f"모델 학습: {exc}") from exc
             model, summary, profile = fitted.model, fitted.score_summary, fitted.feature_profile
         _score_partition(model, calibration_scan, stage / "calibration-scores.parquet", features)
         threshold = quantile_threshold_file(
@@ -306,7 +318,9 @@ def train_and_evaluate(context: OpExecutionContext, config: ProductionConfig) ->
         "params": {
             "algorithm": config.algorithm,
             **({"variance_fraction": config.pca_variance_fraction} if config.algorithm == PCA_ALGORITHM
-               else {"n_estimators": config.n_estimators, "random_state": config.random_state}),
+               else {"n_estimators": config.n_estimators, "random_state": config.random_state,
+                     "max_samples": config.max_samples or DEFAULT_IF_CONFIG.max_samples,
+                     "log_scale": config.log_scale}),
             **({"train_end": split["train_end"], "calibration_end": split["calibration_end"]}
                if explicit else {"train_fraction": config.train_fraction,
                                  "calibration_fraction": config.calibration_fraction}),

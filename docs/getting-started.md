@@ -166,17 +166,21 @@ ops:
 
 네트워크 흐름 주제(`network_flow_anomaly`)는 [CIC-IDS2017 정정판(CNS2022)](https://intrusion-detection.distrinet-research.be/CNS2022/Dataset_Download.html)을 학습과 기준 평가에 쓸 수 있다. 원본은 연구 목적으로 공개되며 논문 인용을 요구하고 재배포 조건이 명시되지 않았으므로, 저장소·이미지에 넣지 않고 원본에서 받은 zip을 변환한다.
 
+무차별 대입·스캔·서비스 거부는 흐름 하나만 보면 평범하고 같은 시간에 쌓인 양에서 드러나므로, 기본 생산 예시는 내부 호스트 하나의 1분 동안 들어온 연결과 나간 연결을 센 집계를 사용한다.
+
 ```bash
 # CICIDS2017_improved.zip(약 328MB)을 받은 뒤, 고정한 SHA-256을 확인하고 변환한다.
-uv run --locked python scripts/prepare_public_dataset.py --source-id cic-ids2017-cns2022 \
-  --source <CICIDS2017_improved.zip> --output dagster/inputs/network-flow
+uv run --locked python scripts/prepare_public_dataset.py --source-id cic-ids2017-host-minutes \
+  --source <CICIDS2017_improved.zip> --output dagster/inputs/network-host-minutes
 ```
 
-SOS 화면에서는 같은 준비를 **데이터 → 데이터 추가·연결 → 공개 데이터 가져오기**로 실행한다(Worker가 원본을 받아 확인한다). 준비한 데이터는 원본에 있는 연결 문맥과 신규 관측 UUID를 보존하며, UUID는 해당 Dataset 판본에서만 안정적이다. 스크립트는 Dagster 입력처럼 SOS 밖에서 파일이 필요할 때 쓴다.
+SOS 화면에서는 같은 준비를 **데이터 → 데이터 추가·연결 → 공개 데이터 가져오기**로 실행한다(Worker가 원본을 받아 확인한다). 스크립트는 Dagster 입력처럼 SOS 밖에서 파일이 필요할 때 쓴다.
 
-출력은 정상 트래픽만 있는 월요일의 `cic-ids2017-cns2022-train-monday.parquet`(`ts`·입력 Feature), 화~금의 `cic-ids2017-cns2022-evaluation-<요일>.parquet`(`ts`·`label`·`attack`·입력 Feature), 출처·인용·행 수·제외 수를 담은 `manifest.json`이다. 효과 없이 끝난 공격 시도(`Attempted`)는 정상·공격 어느 쪽으로도 단정할 수 없어 평가에서 제외한다. 지속 시간이 0인 흐름의 무한 비율은 결측으로 두며 학습 중앙값으로 대체된다.
+출력은 정상 트래픽만 있는 월요일의 `cic-ids2017-host-minutes-train-monday.parquet`, 화~금의 `cic-ids2017-host-minutes-evaluation-week.parquet`, 출처·인용·행 수·제외 수와 생산 설정을 담은 `manifest.json`이다. 두 파일은 1분 시작 시각 `ts`(UTC)·호스트 `host`·입력 Feature·관측 UUID를 가지며, 화~금 파일에는 `label`과 `attack`이 더 있다. 연결이 하나도 없는 분은 행이 없고, 한 방향의 연결만 없으면 그 방향의 값은 0이다. 효과 없이 끝난 공격 시도(`Attempted`)만 있는 분은 정상·공격 어느 쪽으로도 단정할 수 없어 제외한다.
 
-학습은 위 Dagster Job을 `topic: network_flow_anomaly`, `data_path: /data/inputs/network-flow/cic-ids2017-cns2022-train-monday.parquet`로 실행한다. 월요일 안에서 시간순으로 나눈 Test 구간의 판정 비율은 정상 트래픽에서 경보가 나는 비율이다. 공격 포착은 SOS에서 `cic-ids2017-cns2022-evaluation-<요일>.parquet`을 등록하고, 분석 및 결과에서 정답 레이블 `label`·관측 시각 `ts`를 지정해 점수를 계산한 뒤 판정 정책과 평가를 실행해 요일(공격 유형)별로 확인한다. 제공 설명에는 학습 데이터가 연구용 망의 정상 트래픽이라는 점과, 다른 망에서는 판정 기준을 그 망의 점수 분포로 다시 정해야 한다는 한계를 적는다.
+Dagster의 `anomaly_production`에는 manifest의 `production_example`에서 `data_file`을 제외한 값과 `data_path: /data/inputs/network-host-minutes/cic-ids2017-host-minutes-train-monday.parquet`를 지정한다. `log_scale`은 연결 수·바이트처럼 규모가 크게 다른 입력에 로그 변환을 적용해 학습하는 설정이며, 데이터와 학습 분포는 원래 단위를 유지한다. 월요일 안에서 시간순으로 나눈 Test 구간의 판정 비율은 정상 트래픽에서 경보가 나는 비율이다. 공격 포착은 화~금 데이터를 등록하고 분석에서 정답 레이블 `label`·관측 시각 `ts`·관측 그룹 `host`를 지정해 점수를 계산한 뒤 확인한다. 공개 데이터 가져오기로 등록한 데이터의 분석은 Playground의 [1분 기록 비교](experience.md#wiki-single-input)에도 사용된다.
+
+연결 하나하나의 통계 76개를 입력으로 쓰는 준비도 `--source-id cic-ids2017-cns2022`로 제공한다. 지속 시간이 0인 흐름의 무한 비율은 결측으로 두며 학습 중앙값으로 대체된다. 준비한 데이터는 원본의 연결 문맥과 신규 관측 UUID를 보존하며, UUID는 해당 Dataset 판본에서만 안정적이다.
 
 다른 생산 Pipeline도 `ml_model_package.package_isolation_forest`로 같은 패키지를 만들어 MLflow 버전의 아티팩트 위치에 두면 연결할 수 있다. 입력 특성의 의미와 단위(`feature_metadata`), 학습 통계 및 학습 기록은 선택 사항이다. 생산 환경의 Python minor·numpy·scikit-learn 버전은 SOS와 같아야 한다.
 

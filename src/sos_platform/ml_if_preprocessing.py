@@ -12,6 +12,12 @@ import numpy as np
 
 from .ml_input import MAX_EXACT_FLOAT64_INTEGER
 
+PREPROCESSING_MODE = "train_median_v1"
+# 결측을 중앙값으로 대체한 뒤 부호를 유지한 log1p를 적용한다.
+LOG_PREPROCESSING_MODE = "train_median_log1p_v1"
+# 결측 입력을 학습 중앙값으로 대체하는 전처리.
+MEDIAN_PREPROCESSING_MODES = frozenset((PREPROCESSING_MODE, LOG_PREPROCESSING_MODE))
+
 
 def _numeric_matrix(data: object, *, n_features: int) -> np.ndarray:
     """결측 NaN만 허용하는 2차원 숫자 입력을 검사하고 복사한다."""

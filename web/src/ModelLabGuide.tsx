@@ -86,7 +86,7 @@ export const topicGuides: Record<string, TopicGuide> = {
       { title: "운영 연동", text: "같은 입력을 API로 보내 정기 점검이나 알림 우선순위에 점수를 활용합니다." },
     ],
     input: {
-      summary: "기본 예시: 사용자·호스트 단위 숫자형 활동 집계. 각 모델의 특성 이름과 자료형을 사용합니다. 컬럼 순서 자유, 관측 시각 선택. 원시 로그의 활동 집계는 입력 준비 단계에 해당합니다.",
+      summary: "사용자·호스트 단위 숫자형 활동 집계. 각 모델의 특성 이름과 자료형을 사용합니다. 컬럼 순서 자유, 관측 시각 선택. 원시 로그의 활동 집계는 입력 준비 단계에 해당합니다.",
     },
     publicData: {
       title: "CLUE-LDS",
@@ -109,20 +109,20 @@ export const topicGuides: Record<string, TopicGuide> = {
     },
   },
   network_flow_anomaly: {
-    summary: "연결 단위 흐름 통계에서 평소 트래픽과 다른 흐름을 찾아 먼저 검토할 연결을 좁힙니다.",
-    analysisExample: "흐름 데이터의 이상 점수 분포, 검토 우선순위 및 레이블 기반 평가",
+    summary: "네트워크 연결 기록에서 평소와 다르게 통신한 서버나 PC를 찾고, 그 시각과 연결을 확인합니다.",
+    analysisExample: "기기별 1분 기록의 이상 점수 추이, 공격 시간대 비교 및 레이블 기반 평가",
     uses: [
-      { title: "검토 대상 선별", text: "하루 수십만 개의 흐름 중 평소 트래픽과 가장 다른 흐름부터 확인합니다." },
-      { title: "평소와의 차이 확인", text: "패킷 길이·도착 간격·TCP 플래그 중 어떤 값이 학습 기준과 달랐는지 흐름별로 비교합니다." },
-      { title: "검토 기준 설정", text: "현재 네트워크에서 감당할 수 있는 검토량에 맞춰 점수가 높은 연결부터 확인합니다." },
+      { title: "공격 시간대 탐색", text: "무차별 대입·스캔·서비스 거부처럼 연결이 몰린 서버와 시각을 점수로 찾습니다." },
+      { title: "평소와의 차이 확인", text: "연결 수·상대·포트·데이터 크기 중 무엇이 달라졌는지 같은 서버의 평소 1분과 비교합니다." },
+      { title: "검토 순서 결정", text: "점수가 높은 기기와 시각부터 연결 기록을 확인합니다." },
     ],
     input: {
-      summary: "기본 예시: 흐름 추출 도구의 연결별 숫자형 통계 특성. 원본 헤더 이름 사용. 흐름 ID·IP·포트·프로토콜·관측 시각은 부가 정보입니다. PCAP의 흐름 추출은 입력 준비 단계에 해당합니다.",
+      summary: "기기 한 대의 1분 동안 들어온 연결과 나간 연결을 센 표. 기기 주소와 시각은 부가 정보이며 모델 입력과 구별합니다.",
       steps: [
-        { title: "1. 흐름 통계 생성", text: "PCAP을 연결 단위 통계로 변환합니다. 선택한 모델의 상세에서 학습 데이터에 사용된 흐름 추출 도구와 설정을 확인하고 같은 의미의 특성을 만듭니다." },
-        { title: "2. 데이터 등록 및 확인", text: "CSV를 등록하면 입력 조건과 이름·자료형을 대조합니다. 이름·자료형만 다르면 데이터 준비에서 맞출 수 있습니다." },
-        { title: "3. 무한값 정리", text: "일부 흐름 추출 도구는 지속 시간이 0이면 초당 전송량을 무한값으로 기록합니다. 데이터 준비에서 결측으로 변환하고 선택 모델의 결측 처리 조건을 확인합니다." },
-        { title: "4. 내 네트워크의 판정 기준 설정", text: "다른 망의 트래픽으로 학습한 모델은 우리 망의 평범한 연결도 높은 점수로 볼 수 있습니다. 모델 설명에서 학습 데이터를 확인하고, 판정 기준은 우리 데이터의 점수 분포로 정합니다." },
+        { title: "연결 기록 추출", text: "PCAP을 CICFlowMeter 같은 도구로 연결 단위 기록으로 바꿉니다. 출발·도착 IP, 도착 포트, 방향별 데이터 크기와 패킷 수, 시작 시각을 사용합니다." },
+        { title: "기기별 1분 집계", text: "내부 기기마다 1분 동안의 연결 수, 상대와 포트의 수, 같은 상대·포트의 최대 반복, 무응답 비율, 연결당 패킷 수, 데이터 크기를 들어온 연결과 나간 연결로 나누어 셉니다." },
+        { title: "데이터 등록 및 확인", text: "CSV나 Parquet을 등록하면 모델 입력과 이름·자료형을 대조합니다. 분석할 때 기기 주소를 관측 그룹으로, 1분 시작 시각을 관측 시각으로 선택합니다." },
+        { title: "내 네트워크의 기준 설정", text: "서버마다 평소 연결량이 다릅니다. 판정 기준은 내 네트워크에서 계산한 점수 분포로 정합니다." },
       ],
     },
   },
@@ -132,6 +132,12 @@ export const topicGuides: Record<string, TopicGuide> = {
 export function analysisTopicGuide(topic: Pick<AnalysisTopic, "id" | "task_type">): Guide | undefined {
   return Object.hasOwn(topicGuides, topic.id) ? topicGuides[topic.id]
     : Object.hasOwn(taskGuides, topic.task_type) ? taskGuides[topic.task_type] : undefined;
+}
+
+/** 입력 데이터를 준비하는 순서. */
+export function PreparationSteps({ steps }: { steps: readonly GuideItem[] }) {
+  return <ol className="experience-guide-list">{steps.map(item =>
+    <li key={item.title}><strong>{item.title}</strong><p>{item.text}</p></li>)}</ol>;
 }
 
 export function analysisTopicSummary(topic: Pick<AnalysisTopic, "id" | "task_type">): string {

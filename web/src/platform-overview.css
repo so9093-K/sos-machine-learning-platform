@@ -12,9 +12,10 @@
 .service-diagram span { color:var(--sos-text); font-weight:600; font-size:14px; }
 .service-diagram small { font-size:12px; }
 .service-topics { display:grid; gap:14px; }
+.service-topics header { margin-bottom:0; }
 .service-topics header h3 { font-size:20px; }
 .service-topics header p { margin:6px 0 0; color:var(--sos-muted); }
-.service-topic-grid { display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr)); }
+.service-topic-grid { display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(min(max(330px,34%),100%),1fr)); }
 button.surface-button.service-topic { display:flex; align-items:center; justify-content:space-between; text-align:left; gap:18px; padding:22px; border:1px solid var(--sos-border); border-radius:10px; background:var(--sos-panel); }
 .service-topic > div { display:grid; gap:8px; min-width:0; }
 .service-topic h4 { font-size:18px; color:var(--sos-text); }
