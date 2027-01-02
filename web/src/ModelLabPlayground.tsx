@@ -292,7 +292,7 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
           sourceKind={sourceKind}
           sourceLabel={inputName || label}
           sourceControl={sourcePicker(busy !== null, inputName || label, sourceKind)}
-          sourceActions={origin && "scoreReference" in origin ? <button type="button" className="ghost pg-origin-link"
+          sourceActions={origin && "scoreReference" in origin && origin.scoreReference.dataset_id ? <button type="button" className="ghost pg-origin-link"
             disabled={!!busy} onClick={() => onBackToAnalysis(origin.scoreReference.id,origin.rowIndex)}>원본 분석 <ArrowRight size={14} aria-hidden="true"/></button> : undefined}
           onChange={setValue} onReplaceFields={setFields}
           focusFeature={focusFeature} selectionKey={selection.id + ":" + restoreSequence} />

@@ -1,5 +1,5 @@
 /** 모델 입력값과 계산 스냅샷의 변환. 화면·작업 실행에 의존하지 않는다. */
-import type { Job, ModelRevision, ScoringObservations, ScoringResult } from "./types";
+import type { Job, ModelRevision, PublishedResult, ScoringObservations, ScoringResult } from "./types";
 import { observationContextLabel } from "./observation-context";
 import { datasetObservationRef, sourceObservation, type SourceObservation } from "./observation-source";
 import type { Dataset } from "./types";
@@ -35,9 +35,11 @@ function playgroundNumberValid(raw: string, dtype: string): boolean {
   return dtype === "Float64";
 }
 
-/** 분석 입력 선택에서 이미 조회한 불변 결과의 집계만 함께 보존한다. */
-export type ScoringReference = Pick<ScoringResult,"id"|"model_revision_id"|"dataset_id"|"dataset_version"|"row_count"|"score_summary"|"feature_names">;
-export function scoringReferenceFor(result: ScoringResult): ScoringReference {
+/** 분석 입력 선택에서 이미 조회한 불변 결과의 집계만 함께 보존한다.
+ *  원본 Dataset은 자신의 분석에서 고른 입력에만 있고, 모델과 함께 공개한 기록에는 없다. */
+export type ScoringReference = Pick<PublishedResult,"id"|"model_revision_id"|"row_count"|"score_summary"|"feature_names">
+  & Partial<Pick<ScoringResult,"dataset_id"|"dataset_version">>;
+export function scoringReferenceFor(result: ScoringReference): ScoringReference {
   return {id:result.id,model_revision_id:result.model_revision_id,dataset_id:result.dataset_id,dataset_version:result.dataset_version,row_count:result.row_count,score_summary:result.score_summary,feature_names:result.feature_names};
 }
 
@@ -54,7 +56,8 @@ export type ObservationExperiment = {
   interests?: string[];
 } & (
   | { rowIndex: number; observedAt?: string | null; observationGroup?: string | null; datasetReference?:SourceObservation; scoreReference: ScoringReference; originalScore: number; sourceName?: string }
-  | { datasetId: string; datasetVersion: string; sourceName: string; originalScore: null; datasetReference?: SourceObservation; edited?: boolean }
+  | { datasetId: string; datasetVersion: string; sourceName: string; originalScore: null; datasetReference?: SourceObservation }
+  | { sourceName: string; originalScore: null; edited: true }
   | { jobId: string; rowIndex: number; sourceName: string; originalScore: number; job: Job }
 );
 
@@ -71,7 +74,7 @@ function fieldText(value: unknown): string {
 }
 export function sourceLabel(source: ObservationExperiment) {
   return "scoreReference" in source ? `${source.sourceName ?? "분석 결과"} · ${observationContextLabel({observed_at:source.observedAt,observation_group:source.observationGroup,row_index:source.rowIndex},source.scoreReference.score_summary)}`
-    : "datasetId" in source ? source.edited ? source.sourceName : `${source.sourceName} · ${source.datasetReference ? "원본 관측값" : "조회 입력값"}` : source.sourceName;
+    : "datasetId" in source ? `${source.sourceName} · ${source.datasetReference ? "원본 관측값" : "조회 입력값"}` : source.sourceName;
 }
 
 /** 관측값 전체가 선택 모델의 Playground 입력 계약에 맞을 때에만 전달한다. */
@@ -126,13 +129,13 @@ export function scoredObservationInput(model: ModelRevision, reference: ScoringR
 }
 
 /** 저장된 기록, 또는 그 기록의 값을 고친 입력. 저장된 점수는 고치기 전 값의 결과이므로 고친 입력에는 넘기지 않는다. */
-export function recordInput(model: ModelRevision, result: ScoringResult, row: ScoringObservations["items"][number],
-  sourceName: string | undefined, edited: Record<string, number | null> | null): ObservationExperiment | null {
+export function recordInput(model: ModelRevision, result: PublishedResult, row: ScoringObservations["items"][number],
+  sourceName: string, edited: Record<string, number | null> | null): ObservationExperiment | null {
   const original = scoredObservationInput(model, scoringReferenceFor(result), row, sourceName);
   if (!original || !edited) return original;
   const changed = model.features.filter(name => edited[name] !== (row.features[name] ?? null));
   return {id:original.id+":"+changed.map(name=>name+"="+edited[name]).join("&"), modelRevisionId:model.id, fields:asFields(edited),
-    datasetId:result.dataset_id, datasetVersion:result.dataset_version, originalScore:null, edited:true,
+    originalScore:null, edited:true,
     sourceName:sourceLabel(original)+" · "+changed.length+"개 값 수정"};
 }
 

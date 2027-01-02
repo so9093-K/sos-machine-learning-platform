@@ -757,7 +757,7 @@ export interface paths {
         post?: never;
         /**
          * 모델 판본 제공 중단
-         * @description 새 적용만 중단합니다. 사용자가 이미 만든 결과와 제공 기록은 유지합니다.
+         * @description 새 적용과 공개 기록·전망의 공개를 중단합니다. 사용자가 이미 만든 결과와 제공 기록은 유지합니다.
          */
         delete: operations["withdraw_model_offering_api_ml_models__revision_id__offering_delete"];
         options?: never;
@@ -778,6 +778,50 @@ export interface paths {
          * @description 모델 소유 계정이 이 판본의 점수로 만든 자기 평가 중 사용자에게 공개할 평가와 기준 데이터 설명을 정합니다. 목록 전체를 바꾸며, 빈 목록은 공개를 모두 거둡니다. 평가 Dataset·관측값은 공개하지 않고 집계 요약만 보입니다.
          */
         put: operations["publish_offering_evaluations_api_ml_models__revision_id__offering_evaluations_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ml/models/{revision_id}/offering/outlook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 제공 모델의 전망 입력 조회
+         * @description 앞으로의 시각에 대한 최신 모델 입력을 반환합니다. 예측은 온라인 추론으로 계산합니다.
+         */
+        get: operations["get_model_outlook_api_ml_models__revision_id__offering_outlook_get"];
+        /**
+         * 제공 모델의 전망 입력 교체
+         * @description 모델을 소유한 자동화 계정이 앞으로의 시각에 대한 모델 입력을 등록합니다. 판본마다 한 건이며 이전 전망을 교체합니다. Dataset과 분석 결과는 만들지 않습니다.
+         */
+        put: operations["publish_model_outlook_api_ml_models__revision_id__offering_outlook_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ml/models/{revision_id}/offering/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 제공 모델의 공개 기록 갱신
+         * @description 모델 소유 계정이 이 판본이나 같은 모델 그룹의 판본으로 만든 자기 분석 중 모델과 함께 공개할 분석과 설명을 정합니다. 모델을 제공하는 동안 다른 사용자가 그 분석의 관측값과 결과를 읽을 수 있습니다. 목록 전체를 바꾸며 빈 목록은 공개를 모두 거둡니다. 원본 Dataset은 공개하지 않습니다.
+         */
+        put: operations["publish_offering_records_api_ml_models__revision_id__offering_records_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2821,10 +2865,37 @@ export interface components {
              * @description 공급자가 공개한 기준 데이터 평가 요약. 사용자 데이터의 성능이 아니다
              */
             published_evaluations?: components["schemas"]["PublishedEvaluationOut"][];
+            /**
+             * Published Records
+             * @description 제공자가 모델과 함께 공개한 분석. 제공을 중단하면 다른 Actor에게 보이지 않는다
+             */
+            published_records?: components["schemas"]["PublishedRecordOut"][];
             /** Title */
             title?: string | null;
             /** Withdrawn At */
             withdrawn_at?: string | null;
+        };
+        /**
+         * ModelOutlookOut
+         * @description 제공 모델의 최신 전망 입력. 예측은 온라인 추론으로 계산한다.
+         */
+        ModelOutlookOut: {
+            /** Inputs */
+            inputs: components["schemas"]["OutlookInput"][];
+            /** Published At */
+            published_at: string;
+            /** Source */
+            source: string;
+        };
+        /** ModelOutlookRequest */
+        ModelOutlookRequest: {
+            /** Inputs */
+            inputs: components["schemas"]["OutlookInput"][];
+            /**
+             * Source
+             * @description 입력의 출처(모델 이용자에게 보임)
+             */
+            source: string;
         };
         /** ModelOutputRecord */
         ModelOutputRecord: {
@@ -3017,6 +3088,22 @@ export interface components {
             has_more: boolean;
             /** Items */
             items: components["schemas"]["ObservationGroupOut"][];
+        };
+        /** OutlookInput */
+        OutlookInput: {
+            /**
+             * At
+             * Format: date-time
+             * @description 입력이 나타내는 시각. 시간대를 포함한다
+             */
+            at: string;
+            /**
+             * Features
+             * @description 모델 입력 서명과 같은 Feature
+             */
+            features: {
+                [key: string]: number | string | null;
+            };
         };
         /**
          * PolicyCalibrationSourceOut
@@ -3409,6 +3496,61 @@ export interface components {
             mode: string;
             /** Threshold */
             threshold: number;
+        };
+        /** PublishedRecordItem */
+        PublishedRecordItem: {
+            /**
+             * Note
+             * @description 기록의 출처·기간·조건 설명(모델 이용자에게 보임)
+             */
+            note: string;
+            /** Scoring Result Id */
+            scoring_result_id: string;
+        };
+        /**
+         * PublishedRecordOut
+         * @description 제공자가 모델과 함께 공개한 분석. 시간순·순위·그룹 조회로 관측값과 결과를 읽을 수 있다.
+         */
+        PublishedRecordOut: {
+            /** Note */
+            note: string;
+            /**
+             * Public Source Id
+             * @description 원본이 공개 데이터 가져오기로 만든 데이터이면 그 출처 ID
+             */
+            public_source_id: string | null;
+            /** Published At */
+            published_at: string;
+            result: components["schemas"]["PublishedResultOut"];
+        };
+        /** PublishedRecordsRequest */
+        PublishedRecordsRequest: {
+            /** Records */
+            records: components["schemas"]["PublishedRecordItem"][];
+        };
+        /**
+         * PublishedResultOut
+         * @description 공개한 분석 결과의 구성. 원본 Dataset·실행 기록·저장 위치는 포함하지 않는다.
+         */
+        PublishedResultOut: {
+            /** Created At */
+            created_at: string;
+            /** Feature Names */
+            feature_names: string[];
+            /** Id */
+            id: string;
+            /** Label Column */
+            label_column: string | null;
+            /**
+             * Model Revision Id
+             * @description 분석에 쓴 판본. 같은 모델 그룹의 다른 판본일 수 있다
+             */
+            model_revision_id: string;
+            /** Row Count */
+            row_count: number;
+            /** Score Direction */
+            score_direction: string;
+            score_summary: components["schemas"]["ScoreSummaryOut"];
         };
         /**
          * ReadyFeaturesOut
@@ -5778,6 +5920,107 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PublishedEvaluationsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelOfferingStateOut"];
+                };
+            };
+            /** @description Structured API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemOut"];
+                };
+            };
+        };
+    };
+    get_model_outlook_api_ml_models__revision_id__offering_outlook_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revision_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelOutlookOut"];
+                };
+            };
+            /** @description Structured API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemOut"];
+                };
+            };
+        };
+    };
+    publish_model_outlook_api_ml_models__revision_id__offering_outlook_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revision_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelOutlookRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelOutlookOut"];
+                };
+            };
+            /** @description Structured API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemOut"];
+                };
+            };
+        };
+    };
+    publish_offering_records_api_ml_models__revision_id__offering_records_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revision_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishedRecordsRequest"];
             };
         };
         responses: {

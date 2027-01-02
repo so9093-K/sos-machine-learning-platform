@@ -39,6 +39,7 @@
   .demand-explanation .chart { height:120px; }
 }
 .demand-loading { min-height:480px; margin:0; }
+.demand-loading p { margin:0; }
 .demand-day h4 { margin:4px 0 -4px; font-size:16px; }
 .demand-week { min-width:0; display:grid; grid-template-columns:minmax(0,1fr); gap:2px; }
 .demand-week p { margin:0; color:var(--sos-muted); font-size:var(--sos-caption-size); }

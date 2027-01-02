@@ -59,6 +59,19 @@ class ResourceAccess:
         self.check_ownership(actor, item.get("owner_actor"), "job", job_id)
         return item
 
+    def scoring_result(self, result_id: str, actor: Actor, *, published: bool = False) -> dict:
+        """소유자·관리자의 점수 결과. published이면 제공자가 모델과 함께 공개한 분석도 허용한다.
+
+        공개는 관측값과 결과의 조회에만 쓴다. 판정·평가·설명처럼 새 기록을 만드는 경로는 published를 지정하지 않는다.
+        """
+        item = self._store.get_scoring_result(result_id)
+        if item is None:
+            raise HTTPException(status_code=404, detail="점수 결과를 찾을 수 없습니다.")
+        owned = actor.privileged or item["owner_actor"] == actor.id
+        if owned or not (published and self._store.is_published_result(result_id)):
+            self.check_ownership(actor, item["owner_actor"], "scoring_result", result_id)
+        return item
+
     def require_submission_key(self, value: str | None) -> None:
         """외부 토큰 API에서 무키 Job 재전송을 기본 거부한다."""
         if self._identity_mode == "token" and value is None:
@@ -111,7 +124,7 @@ class ResourceAccess:
         public_runtime = {key: runtime[key] for key in (
             "model_format", "artifact_schema", "loading", "output", "feature_dtypes",
             "feature_reference_medians", "feature_metadata", "preprocessing_mode", "classification",
-            "python", "numpy", "scikit_learn", "polars", "skops",
+            "regression", "python", "numpy", "scikit_learn", "polars", "skops",
         ) if key in runtime}
         profile = runtime.get("feature_training_profile")
         if isinstance(profile, dict):

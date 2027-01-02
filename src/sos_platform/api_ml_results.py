@@ -141,16 +141,9 @@ def ml_results_router(store: Store, access: ResourceAccess) -> APIRouter:
             raise HTTPException(status_code=404, detail="점수 계산 작업을 찾을 수 없습니다.")
         return item
 
-    def required_scoring_result(result_id: str, actor: Actor) -> dict:
-        scoring = store.get_scoring_result(result_id)
-        if scoring is None:
-            raise HTTPException(status_code=404, detail="점수 결과를 찾을 수 없습니다.")
-        access.check_ownership(actor, scoring["owner_actor"], "scoring_result", result_id)
-        return scoring
-
     def decidable_scoring_result(result_id: str, actor: Actor) -> dict:
         """임계값으로 나누는 판정을 적용할 수 있는 점수 결과. 예측값에는 판정이 없다."""
-        scoring = required_scoring_result(result_id, actor)
+        scoring = access.scoring_result(result_id, actor)
         if scoring["score_direction"] == VALUE_PREDICTION_OUTPUT.score_direction:
             raise HTTPException(status_code=422, detail="값 예측 결과에는 판정 기준을 적용하지 않습니다.")
         return scoring
@@ -216,7 +209,7 @@ def ml_results_router(store: Store, access: ResourceAccess) -> APIRouter:
             if policy is None:
                 raise HTTPException(status_code=404, detail="판정 정책을 찾을 수 없습니다.")
             access.check_ownership(actor, policy["owner_actor"], "decision_policy", policy["id"])
-            reference = required_scoring_result(policy["scoring_result_id"], actor)
+            reference = access.scoring_result(policy["scoring_result_id"], actor)
             try:
                 validate_policy_for_scoring(store, policy, score)
             except ValueError as exc:
@@ -295,7 +288,7 @@ def ml_results_router(store: Store, access: ResourceAccess) -> APIRouter:
                 "method": body.method.value,
             }
         else:
-            score = required_scoring_result(body.scoring_result_id, actor)
+            score = access.scoring_result(body.scoring_result_id, actor)
             if body.row_index >= score["row_count"]:
                 raise HTTPException(status_code=422, detail="설명할 행 번호가 점수 결과의 범위를 벗어났습니다.")
             dataset_id = score["dataset_id"]
@@ -373,11 +366,7 @@ def ml_results_router(store: Store, access: ResourceAccess) -> APIRouter:
         response_model=ScoringResultOut,
     )
     def get_scoring_result(result_id: str, actor: Actor = READ_JOB_DEP):
-        item = store.get_scoring_result(result_id)
-        if item is None:
-            raise HTTPException(status_code=404, detail="점수 결과를 찾을 수 없습니다.")
-        access.check_ownership(actor, item["owner_actor"], "scoring_result", result_id)
-        return item
+        return access.scoring_result(result_id, actor)
 
     @router.get("/api/ml/scoring/results/{result_id}/comparisons", tags=["Scoring"],
                 summary="동일 데이터의 모델 결과 비교 대상", response_model=ScoringComparisonPageOut)
@@ -385,7 +374,7 @@ def ml_results_router(store: Store, access: ResourceAccess) -> APIRouter:
         result_id: str, limit: int = Query(default=20, ge=1, le=50),
         cursor: str | None = Query(default=None, max_length=512), actor: Actor = READ_JOB_DEP,
     ):
-        item = required_scoring_result(result_id, actor)
+        item = access.scoring_result(result_id, actor)
         rows = store.list_scoring_comparisons(
             item, owner_actor=None if actor.privileged else actor.id, limit=limit + 1,
             before=decode_cursor(cursor, "비교 분석"),
@@ -401,8 +390,8 @@ def ml_results_router(store: Store, access: ResourceAccess) -> APIRouter:
         limit: int = Query(default=25, ge=1, le=100),
         cursor: str | None = Query(default=None, max_length=160), actor: Actor = READ_JOB_DEP,
     ):
-        left = required_scoring_result(result_id, actor)
-        right = required_scoring_result(other_result_id, actor)
+        left = access.scoring_result(result_id, actor)
+        right = access.scoring_result(other_result_id, actor)
         return compare_observations(store, left, right, top_count=top_count,
                                     selection=selection, limit=limit, cursor=cursor)
 
@@ -418,7 +407,7 @@ def ml_results_router(store: Store, access: ResourceAccess) -> APIRouter:
         result_id: str, limit: int = Query(default=20, ge=1, le=50),
         cursor: str | None = Query(default=None, max_length=512), actor: Actor = READ_JOB_DEP,
     ):
-        required_scoring_result(result_id, actor)
+        access.scoring_result(result_id, actor)
         rows = store.list_applied_policies(
             result_id, owner_actor=None if actor.privileged else actor.id,
             limit=limit + 1, before=decode_cursor(cursor, "판정 기준"),
@@ -440,7 +429,7 @@ def ml_results_router(store: Store, access: ResourceAccess) -> APIRouter:
         policy_id: str | None = Query(default=None, min_length=1, max_length=36),
         actor: Actor = READ_JOB_DEP,
     ):
-        target = required_scoring_result(result_id, actor)
+        target = access.scoring_result(result_id, actor)
         rows = store.list_reusable_policies(
             target, owner_actor=None if actor.privileged else actor.id,
             limit=limit + 1, before=decode_cursor(cursor, "재사용 판정 기준"),

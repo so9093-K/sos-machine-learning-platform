@@ -6,6 +6,7 @@ from unicodedata import category
 
 from pydantic import (
     AfterValidator,
+    AwareDatetime,
     BaseModel,
     ConfigDict,
     Field,
@@ -931,27 +932,89 @@ class PublishedEvaluationOut(BaseModel):
     ranking_metrics: dict[str, object] | None = None
 
 
+# 모델과 함께 공개하는 항목의 설명과 개수. 화면의 입력 제한(PublicationEditor.tsx)도 같은 값이다.
+PublishedNote = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+MAX_PUBLISHED_ITEMS = 10
+
+
+def _distinct(ids: list[str]) -> None:
+    if len(set(ids)) != len(ids):
+        raise ValueError("published items must be distinct")
+
+
 class PublishedEvaluationItem(BaseModel):
     evaluation_revision_id: str = Field(min_length=1, max_length=36)
-    note: str = Field(min_length=1, max_length=300, description="기준 데이터·조건 설명(소비자에게 보임)")
-
-    @field_validator("note")
-    @classmethod
-    def note_has_text(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("note must describe the evaluation data")
-        return value.strip()
+    note: PublishedNote = Field(description="기준 데이터·조건 설명(소비자에게 보임)")
 
 
 class PublishedEvaluationsRequest(BaseModel):
-    evaluations: list[PublishedEvaluationItem] = Field(max_length=10)
+    evaluations: list[PublishedEvaluationItem] = Field(max_length=MAX_PUBLISHED_ITEMS)
 
     @model_validator(mode="after")
     def distinct(self):
-        ids = [item.evaluation_revision_id for item in self.evaluations]
-        if len(set(ids)) != len(ids):
-            raise ValueError("evaluations must be distinct")
+        _distinct([item.evaluation_revision_id for item in self.evaluations])
         return self
+
+
+class PublishedRecordItem(BaseModel):
+    scoring_result_id: str = Field(min_length=1, max_length=36)
+    note: PublishedNote = Field(description="기록의 출처·기간·조건 설명(모델 이용자에게 보임)")
+
+
+class PublishedRecordsRequest(BaseModel):
+    records: list[PublishedRecordItem] = Field(max_length=MAX_PUBLISHED_ITEMS)
+
+    @model_validator(mode="after")
+    def distinct(self):
+        _distinct([item.scoring_result_id for item in self.records])
+        return self
+
+
+class PublishedResultOut(BaseModel):
+    """공개한 분석 결과의 구성. 원본 Dataset·실행 기록·저장 위치는 포함하지 않는다."""
+
+    id: str
+    model_revision_id: str = Field(description="분석에 쓴 판본. 같은 모델 그룹의 다른 판본일 수 있다")
+    row_count: int
+    score_direction: str
+    feature_names: list[str]
+    score_summary: ScoreSummaryOut
+    label_column: str | None
+    created_at: str
+
+
+class PublishedRecordOut(BaseModel):
+    """제공자가 모델과 함께 공개한 분석. 시간순·순위·그룹 조회로 관측값과 결과를 읽을 수 있다."""
+
+    note: str
+    published_at: str
+    public_source_id: str | None = Field(description="원본이 공개 데이터 가져오기로 만든 데이터이면 그 출처 ID")
+    result: PublishedResultOut
+
+
+class OutlookInput(BaseModel):
+    at: AwareDatetime = Field(description="입력이 나타내는 시각. 시간대를 포함한다")
+    features: dict[str, StrictFloat | StrictInt | StrictStr | None] = Field(description="모델 입력 서명과 같은 Feature")
+
+
+class ModelOutlookRequest(BaseModel):
+    source: str = Field(min_length=1, max_length=200, description="입력의 출처(모델 이용자에게 보임)")
+    inputs: list[OutlookInput] = Field(min_length=1, max_length=500)
+
+    @model_validator(mode="after")
+    def ordered(self):
+        times = [item.at for item in self.inputs]
+        if any(later <= earlier for earlier, later in zip(times, times[1:], strict=False)):
+            raise ValueError("inputs must be in increasing time order")
+        return self
+
+
+class ModelOutlookOut(BaseModel):
+    """제공 모델의 최신 전망 입력. 예측은 온라인 추론으로 계산한다."""
+
+    source: str
+    published_at: str
+    inputs: list[OutlookInput]
 
 
 class ModelOfferingStateOut(BaseModel):
@@ -967,6 +1030,9 @@ class ModelOfferingStateOut(BaseModel):
     can_apply: bool = Field(description="이 Actor의 판본 사용 허용 상태. 별도 작업 실행 권한은 서버가 검사한다.")
     published_evaluations: list[PublishedEvaluationOut] = Field(
         default_factory=list, description="공급자가 공개한 기준 데이터 평가 요약. 사용자 데이터의 성능이 아니다",
+    )
+    published_records: list[PublishedRecordOut] = Field(
+        default_factory=list, description="제공자가 모델과 함께 공개한 분석. 제공을 중단하면 다른 Actor에게 보이지 않는다",
     )
 
 

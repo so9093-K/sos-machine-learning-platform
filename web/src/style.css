@@ -868,7 +868,12 @@ main details > summary { cursor:pointer; font-size:13px; font-weight:600; color:
 .published-evaluations table { font-size:13px; }
 .policy-comparison { display:grid; gap:10px; min-width:0; }
 .policy-comparison h4, .policy-comparison p { margin:0; }
-.published-evaluations-editor input:not([type=checkbox]) { width:100%; }
+.publication-editor { display:grid; gap:12px; }
+.publication-editor > :is(p, ul) { margin:0; }
+.publication-editor > button { justify-self:start; }
+.publication-editor li > div { display:grid; gap:10px; }
+.publication-editor li p { margin:0; }
+.publication-editor input:not([type=checkbox]) { width:100%; margin-top:4px; }
 
 
 /* 데이터와 모델을 탐색하는 진입점, 모델 체험은 같은 업무 공간의 시각 체계를 공유한다. */

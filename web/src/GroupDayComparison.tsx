@@ -6,7 +6,7 @@ import { CHART_COLORS } from "./DataChart";
 import { formatError, request } from "./api";
 import { featureUnit, groupFeatures, modelFeatureContext } from "./feature-presentation";
 import { DAY_MS, INTEREST_LIMIT, differingFeatures, groupDays, sharedAxis, typicalObservation, type GroupObservation } from "./observation-days";
-import { analysisReader, completedScores } from "./playground-analyses";
+import { publishedRecords, recordReader } from "./playground-records";
 import { recordInput } from "./playground-input-contract";
 import { PLOT } from "./PlotPointer";
 import { RecordExperiment } from "./RecordExperiment";
@@ -14,10 +14,10 @@ import { linkedTotals } from "./record-experiment";
 import type { RecordFinder, RecordViewProps } from "./RecordPlayground";
 import { ScoreStrip } from "./ScoreStrip";
 import type { ContextGroup } from "./ScoringContextList";
-import type { ModelRevision, ScoringObservations, ScoringResult, ScoringTimeline } from "./types";
+import type { ModelRevision, PublishedResult, ScoringObservations, ScoringTimeline } from "./types";
 
 type RankedGroup = { value: string; date: string; score: number };
-type Comparison = { result: ScoringResult; groups: RankedGroup[]; first: ScoringTimeline };
+type Comparison = { result: PublishedResult; sourceName: string; groups: RankedGroup[]; first: ScoringTimeline };
 
 const GROUP_LIMIT = 8;
 /** 평소 하루를 정할 수 있는 최소 기록 일수. */
@@ -27,17 +27,16 @@ const resultPath = (id: string) => "/api/ml/scoring/results/" + encodeURICompone
 const groupPath = (id: string, group: string) =>
   resultPath(id) + "/timeline?" + new URLSearchParams({ group_value: group, limit: "500" });
 
-/** 그룹별 하루 기록으로 계산한 분석을 찾는다. 없으면 null. */
+/** 그룹별 하루 단위의 공개 기록을 찾는다. 없으면 null. */
 async function loadComparison(model: ModelRevision, signal: AbortSignal, onFound: () => void): Promise<Comparison | null> {
-  const { read, readExisting } = analysisReader(signal);
-  for (const { resultId } of await completedScores(model, read)) {
-    const result = await readExisting<ScoringResult>(resultPath(resultId));
-    if (!result || result.model_revision_id !== model.id || result.score_summary.observation_time_kind !== "calendar_date" ||
+  const read = recordReader(signal);
+  for (const { result, note } of await publishedRecords(model, read)) {
+    if (result.model_revision_id !== model.id || result.score_summary.observation_time_kind !== "calendar_date" ||
         !result.score_summary.observation_group_column) continue;
     onFound();
-    const counts = await read<{ items: ContextGroup[] }>(resultPath(resultId) + "/groups?limit=100");
+    const counts = await read<{ items: ContextGroup[] }>(resultPath(result.id) + "/groups?limit=100");
     const recorded = new Set(counts.items.filter(item => item.count >= MINIMUM_DAYS).map(item => item.value));
-    const top = await read<ScoringObservations>(resultPath(resultId) + "/observations?limit=100");
+    const top = await read<ScoringObservations>(resultPath(result.id) + "/observations?limit=100");
     const groups: RankedGroup[] = [];
     for (const row of top.items) {
       const value = row.observation_group;
@@ -45,8 +44,8 @@ async function loadComparison(model: ModelRevision, signal: AbortSignal, onFound
           !groups.some(group => group.value === value)) groups.push({ value, date: row.observed_at, score: row.anomaly_score });
     }
     if (!groups.length) continue;
-    const first = await read<ScoringTimeline>(groupPath(resultId, groups[0].value));
-    if (groupDays(first)) return { result, groups: groups.slice(0, GROUP_LIMIT), first };
+    const first = await read<ScoringTimeline>(groupPath(result.id, groups[0].value));
+    if (groupDays(first)) return { result, sourceName: note, groups: groups.slice(0, GROUP_LIMIT), first };
   }
   return null;
 }
@@ -77,7 +76,7 @@ function GroupComparison({ comparison, context, disabled, onOpenInput }: RecordV
   const days = useMemo(() => page ? groupDays(page) : null, [page]);
 
   function open(observation: ScoringObservations["items"][number], edited: Record<string, number | null> | null, interests: string[]) {
-    const input = recordInput(context.model, result, observation, undefined, edited);
+    const input = recordInput(context.model, result, observation, comparison.sourceName, edited);
     if (!input) return;
     onOpenInput(interests.length ? { ...input, interests } : input);
     scrollToInput(endRef);

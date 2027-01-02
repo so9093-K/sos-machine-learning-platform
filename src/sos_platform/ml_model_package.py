@@ -278,19 +278,6 @@ def package_numeric_anomaly_model(
     return {MANIFEST_FILE: raw, ESTIMATOR_FILE: buffer.getvalue()}
 
 
-def package_isolation_forest(
-    model: TrainedIsolationForest, *, feature_dtypes: list[str],
-    training_score_summary: dict | None = None, feature_training_profile: dict | None = None,
-    training: dict | None = None, feature_metadata: dict | None = None,
-) -> dict[str, bytes]:
-    """외부 Isolation Forest 생산 코드의 명시적 진입점."""
-    return package_numeric_anomaly_model(
-        model, feature_dtypes=feature_dtypes, training_score_summary=training_score_summary,
-        feature_training_profile=feature_training_profile, training=training,
-        feature_metadata=feature_metadata,
-    )
-
-
 def restore_package(manifest: dict, estimator_path: Path):
     """허용 타입만 복원하고 실행에 사용하는 서명·매개변수를 맞춘다.
 

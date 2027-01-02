@@ -17,9 +17,9 @@ export function datasetObservationRef(dataset: Pick<Dataset,"id"|"version">, row
 export function isObservationId(value: string): boolean { return uuid4.test(value); }
 
 /** 순위나 결과 행 번호가 아니라 Scoring에 실제 고정된 Dataset 판본과 관측 ID만 연결한다. */
-export function sourceObservation(result: Pick<ScoringResult,"dataset_id"|"dataset_version"|"score_summary">, observation: Observation): SourceObservation | null {
+export function sourceObservation(result: Pick<ScoringResult,"score_summary"> & Partial<Pick<ScoringResult,"dataset_id"|"dataset_version">>, observation: Observation): SourceObservation | null {
   const identity = result.score_summary.observation_identity;
-  if (!identity || typeof identity !== "object" || Array.isArray(identity)) return null;
+  if (!result.dataset_id || !result.dataset_version || !identity || typeof identity !== "object" || Array.isArray(identity)) return null;
   const item = identity as Record<string, unknown>;
   if (item.kind !== "opaque_uuid4" || item.dataset_id !== result.dataset_id ||
       item.dataset_version !== result.dataset_version || typeof item.source_column !== "string" ||

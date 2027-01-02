@@ -16,8 +16,12 @@ import polars as pl
 
 from .ml_demand import DEMAND_DTYPES, DEMAND_FEATURES
 
+DEMAND_TOPIC = "power_demand"
+# 모델 입력의 시각·요일·날짜 기준.
+DEMAND_TIMEZONE = "Asia/Seoul"
 WEATHER_HISTORY_API = "https://archive-api.open-meteo.com/v1/archive"
 WEATHER_FORECAST_API = "https://api.open-meteo.com/v1/forecast"
+WEATHER_FORECAST_SOURCE = "Open-Meteo 일기예보"
 # 전국 수요를 대표하도록 전력 사용이 큰 여섯 도시의 값을 평균한다.
 CITIES = {
     "서울": (37.57, 126.98), "인천": (37.46, 126.71), "대전": (36.35, 127.38),
@@ -58,7 +62,7 @@ def weather_hours(api: str, start: date, end: date, open_url: Callable = urlopen
     cities = []
     for latitude, longitude in CITIES.values():
         hours = json.loads(read_url(open_url, api + "?" + urlencode({
-            "latitude": latitude, "longitude": longitude, "timezone": "Asia/Seoul",
+            "latitude": latitude, "longitude": longitude, "timezone": DEMAND_TIMEZONE,
             "start_date": (start - timedelta(days=1)).isoformat(), "end_date": (end + timedelta(days=1)).isoformat(),
             "hourly": ",".join(WEATHER.values()),
         })))["hourly"]

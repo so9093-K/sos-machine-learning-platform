@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { modelEvaluationLabel } from "./analysis-history";
-import { formatError, request } from "./api";
+import { formatError, jsonPut, request } from "./api";
 import { formatRecordedAt } from "./display-format";
+import { PublicationEditor } from "./PublicationEditor";
 import type { ModelEvaluation, ModelEvaluationPage, ModelOfferingState, PublishedEvaluation } from "./types";
 
 const percent = (value: unknown) => typeof value === "number" && Number.isFinite(value)
@@ -61,70 +62,32 @@ export function PublishedEvaluations({ items }: { items: PublishedEvaluation[] }
   </div>;
 }
 
-type Draft = Record<string, { selected: boolean; note: string }>;
-
 /** 모델 소유 계정이 자기 평가 중 공개할 평가와 기준 데이터 설명을 정한다. */
 export function PublishedEvaluationsEditor({ modelId, offering, onSaved }: {
   modelId: string; offering: ModelOfferingState; onSaved: (value: ModelOfferingState) => void;
 }) {
   const [evaluations, setEvaluations] = useState<ModelEvaluation[] | null>(null);
-  const [loadError, setLoadError] = useState("");
-  const [draft, setDraft] = useState<Draft>({});
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState("");
+  const [error, setError] = useState("");
+  const path = "/api/ml/models/" + encodeURIComponent(modelId);
   useEffect(() => {
     let active = true;
-    void request<ModelEvaluationPage>(`/api/ml/models/${encodeURIComponent(modelId)}/evaluations?limit=50`)
+    void request<ModelEvaluationPage>(path + "/evaluations?limit=50")
       .then(page => { if (active) setEvaluations(page.items); })
-      .catch(cause => { if (active) setLoadError(formatError(cause)); });
+      .catch(cause => { if (active) setError(formatError(cause)); });
     return () => { active = false; };
   }, [modelId]);
-  useEffect(() => {
-    setDraft(Object.fromEntries((offering.published_evaluations ?? []).map(item =>
-      [item.evaluation_revision_id, { selected: true, note: item.note }])));
-  }, [offering.published_evaluations]);
-  const chosen = Object.entries(draft).filter(([, value]) => value.selected);
-  const missingNote = chosen.some(([, value]) => !value.note.trim());
-  async function save() {
-    setSaving(true); setSaveError("");
-    try {
-      const value = await request<ModelOfferingState>(
-        `/api/ml/models/${encodeURIComponent(modelId)}/offering/evaluations`, {
-          method: "PUT", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ evaluations: chosen.map(([id, value]) =>
-            ({ evaluation_revision_id: id, note: value.note.trim() })) }),
-        });
-      onSaved(value);
-    } catch (cause) { setSaveError(formatError(cause)); }
-    finally { setSaving(false); }
-  }
-  if (loadError) return <p role="alert">평가 목록을 불러오지 못했습니다. {loadError}</p>;
+  if (error) return <p role="alert">평가 목록 조회 실패 · {error}</p>;
   if (!evaluations) return <p role="status" className="hint">평가 목록 조회 중</p>;
   if (!evaluations.length) return <p className="hint">이 모델의 평가 기록 없음</p>;
-  return <div className="published-evaluations-editor">
-    <p className="hint">선택한 평가의 지표와 데이터·조건 설명을 모델 이용자에게 제공합니다. 원본 데이터는 공유되지 않습니다.</p>
-    <ul className="public-source-parts">{evaluations.map(item => {
-      const value = draft[item.id] ?? { selected: false, note: "" };
+  return <PublicationEditor
+    published={(offering.published_evaluations ?? []).map(item => ({ id: item.evaluation_revision_id, note: item.note }))}
+    choices={evaluations.map(item => {
       const metrics = item.decision_metrics as Record<string, unknown>;
-      return <li key={item.id}>
-        <div>
-          <label className="public-source-consent">
-            <input type="checkbox" checked={value.selected}
-              onChange={event => setDraft(current => ({ ...current, [item.id]: { ...value, selected: event.target.checked } }))} />
-            {modelEvaluationLabel(item)} · {formatRecordedAt(item.created_at)}
-          </label>
-          <p className="hint">판정 기준 점수 {decimal(metrics.threshold)} · 검토 대상 {percent(metrics.alert_rate)} · 정밀도 {percent(metrics.precision)} · 재현율 {percent(metrics.recall)}
-            · AP {decimal((item.ranking_metrics as Record<string, unknown> | null)?.average_precision)}</p>
-          {value.selected && <label>기준 데이터 설명
-            <input value={value.note} maxLength={300} placeholder="예: CIC-IDS2017 정정판 수요일(DoS) · 레이블 0/1 · 공격 시도 제외"
-              onChange={event => setDraft(current => ({ ...current, [item.id]: { ...value, note: event.target.value } }))} />
-          </label>}
-        </div>
-      </li>;
-    })}</ul>
-    {saveError && <p role="alert">{saveError}</p>}
-    <button type="button" disabled={saving || missingNote || chosen.length > 10} onClick={() => void save()}>
-      {saving ? "저장 중…" : `평가 공유 저장 (${chosen.length}개)`}</button>
-    {missingNote && <p className="hint">공유 평가의 데이터 설명 필수</p>}
-  </div>;
+      return { id: item.id, title: modelEvaluationLabel(item) + " · " + formatRecordedAt(item.created_at),
+        detail: `판정 기준 점수 ${decimal(metrics.threshold)} · 검토 대상 ${percent(metrics.alert_rate)} · 정밀도 ${percent(metrics.precision)} · 재현율 ${percent(metrics.recall)} · AP ${decimal((item.ranking_metrics as Record<string, unknown> | null)?.average_precision)}` };
+    })}
+    hint="모델 이용자에게 표시할 평가 · 지표와 데이터·조건 설명 공개, 원본 데이터 비공개"
+    noteLabel="기준 데이터 설명" placeholder="예: CIC-IDS2017 정정판 수요일(DoS) · 레이블 0/1 · 공격 시도 제외" saveLabel="평가 공유 저장"
+    onSave={async items => onSaved(await jsonPut<ModelOfferingState>(path + "/offering/evaluations",
+      { evaluations: items.map(({ id, note }) => ({ evaluation_revision_id: id, note })) }))} />;
 }

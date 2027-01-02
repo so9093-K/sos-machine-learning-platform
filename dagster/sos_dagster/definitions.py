@@ -11,7 +11,6 @@ import json
 import math
 import os
 import time
-import uuid
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -36,10 +35,11 @@ from dagster import (
 )
 from sos_platform.analysis_topics import topic as analysis_topic
 from sos_platform.duckdb_spill import SpillBudget, order_statistics
-from sos_platform.ml_demand import DEMAND_INPUTS
 from sos_platform.ml_demand_inputs import (
-    TIME_METADATA,
+    DEMAND_TIMEZONE,
+    DEMAND_TOPIC,
     WEATHER_FORECAST_API,
+    WEATHER_FORECAST_SOURCE,
     calendar_days,
     demand_inputs,
     weather_hours,
@@ -439,13 +439,14 @@ def register_in_mlflow(context: OpExecutionContext, produced: dict) -> dict:
 
 
 def _sos(method: str, path: str, token: str, body: dict | None = None,
-         key: str | None = None, form: tuple[str, bytes] | None = None) -> dict:
-    """SOS API 호출. form은 (Content-Type, 본문)으로 JSON 대신 보낸다."""
-    content_type, data = form or ("application/json", json.dumps(body).encode() if body is not None else None)
-    headers = {"Authorization": f"Bearer {token}", "Content-Type": content_type}
+         key: str | None = None) -> dict:
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
     if key:
         headers["Idempotency-Key"] = key
-    request = Request(os.environ["SOS_API_URL"].rstrip("/") + path, method=method, headers=headers, data=data)
+    request = Request(
+        os.environ["SOS_API_URL"].rstrip("/") + path, method=method, headers=headers,
+        data=json.dumps(body).encode() if body is not None else None,
+    )
     try:
         with urlopen(request, timeout=30) as response:
             return json.loads(response.read())
@@ -578,7 +579,7 @@ def train_power_demand(context: OpExecutionContext, config: DemandProductionConf
     context.log.info("평가 %d시간 · 평균 절대 백분율 오차 %.4f",
                      report["test"]["rows"], report["test"]["mean_absolute_percentage_error"])
     return {
-        "topic": "power_demand", "algorithm": REGRESSION_ALGORITHM,
+        "topic": DEMAND_TOPIC, "algorithm": REGRESSION_ALGORITHM,
         "files": package_demand_model(
             estimator, params=DEMAND_PARAMS, regression=demand_regression_record(),
             training={"producer": "dagster:power_demand_production", "rows": report["rows"],
@@ -598,45 +599,34 @@ def power_demand_production():
 
 
 class DemandOutlookConfig(Config):
-    topic: str = Field(default="power_demand", description="전망에 쓸 모델을 제공하는 분석 주제")
     days: int = Field(default=7, ge=1, le=14, description="내일부터 전망할 날짜 수")
 
 
-@op(description="일기예보로 내일부터의 모델 입력을 만들어 SOS Dataset으로 등록하고 시간별 전력수요를 계산합니다.")
+@op(description="일기예보로 내일부터의 모델 입력을 만들어 제공 모델의 전망을 교체합니다.")
 def publish_power_demand_outlook(context: OpExecutionContext, config: DemandOutlookConfig) -> None:
     token = os.getenv("SOS_SUPPLY_TOKEN")
     if not os.getenv("SOS_API_URL") or not token:
         raise Failure("전망에는 SOS_API_URL과 SOS_SUPPLY_TOKEN(automation 서비스 계정)이 필요합니다.")
-    # 자동화 계정은 다른 계정의 Endpoint를 이름으로 찾을 수 없다. 모든 계정이 볼 수 있는 제공 모델을 쓴다.
-    offered = _sos("GET", f"/api/ml/offered-models?topic_id={config.topic}", token)["items"]
-    if len(offered) != 1:
-        raise Failure(f"전망에는 주제에서 제공 중인 모델 하나가 필요합니다: {config.topic} {len(offered)}개")
-    revision = offered[0]["model"]["id"]
-    start = datetime.now(ZoneInfo("Asia/Seoul")).date() + timedelta(days=1)
+    offered = [item["model"]["id"] for item in _sos("GET", f"/api/ml/offered-models?topic_id={DEMAND_TOPIC}", token)["items"]]
+    # 전망은 모델을 소유한 계정만 등록한다.
+    owned = [model for model in offered if _sos("GET", f"/api/ml/models/{model}/offering", token)["owned"]]
+    if not owned:
+        raise Failure(f"이 자동화 계정이 제공 중인 모델이 없습니다: {DEMAND_TOPIC}")
+    zone = ZoneInfo(DEMAND_TIMEZONE)
+    start = datetime.now(zone).date() + timedelta(days=1)
     end = start + timedelta(days=config.days - 1)
     try:
         frame = demand_inputs(calendar_days(start, end), weather_hours(WEATHER_FORECAST_API, start, end))
     except (OSError, ValueError) as exc:
         raise Failure(f"일기예보 입력: {exc}") from exc
-    with TemporaryDirectory() as directory:
-        path = Path(directory) / "outlook.parquet"
-        frame.write_parquet(path)
-        boundary = uuid.uuid4().hex
-        metadata = json.dumps({**DEMAND_INPUTS, TIMESTAMP: TIME_METADATA}, ensure_ascii=False)
-        body = b"".join((
-            f'--{boundary}\r\nContent-Disposition: form-data; name="column_metadata"\r\n\r\n{metadata}\r\n'.encode(),
-            (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="전력수요 전망 {start}.parquet"\r\n'
-             "Content-Type: application/octet-stream\r\n\r\n").encode(),
-            path.read_bytes(), f"\r\n--{boundary}--\r\n".encode(),
-        ))
-    dataset = _sos("POST", "/api/datasets/files", token, form=(f"multipart/form-data; boundary={boundary}", body))
-    item = _finished(_sos("POST", "/api/ml/scoring/jobs", token, {
-        "model_revision_id": revision, "dataset_id": dataset["id"], "observation_time_column": TIMESTAMP,
-    }, key=f"dagster-{context.run_id}"), token, "전력수요 전망")
+    # 입력 표의 시각은 한국 표준시를 +00:00으로 적은 값이다. 전망에는 실제 시간대를 붙인다.
+    inputs = [{"at": row.pop(TIMESTAMP).replace(tzinfo=zone).isoformat(), "features": row}
+              for row in frame.to_dicts()]
+    for model in owned:
+        _sos("PUT", f"/api/ml/models/{model}/offering/outlook", token, {"source": WEATHER_FORECAST_SOURCE, "inputs": inputs})
     context.log_event(AssetMaterialization(
         asset_key="power_demand_outlook",
-        metadata={"model_revision_id": revision, "dataset_id": dataset["id"], "first_day": str(start), "last_day": str(end),
-                  "scoring_result_id": item["result"]["scoring_result_id"]},
+        metadata={"model_revision_ids": ", ".join(owned), "first_day": str(start), "last_day": str(end), "hours": len(inputs)},
     ))
 
 
@@ -648,7 +638,7 @@ def power_demand_outlook():
 # 모델을 제공한 설치에서 켠다. 처음에는 꺼져 있다.
 power_demand_outlook_daily = ScheduleDefinition(
     name="power_demand_outlook_daily", job=power_demand_outlook,
-    cron_schedule="30 6 * * *", execution_timezone="Asia/Seoul",
+    cron_schedule="30 6 * * *", execution_timezone=DEMAND_TIMEZONE,
 )
 
 
