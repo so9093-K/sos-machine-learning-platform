@@ -1,10 +1,10 @@
 /** 제공 모델의 전망 입력으로 계산한 앞으로의 시간별 수요와, 지난 날짜의 실제 수요와 예측을 하루씩 살펴보는 화면. */
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type CSSProperties } from "react";
 import type { EChartsCoreOption } from "echarts";
 import "./demand-day.css";
 import { useTimelines } from "./ComparisonParts";
 import { CHART_COLORS, DataChart } from "./DataChart";
-import { demandDay, HOURS, outlookDays, predictsDemandDay, type DemandDay, type OutlookDay } from "./demand-day";
+import { demandDay, HOURS, outlookDays, predictsDemandDay, recentDays, type DemandDay, type OutlookDay, type PastDay } from "./demand-day";
 import { DemandDayExperiment, quantity } from "./DemandDayExperiment";
 import { inferenceStatus, useDaysPrediction } from "./demand-prediction";
 import { formatRecordedAt } from "./display-format";
@@ -15,9 +15,9 @@ import type { RecordFinder, RecordViewProps } from "./RecordPlayground";
 import { ScoreStrip } from "./ScoreStrip";
 import type { ModelOutlook, ModelRevision, PublishedRecord, ScoringTimeline } from "./types";
 
-type Outlook = { source: string; publishedAt: string; days: OutlookDay[] };
-type PastDay = { date: string; high: number; low: number };
-type Past = PublishedRecord & { days: PastDay[] };
+type Outlook = { source: string; publishedAt: string; days: OutlookDay[]; recent: PastDay[] };
+type RecordedRange = { date: string; high: number; low: number };
+type Past = PublishedRecord & { days: RecordedRange[] };
 type ViewProps = Pick<RecordViewProps, "context" | "disabled" | "onLatestRun">;
 const WEEKDAYS = ["월", "화", "수", "목", "금", "토", "일"];
 
@@ -31,7 +31,7 @@ type Reader = ReturnType<typeof recordReader>;
 async function loadOutlook(model: ModelRevision, read: Reader): Promise<Outlook | null> {
   const outlook = await unlessMissing(read<ModelOutlook>("/api/ml/models/" + encodeURIComponent(model.id) + "/offering/outlook"));
   const days = outlook ? outlookDays(outlook, Date.now()) : [];
-  return outlook && days.length ? { source: outlook.source, publishedAt: outlook.published_at, days } : null;
+  return outlook && days.length ? { source: outlook.source, publishedAt: outlook.published_at, days, recent: recentDays(outlook, days[0].date) } : null;
 }
 
 async function loadPast(model: ModelRevision, read: Reader, onFound: () => void): Promise<Past | null> {
@@ -61,7 +61,7 @@ function DemandDayPlayground({ outlook, past, ...props }: RecordViewProps & { ou
   const years = past ? [...new Set([past.days[0], past.days[past.days.length - 1]].map(day => day.date.slice(0, 4)))].join("~") : "";
   return <section className="day-comparison demand-day" aria-label={props.context.model.runtime.regression!.target.label + " 예측"}>
     {outlook && past && <div className="day-events" role="group" aria-label="기간">
-      <button type="button" className="secondary" aria-pressed={view === "outlook"} onClick={() => setView("outlook")}>{outlook.days.length}일 전망</button>
+      <button type="button" className="secondary" aria-pressed={view === "outlook"} onClick={() => setView("outlook")}>주간 전망</button>
       <button type="button" className="secondary" aria-pressed={view === "past"} onClick={() => setView("past")}>{years}년 기록</button>
     </div>}
     {view === "outlook" && outlook && <OutlookDays outlook={outlook} {...props} />}
@@ -74,43 +74,51 @@ function OutlookDays({ outlook, ...props }: ViewProps & { outlook: Outlook }) {
   const inputs = useMemo(() => outlook.days.map(day => day.inputs), [outlook]);
   const { live, results, error, retry } = useDaysPrediction(props.context, inputs);
   const days = useMemo(() => results?.map((day, index): DemandDay => ({ date: outlook.days[index].date,
-    records: day.map(({ value }, hour) => ({ hour, features: inputs[index][hour], predicted: value, actual: null })) })), [results]);
+    records: day.map(({ value }, hour) => ({ hour, features: inputs[index][hour], predicted: value, actual: outlook.days[index].actual[hour] })) })), [results]);
   const first = outlook.days[0].date, last = outlook.days[outlook.days.length - 1].date;
   return <>
     <div className="day-comparison-heading"><div>
       <h3>{monthDay(first)}~{first.slice(0, 7) === last.slice(0, 7) ? Number(last.slice(8)) + "일" : monthDay(last)} {label} 전망</h3>
       <p>{outlook.source} · {formatRecordedAt(outlook.publishedAt)}</p></div></div>
-    {days ? <OutlookWeek days={days} {...props} /> : <div className="muted demand-loading">
+    {days ? <OutlookWeek days={days} recent={outlook.recent} today={outlook.days.find(day => day.started)?.date} {...props} /> : <div className="muted demand-loading">
       {error ? <p role="alert">전망 계산 실패 · {error} <button type="button" className="ghost" onClick={retry}>다시 계산</button></p>
         : <p role="status">{live ? "전망 계산 중" : inferenceStatus(props.context)}</p>}</div>}
   </>;
 }
 
-function OutlookWeek({ days, context, disabled, onLatestRun }: ViewProps & { days: DemandDay[] }) {
+function OutlookWeek({ days, recent, today, context, disabled, onLatestRun }: ViewProps & { days: DemandDay[]; recent: PastDay[]; today?: string }) {
   const { label, unit, scaled, hourly } = quantity(context.model);
   const highest = useMemo(() => days.reduce((best, day) => Math.max(...values(day)) > Math.max(...values(best)) ? day : best), [days]);
   const [date, setDate] = useState(highest.date);
   const index = Math.max(0, days.findIndex(day => day.date === date)), day = days[index];
-  const bounds = useMemo(() => { const all = days.flatMap(values); return [Math.min(...all), Math.max(...all)] as const; }, [days]);
+  const actual = useMemo(() => [...recent.map(item => item.actual), ...days.map(item => item.records.map(record => record.actual))].flat(), [days, recent]);
+  const bounds = useMemo(() => { const all = [...days.flatMap(values), ...actual.flatMap(value => value ?? [])]; return [Math.min(...all), Math.max(...all)] as const; }, [days, actual]);
+  const count = recent.length + days.length, start = recent.length * HOURS;
   const week = useMemo<EChartsCoreOption>(() => ({
     animation: false, grid: { ...PLOT, top: 8, bottom: 8 }, tooltip: { show: false },
-    xAxis: { type: "value", min: 0, max: days.length * HOURS, interval: HOURS, axisTick: { show: false }, axisLabel: { show: false }, splitLine: { show: true } },
+    xAxis: { type: "value", min: 0, max: count * HOURS, interval: HOURS, axisTick: { show: false }, axisLabel: { show: false }, splitLine: { show: true } },
     yAxis: { type: "value", ...sharedAxis([bounds.map((value, at) => [at, scaled(value)])]), axisLine: { show: false }, axisTick: { show: false }, axisLabel: { fontSize: 11 } },
-    series: [{ type: "line", silent: true, showSymbol: false, lineStyle: { color: CHART_COLORS.positive, width: 2 },
-      data: days.flatMap((item, at) => values(item).map((value, hour) => [at * HOURS + hour + .5, scaled(value)])) }],
-  }), [days]);
-  const columns = { gridTemplateColumns: `repeat(${days.length},minmax(0,1fr))`, marginLeft: PLOT.left, marginRight: PLOT.right };
+    series: [
+      { type: "line", silent: true, showSymbol: false, lineStyle: { color: CHART_COLORS.label, width: 2 },
+        data: actual.map((value, at) => [at + .5, value === null ? null : scaled(value)]) },
+      { type: "line", silent: true, showSymbol: false, lineStyle: { color: CHART_COLORS.positive, width: 2 },
+        data: days.flatMap(values).map((value, at) => [start + at + .5, scaled(value)]) }],
+  }), [days, actual]);
+  const past = recent.length / count;
   return <>
     <div className="demand-week">
-      <div className="demand-week-days" role="group" aria-label="날짜 선택" style={columns}>{days.map(item => {
+      <div className="demand-week-days" role="group" aria-label="날짜 선택" style={{ "--past": recent.length, "--days": days.length } as CSSProperties}>
+        {recent.map(item => <div key={item.date}><span>{Number(item.date.slice(8))}일 {WEEKDAYS[(new Date(item.date).getUTCDay() + 6) % 7]}</span>
+          <strong>{hourly(Math.max(...item.actual.flatMap(value => value ?? [])))}</strong></div>)}
+        {days.map(item => {
         const temperatures = item.records.map(record => record.features.temperature);
         return <button key={item.date} type="button" className="ghost" aria-pressed={item.date === day.date} onClick={() => setDate(item.date)}>
-          <span>{Number(item.date.slice(8))}일 {weekday(item)}</span><strong>{hourly(Math.max(...values(item)))}</strong>
+          <span>{item.date === today ? "오늘" : Number(item.date.slice(8)) + "일"} {weekday(item)}</span><strong>{hourly(Math.max(...values(item)))}</strong>
           <small>{degrees(Math.min(...temperatures))} / {degrees(Math.max(...temperatures))}°C</small></button>; })}</div>
       <div className="demand-plot"><DataChart option={week} ariaLabel={"시간별 " + label + " 전망"} />
-        <PlotPointer label="날짜 선택" onMove={ratio => setDate(days[Math.min(days.length - 1, Math.floor(ratio * days.length))].date)}>
-          <i className="demand-week-selected" style={{ left: index / days.length * 100 + "%", width: 100 / days.length + "%" }} /></PlotPointer></div>
-      <p>날짜별 최대 {label}({unit})<span> · 최저 / 최고 기온</span></p>
+        <PlotPointer label="날짜 선택" onMove={ratio => setDate(days[Math.min(days.length - 1, Math.max(0, Math.floor(ratio * count) - recent.length))].date)}>
+          <i className="demand-week-selected" style={{ left: (past + index / count) * 100 + "%", width: 100 / count + "%" }} /></PlotPointer></div>
+      <p>{actual.some(value => value !== null) && <><i data-line="actual" aria-hidden="true" />실제 <i data-line="predicted" aria-hidden="true" />예측 · </>}날짜별 최대 {label}({unit})<span> · 최저 / 최고 기온</span></p>
     </div>
     <h4>{monthDay(day.date)} {weekday(day)}요일</h4>
     <DemandDayExperiment context={context} day={day} source="예보" bounds={bounds} disabled={disabled} onLatestRun={onLatestRun} />

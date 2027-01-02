@@ -997,15 +997,25 @@ class OutlookInput(BaseModel):
     features: dict[str, StrictFloat | StrictInt | StrictStr | None] = Field(description="모델 입력 서명과 같은 Feature")
 
 
+class OutlookActual(BaseModel):
+    at: AwareDatetime = Field(description="실제값의 시각. 시간대를 포함한다")
+    value: float = Field(allow_inf_nan=False, description="모델의 예측 대상과 같은 단위의 실제값")
+
+
+def _increasing(times: list[datetime], name: str) -> None:
+    if any(later <= earlier for earlier, later in zip(times, times[1:], strict=False)):
+        raise ValueError(f"{name} must be in increasing time order")
+
+
 class ModelOutlookRequest(BaseModel):
     source: str = Field(min_length=1, max_length=200, description="입력의 출처(모델 이용자에게 보임)")
     inputs: list[OutlookInput] = Field(min_length=1, max_length=500)
+    recent: list[OutlookActual] = Field(default_factory=list, max_length=500, description="전망에 잇는 최근 실제값")
 
     @model_validator(mode="after")
     def ordered(self):
-        times = [item.at for item in self.inputs]
-        if any(later <= earlier for earlier, later in zip(times, times[1:], strict=False)):
-            raise ValueError("inputs must be in increasing time order")
+        _increasing([item.at for item in self.inputs], "inputs")
+        _increasing([item.at for item in self.recent], "recent")
         return self
 
 
@@ -1015,6 +1025,7 @@ class ModelOutlookOut(BaseModel):
     source: str
     published_at: str
     inputs: list[OutlookInput]
+    recent: list[OutlookActual]
 
 
 class ModelOfferingStateOut(BaseModel):

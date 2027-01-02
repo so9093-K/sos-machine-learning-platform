@@ -183,7 +183,7 @@ ops:
 
 외부 연결 시 알고리즘은 `ridge_gradient_boosting`이다. 연결·제공한 모델로 분석 파일을 분석할 때 `demand`를 실제값, `ts`를 관측 시각, `sos_observation_id`를 원본 관측 연결로 선택하면 Playground에서 날짜별 24시간 예측을 볼 수 있다. 지난 날씨 기록을 입력한 오차이므로 일기예보를 입력하면 예보 오차가 더해진다.
 
-`power_demand_outlook`은 내일부터 7일의 일기예보로 모델 입력을 만들어, `SOS_SUPPLY_TOKEN`의 자동화 계정이 `power_demand` 주제에 제공 중인 모델의 전망을 교체한다. 매일 06:30(한국 표준시)에 실행하는 Schedule `power_demand_outlook_daily`는 꺼진 상태로 등록되므로, 모델을 제공한 설치의 Dagster 화면에서 켠다. 예보를 받지 못한 날에는 이전 전망에서 아직 지나지 않은 날짜가 남는다.
+`power_demand_outlook`은 오늘부터 7일 뒤까지의 일기예보로 모델 입력을 만들고 한국전력거래소의 지난 7일 실제 수요를 이어, `SOS_SUPPLY_TOKEN`의 자동화 계정이 `power_demand` 주제에 제공 중인 모델의 전망을 교체한다. 세 시간마다 실행하는 Schedule `power_demand_outlook_schedule`은 꺼진 상태로 등록되므로, 모델을 제공한 설치의 Dagster 화면에서 켠다. 예보를 받지 못하면 이전 전망에서 아직 지나지 않은 날짜가 남고, 실제 수요만 받지 못하면 전망만 등록한다.
 
 지난 기록과 전망을 함께 표시하려면 평가 연도를 학습하지 않은 버전으로 분석 파일을 분석한 뒤, `refit` 버전을 제공하면서 그 분석을 공개 기록으로 지정한다(`PUT /api/ml/models/{id}/offering/records`).
 

@@ -386,7 +386,7 @@ class ModelStoreMixin:
             ), {"id": result_id}).scalar_one())
 
     def set_offering_outlook(
-        self, revision_id: str, *, source: str, inputs: list[dict], actor_id: str, actor_type: str,
+        self, revision_id: str, *, source: str, inputs: list[dict], recent: list[dict], actor_id: str, actor_type: str,
         owner_actor: str | None,
     ) -> None:
         """제공 모델의 전망 입력을 새 값으로 교체한다. 이전 전망은 남기지 않는다."""
@@ -395,10 +395,11 @@ class ModelStoreMixin:
             if not model_offered(db, revision_id):
                 raise ModelOfferingUnavailable("제공 중인 모델에만 전망을 등록할 수 있습니다.")
             db.execute(text(
-                "INSERT INTO model_offering_outlooks(model_revision_id,source,inputs,published_by,published_at) "
-                "VALUES(:id,:source,:inputs,:actor,:at) ON CONFLICT (model_revision_id) DO UPDATE SET "
-                "source=:source,inputs=:inputs,published_by=:actor,published_at=:at"
+                "INSERT INTO model_offering_outlooks(model_revision_id,source,inputs,recent,published_by,published_at) "
+                "VALUES(:id,:source,:inputs,:recent,:actor,:at) ON CONFLICT (model_revision_id) DO UPDATE SET "
+                "source=:source,inputs=:inputs,recent=:recent,published_by=:actor,published_at=:at"
             ), {"id": revision_id, "source": source, "inputs": json.dumps(inputs, ensure_ascii=False),
+                "recent": json.dumps(recent),
                 "actor": actor_id, "at": now()})
             self._audit(
                 db, actor_id=actor_id, actor_type=actor_type, action="model.offer_outlook",
@@ -408,9 +409,9 @@ class ModelStoreMixin:
     def get_offering_outlook(self, revision_id: str) -> dict | None:
         with self.connection() as db:
             row = db.execute(text(
-                "SELECT source, inputs, published_at FROM model_offering_outlooks WHERE model_revision_id=:id"
+                "SELECT source, inputs, recent, published_at FROM model_offering_outlooks WHERE model_revision_id=:id"
             ), {"id": revision_id}).mappings().first()
-        return None if row is None else {**row, "inputs": json.loads(row["inputs"])}
+        return None if row is None else {**row, "inputs": json.loads(row["inputs"]), "recent": json.loads(row["recent"])}
 
     def withdraw_model_offering(
         self, revision_id: str, *, actor_id: str, actor_type: str, owner_actor: str | None,

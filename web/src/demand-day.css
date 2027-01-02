@@ -43,7 +43,13 @@
 .demand-day h4 { margin:4px 0 -4px; font-size:16px; }
 .demand-week { min-width:0; display:grid; grid-template-columns:minmax(0,1fr); gap:2px; }
 .demand-week p { margin:0; color:var(--sos-muted); font-size:var(--sos-caption-size); }
-.demand-week-days { display:grid; }
+/* 그래프의 날짜 칸과 같은 폭. 좌우 여백은 PlotPointer의 PLOT과 같다. */
+.demand-week-days { display:grid; grid-template-columns:repeat(calc(var(--past) + var(--days)),minmax(0,1fr)); margin:0 10px 0 42px; }
+.demand-week-days > div { min-width:0; display:grid; justify-items:center; align-content:start; gap:2px; padding:9px 2px; color:var(--sos-muted); font-size:var(--sos-caption-size); font-variant-numeric:tabular-nums; }
+.demand-week-days > div strong { color:var(--sos-muted); font-weight:500; }
+.demand-week p i { display:inline-block; width:14px; margin-right:5px; vertical-align:middle; border-top:2px solid var(--sos-chart-positive); }
+.demand-week p i[data-line="actual"] { border-color:var(--sos-chart-label); }
+.demand-week p i + i { margin-left:10px; }
 .demand-week-days button.ghost { min-width:0; display:grid; justify-items:center; gap:2px; padding:8px 2px; border:1px solid transparent; border-radius:8px 8px 0 0; color:var(--sos-muted); font-size:var(--sos-caption-size); font-variant-numeric:tabular-nums; white-space:nowrap; }
 .demand-week-days strong { color:var(--sos-text); font-size:18px; }
 .demand-week-days small { font-weight:400; }
@@ -52,6 +58,10 @@
 .demand-week .day-plot-pointer { bottom:0; cursor:pointer; }
 .demand-week-selected { position:absolute; inset-block:0; background:var(--sos-accent); opacity:.1; pointer-events:none; }
 @media(max-width:600px) {
+  /* 좁은 화면에서는 전망 날짜만 전체 폭으로 고른다. */
+  .demand-week-days { grid-template-columns:repeat(var(--days),minmax(0,1fr)); margin:0; }
+  .demand-week-days > div { display:none; }
+  .demand-week-days button.ghost { border-radius:8px; }
   .demand-week-days strong { font-size:14px; }
   .demand-week-days small,.demand-week p span { display:none; }
   .demand-week-days button.ghost { padding:6px 0; font-size:12px; }

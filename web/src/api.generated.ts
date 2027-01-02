@@ -794,12 +794,12 @@ export interface paths {
         };
         /**
          * 제공 모델의 전망 입력 조회
-         * @description 앞으로의 시각에 대한 최신 모델 입력을 반환합니다. 예측은 온라인 추론으로 계산합니다.
+         * @description 앞으로의 시각에 대한 최신 모델 입력과 그 직전까지의 실제값을 반환합니다. 예측은 온라인 추론으로 계산합니다.
          */
         get: operations["get_model_outlook_api_ml_models__revision_id__offering_outlook_get"];
         /**
          * 제공 모델의 전망 입력 교체
-         * @description 모델을 소유한 자동화 계정이 앞으로의 시각에 대한 모델 입력을 등록합니다. 판본마다 한 건이며 이전 전망을 교체합니다. Dataset과 분석 결과는 만들지 않습니다.
+         * @description 모델을 소유한 자동화 계정이 앞으로의 시각에 대한 모델 입력과 최근 실제값을 등록합니다. 판본마다 한 건이며 이전 전망을 교체합니다. Dataset과 분석 결과는 만들지 않습니다.
          */
         put: operations["publish_model_outlook_api_ml_models__revision_id__offering_outlook_put"];
         post?: never;
@@ -2884,6 +2884,8 @@ export interface components {
             inputs: components["schemas"]["OutlookInput"][];
             /** Published At */
             published_at: string;
+            /** Recent */
+            recent: components["schemas"]["OutlookActual"][];
             /** Source */
             source: string;
         };
@@ -2891,6 +2893,11 @@ export interface components {
         ModelOutlookRequest: {
             /** Inputs */
             inputs: components["schemas"]["OutlookInput"][];
+            /**
+             * Recent
+             * @description 전망에 잇는 최근 실제값
+             */
+            recent?: components["schemas"]["OutlookActual"][];
             /**
              * Source
              * @description 입력의 출처(모델 이용자에게 보임)
@@ -3088,6 +3095,20 @@ export interface components {
             has_more: boolean;
             /** Items */
             items: components["schemas"]["ObservationGroupOut"][];
+        };
+        /** OutlookActual */
+        OutlookActual: {
+            /**
+             * At
+             * Format: date-time
+             * @description 실제값의 시각. 시간대를 포함한다
+             */
+            at: string;
+            /**
+             * Value
+             * @description 모델의 예측 대상과 같은 단위의 실제값
+             */
+            value: number;
         };
         /** OutlookInput */
         OutlookInput: {
