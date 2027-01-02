@@ -8,6 +8,10 @@
 
 [실행과 첫 분석](docs/getting-started.md) · [기술 설계 위키](docs/README.md) · [제품 비전](docs/vision/PLATFORM_IDENTITY.md) · [협업 규칙](AGENTS.md)
 
+![설비 이상 탐지 Playground: 열차 공기압축기의 평소 하루와 공기 누출 기록 비교, 입력 조절, 항목별 예측 설명](docs/references/equipment-anomaly-playground.png)
+
+설비 이상 탐지 Playground. 평소와 공기 누출 기록의 비교, 입력 조절에 따른 점수 변화, 항목별 예측 설명. 데이터: [MetroPT-3](https://doi.org/10.24432/C5VW3R)(CC BY 4.0)
+
 ## 시작하기
 
 개발 실행에는 Docker Compose와 GNU Make가 필요합니다. Python 3.12·uv·Node.js 24·npm은 호스트에서 테스트·타입 검증을 실행할 때 사용합니다. 컨테이너 실행은 Token 인증 설정이 필요합니다.
