@@ -83,6 +83,14 @@ button.model-selection-row+button.model-selection-row { border-top:1px solid var
 .model-selection-row small,.model-selection-row .model-selection-meta { color:var(--sos-muted); font-size:var(--sos-caption-size); }
 .model-selection-row > svg { color:var(--sos-accent); flex:none; }
 .model-selection-empty { color:var(--sos-muted); border:1px dashed var(--sos-border); padding:24px; text-align:center; border-radius:7px; }
+.topic-start { display:grid; gap:24px; min-width:0; }
+.topic-start .guide-lead { font-size:var(--sos-heading-size); }
+.topic-start .guide-section > p { margin:0; line-height:1.6; }
+.topic-start .public-source code { overflow-wrap:anywhere; }
+.topic-start-heading, .topic-start-actions, .topic-start-registered { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+.topic-start-heading { justify-content:space-between; }
+.topic-start-heading h2 { margin:0; font-size:18px; }
+.topic-start a { display:inline-flex; align-items:center; gap:4px; justify-self:start; }
 .guide-page .guide-lead { font-size:var(--sos-body-size); line-height:1.65; color:var(--sos-muted); margin:0; }
 .guide-page .guide-choices { display:grid; grid-template-columns:1fr; gap:0; background:var(--sos-panel); border:1px solid var(--sos-border); border-radius:8px; }
 .guide-page .guide-choices button.surface-button.guide-choice { display:flex; align-items:center; justify-content:space-between; border:0; border-radius:0; gap:12px; padding:15px 16px; background:transparent; }

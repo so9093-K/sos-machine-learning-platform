@@ -55,10 +55,29 @@ const taskGuides: Record<string, Guide> = {
   },
 };
 
-export const topicGuides: Record<string, Guide & { input: TopicInput;
+/** 가져오기 카탈로그(/api/public-datasets)에 없어 직접 준비하는 공개 원본. 카탈로그에 추가하면 여기서 제거한다. */
+type TopicPublicData = { title: string; text: string; terms: string; url: string; script: string };
+export type TopicGuide = Guide & { input: TopicInput;
   /** 이 주제의 데이터 분석 활용 예시. */
-  analysisExample?: string }> = {
-  phishing_url_detection: {summary:"URL 문자열에서 학습된 피싱 패턴을 탐색합니다.", uses:[{title:"URL 분류",text:"의심 URL의 모델 점수와 분류 결과를 확인합니다."},{title:"링크 목록 분석",text:"이메일 및 웹 접속 기록의 URL 목록을 분석합니다."}],input:{summary:"HTTP(S) URL 문자열. 사이트에 접속하지 않고 문자열을 분석합니다."}},
+  analysisExample?: string;
+  publicData?: TopicPublicData };
+
+export const topicGuides: Record<string, TopicGuide> = {
+  phishing_url_detection: {
+    summary: "URL 문자열만 읽어 피싱 주소와 정상 주소를 구분합니다.",
+    uses: [
+      { title: "URL 분류", text: "의심 URL의 모델 점수와 분류 결과를 확인합니다." },
+      { title: "링크 목록 분석", text: "이메일 및 웹 접속 기록의 URL 목록을 분석합니다." },
+    ],
+    input: { summary: "HTTP(S) URL 문자열. 사이트에 접속하지 않고 문자열을 분석합니다." },
+    publicData: {
+      title: "PhreshPhish",
+      text: "실제로 수집한 웹페이지 약 66만 건의 URL과 정상·피싱 레이블. 웹페이지 본문은 받지 않고 URL만 사용합니다.",
+      terms: "CC BY 4.0, 피싱 방어 연구 목적",
+      url: "https://huggingface.co/datasets/phreshphish/phreshphish",
+      script: "scripts/prepare_phreshphish.py",
+    },
+  },
   activity_anomaly: {
     summary: "사용자·호스트의 활동 집계에서 평소와 다른 패턴을 찾아 먼저 살펴볼 대상을 좁힙니다.",
     uses: [
@@ -68,6 +87,13 @@ export const topicGuides: Record<string, Guide & { input: TopicInput;
     ],
     input: {
       summary: "기본 예시: 사용자·호스트 단위 숫자형 활동 집계. 각 모델의 특성 이름과 자료형을 사용합니다. 컬럼 순서 자유, 관측 시각 선택. 원시 로그의 활동 집계는 입력 준비 단계에 해당합니다.",
+    },
+    publicData: {
+      title: "CLUE-LDS",
+      text: "클라우드 저장소를 실제로 사용한 계정의 활동 기록 약 5천만 건. 계정별 하루 활동 횟수로 집계해 사용합니다.",
+      terms: "CC BY 4.0",
+      url: "https://zenodo.org/records/7119953",
+      script: "scripts/prepare_clue_lds.py",
     },
   },
   equipment_anomaly: {

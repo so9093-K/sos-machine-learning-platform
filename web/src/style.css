@@ -861,7 +861,7 @@ main details > summary { cursor:pointer; font-size:13px; font-weight:600; color:
 .public-source-parts li { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;
   padding:10px 12px; border:1px solid var(--sos-border); border-radius:9px; }
 .public-source-parts li > div { flex:1 1 280px; min-width:0; }
-.public-source-parts .chip { margin-left:8px; }
+.public-source-parts .chip { margin-left:8px; padding-block:1px; line-height:1.5; }
 
 /* 공개 평가 근거: 검토량과 실제 포착을 나란히 보인다. */
 .published-evaluations td small { display:block; color:var(--sos-muted); font-size:11px; }
