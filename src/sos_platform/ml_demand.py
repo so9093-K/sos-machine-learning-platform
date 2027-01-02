@@ -1,12 +1,16 @@
 """전력수요 모델의 입력 특성과 시간대별 선형식의 입력 행렬.
 
-한 행은 한 시간의 전력수요를 정하는 달력·날씨 조건이다. 과거 수요는 입력으로 쓰지 않으므로 기온이나
-휴일을 바꾼 하루를 그대로 계산할 수 있다. 시각은 한국 표준시이며 hour는 그 한 시간의 시작 시각이다.
+한 행은 한 시간의 전력수요를 정하는 달력·날씨 조건과 수요를 구할 지역이다. 과거 수요는 입력으로 쓰지 않으므로
+기온이나 휴일을 바꾼 하루를 그대로 계산할 수 있다. 시각은 한국 표준시이며 hour는 그 한 시간의 시작 시각이다.
 """
 
 import numpy as np
 
-DEMAND_PREPROCESSING = "calendar_weather_v1"
+DEMAND_PREPROCESSING = "calendar_weather_region_v1"
+# 지역 입력의 1번부터 차례로 놓은 이름. 0은 전국이다. 한국전력 지역본부의 관할이 시·도 경계를 넘는 곳은
+# 경계가 맞도록 묶는다(예: 인천본부는 부천·김포·시흥을, 부산울산본부는 김해·양산을 맡는다).
+DEMAND_REGIONS = ("서울", "인천·경기", "강원", "충북", "대전·세종·충남", "전북", "광주·전남", "대구·경북", "부산·울산·경남", "제주")
+REGION_LABELS = ["전국", *DEMAND_REGIONS]
 
 _CALENDAR = "달력"
 _WEATHER = "날씨"
@@ -27,6 +31,8 @@ DEMAND_INPUTS = {
                         "description": "여섯 도시의 평균 수평면 일사량"},
     "precipitation": {"label": "강수량", "unit": "mm", "display_group": _WEATHER, "description": "여섯 도시의 평균 강수량"},
     "day_of_year": {"label": "연중 날짜", "display_group": _CALENDAR, "description": "1월 1일을 1로 센 날짜"},
+    "region": {"label": "지역", "display_group": "지역",
+               "description": ", ".join(f"{code} {name}" for code, name in enumerate(REGION_LABELS))},
 }
 DEMAND_FEATURES = tuple(DEMAND_INPUTS)
 DEMAND_DTYPES = tuple(
@@ -36,6 +42,7 @@ DEMAND_DTYPES = tuple(
 DEMAND_INPUT_RANGES = {
     "hour": [0, 23], "weekday": [0, 6], "holiday_kind": [0, 2],
     "day_after_off": [0, 1], "day_before_off": [0, 1], "day_of_year": [1, 366],
+    "region": [0, len(DEMAND_REGIONS)],
 }
 # 예측 설명의 기준. 냉난방이 거의 없는 기온의 평일(수요일)과 비교한다.
 DEMAND_CONTRIBUTION_GROUPS = [
@@ -55,7 +62,7 @@ def _column(matrix: np.ndarray, name: str) -> np.ndarray:
 
 
 def checked_matrix(rows: object) -> np.ndarray:
-    """실행할 수 있는 입력 행렬. shape=(N, 11), float64.
+    """실행할 수 있는 입력 행렬. shape=(N, 12), float64.
 
     Raises:
         ValueError: 결측·무한값이 있거나 달력 입력이 정해진 값을 벗어났다.
@@ -91,11 +98,34 @@ def hourly_design(matrix: np.ndarray) -> np.ndarray:
     ])
 
 
+def national_inputs(matrix: np.ndarray) -> np.ndarray:
+    """전국 수요를 정하는 입력. 지역을 제외한 shape=(N, 11)."""
+    return np.delete(matrix, DEMAND_FEATURES.index("region"), axis=1)
+
+
 def hourly_prediction(hourly: list, matrix: np.ndarray) -> np.ndarray:
-    """각 행의 시간대에 해당하는 선형식의 값. shape=(N,)."""
+    """각 행의 시간대에 해당하는 선형식의 값. shape=(N,)이며 여러 값을 예측하는 선형식이면 shape=(N, 값의 수)."""
     design, hours = hourly_design(matrix), _column(matrix, "hour").astype(int)
-    values = np.empty(len(matrix))
+    values = np.empty((len(matrix), *np.shape(hourly[0].intercept_)))
     for hour in np.unique(hours):
         rows = hours == hour
         values[rows] = hourly[hour].predict(design[rows])
+    return values
+
+
+def region_shares(regional: list, matrix: np.ndarray) -> np.ndarray:
+    """지역별 수요의 선형식으로 구한 모든 지역의 비중. shape=(N, 지역 수)이며 행의 합은 1이다.
+
+    비중을 바로 직선으로 맞추면 학습한 기온을 벗어난 입력에서 기온 반응이 큰 지역이 다른 지역의 비중을 지나치게 줄인다.
+    """
+    values = hourly_prediction(regional, matrix)
+    return values / values.sum(axis=1, keepdims=True)
+
+
+def selected_share(regional: list, matrix: np.ndarray) -> np.ndarray:
+    """각 행에서 고른 지역의 비중. shape=(N,)이며 전국은 1이다."""
+    regions = _column(matrix, "region").astype(int)
+    values, chosen = np.ones(len(matrix)), regions > 0
+    if chosen.any():
+        values[chosen] = region_shares(regional, matrix[chosen])[np.arange(chosen.sum()), regions[chosen] - 1]
     return values

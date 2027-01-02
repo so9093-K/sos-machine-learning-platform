@@ -3635,11 +3635,15 @@ export interface components {
         };
         /**
          * RegressionOut
-         * @description 예측 대상, 정해진 값만 받는 입력의 범위, 예측 설명이 비교하는 기준 조건.
+         * @description 예측 대상, 정해진 값만 받는 입력의 범위와 값의 이름, 예측 설명이 비교하는 기준 조건.
          */
         RegressionOut: {
             /** Contribution Groups */
             contribution_groups: components["schemas"]["RegressionGroupOut"][];
+            /** Input Labels */
+            input_labels?: {
+                [key: string]: string[];
+            };
             /** Input Ranges */
             input_ranges: {
                 [key: string]: number[];

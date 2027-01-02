@@ -142,13 +142,13 @@ def calendar_days(start: date, end: date) -> pl.DataFrame:
 
 
 def demand_inputs(calendar: pl.DataFrame, weather: pl.DataFrame) -> pl.DataFrame:
-    """날짜마다 24시간의 모델 입력. 컬럼은 `ts`와 모델 입력 순서의 Feature다.
+    """날짜마다 24시간의 전국 수요 입력. 컬럼은 `ts`와 모델 입력 순서의 Feature다.
 
     Raises:
         ValueError: 날씨가 빠지거나 겹친 시간이 있다.
     """
     frame = (
-        calendar.join(weather, on="day", how="left")
+        calendar.join(weather, on="day", how="left").with_columns(region=pl.lit(0))
         .with_columns(pl.col(name).cast(getattr(pl, dtype)) for name, dtype in zip(DEMAND_FEATURES, DEMAND_DTYPES, strict=True))
         .with_columns((pl.col("day").cast(pl.Datetime("us", "UTC")) + pl.duration(hours=pl.col("hour"))).alias("ts"))
         .select("ts", *DEMAND_FEATURES).sort("ts")

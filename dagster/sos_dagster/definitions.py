@@ -557,7 +557,8 @@ def url_classification_production():
 
 
 class DemandProductionConfig(Config):
-    data_paths: list[str] = Field(description="준비한 전력수요 Parquet 경로. 학습 기간과 평가 기간을 함께 지정한다")
+    data_paths: list[str] = Field(description="준비한 전국 전력수요 Parquet 경로. 학습 기간과 평가 기간을 함께 지정한다")
+    regions_path: str = Field(description="준비한 지역별 전력 사용량 Parquet 경로")
     evaluation_start: str = Field(description="평가 기간의 첫 날짜(YYYY-MM-DD). 이전 기록으로만 학습한다")
     refit: bool = Field(default=False, description="평가를 마친 뒤 평가 기간까지 넣어 다시 학습한다. 앞으로의 수요를 전망하는 모델에 쓴다")
     registered_model: str = "power-demand-regression"
@@ -569,28 +570,30 @@ class DemandProductionConfig(Config):
 def train_power_demand(context: OpExecutionContext, config: DemandProductionConfig) -> dict:
     with TemporaryDirectory() as directory:
         pinned = []
-        for index, path in enumerate(config.data_paths):
+        for index, path in enumerate([*config.data_paths, config.regions_path]):
             stage = Path(directory) / str(index)
             stage.mkdir()
             pinned.append(_pin_input(path, stage))
         try:
-            frame = pl.concat([pl.read_parquet(path) for path, _ in pinned]).sort(TIMESTAMP)
-            estimator, report = train_demand(frame, evaluation_start=date.fromisoformat(config.evaluation_start),
+            *national, regions = [pl.read_parquet(path) for path, _ in pinned]
+            estimator, report = train_demand(pl.concat(national).sort(TIMESTAMP), regions, evaluation_start=date.fromisoformat(config.evaluation_start),
                                             refit=config.refit)
         except (ValueError, pl.exceptions.PolarsError) as exc:
             raise Failure(f"전력수요 학습: {exc}") from exc
-    context.log.info("평가 %d시간 · 평균 절대 백분율 오차 %.4f",
-                     report["test"]["rows"], report["test"]["mean_absolute_percentage_error"])
+    shares = report["region_shares"]
+    context.log.info("평가 %d시간 · 평균 절대 백분율 오차 %.4f · %d년 지역 비중 오차 %.4f", report["test"]["rows"],
+                     report["test"]["mean_absolute_percentage_error"], shares["year"], shares["mean_absolute_percentage_error"])
     return {
         "topic": DEMAND_TOPIC, "algorithm": REGRESSION_ALGORITHM,
         "files": package_demand_model(
             estimator, params=DEMAND_PARAMS, regression=demand_regression_record(),
             training={"producer": "dagster:power_demand_production", "rows": report["rows"],
-                      "data_reference": ", ".join(config.data_paths),
+                      "data_reference": ", ".join([*config.data_paths, config.regions_path]),
                       "data_sha256": ", ".join(digest for _, digest in pinned), "evaluation": report}),
         "params": {"algorithm": REGRESSION_ALGORITHM, "evaluation_start": config.evaluation_start,
                    "refit": config.refit, **DEMAND_PARAMS},
-        "metrics": {f"test_{key}": value for key, value in report["test"].items()},
+        "metrics": {**{f"test_{key}": value for key, value in report["test"].items()},
+                    "region_share_mean_absolute_percentage_error": shares["mean_absolute_percentage_error"]},
         "registered_model": config.registered_model, "connect_to_sos": config.connect_to_sos,
         "registry_key": config.registry_key,
     }
