@@ -81,6 +81,11 @@ export function jsonPost<T>(path: string, body: unknown): Promise<T> {
     headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 }
 
+export function jsonPut<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, { method: "PUT",
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+}
+
 /** fetch와 XHR에서 같은 구조화된 오류 처리를 사용한다. */
 async function responseError(response: Response): Promise<ApiError> {
     let message = `요청에 실패했습니다. (HTTP ${response.status})`;

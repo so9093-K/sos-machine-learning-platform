@@ -48,8 +48,7 @@ def model_offering_router(store: Store, access: ResourceAccess) -> APIRouter:
             # 공급자가 명시적으로 공개한 평가 요약만 보인다. 공개하지 않은 평가는 계속 비공개다.
             "published_evaluations": store.list_offering_evaluations(model["id"]),
             # 기록에는 관측값이 있다. 제공을 중단하면 다른 Actor에게는 공개를 멈춘다.
-            "published_records": store.list_offering_records(
-                model["id"], actor_id=actor.id, privileged=actor.privileged)
+            "published_records": store.list_offering_records(model["id"])
             if owned or actor.privileged or (offering and offering.get("withdrawn_at") is None) else [],
         }
 

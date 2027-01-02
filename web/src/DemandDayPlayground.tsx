@@ -7,17 +7,17 @@ import { CHART_COLORS, DataChart } from "./DataChart";
 import { demandDay, HOURS, outlookDays, predictsDemandDay, type DemandDay, type OutlookDay } from "./demand-day";
 import { DemandDayExperiment, quantity } from "./DemandDayExperiment";
 import { inferenceStatus, useDaysPrediction } from "./demand-prediction";
-import { formatRecordedAt, modelVersionLabel } from "./display-format";
+import { formatRecordedAt } from "./display-format";
 import { dailyQuery, dateOf, dayQuery, sharedAxis } from "./observation-days";
-import { analysisReader, recordedAnalyses, timelinePath, type RecordedAnalysis } from "./playground-analyses";
+import { publishedRecords, recordReader, timelinePath, unlessMissing } from "./playground-records";
 import { PLOT, PlotPointer } from "./PlotPointer";
 import type { RecordFinder, RecordViewProps } from "./RecordPlayground";
 import { ScoreStrip } from "./ScoreStrip";
-import type { ModelOutlook, ModelRevision, ScoringTimeline } from "./types";
+import type { ModelOutlook, ModelRevision, PublishedRecord, ScoringTimeline } from "./types";
 
 type Outlook = { source: string; publishedAt: string; days: OutlookDay[] };
 type PastDay = { date: string; high: number; low: number };
-type Past = RecordedAnalysis & { days: PastDay[] };
+type Past = PublishedRecord & { days: PastDay[] };
 type ViewProps = Pick<RecordViewProps, "context" | "disabled" | "onLatestRun">;
 const WEEKDAYS = ["월", "화", "수", "목", "금", "토", "일"];
 
@@ -27,32 +27,32 @@ const weekday = (day: DemandDay) => WEEKDAYS[day.records[0].features.weekday];
 const degrees = (value: number) => String(Math.round(value) || 0);
 const values = (day: DemandDay) => day.records.map(record => record.predicted);
 
-type Reader = ReturnType<typeof analysisReader>;
-async function loadOutlook(model: ModelRevision, { readExisting }: Reader): Promise<Outlook | null> {
-  const outlook = await readExisting<ModelOutlook>("/api/ml/models/" + encodeURIComponent(model.id) + "/offering/outlook");
+type Reader = ReturnType<typeof recordReader>;
+async function loadOutlook(model: ModelRevision, read: Reader): Promise<Outlook | null> {
+  const outlook = await unlessMissing(read<ModelOutlook>("/api/ml/models/" + encodeURIComponent(model.id) + "/offering/outlook"));
   const days = outlook ? outlookDays(outlook, Date.now()) : [];
   return outlook && days.length ? { source: outlook.source, publishedAt: outlook.published_at, days } : null;
 }
 
-async function loadPast(model: ModelRevision, reader: Reader, onFound: () => void): Promise<Past | null> {
-  for await (const analysis of recordedAnalyses(model, reader)) {
-    const { result } = analysis;
+async function loadPast(model: ModelRevision, read: Reader, onFound: () => void): Promise<Past | null> {
+  for (const record of await publishedRecords(model, read)) {
+    const { result } = record;
     if (result.score_summary.observation_time_kind === "calendar_date") continue;
-    const range = await reader.read<ScoringTimeline>(timelinePath(result.id, new URLSearchParams({ limit: "2" })));
+    const range = await read<ScoringTimeline>(timelinePath(result.id, new URLSearchParams({ limit: "2" })));
     if (!range.range_start || !range.range_end) continue;
     onFound();
-    const daily = await reader.read<ScoringTimeline>(timelinePath(result.id, dailyQuery(range.range_start, range.range_end)));
+    const daily = await read<ScoringTimeline>(timelinePath(result.id, dailyQuery(range.range_start, range.range_end)));
     const days = daily.items.filter(item => item.count === HOURS).map(item => ({ date: dateOf(item.start), high: item.score_max, low: item.score_min }));
-    if (days.length) return { ...analysis, days };
+    if (days.length) return { ...record, days };
   }
   return null;
 }
 
 export const findDemandDays: RecordFinder = async (model, signal, onFound) => {
   if (!predictsDemandDay(model)) return null;
-  const reader = analysisReader(signal);
+  const read = recordReader(signal);
   const [outlook, past] = await Promise.all([
-    loadOutlook(model, reader).then(found => { if (found) onFound(); return found; }), loadPast(model, reader, onFound)]);
+    loadOutlook(model, read).then(found => { if (found) onFound(); return found; }), loadPast(model, read, onFound)]);
   return outlook || past ? props => <DemandDayPlayground key={model.id} outlook={outlook} past={past} {...props} /> : null;
 };
 
@@ -146,7 +146,7 @@ function PastDays({ past: { result, note, days }, context, disabled, onLatestRun
   return <>
     <div className="day-comparison-heading">
       <div><h3>{date.slice(0, 4)}년 {monthDay(date)} {day?.date === date && weekday(day) + "요일"} {label}</h3>
-        <p>{note ?? (result.label_column ? "실제와 예측 · " : "예측 · ") + modelVersionLabel(model)}</p></div>
+        <p>{note}</p></div>
       <div className="day-events" role="group" aria-label="대표 날짜">
         {[{ title: "연중 최대", day: highest }, { title: "연중 최소", day: lowest }].map(item => <button key={item.title} type="button" className="secondary"
           aria-pressed={item.day.date === date} onClick={() => setDate(item.day.date)}>{item.title} · {monthDay(item.day.date)}</button>)}</div>

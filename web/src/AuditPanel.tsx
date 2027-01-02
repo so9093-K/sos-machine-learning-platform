@@ -10,6 +10,7 @@ const actionLabels: Record<string, string> = {
   "job.recover": "작업 복구",
   "model.publish": "모델 게시", "model.delete_requested": "모델 삭제 요청",
   "model.permanently_deleted": "모델 영구 삭제", "model.offer": "모델 제공",
+  "model.offer_evaluations": "공유 평가 변경", "model.offer_records": "공개 기록 변경", "model.offer_outlook": "모델 전망 교체",
   "model.offer_withdrawn": "모델 제공 중단", "model.archive": "모델 버전 보관", "model.restore": "모델 버전 복원",
   "model_group.create": "모델 그룹 생성", "model_group.update": "모델 그룹 변경",
   "model_group.archive": "모델 그룹 보관", "model_group.restore": "모델 그룹 복원", "model_group.delete": "모델 그룹 삭제",

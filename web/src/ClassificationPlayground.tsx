@@ -58,7 +58,7 @@ export function ClassificationPlayground({ model, canRun, canCancel, canInfer, e
     <section className="address-editor" aria-label="주소 실험">
       <div className="address-editor-heading"><h3>주소</h3>
         {source && <span className="muted">{sourceLabel(source)}</span>}
-        <div>{source && "scoreReference" in source && !source.scoreReference.recordsOnly && <button type="button" className="ghost"
+        <div>{source && "scoreReference" in source && source.scoreReference.dataset_id && <button type="button" className="ghost"
           onClick={() => onBackToAnalysis(source.scoreReference.id, source.rowIndex)}>원본 분석 <ArrowRight size={14} aria-hidden="true" /></button>}
           <button type="button" className="ghost" disabled={input === initial || calculating} onClick={() => setInput(initial)}><RotateCcw size={14} aria-hidden="true" /> 복원</button>
           <button type="button" className="ghost" onClick={() => onAnalyze(datasetId)}>데이터 분석 <ArrowRight size={14} aria-hidden="true" /></button></div></div>

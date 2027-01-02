@@ -36,7 +36,10 @@ from dagster import (
 from sos_platform.analysis_topics import topic as analysis_topic
 from sos_platform.duckdb_spill import SpillBudget, order_statistics
 from sos_platform.ml_demand_inputs import (
+    DEMAND_TIMEZONE,
+    DEMAND_TOPIC,
     WEATHER_FORECAST_API,
+    WEATHER_FORECAST_SOURCE,
     calendar_days,
     demand_inputs,
     weather_hours,
@@ -576,7 +579,7 @@ def train_power_demand(context: OpExecutionContext, config: DemandProductionConf
     context.log.info("평가 %d시간 · 평균 절대 백분율 오차 %.4f",
                      report["test"]["rows"], report["test"]["mean_absolute_percentage_error"])
     return {
-        "topic": "power_demand", "algorithm": REGRESSION_ALGORITHM,
+        "topic": DEMAND_TOPIC, "algorithm": REGRESSION_ALGORITHM,
         "files": package_demand_model(
             estimator, params=DEMAND_PARAMS, regression=demand_regression_record(),
             training={"producer": "dagster:power_demand_production", "rows": report["rows"],
@@ -596,7 +599,6 @@ def power_demand_production():
 
 
 class DemandOutlookConfig(Config):
-    topic: str = Field(default="power_demand", description="전망에 쓸 모델을 제공하는 분석 주제")
     days: int = Field(default=7, ge=1, le=14, description="내일부터 전망할 날짜 수")
 
 
@@ -605,22 +607,23 @@ def publish_power_demand_outlook(context: OpExecutionContext, config: DemandOutl
     token = os.getenv("SOS_SUPPLY_TOKEN")
     if not os.getenv("SOS_API_URL") or not token:
         raise Failure("전망에는 SOS_API_URL과 SOS_SUPPLY_TOKEN(automation 서비스 계정)이 필요합니다.")
-    offered = [item["model"]["id"] for item in _sos("GET", f"/api/ml/offered-models?topic_id={config.topic}", token)["items"]]
+    offered = [item["model"]["id"] for item in _sos("GET", f"/api/ml/offered-models?topic_id={DEMAND_TOPIC}", token)["items"]]
     # 전망은 모델을 소유한 계정만 등록한다.
     owned = [model for model in offered if _sos("GET", f"/api/ml/models/{model}/offering", token)["owned"]]
     if not owned:
-        raise Failure(f"이 자동화 계정이 제공 중인 모델이 없습니다: {config.topic}")
-    start = datetime.now(ZoneInfo("Asia/Seoul")).date() + timedelta(days=1)
+        raise Failure(f"이 자동화 계정이 제공 중인 모델이 없습니다: {DEMAND_TOPIC}")
+    zone = ZoneInfo(DEMAND_TIMEZONE)
+    start = datetime.now(zone).date() + timedelta(days=1)
     end = start + timedelta(days=config.days - 1)
     try:
         frame = demand_inputs(calendar_days(start, end), weather_hours(WEATHER_FORECAST_API, start, end))
     except (OSError, ValueError) as exc:
         raise Failure(f"일기예보 입력: {exc}") from exc
     # 입력 표의 시각은 한국 표준시를 +00:00으로 적은 값이다. 전망에는 실제 시간대를 붙인다.
-    inputs = [{"at": row.pop(TIMESTAMP).replace(tzinfo=ZoneInfo("Asia/Seoul")).isoformat(), "features": row}
+    inputs = [{"at": row.pop(TIMESTAMP).replace(tzinfo=zone).isoformat(), "features": row}
               for row in frame.to_dicts()]
     for model in owned:
-        _sos("PUT", f"/api/ml/models/{model}/offering/outlook", token, {"source": "Open-Meteo 일기예보", "inputs": inputs})
+        _sos("PUT", f"/api/ml/models/{model}/offering/outlook", token, {"source": WEATHER_FORECAST_SOURCE, "inputs": inputs})
     context.log_event(AssetMaterialization(
         asset_key="power_demand_outlook",
         metadata={"model_revision_ids": ", ".join(owned), "first_day": str(start), "last_day": str(end), "hours": len(inputs)},
@@ -635,7 +638,7 @@ def power_demand_outlook():
 # 모델을 제공한 설치에서 켠다. 처음에는 꺼져 있다.
 power_demand_outlook_daily = ScheduleDefinition(
     name="power_demand_outlook_daily", job=power_demand_outlook,
-    cron_schedule="30 6 * * *", execution_timezone="Asia/Seoul",
+    cron_schedule="30 6 * * *", execution_timezone=DEMAND_TIMEZONE,
 )
 
 

@@ -6,19 +6,19 @@ import { CHART_COLORS, DataChart } from "./DataChart";
 import { featureLabel, formatFeatureValue, groupFeatures, modelFeatureContext, type FeaturePresentationContext } from "./feature-presentation";
 import { DAY_MINUTES, clock, dailyQuery, dateOf, dayQuery, dayTrace, eventDay, eventOn, eventWindow, nearestObservation,
   observationDays, sharedAxis, traceValue, usualDay, type MinuteWindow, type ObservationDay, type RecordedEvent } from "./observation-days";
-import { analysesWithEvents, analysisReader, timelinePath, type RecordedResult } from "./playground-analyses";
+import { recordReader, recordsWithEvents, timelinePath } from "./playground-records";
 import { recordInput } from "./playground-input-contract";
 import { PLOT, PlotPointer } from "./PlotPointer";
 import { RecordExperiment } from "./RecordExperiment";
 import type { ValueScale } from "./record-experiment";
 import type { RecordFinder, RecordViewProps } from "./RecordPlayground";
 import { ScoreStrip } from "./ScoreStrip";
-import type { ModelRevision, ScoringObservations, ScoringTimeline } from "./types";
+import type { ModelRevision, PublishedResult, ScoringObservations, ScoringTimeline } from "./types";
 
 type Trace = [number, number | null][];
 type Moment = ScoringObservations["items"][number];
 type Comparison = {
-  result: RecordedResult; sourceName: string; events: RecordedEvent[]; features: string[];
+  result: PublishedResult; sourceName: string; events: RecordedEvent[]; features: string[];
   days: ObservationDay[]; usual: string;
 };
 const SCORE = "";
@@ -26,10 +26,10 @@ const MOMENT_DELAY_MS = 150;
 
 const dayLabel = (date: string) => Number(date.slice(5, 7)) + "월 " + Number(date.slice(8)) + "일";
 
-/** 이 모델로 계산한 분석 중 제공처의 사건 기록이 있는 원본을 찾는다. 없으면 null. */
+/** 공개 기록 중 제공처의 사건 기록이 있는 원본을 찾는다. 없으면 null. */
 async function loadComparison(model: ModelRevision, signal: AbortSignal, onFound: () => void): Promise<Comparison | null> {
-  const { read } = analysisReader(signal);
-  for await (const { result, sourceName, source } of analysesWithEvents(model, signal, event => event.group === null)) {
+  const read = recordReader(signal);
+  for (const { result, sourceName, source } of await recordsWithEvents(model, read, event => event.group === null)) {
     onFound();
     const range = await read<ScoringTimeline>(timelinePath(result.id, new URLSearchParams({ limit: "2" })));
     if (!range.range_start || !range.range_end) continue;

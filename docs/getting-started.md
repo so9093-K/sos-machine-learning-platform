@@ -209,7 +209,7 @@ Dagster의 `anomaly_production`에는 manifest의 `production_example`에서 `da
 
 연결 하나하나의 통계 76개를 입력으로 쓰는 준비도 `--source-id cic-ids2017-cns2022`로 제공한다. 지속 시간이 0인 흐름의 무한 비율은 결측으로 두며 학습 중앙값으로 대체된다. 준비한 데이터는 원본의 연결 문맥과 신규 관측 UUID를 보존하며, UUID는 해당 Dataset 판본에서만 안정적이다.
 
-다른 생산 Pipeline도 `ml_model_package.package_isolation_forest`로 같은 패키지를 만들어 MLflow 버전의 아티팩트 위치에 두면 연결할 수 있다. 입력 특성의 의미와 단위(`feature_metadata`), 학습 통계 및 학습 기록은 선택 사항이다. 생산 환경의 Python minor·numpy·scikit-learn 버전은 SOS와 같아야 한다.
+다른 생산 Pipeline도 `ml_model_package.package_numeric_anomaly_model`로 같은 패키지를 만들어 MLflow 버전의 아티팩트 위치에 두면 연결할 수 있다. 입력 특성의 의미와 단위(`feature_metadata`), 학습 통계 및 학습 기록은 선택 사항이다. 생산 환경의 Python minor·numpy·scikit-learn 버전은 SOS와 같아야 한다.
 
 ### 설비 이상 탐지 모델 생산
 
@@ -270,7 +270,7 @@ Dataset 학습 경로는 선택한 Dataset 전체(또는 명시적 표본)와 Tr
 
 제공한 판본의 기준 평가는 **모델 상세 → 공개 평가 근거 → 공개할 평가 고르기**(또는 `PUT /api/ml/models/{id}/offering/evaluations`)에서 공개한다. 평가마다 기준 데이터 설명(예: 공개 데이터 이름·기간·레이블 정의)을 적으며, 사용자에게는 집계 요약만 보인다. 정상 기준 임계값과 검토량을 늘린 판정 정책처럼 서로 다른 기준을 함께 공개하면 사용자가 검토량과 포착의 관계를 판단할 수 있다.
 
-Playground에서 모델 이용자에게 보일 실제 기록은 **모델 상세 → 연동 및 관리 → Playground 공개 기록 설정**(또는 `PUT /api/ml/models/{id}/offering/records`)에서 고른다. 분석마다 출처와 기간을 적으며, 이용자는 그 분석의 관측값과 결과를 읽을 수 있고 원본 Dataset은 열 수 없다.
+Playground에서 모델 이용자에게 보일 실제 기록은 **모델 상세 → 연동 및 관리 → Playground 공개 기록 설정**(또는 `PUT /api/ml/models/{id}/offering/records`)에서 고른다. 공개 기록을 정하지 않은 모델의 Playground에는 소유자에게도 기록 비교가 나오지 않는다. 분석마다 출처와 기간을 적으며, 이용자는 그 분석의 관측값과 결과를 읽을 수 있고 원본 Dataset은 열 수 없다.
 
 `--endpoint`를 지정하면 공급한 판본을 그 이름의 온라인 서빙 Endpoint에 배포한다. 대상은 공급 계정이 소유한 같은 이름의 Endpoint이며, 처음 선택하거나 만든 Endpoint ID를 상태 파일에 고정한다. 관리자 토큰으로 실행해도 다른 계정의 Endpoint는 바꾸지 않는다. 이 계정의 Endpoint가 있으면 새 판본으로 전환을 요청하며, 서빙 Runtime이 새 판본의 준비를 확인할 때까지 기존 판본이 요청을 처리한다. 스크립트는 새 판본이 활성 판본이 되면 끝나고, 배포에 실패하면 사유를 출력하고 실패한다. 이후 상태 확인·되돌리기·중단은 웹의 **운영 → 온라인 서빙** 또는 `/api/serving/endpoints` API로 한다. 추론 요청은 다음과 같다.
 

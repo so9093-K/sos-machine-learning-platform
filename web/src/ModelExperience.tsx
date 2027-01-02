@@ -323,7 +323,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
           context={{ model: chosen.model, endpoint, canInfer, canRun, canCancel, onRecheckEndpoint: () => setServingCheck(value => value + 1), onBusyChange: setExperimentBusy }}
           disabled={experimentBusy} onState={rememberRecords} onLatestRun={setLastRun} onOpenInput={input => { chooseInput(input); setFullInput(true); setInputOpened(true); }} /></div>}
         {canRun && predictsValue && recordState === "none" && <div className="playground-notice" role="status">
-          <p>시간별 날짜·날씨의 분석 결과가 있으면 하루 단위로 예측을 표시합니다.</p>
+          <p>전망과 공개 기록 없음</p>
           <button type="button" className="secondary" onClick={() => onAnalyze(chosen.model.id)}>데이터 분석 <ArrowRight size={14} aria-hidden="true" /></button></div>}
         {canRun && chosen.model.playground_supported && Workbench && (!sourceKey || sourceState?.value) && recordState !== "searching" &&
         <details className="playground-full-input" data-plain={recordState === "none" || undefined} open={recordState === "none" || fullInput || Boolean(sourceKey)}

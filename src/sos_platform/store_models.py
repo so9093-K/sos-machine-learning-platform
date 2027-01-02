@@ -8,7 +8,14 @@ from sqlalchemy import bindparam, text
 from .analysis_topics import topics
 from .errors import ERRORS, InvalidRequestError
 from .ml_policy_contract import require_matching_score_contract
-from .model_use import GROUP_ARCHIVED, GROUP_JOIN, USABLE_SQL, locked_model, use_blocked
+from .model_use import (
+    GROUP_ARCHIVED,
+    GROUP_JOIN,
+    USABLE_SQL,
+    locked_model,
+    model_offered,
+    use_blocked,
+)
 from .store_administration import now
 
 MODEL_JSON_FIELDS = ("features", "params", "training_score_summary", "runtime")
@@ -137,14 +144,13 @@ def check_publishable_record(row: Mapping | None, actor_id: str, privileged: boo
         raise InvalidRequestError("이 계정이 만든 분석만 공개할 수 있습니다.")
 
 
-def published_record(row: Mapping, actor_id: str, privileged: bool) -> dict:
-    """모델 이용자에게 보이는 공개 기록. 원본 Dataset·실행 기록의 식별자는 포함하지 않는다."""
+def published_record(row: Mapping) -> dict:
+    """조회하는 계정과 관계없이 같은 공개 기록. 원본 Dataset·실행 기록의 식별자는 포함하지 않는다."""
     summary = json.loads(row["score_summary"])
     return {
         "note": row["note"],
         "published_at": row["published_at"],
         "public_source_id": row["public_source_id"],
-        "can_open_analysis": privileged or row["owner_actor"] == actor_id,
         "result": {
             **{key: row[key] for key in ("id", "model_revision_id", "row_count", "score_direction",
                                          "label_column", "created_at")},
@@ -357,18 +363,18 @@ class ModelStoreMixin:
                 reason="results=" + ",".join(item["scoring_result_id"] for item in items),
             )
 
-    def list_offering_records(self, revision_id: str, *, actor_id: str, privileged: bool) -> list[dict]:
+    def list_offering_records(self, revision_id: str) -> list[dict]:
         """제공자가 공개한 분석을 정한 순서대로 반환한다."""
         with self.connection() as db:
             rows = db.execute(text(
-                "SELECT r.note, r.published_at, s.owner_actor, s.id, s.model_revision_id, s.row_count, s.score_direction, "
+                "SELECT r.note, r.published_at, s.id, s.model_revision_id, s.row_count, s.score_direction, "
                 "s.label_column, s.created_at, s.feature_names, s.score_summary, "
                 "j.result::jsonb->'public_source'->>'id' AS public_source_id "
                 "FROM model_offering_records r JOIN scoring_results s ON s.id=r.scoring_result_id "
                 "JOIN datasets d ON d.id=s.dataset_id LEFT JOIN jobs j ON j.id=d.source_job_id "
                 "WHERE r.model_revision_id=:id ORDER BY r.position"
             ), {"id": revision_id}).mappings().all()
-        return [published_record(row, actor_id, privileged) for row in rows]
+        return [published_record(row) for row in rows]
 
     def is_published_result(self, result_id: str) -> bool:
         """지금 제공 중인 모델과 함께 공개한 분석인지 여부. 제공을 중단하면 공개도 멈춘다."""
@@ -386,10 +392,7 @@ class ModelStoreMixin:
         """제공 모델의 전망 입력을 새 값으로 교체한다. 이전 전망은 남기지 않는다."""
         with self.connection() as db:
             self._lock_owned_revision(db, revision_id, owner_actor)
-            offered = db.execute(text(
-                "SELECT 1 FROM model_offerings WHERE model_revision_id=:id AND withdrawn_at IS NULL"
-            ), {"id": revision_id}).scalar_one_or_none()
-            if offered is None:
+            if not model_offered(db, revision_id):
                 raise ModelOfferingUnavailable("제공 중인 모델에만 전망을 등록할 수 있습니다.")
             db.execute(text(
                 "INSERT INTO model_offering_outlooks(model_revision_id,source,inputs,published_by,published_at) "

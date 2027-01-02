@@ -3512,11 +3512,6 @@ export interface components {
          * @description 제공자가 모델과 함께 공개한 분석. 시간순·순위·그룹 조회로 관측값과 결과를 읽을 수 있다.
          */
         PublishedRecordOut: {
-            /**
-             * Can Open Analysis
-             * @description 이 Actor가 원본 분석 결과 전체를 열 수 있다
-             */
-            can_open_analysis: boolean;
             /** Note */
             note: string;
             /**

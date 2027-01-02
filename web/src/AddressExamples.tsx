@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { formatError } from "./api";
 import { addressFamily, addressParts, disguiseOrder, namesService, type NamedService } from "./address-parts";
 import { AddressText } from "./AddressText";
-import { analysisReader, recordedAnalyses } from "./playground-analyses";
+import { publishedRecords, recordReader } from "./playground-records";
 import type { ModelRevision, ScoringObservations } from "./types";
 
 /** 이름이 자주 도용되는 서비스와 그 서비스가 소유한 도메인. */
@@ -24,10 +24,10 @@ const PAGE_SIZE = 100, SHOWN = 6;
 const officialAddress = (service: NamedService) => "https://www." + service.domain + "/";
 export const START_ADDRESS = officialAddress(SERVICES[0]);
 
-/** 정답 레이블이 있는 분석의 피싱 주소 중 서비스의 공식 주소처럼 보이는 짧은 주소. */
+/** 정답 레이블이 있는 공개 기록의 피싱 주소 중 서비스의 공식 주소처럼 보이는 짧은 주소. */
 async function phishingAddresses(model: ModelRevision, service: NamedService, resultId: string, signal: AbortSignal) {
   const query = new URLSearchParams({ observed_label: "1", search: service.word, limit: String(PAGE_SIZE) });
-  const page = await analysisReader(signal).read<ScoringObservations>("/api/ml/scoring/results/" + encodeURIComponent(resultId) + "/observations?" + query);
+  const page = await recordReader(signal)<ScoringObservations>("/api/ml/scoring/results/" + encodeURIComponent(resultId) + "/observations?" + query);
   const families = new Set<string>();
   return page.items.flatMap(row => {
     const url = row.features[model.features[0]], parts = typeof url === "string" ? addressParts(url) : null;
@@ -41,19 +41,16 @@ export function AddressExamples({ model, selected, disabled, onPick, children }:
   model: ModelRevision; selected: string; disabled: boolean; onPick: (url: string) => void; children?: ReactNode;
 }) {
   const [service, setService] = useState(SERVICES[0]);
-  // undefined는 조회 중, null은 레이블이 있는 분석이 없는 상태다.
+  // undefined는 조회 중, null은 레이블이 있는 공개 기록이 없는 상태다.
   const [resultId, setResultId] = useState<string | null>();
   const [found, setFound] = useState<Record<string, string[]>>({});
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   useEffect(() => {
-    const abort = new AbortController(), reader = analysisReader(abort.signal);
+    const abort = new AbortController();
     setError("");
-    void (async () => {
-      for await (const { result } of recordedAnalyses(model, reader))
-        if (result.model_revision_id === model.id && result.label_column) return result.id;
-      return null;
-    })().then(id => { if (!abort.signal.aborted) setResultId(id); })
+    void publishedRecords(model, recordReader(abort.signal)).then(records => { if (!abort.signal.aborted)
+      setResultId(records.find(({ result }) => result.model_revision_id === model.id && result.label_column)?.result.id ?? null); })
       .catch(cause => { if (!abort.signal.aborted) setError(formatError(cause)); });
     return () => abort.abort();
   }, [model.id, retry]);

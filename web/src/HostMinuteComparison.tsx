@@ -6,16 +6,16 @@ import { scrollToInput, useTimelines } from "./ComparisonParts";
 import { featureLabel, groupFeatures, modelFeatureContext } from "./feature-presentation";
 import { INTEREST_LIMIT, clock, dateOf, differingFeatures, eventWindow, groupMinuteQueries, groupMinutes, minuteOf, sharedAxis,
   typicalObservation, type GroupObservation, type RecordedEvent } from "./observation-days";
-import { analysesWithEvents, analysisReader, timelinePath, type RecordedResult } from "./playground-analyses";
+import { recordReader, recordsWithEvents, timelinePath } from "./playground-records";
 import { recordInput } from "./playground-input-contract";
 import { PLOT } from "./PlotPointer";
 import { RecordExperiment } from "./RecordExperiment";
 import type { RecordFinder, RecordViewProps } from "./RecordPlayground";
 import { ScoreStrip } from "./ScoreStrip";
-import type { ModelRevision, ScoringObservations, ScoringTimeline } from "./types";
+import type { ModelRevision, PublishedResult, ScoringObservations, ScoringTimeline } from "./types";
 
 type Attack = RecordedEvent & { group: string };
-type Comparison = { result: RecordedResult; sourceName: string; attacks: Attack[] };
+type Comparison = { result: PublishedResult; sourceName: string; attacks: Attack[] };
 
 const dayLabel = (date: string) => Number(date.slice(5, 7)) + "월 " + Number(date.slice(8)) + "일";
 
@@ -26,10 +26,10 @@ function labelWithin(label: string, section: string): string {
   return joined ? label.slice(joined.length) : label.startsWith(lead) ? label.slice(lead.length) : label;
 }
 
-/** 호스트별로 점수를 계산한 분석과, 그 기간에 공격이 기록된 호스트를 찾는다. 없으면 null. */
+/** 호스트별로 점수를 계산한 공개 기록과, 그 기간에 공격이 기록된 호스트를 찾는다. 없으면 null. */
 async function loadComparison(model: ModelRevision, signal: AbortSignal, onFound: () => void): Promise<Comparison | null> {
-  const { read } = analysisReader(signal);
-  for await (const { result, sourceName, source } of analysesWithEvents(model, signal, event => event.group !== null)) {
+  const read = recordReader(signal);
+  for (const { result, sourceName, source } of await recordsWithEvents(model, read, event => event.group !== null)) {
     if (!result.score_summary.observation_group_column) continue;
     const { range_start: first, range_end: last } =
       await read<ScoringTimeline>(timelinePath(result.id, new URLSearchParams({ limit: "2" })));

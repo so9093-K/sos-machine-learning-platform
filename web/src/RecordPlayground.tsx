@@ -1,4 +1,4 @@
-/** 모델로 계산한 실제 기록에서 시작하는 실험. 기록의 구성에 맞는 화면을 찾아 표시한다. */
+/** 모델과 함께 공개한 실제 기록에서 시작하는 실험. 기록의 구성에 맞는 화면을 찾아 표시한다. */
 import { useEffect, useState, type ReactNode } from "react";
 import "./observation-day-comparison.css";
 import { formatError } from "./api";
@@ -18,7 +18,7 @@ export type RecordViewProps = {
   onLatestRun?: (run: LatestPlaygroundRun) => void;
 };
 export type RecordView = (props: RecordViewProps) => ReactNode;
-/** 분석을 찾은 즉시 onFound를 호출한다. 기록을 읽는 동안 아래 영역이 밀리지 않게 자리를 먼저 잡는다. */
+/** 기록을 찾은 즉시 onFound를 호출한다. 기록을 읽는 동안 아래 영역이 밀리지 않게 자리를 먼저 잡는다. */
 export type RecordFinder = (model: ModelRevision, signal: AbortSignal, onFound: () => void) => Promise<RecordView | null>;
 export type RecordState = "searching" | "found" | "none";
 

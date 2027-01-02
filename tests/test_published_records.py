@@ -62,7 +62,6 @@ def test_published_record_hides_dataset_references():
         "row_count": 2, "score_direction": "higher_is_more_anomalous", "label_column": None, "created_at": "t1",
         "feature_names": json.dumps(["a"]), "owner_actor": "supplier", "dataset_id": "private-dataset", "location": "s3://private",
         "score_summary": json.dumps({"score_count": 2, "observation_identity": {"dataset_id": "private-dataset"}}),
-    }, "consumer", False)
+    })
     assert "private" not in json.dumps(record) and "supplier" not in json.dumps(record)
-    assert record["can_open_analysis"] is False
     assert record["result"]["score_summary"] == {"score_count": 2}

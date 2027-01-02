@@ -932,49 +932,41 @@ class PublishedEvaluationOut(BaseModel):
     ranking_metrics: dict[str, object] | None = None
 
 
+# 모델과 함께 공개하는 항목의 설명과 개수. 화면의 입력 제한(PublicationEditor.tsx)도 같은 값이다.
+PublishedNote = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+MAX_PUBLISHED_ITEMS = 10
+
+
+def _distinct(ids: list[str]) -> None:
+    if len(set(ids)) != len(ids):
+        raise ValueError("published items must be distinct")
+
+
 class PublishedEvaluationItem(BaseModel):
     evaluation_revision_id: str = Field(min_length=1, max_length=36)
-    note: str = Field(min_length=1, max_length=300, description="기준 데이터·조건 설명(소비자에게 보임)")
-
-    @field_validator("note")
-    @classmethod
-    def note_has_text(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("note must describe the evaluation data")
-        return value.strip()
+    note: PublishedNote = Field(description="기준 데이터·조건 설명(소비자에게 보임)")
 
 
 class PublishedEvaluationsRequest(BaseModel):
-    evaluations: list[PublishedEvaluationItem] = Field(max_length=10)
+    evaluations: list[PublishedEvaluationItem] = Field(max_length=MAX_PUBLISHED_ITEMS)
 
     @model_validator(mode="after")
     def distinct(self):
-        ids = [item.evaluation_revision_id for item in self.evaluations]
-        if len(set(ids)) != len(ids):
-            raise ValueError("evaluations must be distinct")
+        _distinct([item.evaluation_revision_id for item in self.evaluations])
         return self
 
 
 class PublishedRecordItem(BaseModel):
     scoring_result_id: str = Field(min_length=1, max_length=36)
-    note: str = Field(min_length=1, max_length=300, description="기록의 출처·기간·조건 설명(모델 이용자에게 보임)")
-
-    @field_validator("note")
-    @classmethod
-    def note_has_text(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("note must describe the records")
-        return value.strip()
+    note: PublishedNote = Field(description="기록의 출처·기간·조건 설명(모델 이용자에게 보임)")
 
 
 class PublishedRecordsRequest(BaseModel):
-    records: list[PublishedRecordItem] = Field(max_length=10)
+    records: list[PublishedRecordItem] = Field(max_length=MAX_PUBLISHED_ITEMS)
 
     @model_validator(mode="after")
     def distinct(self):
-        ids = [item.scoring_result_id for item in self.records]
-        if len(set(ids)) != len(ids):
-            raise ValueError("records must be distinct")
+        _distinct([item.scoring_result_id for item in self.records])
         return self
 
 
@@ -997,7 +989,6 @@ class PublishedRecordOut(BaseModel):
     note: str
     published_at: str
     public_source_id: str | None = Field(description="원본이 공개 데이터 가져오기로 만든 데이터이면 그 출처 ID")
-    can_open_analysis: bool = Field(description="이 Actor가 원본 분석 결과 전체를 열 수 있다")
     result: PublishedResultOut
 
 
