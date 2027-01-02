@@ -20,6 +20,7 @@ import duckdb
 from sqlalchemy import text
 
 from .cache import cached_dataset_file
+from .duckdb_spill import literal, quoted
 from .errors import InvalidRequestError, PlatformError, RuntimeConfigurationError
 from .feature_metadata import dataset_column_metadata, dataset_feature_metadata
 from .file_formats import create_duckdb_file_view, dataset_reader
@@ -55,15 +56,6 @@ class DiscoveryPolicy:
                 raise RuntimeConfigurationError(f"{name} must be between {low} and {high}")
             values[field] = int(raw)
         return cls(**values)
-
-
-def quoted(name: str) -> str:
-    """이미 검증된 식별자를 SQL 식별자 형태로 직렬화한다."""
-    return '"' + name.replace('"', '""') + '"'
-
-
-def _literal(value: str) -> str:
-    return "'" + value.replace("'", "''") + "'"
 
 
 MAX_SAFE_JSON_INTEGER = 2**53 - 1
@@ -268,12 +260,12 @@ def source_connection(
             try:
                 if path is not None:
                     paths = [path] if comparison_path is None else [path, comparison_path]
-                    connection.execute("SET allowed_paths = [" + ", ".join(_literal(str(item)) for item in paths) + "]")
-                    connection.execute(f"SET allowed_directories = [{_literal(str(scratch))}]")
+                    connection.execute("SET allowed_paths = [" + ", ".join(literal(str(item)) for item in paths) + "]")
+                    connection.execute(f"SET allowed_directories = [{literal(str(scratch))}]")
                     connection.execute("SET enable_external_access = false")
-                    create_duckdb_file_view(connection, path, dataset, _literal, quoted)
+                    create_duckdb_file_view(connection, path, dataset)
                     if comparison_path is not None:
-                        connection.execute(f"CREATE VIEW comparison_source AS SELECT * FROM read_parquet({_literal(str(comparison_path))})")
+                        connection.execute(f"CREATE VIEW comparison_source AS SELECT * FROM read_parquet({literal(str(comparison_path))})")
                 elif dataset["kind"] == "iceberg":
                     table = iceberg_catalog(store.database_url).load_table(dataset["location"])
                     snapshot = int(dataset["version"])

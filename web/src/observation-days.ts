@@ -6,7 +6,7 @@ export type ObservationDay = { date: string; count: number; score: number };
 export type MinuteWindow = { start: number; end: number };
 
 export const DAY_MINUTES = 1440;
-const DAY_MS = DAY_MINUTES * 60_000;
+export const DAY_MS = DAY_MINUTES * 60_000;
 /** 집계 API가 한 번에 반환하는 구간 수의 상한. */
 const MAX_DAYS = 500;
 
@@ -147,6 +147,9 @@ export function typicalObservation(days: readonly GroupObservation[], features: 
   const distance = (day: GroupObservation) => features.reduce((sum, name, index) => sum + Math.abs(value(day, name) - centers[index]), 0);
   return days.reduce((best, day) => distance(day) < distance(best) ? day : best);
 }
+
+/** 차이가 큰 특성으로 강조하거나 전체 입력의 관심 특성으로 넘기는 수. */
+export const INTEREST_LIMIT = 6;
 
 /** 두 기록의 차이가 큰 순서의 특성. ties이면 마지막 순위와 차이가 같은 특성을 모두 포함한다. */
 export function differingFeatures(a: GroupObservation, b: GroupObservation, features: readonly string[], limit: number, ties = false): string[] {

@@ -1,14 +1,10 @@
 """Isolation Forest의 실제 복원 방식, 라이브러리 호환성과 안전한 역직렬화."""
 
-import platform
 from pathlib import Path
 
 import joblib
-import numpy as np
-import sklearn
 from sklearn.ensemble import IsolationForest
 
-from .errors import PlatformError
 from .ml_if_config import IsolationForestConfig
 from .ml_if_preprocessing import (
     LOG_PREPROCESSING_MODE,
@@ -17,6 +13,7 @@ from .ml_if_preprocessing import (
     FittedIFMedianImputer,
 )
 from .ml_isolation_forest import TrainedIsolationForest
+from .ml_library_versions import assert_library_versions
 from .ml_outputs import ISOLATION_FOREST_OUTPUT, revision_output_contract
 from .model_artifacts import JOBLIB, SAFE_LOADING, SKOPS, TRUSTED_LOADING
 
@@ -27,18 +24,8 @@ IF_SKOPS_SCHEMA = "if_estimator_skops_v1"
 SKOPS_TRUSTED_TYPES = ("sklearn.tree._tree.Tree",)
 
 
-def _python_minor(version: object) -> tuple[str, str] | None:
-    parts = version.split(".") if isinstance(version, str) else []
-    return (parts[0], parts[1]) if len(parts) >= 2 and all(p.isdigit() for p in parts[:2]) else None
-
-
 def assert_runtime_compatible(revision: dict) -> None:
     """지원된 알고리즘·직렬화 형식과 모델 복원에 영향을 주는 실행 버전을 확인한다.
-
-    joblib 복원 호환성은 numpy·scikit-learn 버전이 좌우하므로 두 라이브러리는 정확히
-    일치해야 한다. Python은 같은 minor 버전이면 허용한다. 패치 릴리스는 pickle 형식과
-    객체 구조를 바꾸지 않으므로, 베이스 이미지의 보안 패치만으로 기존 모델을 사용
-    불가로 만들지 않는다.
 
     Raises:
         ValueError: 지원하지 않는 알고리즘·직렬화 계약 또는 손상된 모델 서명.
@@ -60,12 +47,7 @@ def assert_runtime_compatible(revision: dict) -> None:
             raise ValueError("Unknown model artifact schema")
     else:
         raise ValueError("Unsupported model serialization contract")
-    if (
-        _python_minor(runtime.get("python")) != tuple(platform.python_version_tuple()[:2])
-        or runtime.get("numpy") != np.__version__
-        or runtime.get("scikit_learn") != sklearn.__version__
-    ):
-        raise PlatformError("SOS-ML-MODEL-RUNTIME-INCOMPATIBLE")
+    assert_library_versions(runtime)
     if not isinstance(runtime.get("feature_dtypes"), list):
         raise ValueError("Model feature signature is unavailable")
     if len(runtime["feature_dtypes"]) != len(revision["features"]):

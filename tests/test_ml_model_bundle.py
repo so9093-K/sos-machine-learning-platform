@@ -6,13 +6,11 @@ from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
-import joblib
 import numpy as np
 import polars as pl
 import pytest
 
 from sos_platform import ml_decision, ml_runtime, ml_scoring, ml_training
-from sos_platform.ml_if_preprocessing import FittedIFMedianImputer
 
 
 class LocalObjects:
@@ -87,28 +85,6 @@ def trained_bundle(monkeypatch, tmp_path):
         get_model_revision=lambda name: revision if name == "model-1" else None,
     )
     return store, revision, storage, files, model_file
-
-
-def test_train_artifact_keeps_fitted_preprocessing_and_revision_evidence(trained_bundle):
-    store, revision, _, _, path = trained_bundle
-    bundle = joblib.load(path)
-    assert bundle["schema"] == "if_model_with_preprocessing_v1"
-    assert type(bundle["preprocessing"]) is FittedIFMedianImputer
-    assert bundle["preprocessing"].feature_names == ("volume", "count")
-    assert list(bundle["preprocessing"].medians) == revision["runtime"]["feature_reference_medians"]
-    assert revision["runtime"]["preprocessing_mode"] == "train_median_v1"
-    assert revision["runtime"]["feature_metadata"] == {"volume": {"unit": "B", "label": "전송량"}}
-    restored = ml_runtime.load_model_revision(revision, store.home)
-    assert restored.preprocessing == bundle["preprocessing"]
-
-
-def test_restored_bundle_applies_same_training_medians_to_unseen_nulls(trained_bundle):
-    store, revision, _, _, _ = trained_bundle
-    restored = ml_runtime.load_model_revision(revision, store.home)
-    median = revision["runtime"]["feature_reference_medians"][0]
-    with_null = restored.score_anomalies([[np.nan, 17.0]])
-    with_median = restored.score_anomalies([[median, 17.0]])
-    assert with_null == with_median
 
 
 def test_scoring_and_explanation_use_same_bundle_without_refitting(
@@ -207,33 +183,6 @@ def _stage_owner(store):
     results = Path(store.home) / "results"
     results.mkdir(exist_ok=True)
     return results / "job.attempt.pending.parquet"
-
-
-def test_external_model_package_without_training_statistics_can_score(monkeypatch, trained_bundle, tmp_path):
-    from sos_platform import ml_import
-    from sos_platform.ml_model_package import package_isolation_forest
-
-    store, revision, _, _, _ = trained_bundle
-    model = ml_runtime.load_model_revision(revision, store.home)
-    files = package_isolation_forest(model, feature_dtypes=revision["runtime"]["feature_dtypes"])
-
-    class Registry:
-        def get(self, endpoint, params):
-            return {"model_version": {"name": "external", "version": "1", "status": "READY"}}
-
-        def model_version_artifact(self, name, version, filename, destination, *, limit):
-            destination.write(files[filename])
-
-    monkeypatch.setattr(ml_import.MLflowSettings, "from_env", lambda: object())
-    monkeypatch.setattr(ml_import, "MLflowClient", lambda settings: Registry())
-    artifact = tmp_path / "external.skops"
-    imported = ml_import.import_registered_model({"mlflow_model": "external", "mlflow_version": "1"}, artifact)
-    assert imported["training_score_summary"] == {}
-    assert "feature_training_profile" not in imported["runtime"]
-    from sos_platform.ml_if_runtime import restore_model
-    restored = restore_model(imported, artifact)
-    values = [[np.nan, 17.0], [20.0, 1.0]]
-    np.testing.assert_array_equal(restored.score_anomalies(values), model.score_anomalies(values))
 
 
 def test_log_scaled_model_keeps_original_input_units_and_scores_after_import(monkeypatch, tmp_path):

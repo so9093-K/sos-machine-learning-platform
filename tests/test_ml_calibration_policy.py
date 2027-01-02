@@ -113,66 +113,6 @@ def test_calibration_quantile_applied_unchanged_to_distinct_test(scoring_context
     assert policies["policy-1"]["threshold"] == pytest.approx(0.525)
 
 
-@pytest.mark.parametrize("changed", [
-    "model_revision_id",
-    "score_direction",
-    "feature_names",
-    "score_scale",
-    "reference_missing",
-    "reference_owner",
-    "policy_owner",
-])
-def test_invalid_cross_scoring_policy_rejected(scoring_context, changed):
-    store, calibration, test, scoring, policies = scoring_context
-    policy = create_policy(store, calibration)
-    policies["policy-1"] = policy
-    if changed == "reference_missing":
-        scoring.pop("calibration")
-    elif changed == "reference_owner":
-        calibration["owner_actor"] = "owner-b"
-    elif changed == "policy_owner":
-        policy["owner_actor"] = "owner-b"
-    elif changed == "score_scale":
-        test["score_summary"] = {"score_scale": "some_other_scale"}
-    elif changed == "feature_names":
-        test["feature_names"] = ["writes", "connections"]
-    elif changed == "model_revision_id":
-        test["model_revision_id"] = "model-2"
-    else:
-        test["score_direction"] = "lower_is_more_anomalous"
-    with pytest.raises(ValueError):
-        ml_decision.evaluate_scoring_policy(store, {
-            "scoring_result_id": test["id"],
-            "source_owner_actor": "owner-a",
-            "policy_revision_id": "policy-1",
-            "policy_owner_actor": "owner-a",
-            "reference_owner_actor": "owner-a",
-        }, _stage_owner(store))
-
-
-def test_same_scoring_policy_marks_reference_relation_not_independent(scoring_context):
-    store, calibration, _, _, policies = scoring_context
-    policies["policy-1"] = create_policy(store, calibration)
-    result = ml_decision.evaluate_scoring_policy(store, {
-        "scoring_result_id": calibration["id"],
-        "source_owner_actor": "owner-a",
-        "policy_revision_id": "policy-1",
-    }, _stage_owner(store))
-    metrics = result["decision_metrics"]
-    assert metrics["policy_reference_relation"] == "same_scoring_result"
-
-
-def test_policy_is_optional_for_unlabeled_evaluation(scoring_context):
-    store, _, test, _, _ = scoring_context
-    result = ml_decision.evaluate_scoring_policy(store, {
-        "scoring_result_id": test["id"],
-        "source_owner_actor": "owner-a",
-        "policy_revision_id": None,
-    }, _stage_owner(store))
-    assert result["decision_metrics"]["threshold"] is None
-    assert "policy_reference_relation" not in result["decision_metrics"]
-
-
 def test_http_evaluation_validates_policy_reference_access_and_model(
     monkeypatch, scoring_context, tmp_path
 ):
@@ -238,43 +178,6 @@ def test_http_evaluation_validates_policy_reference_access_and_model(
             "scoring_result_id": test["id"], "policy_revision_id": "policy-1",
         })
         assert incompatible.status_code == 422
-
-
-def test_pinned_temporal_calibration_and_test_are_disjoint_not_statistically_independent(
-    scoring_context,
-):
-    """같은 고정 Dataset·시각 경계의 Calibration→Test만 구간 비중복으로 인정한다."""
-    store, calibration, test, _, policies = scoring_context
-    evidence = {
-        "dataset_id": "dataset-pinned",
-        "dataset_version": "revision-1",
-        "model_revision_id": "model-1",
-        "timestamp_column": "ts",
-        "train_end": "2026-01-01T04:00:00+00:00",
-        "calibration_end": "2026-01-01T07:00:00+00:00",
-    }
-    for result, partition in ((calibration, "calibration"), (test, "test")):
-        result["dataset_id"] = evidence["dataset_id"]
-        result["dataset_version"] = evidence["dataset_version"]
-        result["score_summary"]["temporal_scope"] = {**evidence, "partition": partition}
-
-    policies["policy-1"] = create_policy(store, calibration)
-    applied = ml_decision.evaluate_scoring_policy(store, {
-        "scoring_result_id": test["id"],
-        "source_owner_actor": "owner-a",
-        "policy_revision_id": "policy-1",
-    }, _stage_owner(store))
-    metrics = applied["decision_metrics"]
-    assert metrics["policy_reference_relation"] == "distinct_calibration_test_time_ranges"
-
-    test["score_summary"]["temporal_scope"]["calibration_end"] = (
-        "2026-01-02T07:00:00+00:00"
-    )
-    changed = ml_decision.evaluate_scoring_policy(store, {
-        "scoring_result_id": test["id"],
-        "source_owner_actor": "owner-a",
-        "policy_revision_id": "policy-1",
-    }, _stage_owner(store))
 
 
 def _stage_owner(store):

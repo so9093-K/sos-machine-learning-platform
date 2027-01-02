@@ -35,7 +35,7 @@ type WorkspaceRoute = {
 
 const DATASET_CONTEXT_TABS: ReadonlyArray<WorkspaceTab> = ["ml", "topic", "playground", "scoring", "learning", "task"];
 
-const DATA_TABS: ReadonlyArray<WorkspaceTab> = ["understanding", "preparation", "preview", "profile", "jobs"];
+export const DATA_TABS: ReadonlyArray<WorkspaceTab> = ["understanding", "preparation", "preview", "profile", "jobs"];
 const TAXONOMY_TABS: ReadonlyArray<WorkspaceTab> = ["learning", "task"];
 
 function isDecisionTab(tab: WorkspaceTab): boolean {
@@ -89,7 +89,7 @@ function contextAt(tab: WorkspaceTab, search: string): MLNavigationContext {
   return {};
 }
 
-export function contextPath(tab: WorkspaceTab, context: MLNavigationContext): string {
+function contextPath(tab: WorkspaceTab, context: MLNavigationContext): string {
   const params = new URLSearchParams();
   if (DATA_TABS.includes(tab) && context.datasetId) params.set("dataset", context.datasetId);
   if (tab === "preparation" && context.preparationFocus === "observation") params.set("focus", "observation");
@@ -145,7 +145,7 @@ function resultObservationContext(search:string):MLNavigationContext {
   const row=value!==null&&/^\d+$/.test(value)?Number(value):NaN;
   return Number.isSafeInteger(row)?{observationRow:row}:{};
 }
-export function resourcePath(kind: MLResourceKind, id: string, context: MLNavigationContext = {}): string {
+function resourcePath(kind: MLResourceKind, id: string, context: MLNavigationContext = {}): string {
   const path = `${resourcePaths[kind].base}/${encodeURIComponent(id)}`;
   const params = new URLSearchParams();
   if (context.datasetId && kind === "model") params.set("dataset", context.datasetId);
@@ -153,7 +153,7 @@ export function resourcePath(kind: MLResourceKind, id: string, context: MLNaviga
   return path + (params.size ? "?" + params.toString() : "");
 }
 
-export function routeAt(pathname: string, search: string): WorkspaceRoute {
+function routeAt(pathname: string, search: string): WorkspaceRoute {
   if (pathname.startsWith(paths.topic + "/")) {
     const slug = pathname.slice(paths.topic.length + 1);
     if (slug && !slug.includes("/")) {
@@ -190,7 +190,7 @@ export function routeAt(pathname: string, search: string): WorkspaceRoute {
 }
 
 /** 화면 주소 전체(경로·쿼리)에서 탐색 상태를 읽는다. 주제 ID처럼 경로에 있는 문맥도 함께 읽는다. */
-export function routeFromPath(path: string): WorkspaceRoute {
+function routeFromPath(path: string): WorkspaceRoute {
   const url = new URL(path, "http://sos.local");
   return routeAt(url.pathname, url.search);
 }

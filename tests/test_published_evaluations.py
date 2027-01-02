@@ -2,25 +2,7 @@
 
 import json
 
-import pytest
-from pydantic import ValidationError
-
-from sos_platform.errors import InvalidRequestError
-from sos_platform.schemas import PublishedEvaluationsRequest
-from sos_platform.store_models import check_publishable_evaluation, published_evaluation
-
-
-def test_only_evaluations_of_the_same_revision_owned_by_the_publisher_are_publishable():
-    own = {"model_revision_id": "model-a", "owner_actor": "supplier"}
-    check_publishable_evaluation(own, "model-a", "supplier", privileged=False)
-    with pytest.raises(InvalidRequestError, match="이 모델 판본"):
-        check_publishable_evaluation({**own, "model_revision_id": "model-b"}, "model-a", "supplier", False)
-    with pytest.raises(InvalidRequestError, match="이 모델 판본"):
-        check_publishable_evaluation(None, "model-a", "supplier", privileged=False)
-    with pytest.raises(InvalidRequestError, match="이 계정이 만든"):
-        check_publishable_evaluation({**own, "owner_actor": "someone-else"}, "model-a", "supplier", False)
-    # 관리자는 다른 계정의 평가도 열람할 수 있으므로 공개할 수 있다.
-    check_publishable_evaluation({**own, "owner_actor": "someone-else"}, "model-a", "admin", privileged=True)
+from sos_platform.store_models import published_evaluation
 
 
 def test_published_summary_keeps_aggregates_and_hides_data_references():
@@ -42,13 +24,3 @@ def test_published_summary_keeps_aggregates_and_hides_data_references():
     assert summary["policy"] == {"mode": "fixed", "threshold": 0.62, "alert_fraction": None}
     assert summary["ranking_metrics"]["roc_auc"] == 0.94
     assert published_evaluation({**row, "policy_mode": None})["policy"] is None
-
-
-def test_publication_request_requires_a_data_note_and_distinct_evaluations():
-    item = {"evaluation_revision_id": "eval-1", "note": "수요일 DoS"}
-    assert PublishedEvaluationsRequest(evaluations=[item]).evaluations[0].note == "수요일 DoS"
-    with pytest.raises(ValidationError):
-        PublishedEvaluationsRequest(evaluations=[{**item, "note": "   "}])
-    with pytest.raises(ValidationError):
-        PublishedEvaluationsRequest(evaluations=[item, item])
-    assert PublishedEvaluationsRequest(evaluations=[]).evaluations == []

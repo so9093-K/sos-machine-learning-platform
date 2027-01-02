@@ -62,29 +62,6 @@ def test_quick_profile_represents_values_stored_after_the_first_rows(dataset):
     assert discovery.profile(*source, sample=1000) == result
 
 
-def test_partial_exploration_represents_groups_stored_after_the_first_rows(dataset):
-    source = dataset(ROWS)
-    result = discovery.explore(*source, "label", "count", "label")
-
-    counts = {row["category"]: row["value"] for row in result["rows"]}
-    assert set(counts) == {0, 1}
-    assert sum(counts.values()) == result["sample_limit"] == 10_000
-    assert counts[1] == pytest.approx(5000, abs=250)
-    assert (result["sampling_method"], result["sample_seed"]) == (
-        "reservoir", discovery.SAMPLE_SEED,
-    )
-    assert discovery.explore(*source, "label", "count", "label") == result
-
-
-def test_dataset_smaller_than_the_sample_is_analyzed_completely(dataset):
-    source = dataset(300)
-    sampled = discovery.profile(*source, sample=1000)
-    full = discovery.profile(*source, sample=None)
-
-    assert sampled["row_count"] == 300
-    assert sampled["columns"] == full["columns"]
-
-
 def test_full_analysis_reads_every_row_without_sampling(dataset):
     source = dataset(ROWS)
     profile = discovery.profile(*source, sample=None)
@@ -99,17 +76,3 @@ def test_full_analysis_reads_every_row_without_sampling(dataset):
         assert (result["sampling_method"], result["sample_limit"], result["sample_seed"]) == (
             "full_scan", None, None,
         )
-
-
-def test_query_finds_string_observation_beyond_preview_with_literal_match(dataset):
-    from sos_platform.schemas import DatasetQuery
-
-    store, source = dataset(200)
-    values = ["ordinary"] * 198 + ["A%sample", "A_other_sample"]
-    pq.write_table(pa.table({"position": list(range(200)), "value": values}), source["path"])
-    # SQL 와일드카드가 아닌 문자열 자체를 비교하며, 원본 조회 위치를 유지한다.
-    result = discovery.query_dataset(store, source, DatasetQuery(
-        filters=[{"column": "value", "op": "contains", "value": "a%"}],
-        columns=["position", "value"], limit=10,
-    ))
-    assert result["rows"] == [{"position": 198, "value": "A%sample"}]

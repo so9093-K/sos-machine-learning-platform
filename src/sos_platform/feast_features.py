@@ -16,11 +16,12 @@ import polars as pl
 import pyarrow.parquet as pq
 
 from .config import Settings
-from .feature_contracts import FeatureDefinitionRequest, FeatureRetrievalRequest, feature_identity
 from .datasets import pinned_scan_dataset
 from .duckdb_spill import SpillBudget
-from .result_staging import result_stage, result_stage_bytes
 from .feast_offline import entity_batch_rows, retrieve_to_parquet
+from .feature_contracts import FeatureDefinitionRequest, FeatureRetrievalRequest, feature_identity
+from .ml_observation_identity import OBSERVATION_ID_COLUMN
+from .result_staging import result_stage, result_stage_bytes
 
 
 def _feature_schema(source: pl.LazyFrame, spec: FeatureDefinitionRequest):
@@ -252,8 +253,8 @@ def retire_feature_service(store, source_dataset: dict, registration_job: dict) 
     조회 Job의 실제 참조를 확인한 뒤 삭제하며, 삭제 도중 재실행해도 수렴한다.
     SOS의 Dataset·모델·과거 실행 근거 자체는 삭제하지 않는다.
     """
-    from sqlalchemy import bindparam, text
     from feast.errors import FeastObjectNotFoundException
+    from sqlalchemy import bindparam, text
 
     spec = FeatureDefinitionRequest.model_validate(registration_job["spec"])
     if source_dataset["id"] != spec.feature_dataset_id:
@@ -404,8 +405,8 @@ def _retrieve_in_stage(
             raise ValueError("Entity key dtype differs from registered Feature Source")
         selected_columns = [key, request.timestamp_column]
         # 관측 식별자가 Entity 키 자체일 때 같은 컬럼을 두 번 선택하지 않는다.
-        if "sos_observation_id" in schema and key != "sos_observation_id":
-            selected_columns.append("sos_observation_id")
+        if OBSERVATION_ID_COLUMN in schema and key != OBSERVATION_ID_COLUMN:
+            selected_columns.append(OBSERVATION_ID_COLUMN)
         source.select(selected_columns).sink_parquet(entities)
     with pq.ParquetFile(entities) as staged:
         if staged.metadata.num_rows == 0:
@@ -436,8 +437,8 @@ def _retrieve_in_stage(
     validate_registry_definition(feast, names, expected)
     service = feast.get_feature_service(registered["feature_service"])
     required = [key, "event_timestamp", *registered["feature_names"]]
-    if "sos_observation_id" in selected_columns and key != "sos_observation_id":
-        required.append("sos_observation_id")
+    if OBSERVATION_ID_COLUMN in selected_columns and key != OBSERVATION_ID_COLUMN:
+        required.append(OBSERVATION_ID_COLUMN)
     rows_written = retrieve_to_parquet(
         feast, service, entities=entities, expected_columns=required,
         timestamp_column=request.timestamp_column, output=pending,

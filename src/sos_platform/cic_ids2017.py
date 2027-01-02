@@ -8,6 +8,7 @@ from pathlib import Path
 
 import polars as pl
 
+from .ml_observation_identity import OBSERVATION_ID_COLUMN
 from .observation_preparation import materialize_observation_ids
 
 CIC_SOURCE_ID = "cic-ids2017-cns2022"
@@ -15,7 +16,6 @@ CIC_RECIPE_VERSION = "2"
 NOT_ATTEMPTED = -1
 # 조사 문맥은 모델 입력과 독립적으로 준비 Dataset에 보존한다.
 _FLOW_CONTEXT = ("Flow ID", "Src IP", "Src Port", "Dst IP", "Dst Port", "Protocol")
-_OBSERVATION_ID = "sos_observation_id"
 
 # 수정 CICFlowMeter가 흐름마다 출력한 통계 중 이 준비 판본이 보존하는 컬럼.
 # 원본 헤더를 유지한다. 식별자·범주 표시값·정상 학습 구간에서 변하지 않는 URG 수는 포함하지 않는다.
@@ -226,7 +226,7 @@ def prepare_cic_part(source: Path, role: str, output: Path) -> dict:
     ]
     context = [name for name in _FLOW_CONTEXT if name in schema]
     prepared = kept.select(pl.col("ts"), *labels, *finite, *context)
-    identity = materialize_observation_ids(prepared, output, column=_OBSERVATION_ID)
+    identity = materialize_observation_ids(prepared, output, column=OBSERVATION_ID_COLUMN)
     return {
         "rows": sum(attacks.values()),
         "column_metadata": cic_feature_metadata(list(CIC_FLOW_FEATURES)),

@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { DataWorkspace, isDataWorkspace } from "./DataWorkspace";
+import { DataWorkspace } from "./DataWorkspace";
 import { StoragePanel } from "./StoragePanel";
 import { ServingOperations } from "./ServingOperations";
 import { AuditPanel } from "./AuditPanel";
 import type { Dataset, Identity, ModelRevision } from "./types";
 import { datasetObservationRef } from "./observation-source";
 import type { DatasetInputDraft } from "./playground-input-contract";
-import { useWorkspaceNavigation, nextNavigationContext } from "./PlatformNavigation";
+import { DATA_TABS, useWorkspaceNavigation, nextNavigationContext } from "./PlatformNavigation";
 import { PlatformOverview } from "./PlatformOverview";
 import { PlatformShell } from "./PlatformShell";
 import { ActivityWorkspace } from "./ActivityWorkspace";
@@ -92,7 +92,7 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
     onBrandChange={onBrandChange} onBrandRetry={onBrandRetry}
     canInspectStorage={canInspectStorage} canViewAudit={canViewAudit}
     >
-      {isDataWorkspace(tab) && <DataWorkspace navigation={navigation} catalog={catalog}
+      {DATA_TABS.includes(tab) && <DataWorkspace navigation={navigation} catalog={catalog}
         canWrite={canWrite} canRun={canRun} canCancel={canCancel} onStartScoring={startScoring} onUseObservation={useObservation} />}
       {catalog.readError && ["topic", "playground", "ml", "scoring"].includes(tab) && <div role="alert" className="alert error">
         데이터 목록 조회 실패 · <button type="button" className="secondary" onClick={() => void catalog.retry()}>다시 조회</button>

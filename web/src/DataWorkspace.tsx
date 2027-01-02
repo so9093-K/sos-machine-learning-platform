@@ -12,7 +12,7 @@ import { DiscoveryPanel } from "./DiscoveryPanel";
 import { UnderstandingPanel } from "./UnderstandingPanel";
 import type { Dataset, Job, ExplorationRequest } from "./types";
 import { WorkspaceTabs, type DatasetTab } from "./WorkspaceTabs";
-import type { useWorkspaceNavigation, WorkspaceTab } from "./PlatformNavigation";
+import { DATA_TABS, type useWorkspaceNavigation, type WorkspaceTab } from "./PlatformNavigation";
 import { ActivityWorkspace } from "./ActivityWorkspace";
 import { DataSourceBar } from "./DataSourceBar";
 import { draftForDataset, type ExplorationDraft } from "./ExplorationDraft";
@@ -26,11 +26,6 @@ import { ProfileStatistics, useProfileSelection } from "./ProfileStatistics";
 import { ModelInputBanner, ModelInputPreparation, schemaColumns, useModelRevision } from "./ModelInputPreparation";
 
 type Tab = WorkspaceTab;
-const DATA_TABS: Tab[] = ["understanding", "preview", "profile", "preparation"];
-
-export function isDataWorkspace(tab: Tab): boolean {
-  return DATA_TABS.includes(tab) || tab === "jobs";
-}
 
 /** 데이터와 관련된 선택·편집·조회·실행 상태를 소유한다.
  *  영역 간 연결에는 URL과 불변 리소스 참조를 사용한다.
@@ -45,7 +40,7 @@ export function DataWorkspace({ navigation, catalog, canWrite, canRun, canCancel
   const { tab, context, navigate: setTab, navigateWithContext, selectContext } = navigation;
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  const isDataArea = DATA_TABS.includes(tab);
+  const isDataArea = DATA_TABS.includes(tab) && tab !== "jobs";
   // 모델 적용에서 데이터 준비로 온 경우에만 데이터 화면과 작업 이력이 적용할 모델을 유지한다.
   const preparingModelId = isDataArea || tab === "jobs" ? context.modelId : undefined;
   const preparingModel = useModelRevision(preparingModelId);

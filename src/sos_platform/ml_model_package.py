@@ -12,12 +12,9 @@ SOS는 패키지의 코드를 실행하지 않는다. 허용 타입의 모델과
 import io
 import json
 import math
-import platform
 from dataclasses import asdict, fields
 from pathlib import Path
 
-import numpy as np
-import sklearn
 from pydantic import TypeAdapter
 
 from .feature_metadata import feature_metadata as normalize_feature_metadata
@@ -38,6 +35,7 @@ from .ml_if_preprocessing import (
 from .ml_if_runtime import load_skops_estimator
 from .ml_input import MAX_EXACT_FLOAT64_INTEGER, NUMERIC_DTYPE_NAMES
 from .ml_isolation_forest import TrainedIsolationForest
+from .ml_library_versions import library_versions
 from .ml_outputs import (
     BINARY_CLASSIFICATION_OUTPUT,
     ISOLATION_FOREST_OUTPUT,
@@ -256,12 +254,7 @@ def package_numeric_anomaly_model(
            if feature_metadata is not None else {}),
         "preprocessing": {"mode": mode, "medians": list(preprocessing.medians)},
         "params": params,
-        "runtime": {
-            "python": platform.python_version(),
-            "numpy": np.__version__,
-            "scikit_learn": sklearn.__version__,
-            "skops": skops.__version__,
-        },
+        "runtime": {**library_versions(), "skops": skops.__version__},
         **({"training_score_summary": training_score_summary} if training_score_summary is not None else {}),
         **({"feature_training_profile": feature_training_profile} if feature_training_profile is not None else {}),
         **({"training": training} if training is not None else {}),
@@ -336,8 +329,7 @@ def package_url_classifier(estimator, algorithm: str, *, feature: str, labels: l
         "preprocessing": {"mode": CLASSIFIER_MODES[algorithm]},
         "classification": {"labels": labels, "threshold": float(threshold)},
         "output": BINARY_CLASSIFICATION_OUTPUT.record(), "params": {},
-        "runtime": {"python": platform.python_version(), "numpy": np.__version__,
-                    "scikit_learn": sklearn.__version__, "skops": skops.__version__},
+        "runtime": {**library_versions(), "skops": skops.__version__},
         **({"training": training} if training else {}),
     }
     raw = json.dumps(manifest, allow_nan=False, ensure_ascii=False).encode("utf-8")

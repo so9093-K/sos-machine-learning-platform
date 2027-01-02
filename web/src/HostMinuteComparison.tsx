@@ -1,23 +1,22 @@
 /** 내부 호스트의 평소 1분과 고른 1분의 실제 연결을 나란히 놓고, 고른 1분의 값을 고치며 실험한다. */
 import { useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { EChartsCoreOption } from "echarts";
-import { CHART_COLORS, DataChart } from "./DataChart";
+import { CHART_COLORS } from "./DataChart";
 import { scrollToInput, useTimelines } from "./ComparisonParts";
 import { featureLabel, groupFeatures, modelFeatureContext } from "./feature-presentation";
-import { clock, dateOf, differingFeatures, eventWindow, groupMinuteQueries, groupMinutes, minuteOf, sharedAxis,
+import { INTEREST_LIMIT, clock, dateOf, differingFeatures, eventWindow, groupMinuteQueries, groupMinutes, minuteOf, sharedAxis,
   typicalObservation, type GroupObservation, type RecordedEvent } from "./observation-days";
 import { analysesWithEvents, analysisReader, timelinePath } from "./playground-analyses";
 import { recordInput } from "./playground-input-contract";
-import { PLOT, PlotPointer } from "./PlotPointer";
+import { PLOT } from "./PlotPointer";
 import { RecordExperiment } from "./RecordExperiment";
 import type { RecordFinder, RecordViewProps } from "./RecordPlayground";
+import { ScoreStrip } from "./ScoreStrip";
 import type { ModelRevision, ScoringObservations, ScoringResult, ScoringTimeline } from "./types";
 
 type Attack = RecordedEvent & { group: string };
 type Comparison = { result: ScoringResult; sourceName: string; attacks: Attack[] };
 
-const INTEREST_LIMIT = 6;
 const dayLabel = (date: string) => Number(date.slice(5, 7)) + "월 " + Number(date.slice(8)) + "일";
 
 /** 묶음 제목("들어온 연결")과 겹치는 앞말을 뺀 항목 이름. "들어온 연결의 상대 수"는 "상대 수"로 표시한다. */
@@ -106,8 +105,7 @@ function HostMinutes({ context, minutes, attack, recorded, disabled, onOpen }: {
   const usual = useMemo(() => quiet.length ? typicalObservation(quiet, model.features) : null, [quiet, model]);
   const [index, setIndex] = useState(() => minutes.reduce((best, row, at) => attackAt(row) === attack &&
     (best < 0 || (row.anomaly_score ?? 0) > (minutes[best].anomaly_score ?? 0)) ? at : best, -1));
-  const [hovered, setHovered] = useState<number | null>(null);
-  const selected = minutes[Math.max(0, index)], pointed = minutes[hovered ?? Math.max(0, index)];
+  const selected = minutes[Math.max(0, index)];
   // 정시 눈금이 축에 놓이도록 표시 범위를 30분 단위로 맞춘다.
   const low = Math.floor((minuteOf(minutes[0].observed_at) - 5) / 30) * 30;
   const span = Math.ceil((minuteOf(minutes[minutes.length - 1].observed_at) + 5) / 30) * 30 - low;
@@ -137,19 +135,9 @@ function HostMinutes({ context, minutes, attack, recorded, disabled, onOpen }: {
 
   const time = (row: GroupObservation) => clock(minuteOf(row.observed_at));
   const different = usual ? differingFeatures(usual, selected, model.features, INTEREST_LIMIT, true) : [];
-  const move = (next: number) => setIndex(Math.min(minutes.length - 1, Math.max(0, next)));
   return <>
-    <div className="day-strip group-strip">
-      <div className="day-strip-heading"><span>1분 단위 이상 점수 · UTC</span>
-        <div><button type="button" className="ghost" aria-label="이전 1분" disabled={index <= 0} onClick={() => move(index - 1)}><ChevronLeft size={16} aria-hidden="true" /></button>
-          <strong>{time(pointed)} · {pointed.anomaly_score?.toFixed(3) ?? "—"}</strong>
-          <button type="button" className="ghost" aria-label="다음 1분" disabled={index >= minutes.length - 1} onClick={() => move(index + 1)}><ChevronRight size={16} aria-hidden="true" /></button></div>
-      </div>
-      <div className="day-strip-plot"><DataChart option={strip} ariaLabel="1분 단위 이상 점수" />
-        <PlotPointer label="시각 선택" onMove={ratio => setIndex(nearest(ratio))} onHover={ratio => setHovered(ratio === null ? null : nearest(ratio))}>
-          <i className="day-strip-selected" style={{ left: position(selected) * 100 + "%" }} />
-        </PlotPointer></div>
-    </div>
+    <ScoreStrip leading title="1분 단위 이상 점수 · UTC" step="1분" target="시각" option={strip} index={Math.max(0, index)} count={minutes.length} position={position(selected)} nearest={nearest}
+      label={at => time(minutes[at]) + " · " + (minutes[at].anomaly_score?.toFixed(3) ?? "—")} onSelect={setIndex} />
     <RecordExperiment key={selected.row_index} context={context} usual={usual && { title: "평소 · " + time(usual), record: usual }}
       record={{ title: (attackAt(selected)?.title ?? "공격 기록 없음") + " · " + time(selected), record: selected }}
       sections={sections} scale={name => ({ min: 0, max: peak[name]!, log: true })} different={different}

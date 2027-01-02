@@ -26,7 +26,7 @@ type Props = {
 
 
 /** null은 명시적 기준 미사용, undefined는 조회가 필요한 선택이다. */
-export function evaluationPolicyId(selection: string, loadedId: string | undefined, loading: boolean) {
+function evaluationPolicyId(selection: string, loadedId: string | undefined, loading: boolean) {
   if (loading) return undefined;
   if (!selection) return null;
   return selection === loadedId ? selection : undefined;

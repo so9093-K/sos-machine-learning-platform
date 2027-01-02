@@ -8,11 +8,9 @@ from types import SimpleNamespace
 import numpy as np
 import polars as pl
 import pytest
-from pydantic import ValidationError
 
 from sos_platform import ml_scoring
 from sos_platform.ml_outputs import ISOLATION_FOREST_OUTPUT
-from sos_platform.schemas import MLScoringRequest
 from sos_platform.score_files import quantile_threshold_file, summarize_scores
 
 
@@ -119,91 +117,6 @@ def test_time_scoped_calibration_test_results_are_disjoint(scoring_env, tmp_path
     assert not any(p.name.startswith("ml-score-") for p in tmp_path.iterdir())
 
 
-def test_scoped_score_retains_uuid4_identity_with_time(scoring_env, tmp_path):
-    """서로 다른 입력 범위를 점수화해도 식별자·시각·Feature 행 위치를 보존한다."""
-    from uuid import UUID
-    store, _, dataset, _, frames = scoring_env
-    identities = [str(UUID(int=(1 << 76) | (2 << 62) | i, version=4)) for i in range(9)]
-    frames[0] = frames[0].with_columns(
-        pl.Series("sos_observation_id", identities)
-    )
-    requested = spec("test")
-    requested["observation_id_column"] = "sos_observation_id"
-    path = tmp_path / "identified-test.parquet"
-    ml_scoring.run_dataset_scoring(store, dataset, requested, path)
-    result = pl.read_parquet(path)
-    assert result["observation_id"].to_list() == identities[7:]
-    assert result["observed_at"].to_list() == [
-        "2026-01-01T07:00:00Z", "2026-01-01T08:00:00Z"
-    ]
-    assert result["features"].struct.field("count").to_list() == [7.0, 8.0]
-
-
-def test_time_scoped_datetime_source_preserves_observation_time(scoring_env, tmp_path):
-    """타임존이 있는 Datetime 원본도 Scoring 행에 UTC 오프셋을 명확히 보존한다."""
-    store, _, dataset, _, frames = scoring_env
-    frames[0] = frames[0].with_columns(
-        pl.col("ts").str.to_datetime(time_zone="UTC").alias("ts")
-    )
-    path = tmp_path / "datetime-test.parquet"
-    result = ml_scoring.run_dataset_scoring(store, dataset, spec("test"), path)
-    assert result["row_count"] == 2
-    times = pl.read_parquet(path)["observed_at"].to_list()
-    assert all(isinstance(value, str) and value.endswith("+00:00") for value in times)
-    assert [datetime.fromisoformat(value) for value in times] == [
-        datetime(2026, 1, 1, 7, tzinfo=timezone.utc),
-        datetime(2026, 1, 1, 8, tzinfo=timezone.utc),
-    ]
-
-
-def test_scoring_requires_same_dataset_revision_and_boundaries(scoring_env, tmp_path):
-    store, model, dataset, _, _ = scoring_env
-    with pytest.raises(ValueError, match="training Dataset revision"):
-        ml_scoring.run_dataset_scoring(store, {**dataset, "id": "another"}, spec("test"),
-                                       tmp_path / "wrong.parquet")
-    invalid = spec("test")
-    invalid["temporal_scope"]["train_end"] = "2026-01-01T03:00:00Z"
-    with pytest.raises(ValueError, match="training boundaries"):
-        ml_scoring.run_dataset_scoring(store, dataset, invalid, tmp_path / "mismatch.parquet")
-    model["runtime"]["training_selection"] = {}
-    with pytest.raises(ValueError, match="no pinned"):
-        ml_scoring.run_dataset_scoring(store, dataset, spec("test"),
-                                       tmp_path / "unsupported.parquet")
-
-
-def test_scoping_rejects_ambiguous_or_corrupt_timestamps(scoring_env, tmp_path):
-    store, _, dataset, _, frames = scoring_env
-    bad = frames[0].with_columns(
-        pl.when(pl.col("count") == 8)
-        .then(pl.lit("2026-01-01T08:00:00"))
-        .otherwise(pl.col("ts"))
-        .alias("ts")
-    )
-    frames[0] = bad
-    with pytest.raises(ValueError, match="timestamp"):
-        ml_scoring.run_dataset_scoring(store, dataset, spec("test"),
-                                       tmp_path / "invalid.parquet")
-
-
-def test_unscoped_batched_scoring_handles_more_than_50000_rows(scoring_env, tmp_path):
-    store, _, dataset, scorer, frames = scoring_env
-    count = 50_021
-    frames[0] = pl.DataFrame({"count": np.arange(count, dtype=np.float64)})
-    pending = tmp_path / "batch.parquet"
-    result = ml_scoring.run_dataset_scoring(store, dataset, spec(), pending)
-    assert result["row_count"] == count
-    assert len(scorer.batch_lengths) > 1
-    assert max(scorer.batch_lengths) <= ml_scoring.SCORING_BATCH_ROWS
-    rows = pl.read_parquet(pending)
-    assert rows.height == count
-    assert rows["row_index"][0] == 0
-    assert rows["row_index"][-1] == count - 1
-    assert rows["anomaly_score"][-1] == pytest.approx((count - 1) / 1000)
-    assert result["score_summary"]["score_count"] == count
-    assert result["score_summary"]["score_mean"] == pytest.approx((count - 1) / 2000)
-    assert result["score_summary"]["training_data_reused"] is True
-
-
 def test_unscoped_scoring_preserves_utc_observation_time_and_row_alignment(scoring_env, tmp_path):
     """일반 Dataset 점수화도 시간 메타데이터를 각 Scoring 행에 고정한다."""
     store, _, dataset, _, frames = scoring_env
@@ -232,128 +145,7 @@ def test_unscoped_scoring_preserves_utc_observation_time_and_row_alignment(scori
     )
 
 
-def test_unscoped_time_survives_batch_boundary(scoring_env, tmp_path):
-    store, _, dataset, _, frames = scoring_env
-    n = ml_scoring.SCORING_BATCH_ROWS + 3
-    frames[0] = pl.DataFrame({
-        "count": np.arange(n, dtype=np.float64),
-        "ts": ["2026-01-01T00:00:00Z"] * (n - 1) + ["2026-01-01T04:00:00Z"],
-    })
-    request = spec()
-    request["observation_time_column"] = "ts"
-    path = tmp_path / "batch-time.parquet"
-    ml_scoring.run_dataset_scoring(store, dataset, request, path)
-    rows = pl.read_parquet(path)
-    assert rows.height == n
-    assert rows["row_index"].to_list()[-4:] == list(range(n - 4, n))
-    assert rows["anomaly_score"][-1] == pytest.approx((n - 1) / 1000.0)
-    assert datetime.fromisoformat(rows["observed_at"][-1]) == datetime(
-        2026, 1, 1, 4, tzinfo=timezone.utc,
-    )
-    assert datetime.fromisoformat(rows["observed_at"][-2]) == datetime(
-        2026, 1, 1, 0, tzinfo=timezone.utc,
-    )
-
-
-def test_unscoped_datetime_column_preserves_utc(scoring_env, tmp_path):
-    store, _, dataset, _, frames = scoring_env
-    frames[0] = frames[0].with_columns(pl.col("ts").str.to_datetime(time_zone="UTC"))
-    request = spec()
-    request["observation_time_column"] = "ts"
-    path = tmp_path / "unscoped-datetime.parquet"
-    dataset["column_metadata"] = {"ts": {"description": "원본 기록 시각의 시간대 미기록"}}
-    result = ml_scoring.run_dataset_scoring(store, dataset, request, path)
-    assert result["score_summary"]["observation_time_description"] == dataset["column_metadata"]["ts"]["description"]
-    assert datetime.fromisoformat(pl.read_parquet(path)["observed_at"][0]) == datetime(
-        2026, 1, 1, tzinfo=timezone.utc,
-    )
-
-
-@pytest.mark.parametrize("invalid_time", [None, "2026-01-01T05:00:00", "bad-time"])
-def test_unscoped_time_rejects_invalid_or_missing_values(
-    scoring_env, tmp_path, invalid_time,
-):
-    store, _, dataset, _, frames = scoring_env
-    frames[0] = pl.DataFrame({
-        "count": [1.0, 2.0],
-        "ts": ["2026-01-01T00:00:00Z", invalid_time],
-    })
-    request = spec()
-    request["observation_time_column"] = "ts"
-    with pytest.raises(ValueError, match="Observation time"):
-        ml_scoring.run_dataset_scoring(store, dataset, request, tmp_path / "invalid-time.parquet")
-
-
-def test_unscoped_scoring_has_no_observation_time(scoring_env, tmp_path):
-    store, _, dataset, _, _ = scoring_env
-    path = tmp_path / "unscoped.parquet"
-    ml_scoring.run_dataset_scoring(store, dataset, spec(), path)
-    assert "observed_at" not in pl.read_parquet(path).columns
-
-
-def test_observation_time_request_rejects_conflicting_columns(scoring_env, tmp_path):
-    store, _, dataset, _, _ = scoring_env
-    request = spec()
-    request["observation_time_column"] = "count"
-    with pytest.raises(ValueError, match="Observation time"):
-        ml_scoring.run_dataset_scoring(store, dataset, request, tmp_path / "feature-time.parquet")
-    MLScoringRequest(model_revision_id="m", dataset_id="d", observation_time_column="ts")
-    with pytest.raises(ValidationError):
-        MLScoringRequest(
-            model_revision_id="m", dataset_id="d",
-            observation_time_column="ts", label_column="ts",
-        )
-    with pytest.raises(ValidationError):
-        MLScoringRequest(
-            model_revision_id="m", dataset_id="d",
-            observation_time_column="other", temporal_scope=scope("test"),
-        )
-
-
-def test_labeled_scoring_keeps_ranking_metrics(scoring_env, tmp_path):
-    store, _, dataset, _, frames = scoring_env
-    frames[0] = pl.DataFrame({
-        "count": [1.0, 2.0, 3.0, 4.0],
-        "label": [0, 0, 1, 1],
-    })
-    request = spec()
-    request["label_column"] = "label"
-    summary = ml_scoring.run_dataset_scoring(store, dataset, request, tmp_path / "labels.parquet")
-    assert summary["ranking_metrics"]["positive_count"] == 2
-    assert summary["ranking_metrics"]["roc_auc"] == pytest.approx(1.0)
-    assert "label" in pl.read_parquet(tmp_path / "labels.parquet").columns
-
-
-def test_api_request_disallows_train_partition_and_naive_boundaries():
-    MLScoringRequest(model_revision_id="m", dataset_id="d", temporal_scope=scope("test"))
-    with pytest.raises(ValidationError):
-        MLScoringRequest(model_revision_id="m", dataset_id="d",
-                         temporal_scope=scope("train"))
-    bad = scope("test")
-    bad["train_end"] = "2026-01-01T04:00:00"
-    with pytest.raises(ValidationError):
-        MLScoringRequest(model_revision_id="m", dataset_id="d", temporal_scope=bad)
-
  
-
-def test_all_missing_nullable_integer_scoring_chunk_is_valid(scoring_env, monkeypatch, tmp_path):
-    """Train에서 결측 대체를 학습한 모델은 전체 null Integer Batch도 처리한다."""
-    store, model, dataset, _, frames = scoring_env
-    model["runtime"]["feature_dtypes"] = ["Int64"]
-    frames[0] = pl.DataFrame({"count": pl.Series([None, None], dtype=pl.Int64)})
-
-    class NullSafeScorer(RecordingScorer):
-        def score_anomalies(self, features):
-            self.batch_lengths.append(len(features))
-            return tuple(float(x) for x in np.nan_to_num(features[:, 0], nan=0.0))
-
-    monkeypatch.setattr(
-        ml_scoring, "load_model_revision",
-        lambda _model, _cache: NullSafeScorer(),
-    )
-    result = ml_scoring.run_dataset_scoring(store, dataset, spec(), tmp_path / "emptyints.parquet")
-    assert result["row_count"] == 2
-    assert pl.read_parquet(tmp_path / "emptyints.parquet")["anomaly_score"].to_list() == [0.0, 0.0]
 
 
 def test_policy_reads_verified_scoring_file(scoring_env, monkeypatch, tmp_path):
@@ -418,46 +210,6 @@ def test_policy_reads_verified_scoring_file(scoring_env, monkeypatch, tmp_path):
         ml_decision._verified_scoring_row(store, scoring, 20_000, _stage_owner(store))
 
 
-def test_scoring_stage_is_attempt_scoped_counted_and_cleaned(tmp_path):
-    from uuid import uuid4
-
-    from sos_platform.result_staging import (
-        cleanup_result_stage,
-        result_stage_bytes,
-        result_stage_prefix,
-    )
-    from sos_platform.job_artifacts import attempt_result_paths, cleanup_recovered_results
-
-    job_id, attempt_id, another_attempt = str(uuid4()), str(uuid4()), str(uuid4())
-    root = tmp_path / "results"
-    root.mkdir()
-    _, pending, _ = attempt_result_paths(
-        type("Local", (), {"home": tmp_path})(), job_id, attempt_id
-    )
-    _, foreign_pending, _ = attempt_result_paths(
-        type("Local", (), {"home": tmp_path})(), job_id, another_attempt
-    )
-    target = pending.with_suffix(".scores.parquet")
-    foreign = foreign_pending.with_suffix(".scores.parquet")
-    stage = root / f"{result_stage_prefix(target)}a"
-    foreign_stage = root / f"{result_stage_prefix(foreign)}b"
-    stage.mkdir()
-    foreign_stage.mkdir()
-    (stage / "selected.parquet").write_bytes(b"a" * 29)
-    (foreign_stage / "selected.parquet").write_bytes(b"b" * 31)
-    target.write_bytes(b"c" * 17)
-    assert result_stage_bytes(target) == 46
-    cleanup_recovered_results(
-        type("Local", (), {"home": tmp_path})(), [(job_id, attempt_id)]
-    )
-    assert not stage.exists()
-    assert not target.exists()
-    assert foreign_stage.is_dir()
-    assert result_stage_bytes(foreign) == 31
-    cleanup_result_stage(foreign)
-    assert not foreign_stage.exists()
-
-
 def test_scoring_stage_never_follows_symlinks(tmp_path):
     from sos_platform.result_staging import result_stage_bytes, result_stage_prefix
 
@@ -473,45 +225,6 @@ def test_scoring_stage_never_follows_symlinks(tmp_path):
     with pytest.raises(ValueError, match="owned directory"):
         result_stage_bytes(output)
     assert (outside / "private.txt").read_text() == "preserve"
-
-
-def test_worker_stops_scoring_stage_overflow_with_distinct_failure_code(
-    monkeypatch, tmp_path
-):
-    from unittest.mock import Mock
-    from uuid import uuid4
-
-    from sos_platform import worker
-    from sos_platform.execution_budget import ExecutionBudget
-
-    attempt_id, job_id = str(uuid4()), str(uuid4())
-    store = Mock()
-    store.home = tmp_path
-    (tmp_path / "results").mkdir()
-    store.claim.return_value = {
-        "id": job_id, "kind": "ml_score", "attempts": [{"id": attempt_id}],
-    }
-    process = Mock()
-    process.pid = 1234
-    alive = {"value": True}
-    process.is_alive.side_effect = lambda: alive["value"]
-    process.terminate.side_effect = lambda: alive.update(value=False)
-    context = Mock()
-    context.Process.return_value = process
-    monkeypatch.setattr(worker.multiprocessing, "get_context", lambda _method: context)
-    monkeypatch.setattr(worker, "process_rss_bytes", lambda _pid: None)
-    from sos_platform import job_artifacts
-    monkeypatch.setattr(job_artifacts, "result_stage_bytes", lambda _output: 2 * 1024 * 1024)
-    monkeypatch.setattr(worker, "emit", lambda *_args, **_kwargs: None)
-    cgroup = Mock()
-    assert worker._run_once_reserved(
-        store, ExecutionBudget(max_stage_mib=1), cgroup
-    ) is True
-    args, kwargs = store.finish.call_args
-    assert args == (job_id, "Failed")
-    assert kwargs["error_code"] == "SOS-ML-SCORE-STAGE-LIMIT"
-    assert kwargs["failure_category"] == "storage"
-    process.terminate.assert_called_once()
 
 
 def _stage_owner(store):

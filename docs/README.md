@@ -6,7 +6,7 @@
 
 SOS의 제품 목표와 설계 원칙, 데이터와 모델의 생명주기, 실행 및 운영 기준을 다룬다. 사용자 경험은 작업 목적을, 기술 계약은 구성요소가 지켜야 할 조건을, 운영 문서는 실제 장애 대응 절차를 설명한다.
 
-**현재 지원 범위** · [실행 환경](runtimes.md#wiki-scope) · [검증 범위](testing.md#wiki-coverage)
+**현재 지원 범위** · [실행 환경](runtimes.md#wiki-scope) · [테스트 범위](testing.md#wiki-coverage)
 
 <a name="영역별-정본과-목차"></a>
 
@@ -118,10 +118,9 @@ SOS의 제품 목표와 설계 원칙, 데이터와 모델의 생명주기, 실�
   - [7.4 코드 변경과 검증](diagnostics.md#wiki-verify)
 - **[8. 개발 및 검증 기준](testing.md)**
   - [8.1 변경 범위와 책임](testing.md#wiki-change)
-  - [8.2 검증 선택 기준](testing.md#wiki-risk)
+  - [8.2 테스트 범위](testing.md#wiki-risk)
   - [8.3 실행 명령](testing.md#wiki-commands)
-  - [8.4 CI 범위와 추가 검증](testing.md#wiki-coverage)
-  - [8.5 설계 문서 관리](testing.md#wiki-maintenance)
+  - [8.4 설계 문서 관리](testing.md#wiki-maintenance)
 - **[9. 아키텍처 결정 기록(ADR)](adr/README.md)**
   - [9.1 데이터·저장소·권한](adr/README.md#wiki-data)
   - [9.2 실행·자원·검증](adr/README.md#wiki-runtime)

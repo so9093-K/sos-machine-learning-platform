@@ -5,6 +5,8 @@ import json
 
 from pydantic import BaseModel, Field, model_validator
 
+from .ml_observation_identity import OBSERVATION_ID_COLUMN
+
 
 class FeatureDefinitionRequest(BaseModel):
     """안정적인 Source 판본에 고정되는 Feast Feature Service 정의."""
@@ -21,7 +23,7 @@ class FeatureDefinitionRequest(BaseModel):
             raise ValueError("Entity and event time columns must be different")
         if len(self.features) != len(set(self.features)):
             raise ValueError("Feature columns must be unique")
-        if set(self.features) & {self.entity_column, self.timestamp_column, "sos_observation_id"}:
+        if set(self.features) & {self.entity_column, self.timestamp_column, OBSERVATION_ID_COLUMN}:
             raise ValueError("Entity, time, and observation identity cannot be features")
         return self
 

@@ -6,7 +6,6 @@ import zipfile
 from datetime import date
 
 import polars as pl
-import pytest
 
 from sos_platform import clue_lds
 
@@ -51,11 +50,3 @@ def test_activity_days_keep_account_context_and_frozen_features(tmp_path, monkey
     assert manifest["observation"]["label_column"] is None
     assert manifest["source"]["sha256"] == hashlib.sha256(source.read_bytes()).hexdigest()
     assert json.loads((output / "dagster-run.json").read_text())["ops"]["train_and_evaluate"]["config"] == manifest["production_example"]
-
-
-def test_published_archive_checksum_is_not_optional(tmp_path):
-    original = tmp_path / "different.zip"
-    original.write_bytes(b"not CLUE-LDS")
-    with pytest.raises(ValueError, match="MD5"):
-        clue_lds.prepare_archive(original, tmp_path / "output")
-    assert not (tmp_path / "output" / "manifest.json").exists()

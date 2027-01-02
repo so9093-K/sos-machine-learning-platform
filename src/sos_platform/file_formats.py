@@ -1,6 +1,5 @@
 """테이블형 파일 포맷의 등록·읽기 계약과 실행 엔진별 어댑터."""
 
-from collections.abc import Callable
 from email.message import Message
 from pathlib import Path
 
@@ -8,9 +7,8 @@ import duckdb
 import polars as pl
 
 from .delimited import TABULAR_SUFFIXES, parse_options, validate_csv_text, validate_tabular_text
+from .duckdb_spill import literal, quoted
 from .errors import PlatformError
-
-SqlQuoter = Callable[[str], str]
 
 
 def _duckdb_header_names(path: Path, delim: str, quote: str) -> list[str]:
@@ -19,11 +17,10 @@ def _duckdb_header_names(path: Path, delim: str, quote: str) -> list[str]:
     DuckDB는 헤더 이름의 앞뒤 공백을 지우고, 지운 뒤 겹치는 이름에 접미사를 붙인다. 컬럼 조회·입력
     검사는 DuckDB 이름을 보이므로, Polars 실행(변환·학습·Scoring)도 같은 이름을 쓰게 하는 정본이다.
     """
-    escaped = str(path).replace("'", "''")
     escape = f", escape='{quote}'" if quote else ""
     with duckdb.connect() as conn:
         rows = conn.execute(
-            f"DESCRIBE SELECT * FROM read_csv('{escaped}', delim='{delim}', quote='{quote}'{escape}, "
+            f"DESCRIBE SELECT * FROM read_csv({literal(str(path))}, delim='{delim}', quote='{quote}'{escape}, "
             "header=true, skip=0, encoding='utf-8', all_varchar=true, sample_size=1)"
         ).fetchall()
     return [row[0] for row in rows]
@@ -69,9 +66,7 @@ class FileReader:
     def scan_polars(self, path: Path, options: dict | None) -> pl.LazyFrame:
         raise NotImplementedError
 
-    def create_duckdb_view(
-        self, conn, path: Path, options: dict | None, literal: SqlQuoter, quoted: SqlQuoter
-    ) -> None:
+    def create_duckdb_view(self, conn, path: Path, options: dict | None) -> None:
         raise NotImplementedError
 
     def metadata_row_count(self, path: Path) -> int | None:
@@ -106,9 +101,7 @@ class CsvReader(FileReader):
         )
         return _same_header_names(frame, path, ",", '"')
 
-    def create_duckdb_view(
-        self, conn, path: Path, options: dict | None, literal: SqlQuoter, quoted: SqlQuoter
-    ) -> None:
+    def create_duckdb_view(self, conn, path: Path, options: dict | None) -> None:
         self.validate(path, options)
         conn.execute(
             f"CREATE TEMP VIEW source AS SELECT * FROM read_csv({literal(str(path))}, "
@@ -126,9 +119,7 @@ class ParquetReader(FileReader):
         self.validate(path, options)
         return pl.scan_parquet(path)
 
-    def create_duckdb_view(
-        self, conn, path: Path, options: dict | None, literal: SqlQuoter, quoted: SqlQuoter
-    ) -> None:
+    def create_duckdb_view(self, conn, path: Path, options: dict | None) -> None:
         self.validate(path, options)
         conn.execute(f"CREATE TEMP VIEW source AS SELECT * FROM read_parquet({literal(str(path))})")
 
@@ -195,9 +186,7 @@ class TabDelimitedReader(FileReader):
             return frame
         return _same_header_names(frame, path, "\t", "")
 
-    def create_duckdb_view(
-        self, conn, path: Path, options: dict | None, literal: SqlQuoter, quoted: SqlQuoter
-    ) -> None:
+    def create_duckdb_view(self, conn, path: Path, options: dict | None) -> None:
         header = self._header(options)
         source = (
             f"read_csv({literal(str(path))}, delim={literal(chr(9))}, quote='', "
@@ -258,12 +247,10 @@ def scan_file(path: Path, dataset: dict) -> pl.LazyFrame:
     return reader.scan_polars(path, options)
 
 
-def create_duckdb_file_view(
-    conn, path: Path, dataset: dict, literal: SqlQuoter, quoted: SqlQuoter
-) -> None:
+def create_duckdb_file_view(conn, path: Path, dataset: dict) -> None:
     reader, options = dataset_reader(dataset, path)
     try:
-        reader.create_duckdb_view(conn, path, options, literal, quoted)
+        reader.create_duckdb_view(conn, path, options)
     except duckdb.InvalidInputException as exc:
         # 계약 도입 전에 등록된 비 UTF-8·불규칙 파일을 내부 오류가 아닌 데이터 문제로 알린다.
         raise PlatformError("SOS-DATASET-UNREADABLE") from exc

@@ -83,7 +83,6 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
   const topic = catalog.items?.find(item => item.id === topicId) ?? null;
   const trail = topicId ? topicTree(catalog.tree, topicId) : null;
   const topicGuide = topicId ? topicGuides[topicId] : undefined;
-  const title = topic?.name ?? "Playground";
   const topicReady = !topicId || Boolean(topic);
   const catalogModels = useOfferedModels({topicId});
   const { items: offered, error: offeredError, nextCursor, loading: loadingModels } = catalogModels;

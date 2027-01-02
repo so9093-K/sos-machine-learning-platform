@@ -1,16 +1,14 @@
 """문자열 기반 이진 분류 판본의 안전한 복원과 실제 예측."""
 import math
-import platform
 from pathlib import Path
 
 import numpy as np
-import sklearn
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 
-from .errors import PlatformError
+from .ml_library_versions import assert_library_versions
 from .ml_outputs import BINARY_CLASSIFICATION_OUTPUT, revision_output_contract
 from .ml_url import (
     URL_STRUCTURE_NAMES,
@@ -54,10 +52,7 @@ def assert_runtime_compatible(revision: dict) -> None:
             or len(revision["features"]) != 1 or runtime.get("feature_dtypes") != ["String"]):
         raise ValueError("Unsupported binary classification runtime")
     classification_config(runtime.get("classification") or {})
-    if (runtime.get("python", "").split(".")[:2] != list(platform.python_version_tuple()[:2])
-            or runtime.get("numpy") != np.__version__
-            or runtime.get("scikit_learn") != sklearn.__version__):
-        raise PlatformError("SOS-ML-MODEL-RUNTIME-INCOMPATIBLE")
+    assert_library_versions(runtime)
 
 
 def load_estimator(path: Path, algorithm: str):

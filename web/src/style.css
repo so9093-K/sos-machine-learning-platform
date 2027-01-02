@@ -26,13 +26,10 @@
   --sos-chart-threshold: #f4cf90;
   --sos-chart-positive: #9edbe7;
   --sos-chart-negative: #f6ad9b;
-  --border: var(--sos-border);
   --sos-body-size: 15px;
   --sos-label-size: 14px;
   --sos-value-size: 15px;
   --sos-heading-size: 18px;
-  --sos-score-size: clamp(30px, 4vw, 36px);
-  --sos-space-1: 4px;
   --sos-space-2: 8px;
   --sos-space-3: 12px;
   --sos-space-4: 16px;
@@ -918,7 +915,7 @@ a:focus-visible, summary:focus-visible { outline:2px solid var(--sos-accent); ou
 .source-actions, .source-empty { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .source-empty strong { flex-basis:100%; }
 .source-observations { max-height:360px; overflow:auto; display:grid; gap:0; min-width:0; border-top:1px solid var(--sos-border); }
-.source-list-header { display:flex; justify-content:space-between; gap:8px; padding:9px 12px; background:var(--sos-rail,var(--sos-sidebar)); color:var(--sos-muted); font-size:12px; }
+.source-list-header { display:flex; justify-content:space-between; gap:8px; padding:9px 12px; background:var(--sos-sidebar); color:var(--sos-muted); font-size:12px; }
 button.source-row:not(.ghost):not(.tab) { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:12px; align-items:center; padding:12px; text-align:left; background:transparent; border:0; border-bottom:1px solid var(--sos-border); color:var(--sos-text); border-radius:0; min-width:0; font-weight:400; }
 button.source-row:hover:not(:disabled) { background:var(--sos-raised); }
 .source-row > span:first-child { display:grid; gap:5px; min-width:0; }
@@ -1242,7 +1239,7 @@ button.shap-contribution-row[aria-pressed="true"] { background:var(--sos-accent-
 .decision-saved { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:16px; padding:14px 16px; background:var(--sos-raised); border-radius:8px; }
 .decision-saved > div { display:grid; gap:5px; }
 .decision-saved span { color:var(--sos-muted); font-size:var(--sos-caption-size); }
-.decision-saved strong { font-size:var(--sos-title-size,20px); color:var(--sos-accent); }
+.decision-saved strong { font-size:20px; color:var(--sos-accent); }
 .policy-quantity-fields { display:grid; gap:8px; }
 .policy-distribution-preview { min-width:0; display:grid; gap:8px; }
 @container (min-width:720px) {

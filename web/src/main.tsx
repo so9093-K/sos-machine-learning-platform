@@ -6,12 +6,10 @@ import { StoragePanel } from "./StoragePanel";
 import { AuditPanel } from "./AuditPanel";
 import { PlatformShell } from "./PlatformShell";
 import { useWorkspaceNavigation } from "./PlatformNavigation";
-import type { Identity } from "./types";
-import type { components } from "./api.generated";
+import type { BrandingSettings, Identity } from "./types";
 
 import "./style.css";
 
-type BrandingSettings = components["schemas"]["BrandingSettingsOut"];
 
 function OperatorWorkspace({ actor, brandName, brandReady, brandLoadError, onBrandRetry, onSignOut }: {
   actor: Identity; brandName: string; brandReady: boolean; brandLoadError: string;
