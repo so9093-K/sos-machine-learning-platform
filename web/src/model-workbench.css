@@ -43,7 +43,7 @@ button.pg-origin-link.ghost { font-size:var(--sos-caption-size); color:var(--sos
 .pg-picker-dialog .experience-source-picker { padding:14px 0 0; border:0; border-radius:0; background:transparent; }
 .pg-picker-dialog .source-tabs { padding-bottom:10px; gap:5px; }
 .pg-picker-dialog .source-tabs button.secondary { flex:1; display:flex; justify-content:center; gap:8px; align-items:center; padding:9px 7px; font-size:var(--sos-label-size); min-width:0; }
-.pg-picker-dialog .source-tabs button[aria-pressed="true"] { background:var(--sos-accent-bg); border-color:var(--sos-accent); box-shadow:none; color:var(--sos-text); }
+.pg-picker-dialog .source-tabs button[aria-pressed="true"] { box-shadow:none; }
 .source-select-field { display:grid; gap:5px; font-size:var(--sos-label-size); }
 .pg-picker-dialog .source-observations { max-height:320px; }
 .pg-picker-dialog .source-body > .source-actions { justify-content:space-between; }
@@ -125,20 +125,16 @@ button.model-selection-row+button.model-selection-row { border-top:1px solid var
 .pg-compare-select > .wb-select-trigger { flex:1; min-width:0; }
 
 /* 모델 활용의 목적·입출력과 다음 행동을 한 눈에 보여 준다. */
-.model-usage-header { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 16px; align-items:center; padding:0 0 4px; }
-.model-usage-identity { min-width:0; display:grid; gap:5px; }
+.model-usage-header { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; padding:0 0 4px; }
+.model-usage-identity { flex:1 1 280px; min-width:0; display:grid; gap:5px; }
 .model-usage-identity .experience-context { margin:0; }
 .model-usage-name { display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-width:0; }
 .model-usage-name h2 { font-size:20px; margin:0; }
 .model-usage-identity > p { color:var(--sos-muted); max-width:70ch; margin:0; line-height:1.55; overflow-wrap:anywhere; }
 .model-usage-description { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
 .catalog-usage-purpose { overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
-.model-usage-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:6px; padding-top:4px; }
+.model-usage-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding-top:4px; }
 .model-usage-actions .wb-select-trigger { max-width:240px; }
-@container workbench (max-width:680px) {
-  .model-usage-header { grid-template-columns:minmax(0,1fr); gap:10px; }
-  .model-usage-actions { justify-content:flex-start; }
-}
 
 /* Compact source actions and responsive jump between the single input and its model output. */
 .pg-workbench .pg-output { scroll-margin-top:68px; }

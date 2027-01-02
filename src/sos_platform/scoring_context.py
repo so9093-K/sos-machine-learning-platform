@@ -69,8 +69,6 @@ def context_predicates(
 ) -> tuple[list[str], list]:
     clauses, args = group_predicates(scoring, group_value, group_missing)
     if any(value is not None for value in (start, end, start_date, end_date)):
-        if not scoring.get("score_summary", {}).get("observation_time_column"):
-            raise InvalidRequestError("관측 시간 범위가 보존된 분석에서만 조회할 수 있습니다.")
         expression, lower, upper = observation_time_bounds(scoring, start, end, start_date, end_date)
         for bound, operator in ((lower, ">="), (upper, "<=")):
             if bound is not None:

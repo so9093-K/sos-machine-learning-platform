@@ -42,13 +42,17 @@ export function ClassificationPlayground({model, canRun, canCancel, canInfer, en
   const [pinned,setPinned]=useState<Run|null>(null);
   const comparison=pinned??prior;
   const lastComputed=useRef<Run|null>(null);
+  const appliedSelection=useRef("");
   useEffect(()=>{
     abort.current?.abort(); abort.current=null;
     setInput(initial); setError("");setJob(null);setBusy(false);onBusyChange(false);
     const saved = source?.originalScore != null && source.predictedClass!=null ? {
       input:initial, requested:initial, score:source.originalScore,predicted:source.predictedClass,
       observedLabel:source.observedLabel,contribution:"job" in source?contribution(source.job.result?.classification_contributions):undefined}:null;
-    if (saved) {setPrior(lastComputed.current);lastComputed.current=saved;}
+    // 같은 선택으로 Effect가 다시 실행돼도 현재 결과를 이전 결과로 옮기지 않는다.
+    const key=model.id+":"+selection.id;
+    if (saved&&appliedSelection.current!==key) {setPrior(lastComputed.current);lastComputed.current=saved;}
+    appliedSelection.current=key;
     setRun(saved);
     onLatestRun(saved?{modelRevisionId:model.id,features:{[name]:saved.input},score:saved.score}:null);
     return ()=>{abort.current?.abort();};

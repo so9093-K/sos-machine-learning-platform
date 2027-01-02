@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from sos_platform import ml_playground
+from sos_platform.errors import InvalidRequestError
 from sos_platform.ml_input import ordered_playground_input
 from sos_platform.ml_model_package import package_runtime_fields, package_url_classifier, read_manifest, restore_package
 from sos_platform.ml_outputs import response_matches, revision_output_contract
@@ -34,6 +35,12 @@ def test_classification_package_and_playground_use_same_output(tmp_path, monkeyp
     assert ordered_playground_input(revision, {"url": url}) == [urls[0]]
     with pytest.raises(ValueError):
         ordered_playground_input(revision, {"url": 1.0})
+    # 입력한 사람이 고칠 수 있는 원인을 알리되 입력값은 메시지에 담지 않는다.
+    for value, reason in (("example.org/login", "http://"), ("https://user:secret@example.org/", "비밀번호"),
+                          ("https://example.org:port/", "포트"), (" ", "URL 문자열")):
+        with pytest.raises(InvalidRequestError, match=reason) as invalid:
+            ordered_playground_input(revision, {"url": value})
+        assert "example" not in str(invalid.value)
     response = ml_playground.run_playground_scoring(store, {
         "model_revision_id": "m", "model_owner_actor": "owner", "features": {"url": url}})
     expected = float(estimator.predict_proba(inputs(algorithm, [urls[0]]))[0, 1])

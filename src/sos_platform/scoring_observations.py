@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from .api_access import ResourceAccess
 from .discovery import source_connection
 from .duckdb_spill import quoted
+from .errors import InvalidRequestError
 from .ml_outputs import BINARY_CLASSIFICATION_OUTPUT, score_column
 from .scoring_context import context_predicates, observation_groups
 from .scoring_index import rank_of_row, ranked_rows
@@ -136,13 +137,18 @@ def ranked_scoring_rows(
 
 def scoped_scoring_rows(
     store: Store, scoring: dict, limit: int, cursor: str | None, *,
-    clauses: list[str], args: list,
+    clauses: list[str], args: list, timed: bool = False,
 ) -> dict:
-    """저장된 결과 전체에서 조건을 적용한 뒤 해당 범위를 점수 순서로 조회한다."""
+    """저장된 결과 전체에서 조건을 적용한 뒤 해당 범위를 점수 순서로 조회한다.
+
+    `timed`는 시간 조건의 포함 여부다. 관측 시각의 유무는 요약이 아니라 저장 파일의 컬럼으로 판단한다.
+    """
     start = _cursor(cursor)
     field = score_column(scoring["score_direction"])
     file = {"kind": "file", "location": scoring["location"], "version": scoring["sha256"]}
     with source_connection(store, file) as db:
+        if timed and "observed_at" not in {row[0] for row in db.execute("DESCRIBE source").fetchall()}:
+            raise InvalidRequestError("관측 시각이 기록된 분석에서만 시간 범위를 조회할 수 있습니다.")
         result = db.execute(
             "SELECT * FROM source WHERE " + " AND ".join(clauses) +
             f" ORDER BY {quoted(field)} DESC, row_index ASC LIMIT ? OFFSET ?",
@@ -213,7 +219,8 @@ def scoring_observations_router(store: Store, access: ResourceAccess) -> APIRout
         if clauses:
             if row_index is not None or start_rank is not None:
                 raise HTTPException(status_code=422, detail="조건 탐색과 행·순위 조회는 별도입니다.")
-            return scoped_scoring_rows(store, scoring, limit, cursor, clauses=clauses, args=args)
+            timed = any(value is not None for value in (start, end, start_date, end_date))
+            return scoped_scoring_rows(store, scoring, limit, cursor, clauses=clauses, args=args, timed=timed)
         return ranked_scoring_rows(store, scoring, limit, cursor, row_index=row_index, start_rank=start_rank)
 
     @router.get(

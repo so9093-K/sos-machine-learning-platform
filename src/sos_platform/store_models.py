@@ -349,9 +349,9 @@ class ModelStoreMixin:
                   "id": target["id"], "model": target["model_revision_id"],
                   "scope": json.dumps(scope) if scope is not None else None}
         owner = "" if owner_actor is None else " AND s.owner_actor=:owner"
-        older = " AND (s.created_at,s.id)<(:created_at,:id)" if before else ""
+        older = " AND (s.created_at,s.id)<(:before_created_at,:before_id)" if before else ""
         if before:
-            params.update(before)
+            params.update(before_created_at=before["created_at"], before_id=before["id"])
         same_classes = (
             "AND CAST(m.runtime AS jsonb)->'classification'->'labels' = "
             "CAST(target.runtime AS jsonb)->'classification'->'labels' "

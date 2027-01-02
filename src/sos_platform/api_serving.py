@@ -380,6 +380,8 @@ def serving_router(store: Store, access: ResourceAccess) -> APIRouter:
         for index, values in enumerate(body.inputs, start=1):
             try:
                 ordered = ordered_playground_input(model, values)
+            except InvalidRequestError as exc:
+                raise InvalidRequestError(f"{index}번째 관측값 · {exc}") from exc
             except ValueError as exc:
                 raise InvalidRequestError(
                     f"{index}번째 관측값이 모델의 입력 Feature 이름·자료형·결측 조건과 맞지 않습니다."

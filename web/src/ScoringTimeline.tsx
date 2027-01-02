@@ -110,7 +110,8 @@ export function ScoringTimeline({result, presentation, selectedRow, selectedTime
   }) {
   const kind=result.score_summary.observation_time_kind;
   const dateOnly=kind==="calendar_date";
-  const hasRecordedTime=Boolean(result.score_summary.observation_time_column);
+  // 그룹만 기록된 분석에는 관측 시각이 없다. 둘 다 없으면 컬럼 이름을 기록하기 전의 분석일 수 있어 조회 응답으로 판단한다.
+  const hasRecordedTime=Boolean(result.score_summary.observation_time_column||!result.score_summary.observation_group_column);
   const groupLabel=result.score_summary.observation_group_label??result.score_summary.observation_group_column;
   const scopeKey=followObservationGroup?result.id+":"+selectedRow+":"+JSON.stringify(selectedGroup):result.id;
   type GroupSelection=Pick<ContextGroup,"value">;
@@ -215,7 +216,7 @@ export function ScoringTimeline({result, presentation, selectedRow, selectedTime
         <details><summary>다른 그룹 선택</summary><ContextGroupPicker resultId={result.id} label={groupLabel} selected={group} onSelect={setGroup}/></details>
       </div>:
       <ContextGroupPicker resultId={result.id} label={groupLabel} selected={group} onSelect={setGroup}/>) }
-    {hasRecordedTime&&<div className="timeline-range">
+    {hasRecordedTime&&page?.mode!=="unavailable"&&<div className="timeline-range">
       <label>시작 ({scopeLabel})<input type={dateOnly?"date":"datetime-local"} step={dateOnly?undefined:"0.001"} value={startField} onChange={e=>setStartField(e.target.value)} /></label>
       <label>종료 ({scopeLabel})<input type={dateOnly?"date":"datetime-local"} step={dateOnly?undefined:"0.001"} value={endField} onChange={e=>setEndField(e.target.value)} /></label>
       <button type="button" className="secondary" onClick={applyRange}>시간 범위 적용</button>

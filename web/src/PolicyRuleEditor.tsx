@@ -15,7 +15,11 @@ export function PolicyRuleEditor({ scoring, mode, setMode, fixed, setFixed, frac
   const validThreshold = typeof threshold === "number" && Number.isFinite(threshold);
   const validFraction = Number.isFinite(fraction) && fraction > 0 && fraction < 1;
   const target = validFraction ? topFractionCount(scoring.row_count, fraction) : null;
-  const bounds = histogram && validThreshold ? thresholdCountBounds(histogram, threshold!) : null;
+  // 분류 모델 기준의 건수는 분석할 때 집계돼 있다. 다른 경계만 구간 집계로 범위를 산정한다.
+  const recorded = scoring.score_direction === "higher_is_more_positive" && threshold === scoring.score_summary.threshold
+    ? scoring.score_summary.predicted_positive : undefined;
+  const bounds = typeof recorded === "number" ? { low: recorded, high: recorded }
+    : histogram && validThreshold ? thresholdCountBounds(histogram, threshold!) : null;
   const options: { mode: PolicyMode; label: string }[] = [{ mode: "quantile", label: "상위 비율" }, { mode: "fixed", label: "점수 경계" },
     ...(produced ? [{ mode: "produced" as const, label: "모델 기준" }] : [])];
   // 순위 목표의 구간별 건수는 실제 판정 임계값의 위치를 추정하지 않고 표시한다.

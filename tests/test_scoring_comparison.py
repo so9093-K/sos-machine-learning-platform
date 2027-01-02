@@ -11,6 +11,7 @@ import pytest
 from sos_platform import discovery
 from sos_platform.errors import InvalidRequestError
 from sos_platform.scoring_comparison import compare_observations
+from sos_platform.store_models import ModelStoreMixin
 
 
 @pytest.mark.parametrize("classification", [False, True])
@@ -69,3 +70,22 @@ def test_compare_original_observation_ids_and_paging(tmp_path, monkeypatch, clas
     results[1]["score_summary"]["observation_identity"]["source_column"] = "other"
     with pytest.raises(InvalidRequestError):
         compare()
+
+
+def test_comparison_candidate_cursor_keeps_target_excluded():
+    """다음 페이지의 위치가 제외할 분석의 ID를 덮어쓰면 자기 자신이 후보로 나온다."""
+    bound = {}
+
+    class Connection:
+        def execute(self, statement, params):
+            assert set(statement.compile().params) <= set(params)
+            bound.update(params)
+            return SimpleNamespace(mappings=lambda: SimpleNamespace(all=list))
+
+    target = {"id": "target", "dataset_id": "d", "dataset_version": "v", "row_count": 4, "label_column": None,
+              "model_revision_id": "m", "score_direction": "higher_is_more_anomalous", "score_summary": {}}
+    ModelStoreMixin.list_scoring_comparisons(
+        SimpleNamespace(connection=lambda: nullcontext(Connection())), target, owner_actor="alice", limit=1,
+        before={"created_at": "2026-01-01T00:00:00Z", "id": "cursor"})
+    assert bound["id"] == "target"
+    assert bound["before_id"] == "cursor"
