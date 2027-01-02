@@ -3,14 +3,15 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { ArrowRight, Check, Play, RotateCcw } from "lucide-react";
 import { AddressExamples, START_ADDRESS } from "./AddressExamples";
 import { AddressField, AddressText } from "./AddressText";
-import { addressParts, alignImpacts } from "./address-parts";
+import { addressParts, addressSegments, alignImpacts } from "./address-parts";
 import { useDirectScoring, valuesKey, type DirectResult } from "./direct-scoring";
 import { sourceLabel } from "./playground-input-contract";
+import { ScoreExplanation } from "./ScoreExplanation";
 import type { ModelLabPlaygroundProps } from "./ModelLabPlayground";
 
 /** 가장 진한 색에 해당하는 글자별 기여도(log-odds). 주소를 바꿔도 같은 색이 같은 크기를 뜻하게 고정한다. */
 const IMPACT_SCALE = .8;
-const TRAIL_DELAY_MS = 900, TRAIL_LIMIT = 12;
+const TRAIL_DELAY_MS = 900, TRAIL_LIMIT = 12, SEGMENT_LIMIT = 10;
 type Step = { url: string; score: number };
 /** 점수에 따라 이어지는 색의 막대. 분류 기준 앞뒤에서 색이 갑자기 바뀌지 않는다. */
 const scoreBar = (score: number): CSSProperties => ({ width: score * 100 + "%",
@@ -24,6 +25,7 @@ export function ClassificationPlayground({ model, canRun, canCancel, canInfer, e
   const threshold = classification?.threshold ?? NaN, labels = classification?.labels ?? ["", ""];
   const [input, setInput] = useState(initial);
   const [trail, setTrail] = useState<Step[]>([]);
+  const [focus, setFocus] = useState<number | null>(null);
   const valid = addressParts(input) !== null;
   const scoring = useDirectScoring({ model, endpoint, canInfer, canRun, canCancel, onRecheckEndpoint, onBusyChange }, valid ? { [name]: input } : null);
   const { current, latest, live, calculating } = scoring;
@@ -45,7 +47,10 @@ export function ClassificationPlayground({ model, canRun, canCancel, canInfer, e
 
   // 새 결과가 오기 전에는 마지막 결과를 유지해 글자를 고치는 동안 화면이 깜빡이지 않게 한다.
   const shown: DirectResult | null = valid ? current ?? (live && !scoring.error ? latest : null) : null;
-  const impacts = shown?.characters ? alignImpacts(input, String(shown.features[name]), shown.characters) : [];
+  const explanation = shown?.explanation, analysed = shown ? String(shown.features[name]) : "";
+  const impacts = explanation ? alignImpacts(input, analysed, explanation.characters) : [];
+  const parts = explanation && addressSegments(analysed, explanation.characters, SEGMENT_LIMIT);
+  const focused = current && focus !== null ? parts?.segments[focus] : undefined;
   const predicted = shown ? shown.predicted ?? (shown.score >= threshold ? 1 : 0) : null;
   const datasetId = source && "scoreReference" in source ? source.scoreReference.dataset_id : source && "datasetId" in source ? source.datasetId : undefined;
 
@@ -57,20 +62,19 @@ export function ClassificationPlayground({ model, canRun, canCancel, canInfer, e
           onClick={() => onBackToAnalysis(source.scoreReference.id, source.rowIndex)}>원본 분석 <ArrowRight size={14} aria-hidden="true" /></button>}
           <button type="button" className="ghost" disabled={input === initial || calculating} onClick={() => setInput(initial)}><RotateCcw size={14} aria-hidden="true" /> 복원</button>
           <button type="button" className="ghost" onClick={() => onAnalyze(datasetId)}>데이터 분석 <ArrowRight size={14} aria-hidden="true" /></button></div></div>
-      <AddressField value={input} impacts={impacts} scale={IMPACT_SCALE} invalid={input !== "" && !valid} disabled={calculating}
+      <AddressField value={input} impacts={impacts} scale={IMPACT_SCALE} focus={focused ? [focused.from, focused.to] : null} invalid={input !== "" && !valid} disabled={calculating}
         onChange={setInput} onSubmit={live ? undefined : () => void scoring.calculate()} />
-      <div className="address-score" aria-live="polite" data-empty={!shown || undefined}>
-        <div className="address-score-value"><span>{labels[1]} 점수</span><strong title={shown ? String(shown.score) : undefined}>{shown ? shown.score.toFixed(3) : "—"}</strong>
+      <div className="address-score" data-empty={!shown || undefined}>
+        <div className="address-score-value" aria-live="polite"><span>{labels[1]} 점수</span><strong title={shown ? String(shown.score) : undefined}>{shown ? shown.score.toFixed(3) : "—"}</strong>
           {predicted !== null && <em>분류 · {labels[predicted]}</em>}</div>
+        {explanation && parts && shown ? <ScoreExplanation baseline={explanation.baseline} parts={parts} score={shown.score} threshold={threshold} target={labels[1]} onFocus={setFocus} /> : <>
         <div className="address-score-track" aria-hidden="true">
           {threshold <= 1 && <i className="address-score-threshold" style={{ left: threshold * 100 + "%" }} />}
           {shown && <b style={scoreBar(shown.score)} />}
         </div>
-        <div className="address-score-notes"><span>0</span>{threshold <= 1 && <span>{labels[1]} 분류 기준 {threshold.toFixed(3)}</span>}</div>
+        <div className="address-score-notes"><span>0</span>{threshold <= 1 && <span>{labels[1]} 분류 기준 {threshold.toFixed(3)}</span>}</div></>}
       </div>
       <div className="address-editor-actions">
-        {impacts.some(value => Math.abs(value) > IMPACT_SCALE / 12) && <div className="address-impact-legend">
-          <span><i className="raises" />점수 증가</span><span><i />점수 감소</span></div>}
         {input !== "" && !valid && <span className="muted">입력 형식 · http:// 또는 https:// 주소</span>}
         {scoring.error && <p role="alert">{scoring.error}</p>}
         <div>{current?.job && <span className="muted"><Check size={14} aria-hidden="true" /> 저장됨</span>}

@@ -12,6 +12,7 @@
 .address-field > * { grid-area:1 / 1; min-width:0; width:100%; margin:0; padding:16px 18px; box-sizing:border-box; border:0; font:500 22px/1.6 var(--sos-font,inherit); font-family:inherit; letter-spacing:0; white-space:pre-wrap; word-break:break-all; }
 .address-field textarea { resize:none; overflow:hidden; outline:none; color:transparent; caret-color:var(--sos-text); background:transparent; }
 .address-field-marks { color:var(--sos-text); pointer-events:none; }
+.address-field [data-dim] { opacity:.3; }
 .address-field mark { border-radius:2px; color:inherit; background:color-mix(in srgb,var(--sos-chart-negative) var(--strength),transparent); transition:background-color .2s; }
 .address-field mark.lowers { background:color-mix(in srgb,var(--sos-chart-positive) var(--strength),transparent); }
 .address-score { display:grid; gap:8px; }

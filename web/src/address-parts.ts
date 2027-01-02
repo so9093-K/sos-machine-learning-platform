@@ -48,6 +48,26 @@ export function addressFamily(parts: AddressParts): string {
   return parts.before + "|" + parts.domain.split(".")[0];
 }
 
+export type AddressSegment = { text: string; from: number; to: number; value: number };
+export type AddressSegments = { segments: AddressSegment[]; rest: { count: number; value: number } | null };
+
+/** 글자별 기여도를 주소의 낱말 단위로 더한다. 점·빗금·줄표는 앞 낱말에 붙여 모든 글자가 한 구간에만 들어가므로 합이 유지된다.
+ *  구간이 limit보다 많으면 기여도가 작은 구간을 rest로 합친다. 순서는 주소에 적힌 순서이며 위치는 글자 단위다. */
+export function addressSegments(text: string, characters: readonly number[], limit: number): AddressSegments {
+  const segments: AddressSegment[] = [];
+  let from = 0;
+  for (const piece of text.match(/^https?:\/\/|[\p{L}\p{N}]*[^\p{L}\p{N}]+|[\p{L}\p{N}]+/giu) ?? []) {
+    const to = from + Array.from(piece).length;
+    segments.push({ text: piece, from, to, value: characters.slice(from, to).reduce((total, value) => total + value, 0) });
+    from = to;
+  }
+  if (segments.length <= limit) return { segments, rest: null };
+  const kept = new Set([...segments].sort((a, b) => Math.abs(b.value) - Math.abs(a.value)).slice(0, limit - 1));
+  const others = segments.filter(segment => !kept.has(segment));
+  return { segments: segments.filter(segment => kept.has(segment)),
+    rest: { count: others.length, value: others.reduce((total, segment) => total + segment.value, 0) } };
+}
+
 /** 분석한 주소의 글자별 기여도를 고치는 중인 주소에 맞춘다. 앞뒤로 같은 글자에만 남기고 고친 글자는 0이다. */
 export function alignImpacts(text: string, analysed: string, characters: readonly number[]): number[] {
   const now = Array.from(text), before = Array.from(analysed), shared = Math.min(now.length, before.length);
