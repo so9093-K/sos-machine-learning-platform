@@ -1,6 +1,6 @@
 .classification-workbench{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1px;background:var(--sos-border);border:1px solid var(--sos-border);border-radius:12px;overflow:hidden}
 .classification-input,.classification-output{padding:1.25rem;min-width:0;background:var(--sos-panel)}
-.classification-workbench header{display:flex;justify-content:space-between;align-items:center;gap:.8rem;margin-bottom:1.25rem}
+.classification-workbench header{display:flex;flex-direction:row;justify-content:space-between;align-items:center;gap:.8rem;margin-bottom:1.25rem}
 .classification-workbench h3{margin:0}
 .classification-url-label{display:grid;gap:.6rem;margin-top:1.25rem;font-weight:600}
 .classification-url-label textarea{width:100%;resize:vertical;overflow-wrap:anywhere;font:inherit;color:var(--sos-text);background:var(--sos-field);border:1px solid var(--sos-control-border);padding:.85rem;border-radius:8px;box-sizing:border-box}
@@ -18,7 +18,6 @@
 .classification-url-label textarea:focus-visible{outline:2px solid var(--sos-accent);outline-offset:2px}
 .classification-reference>strong,.classification-reference>code{min-width:0;overflow-wrap:anywhere}
 .classification-reference>strong{text-align:right}
-.classification-list button[aria-pressed=true]{border-color:var(--sos-accent);background:var(--sos-accent-bg)}
 
 .classification-axis-card{display:grid;gap:.55rem;padding:1rem 0}
 .classification-axis-heading{display:flex;justify-content:space-between;align-items:center;gap:1rem}
@@ -50,7 +49,6 @@
 .classification-counts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;margin-bottom:.85rem}
 .classification-count{display:grid;gap:.35rem;text-align:left;width:100%;min-width:0;padding:.75rem}
 .classification-count strong{font-size:1.1rem;font-variant-numeric:tabular-nums}
-.classification-count[aria-pressed=true]{border-color:var(--sos-accent);background:var(--sos-accent-bg)}
 .classification-outcomes table{width:100%;min-width:0;table-layout:fixed}
 .classification-outcomes th,.classification-outcomes td{padding:.25rem;overflow-wrap:anywhere}
 .classification-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;margin-top:.8rem}
@@ -66,6 +64,7 @@
 .classification-inspector{border:1px solid var(--sos-border);border-radius:8px;padding:1rem;min-width:0;margin-top:1rem}
 .classification-inspector:focus-visible{outline:2px solid var(--sos-accent);outline-offset:2px}
 .classification-selected-url{overflow-wrap:anywhere;font-weight:600}
+.classification-inspector>.observation-source,.classification-output>button{margin-top:1rem}
 @media(max-width:900px){
  .classification-summary:has(.classification-outcomes),.classification-explorer-grid{grid-template-columns:minmax(0,1fr)}
  .classification-list{max-height:20rem}

@@ -1,6 +1,6 @@
 .scoring-timeline { min-width:0; display:grid; gap:12px; padding:16px; border:1px solid var(--sos-border); border-radius:12px; }
 .timeline-heading,.timeline-range,.timeline-summary,.timeline-details-row { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
-.timeline-heading { justify-content:space-between; }
+.timeline-heading { flex-direction:row; justify-content:space-between; }
 .timeline-heading h4,.scoring-timeline h5 { margin:0; }
 .timeline-heading .muted { display:block; margin-top:4px; font-size:13px; }
 .timeline-range { align-items:end; }
@@ -28,6 +28,5 @@
 .playground-observation-time > p { margin:0 0 8px; font-size:13px; }
 .timeline-group-options { display:flex; flex-wrap:wrap; gap:8px; }
 .timeline-group-options button { max-width:100%; overflow-wrap:anywhere; white-space:normal; }
-.timeline-group-options button[aria-pressed=true] { border-color:var(--sos-accent); }
 .timeline-row-list { max-height:20rem; overflow:auto; display:grid; gap:8px; }
 .timeline-row-list .timeline-details-row { padding:8px 0; border-bottom:1px solid var(--sos-border); }

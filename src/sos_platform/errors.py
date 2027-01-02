@@ -142,8 +142,8 @@ DEFINITIONS = (
     spec("SOS-JOB-FAILED", "실행 실패", "작업 실행 중 오류가 발생했습니다.", "execution"),
     spec(
         "SOS-ML-INPUT-INVALID",
-        "학습 입력 검증 실패",
-        "숫자형 Feature·결측값·값의 범위·학습 파라미터를 확인한 뒤 다시 제출하세요.",
+        "모델 입력 검증 실패",
+        "입력 Feature의 자료형·결측값·값의 형식과 범위, 실행 설정을 확인한 뒤 다시 제출하세요.",
         "validation",
     ),
     spec(

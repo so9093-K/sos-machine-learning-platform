@@ -185,3 +185,11 @@ def test_date_and_group_context_filters_before_observation_selection(tmp_path, m
         assert groups[0] == {"value": "A", "count": 4}
         assert any(group == {"value": None, "count": 1} for group in groups)
         assert client.get(base + "/timeline", params={"start": "2026-01-01T00:00:00Z"}).status_code == 422
+        # 시간 컬럼 이름이 요약에 기록되기 전의 분석도 저장 파일의 관측 시각으로 조회한다.
+        del result["score_summary"]["observation_time_column"]
+        recorded = client.get(base + "/observations", params={**filters, "limit": 1})
+        assert recorded.status_code == 200, recorded.text
+        assert recorded.json()["items"][0]["row_index"] == 1
+        pq.write_table(pq.read_table(path).drop(["observed_at"]), path)
+        assert client.get(base + "/observations", params=filters).status_code == 422
+        assert client.get(base + "/timeline", params=filters).json()["mode"] == "unavailable"

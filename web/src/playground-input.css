@@ -81,4 +81,3 @@ button.ghost.pg-all-pin[aria-pressed="true"] { color:var(--sos-accent); backgrou
 
 .pg-binary-input { display: flex; gap: 4px; width: 100%; align-items: center; }
 .pg-binary-input button { flex: 1; min-height: 36px; }
-.pg-binary-input button[aria-pressed="true"] { color: var(--sos-text); border-color: var(--sos-accent); background: var(--sos-accent-bg); }
