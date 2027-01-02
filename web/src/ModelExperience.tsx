@@ -16,6 +16,7 @@ import { canApplyModel, modelAvailableForNewWork, useModelOffering } from "./Mod
 import { belongsToTopic } from "./ModelLabTaxonomy";
 import { analysisTopicSummary, topicGuides, topicTree, TaxonomyTrail, type useTopicCatalog,
   type TaxonomyLinks } from "./ModelLabGuide";
+import { TopicStart } from "./TopicStart";
 import type { MLResourceKind } from "./PlatformNavigation";
 import type { Dataset, DatasetColumns, ModelRevision, ScoringObservations, ScoringResult, ServingEndpoint } from "./types";
 import { readSourceObservation, type SourceObservation } from "./observation-source";
@@ -44,6 +45,7 @@ function servingFor(items: ServingEndpoint[], modelId: string): ServingEndpoint 
  */
 export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAdministrator,
   canRun, canCancel, canInfer, onOpenResource, links, catalog, onAnalyze, onOpenCatalog, onOpenData,
+  canImportData, onDatasetRegistered, onOpenDataset,
   observationSource, onClearObservation, experimentJobId, onClearExperiment, datasetObservation, datasetDraftToken, datasetDraft,
   onSelectDatasetObservation, onClearDatasetObservation, onBackToResult, datasets, selectedDatasetId, hasMoreDatasets,
   onLoadMoreDatasets, onPrepareData }: {
@@ -58,6 +60,9 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
   onAnalyze: (modelId: string, datasetId?: string) => void;
   onOpenCatalog: () => void;
   onOpenData: () => void;
+  canImportData: boolean;
+  onDatasetRegistered: (dataset: Dataset) => void;
+  onOpenDataset: (datasetId: string) => void;
   observationSource?: { resultId: string; rowIndex: number };
   onClearObservation: () => void;
   datasetObservation?: SourceObservation;
@@ -99,6 +104,9 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
     return { state: "ready", choice: { model, offered: state.offered } };
   })();
   const chosen = selection.state === "ready" ? selection.choice : null;
+  // 조회를 마친 주제에 고를 모델이 하나도 없는 상태. 모델 선택 대신 주제 안내와 데이터를 보인다.
+  const startingTopic = topic && offered !== null && !offeredError && !nextCursor && models.length === 0 &&
+    selection.state === "none" ? topic : null;
   const Workbench = chosen?.model.playground_input_kind === "url" && chosen.model.output_type === "binary_classification_v1"
     ? ClassificationPlayground : chosen?.model.playground_input_kind === "numeric" && chosen.model.output_type === "anomaly_score_v1"
       ? ModelLabPlayground : null;
@@ -239,7 +247,10 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
         {models.length > 0 && <button type="button" className="secondary" onClick={() => onSelectModel("")}>
           제공 모델 중에서 다시 선택</button>}
       </div>}
-      {selection.state === "none" && offered !== null && topicReady && <section className="model-selection-section">
+      {startingTopic && <TopicStart topicId={startingTopic.id} summary={analysisTopicSummary(startingTopic)} guide={topicGuide}
+        canImport={canImportData} canProduce={isAdministrator} onRefresh={() => void catalogModels.refresh()}
+        onDatasetRegistered={onDatasetRegistered} onOpenDataset={onOpenDataset} onOpenData={onOpenData} />}
+      {!startingTopic && selection.state === "none" && offered !== null && topicReady && <section className="model-selection-section">
         {datasetSourceKey && <p className="muted">선택한 데이터 관측값에 적용할 모델을 고릅니다.</p>}
         <div><h2>모델 선택</h2><p className="muted">{topic ? analysisTopicSummary(topic) : "모델을 선택하면 Playground에서 입력값과 모델 응답을 탐색할 수 있습니다."}</p></div>
         {models.length > 0 ? <div className="model-selection-list">{models.map(item =>
@@ -249,7 +260,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
             <ArrowRight size={16} aria-hidden="true" />
           </button>)}</div> : <div className="model-selection-empty">
           <p>{nextCursor ? "현재 목록에 사용할 모델이 없습니다. 다음 제공 모델을 조회할 수 있습니다."
-            : topicId ? `${title}용 제공 모델이 없습니다.` : "현재 제공된 모델이 없습니다."}</p>
+            : "현재 제공된 모델이 없습니다."}</p>
           {!nextCursor && <button className="secondary" disabled={loadingModels} onClick={() => void catalogModels.refresh()}>제공 모델 다시 조회</button>}
         </div>}
       </section>}
@@ -347,7 +358,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
         </div>
       </>}
     </section>
-    {!chosen && guide && <details className="experience-meta" open>
+    {!chosen && !startingTopic && guide && <details className="experience-meta" open>
       <summary>주제 활용 및 기본 입력 예시</summary>
       <ul className="experience-guide-list">{guide.uses.map(item =>
         <li key={item.title}><strong>{item.title}</strong><p>{item.text}</p></li>)}</ul>

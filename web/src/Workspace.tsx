@@ -125,6 +125,8 @@ export function Workspace({ actor, onSignOut, brandName, brandReady, brandLoadEr
         hasMoreDatasets={Boolean(catalog.nextCursor)} onLoadMoreDatasets={catalog.loadMore}
         onPrepareData={canRun ? prepareModelInput : undefined}
         onOpenCatalog={() => navigateWithContext("ml", { datasetId: context.datasetId })}
+        canImportData={canWrite} onDatasetRegistered={catalog.upsert}
+        onOpenDataset={datasetId => navigateWithContext("understanding", { datasetId })}
         onOpenData={() => navigateWithContext("understanding", { datasetId: context.datasetId })} />}
       {tab === "ml" && !resource && <ModelCatalog canRun={canRun}
         datasetId={context.datasetId} datasetName={datasets.find(item => item.id === context.datasetId)?.name}

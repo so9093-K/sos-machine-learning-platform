@@ -25,9 +25,11 @@ function importSummary(result: Record<string, unknown> | null | undefined): stri
  *  임의 URL을 받지 않으며, 가져오기는 명시적 Job이다. 가져온 뒤에는 Dataset을 선택만 하고
  *  분석은 자동으로 시작하지 않는다.
  */
-export function PublicDataImport({ topicId, onImported }: {
+export function PublicDataImport({ topicId, canImport = true, onImported }: {
   /** 지정하면 이 주제의 원본만 보인다. */
   topicId?: string;
+  /** 거짓이면 원본 정보만 보이고 가져오기는 제공하지 않는다. */
+  canImport?: boolean;
   onImported: (dataset: Dataset) => void;
 }) {
   const [sources, setSources] = useState<PublicSource[] | null>(null);
@@ -105,12 +107,12 @@ export function PublicDataImport({ topicId, onImported }: {
           <ul className="input-fix-list">{source.citations.map(item => <li key={item}>{item}</li>)}</ul>
           <p className="hint">원본 위치: <code>{source.url}</code></p>
         </details>
-        <label className="public-source-consent">
+        {canImport && <label className="public-source-consent">
           <input type="checkbox" checked={consent}
             onChange={event => setAccepted(current => ({ ...current,
               [source.id]: event.target.checked ? source.terms_version : "" }))} />
           이용 조건과 인용 요구 확인
-        </label>
+        </label>}
         <ul className="public-source-parts">{source.parts.map(part => {
           const key = `${source.id}:${part.id}`;
           const state = parts[key];
@@ -128,9 +130,9 @@ export function PublicDataImport({ topicId, onImported }: {
                   : `데이터 등록 ${jobStatusLabel(job.status)}`}</p>}
               {state?.error && <p role="alert">{state.error}</p>}
             </div>
-            <button type="button" className="secondary" disabled={!consent || busy}
+            {canImport && <button type="button" className="secondary" disabled={!consent || busy}
               onClick={() => void start(source, part.id)}>
-              {busy ? "가져오는 중…" : job?.status === "Succeeded" ? "재등록" : "데이터 등록"}</button>
+              {busy ? "가져오는 중…" : job?.status === "Succeeded" ? "재등록" : "데이터 등록"}</button>}
           </li>;
         })}</ul>
       </section>;
