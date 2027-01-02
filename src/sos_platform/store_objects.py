@@ -74,19 +74,6 @@ class ObjectStoreMixin:
         if updated.rowcount != 1:
             raise RuntimeError("Object publication intent is not pending")
 
-    def object_writes(self, location: str) -> list[dict]:
-        """진단에서 게시 기록을 조회한다."""
-        with self.connection() as db:
-            return [
-                dict(item)
-                for item in db.execute(
-                    text(
-                        "SELECT * FROM object_writes WHERE location=:location ORDER BY created_at"
-                    ),
-                    {"location": location},
-                ).mappings()
-            ]
-
     def observe_objects(self, objects: list[dict], observation_hours: int) -> dict:
         """객체 세대가 변경되면 이전 관측 횟수를 폐기하고 새로 집계한다.
 
