@@ -40,6 +40,12 @@
 /* 기록을 읽은 뒤의 높이와 맞춰 아래 영역의 이동을 줄인다. */
 .day-comparison-loading { min-height:760px; align-content:start; }
 .day-moment { padding-top:14px; border-top:1px solid var(--sos-border); }
+/* 기록이 없는 시각에는 값을 숨기되 높이를 남겨, 날짜와 시각을 옮기는 동안 아래 그래프가 움직이지 않게 한다. */
+.day-moment[data-unavailable] { display:grid; grid-template-columns:minmax(0,1fr); }
+.day-moment[data-unavailable] > * { grid-area:1/1; }
+.day-moment[data-unavailable] > :not(p) { visibility:hidden; }
+/* 아래 날짜 그래프를 조작하는 동안에도 안내가 보이게 한다. */
+.day-moment > p { position:sticky; top:16px; align-self:start; margin:0; color:var(--sos-muted); }
 .playground-flow { min-width:0; display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
 .playground-records { min-width:0; }
 .playground-records:empty { display:none; }
