@@ -10,10 +10,7 @@ import { formatError, request } from "./api";
 import { formatRecordedDate, modelDisplayName, modelTitle, modelUsageSummary, modelVersionLabel } from "./display-format";
 import { ClassificationPlayground } from "./ClassificationPlayground";
 import { ModelLabPlayground } from "./ModelLabPlayground";
-import { ObservationDayComparison } from "./ObservationDayComparison";
-import { GroupDayComparison } from "./GroupDayComparison";
-import { HostMinuteComparison } from "./HostMinuteComparison";
-import { AddressComparison } from "./AddressComparison";
+import { RecordPlayground, type RecordState } from "./RecordPlayground";
 import { exampleValues, scoredObservationInput, scoringReferenceFor, datasetObservationInput, type DatasetInputDraft, type ObservationExperiment, type LatestPlaygroundRun } from "./playground-input-contract";
 import { ModelApiUsage, servesModel } from "./ModelApiUsage";
 import { canApplyModel, modelAvailableForNewWork, useModelOffering } from "./ModelOffering";
@@ -116,6 +113,14 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
       ? ModelLabPlayground : null;
   const matchedTopic = topic ?? (chosen && catalog.items?.find(item => belongsToTopic(chosen.model, item)));
   const guide = topicGuide ?? (matchedTopic ? topicGuides[matchedTopic.id] : undefined);
+  // 실제 기록으로 실험하는 화면이 있으면 모든 특성의 편집은 접어 두고, 기록이나 입력을 넘겨받을 때 펼친다.
+  const [records, setRecords] = useState<{ modelId: string; state: RecordState } | null>(null);
+  const [fullInput, setFullInput] = useState(false);
+  // 처음 펼칠 때 만들고, 다시 접어도 편집한 값을 유지한다.
+  const [inputOpened, setInputOpened] = useState(false);
+  const rememberRecords = useCallback((modelId: string, state: RecordState) => setRecords({ modelId, state }), []);
+  const recordState: RecordState = Workbench !== ModelLabPlayground || !canRun ? "none"
+    : records?.modelId === chosen?.model.id ? records!.state : "searching";
   const topicError = topicId ? catalog.error : "";
   // 선택한 판본의 온라인 API. 준비 중이면 준비될 때까지 다시 확인하고, 없거나 확인하지 못하면
   // 사용자가 다시 확인할 수 있다.
@@ -134,7 +139,7 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
   const ownChoice = inputChoice?.modelId === chosenId ? inputChoice : null;
   useEffect(() => { if (experimentBusy) setPickerOpen(false); }, [experimentBusy]);
   useEffect(() => {
-    setInputChoice(null); setPickerOpen(false); setExperimentBusy(false);
+    setInputChoice(null); setPickerOpen(false); setExperimentBusy(false); setFullInput(false); setInputOpened(false);
   }, [chosenId]);
   // 같은 모델로 다른 저장 결과를 직접 열었을 때 이전 편집 내용을 가져오지 않는다.
   const datasetSourceKey=datasetObservation ? JSON.stringify(datasetObservation) : datasetDraftToken ?? "";
@@ -311,13 +316,16 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
           }}>다른 입력 선택</button>
           {datasetSourceKey && selectedDatasetId && onPrepareData && <button type="button" className="ghost" onClick={()=>onPrepareData(selectedDatasetId,chosen.model.id)}>데이터 준비 →</button>}
         </div>}
-        {canRun && chosen.model.playground_supported && Workbench === ModelLabPlayground && <>
-          <ObservationDayComparison model={chosen.model} disabled={experimentBusy} onSelectInput={chooseInput} />
-          <GroupDayComparison model={chosen.model} disabled={experimentBusy} onSelectInput={chooseInput} />
-          <HostMinuteComparison model={chosen.model} disabled={experimentBusy} onSelectInput={chooseInput} /></>}
-        {canRun && chosen.model.playground_supported && Workbench === ClassificationPlayground &&
-          <AddressComparison model={chosen.model} disabled={experimentBusy} onSelectInput={chooseInput} />}
-        {canRun && chosen.model.playground_supported && Workbench && (!sourceKey || sourceState?.value) && <Workbench
+        <div className="playground-flow" data-source={sourceKey ? "" : undefined}>
+        {canRun && chosen.model.playground_supported && Workbench === ModelLabPlayground && <div className="playground-records"><RecordPlayground
+          context={{ model: chosen.model, endpoint, canInfer, canRun, canCancel, onRecheckEndpoint: () => setServingCheck(value => value + 1), onBusyChange: setExperimentBusy }}
+          disabled={experimentBusy} onState={rememberRecords} onOpenInput={input => { chooseInput(input); setFullInput(true); setInputOpened(true); }} /></div>}
+        {canRun && chosen.model.playground_supported && Workbench && (!sourceKey || sourceState?.value) && recordState !== "searching" &&
+        <details className="playground-full-input" data-plain={recordState === "none" || undefined} open={recordState === "none" || fullInput || Boolean(sourceKey)}
+          onToggle={event => { if (event.target !== event.currentTarget) return;
+            setFullInput(event.currentTarget.open); if (event.currentTarget.open) setInputOpened(true); }}>
+        <summary>전체 입력 <small>{chosen.model.features.length}개 특성</small></summary>
+        {(recordState === "none" || inputOpened || sourceKey) && <Workbench
           key={chosen.model.id} model={chosen.model}
           canRun={canRun} canCancel={canCancel} canInfer={canInfer} endpoint={endpoint}
           onRecheckEndpoint={() => setServingCheck(value => value + 1)}
@@ -346,13 +354,14 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
                 </Dialog.Popup>
               </Dialog.Portal>
             </Dialog.Root>
-            <button type="button" className="secondary pg-mode-choice" disabled={busy}
-              aria-pressed={sourceKind === "manual"} onClick={()=>{if(sourceKind !== "manual") chooseInput(null,"empty");}}><PencilLine size={15} aria-hidden="true"/>직접 입력</button>
+            {Workbench === ModelLabPlayground && <button type="button" className="secondary pg-mode-choice" disabled={busy}
+              aria-pressed={sourceKind === "manual"} onClick={()=>{if(sourceKind !== "manual") chooseInput(null,"empty");}}><PencilLine size={15} aria-hidden="true"/>직접 입력</button>}
           </div>}
           onSelectInput={chooseInput}
           onActiveOrigin={rememberOrigin}
           onLatestRun={setLastRun} onBusyChange={setExperimentBusy} onBackToAnalysis={onBackToResult}
-          onAnalyze={datasetId => onAnalyze(chosen.model.id, datasetId ?? selectedDatasetId)} />}
+          onAnalyze={datasetId => onAnalyze(chosen.model.id, datasetId ?? selectedDatasetId)} />}</details>}
+        </div>
         {guide?.input.steps && <details className="guide-reference"><summary>주제의 기본 데이터 준비 예시</summary>
           <PreparationSteps steps={guide.input.steps} />
           <button type="button" className="ghost" onClick={onOpenData}>데이터 탐색 <ArrowRight size={14} aria-hidden="true" /></button>

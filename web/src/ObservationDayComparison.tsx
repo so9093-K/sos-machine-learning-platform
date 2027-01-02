@@ -1,18 +1,22 @@
-/** 평소 하루와 사건이 기록된 날의 실제 관측을 같은 시각으로 비교하고, 고른 시점을 실험 입력으로 넘긴다. */
-import { useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
+/** 평소 하루와 고른 날의 실제 관측을 같은 시각으로 나란히 놓고, 고른 시점의 값을 고치며 실험한다. */
+import { useMemo, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { EChartsCoreOption } from "echarts";
-import { ComparisonLoader, scrollToInput, useTimelines } from "./ComparisonParts";
+import { scrollToInput, useTimelines } from "./ComparisonParts";
 import { CHART_COLORS, DataChart } from "./DataChart";
-import { featureLabel, formatFeatureValue, modelFeatureContext, type FeaturePresentationContext } from "./feature-presentation";
-import { DAY_MINUTES, clock, dailyQuery, dayQuery, dayTrace, eventDay, eventOn, eventWindow, nearestObservation,
+import { featureLabel, formatFeatureValue, groupFeatures, modelFeatureContext, type FeaturePresentationContext } from "./feature-presentation";
+import { DAY_MINUTES, clock, dailyQuery, dateOf, dayQuery, dayTrace, eventDay, eventOn, eventWindow, nearestObservation,
   observationDays, sharedAxis, traceValue, usualDay, type MinuteWindow, type ObservationDay, type RecordedEvent } from "./observation-days";
 import { analysesWithEvents, analysisReader, timelinePath } from "./playground-analyses";
-import { scoredObservationInput, scoringReferenceFor, type ObservationExperiment } from "./playground-input-contract";
+import { recordInput } from "./playground-input-contract";
 import { PLOT, PlotPointer } from "./PlotPointer";
-import type { ModelRevision, ScoringResult, ScoringTimeline } from "./types";
+import { RecordExperiment } from "./RecordExperiment";
+import type { ValueScale } from "./record-experiment";
+import type { RecordFinder, RecordViewProps } from "./RecordPlayground";
+import type { ModelRevision, ScoringObservations, ScoringResult, ScoringTimeline } from "./types";
 
 type Trace = [number, number | null][];
+type Moment = ScoringObservations["items"][number];
 type Comparison = {
   result: ScoringResult; sourceName: string; events: RecordedEvent[]; features: string[];
   days: ObservationDay[]; usual: string;
@@ -62,17 +66,19 @@ function DayTrace({ trace, axis, color, event, ariaLabel }: {
   return <DataChart option={option} ariaLabel={ariaLabel} />;
 }
 
-export function ObservationDayComparison({ model, disabled, onSelectInput }: {
-  model: ModelRevision; disabled: boolean; onSelectInput: (input: ObservationExperiment) => void;
-}) {
-  return <ComparisonLoader model={model} label="하루 기록 비교" load={loadComparison}>{comparison =>
-    <DayComparison key={comparison.result.id} model={model} comparison={comparison} disabled={disabled} onSelectInput={onSelectInput} />}
-  </ComparisonLoader>;
+export const findObservationDays: RecordFinder = async (model, signal, onFound) => {
+  const comparison = await loadComparison(model, signal, onFound);
+  return comparison && (props => <DayComparison key={comparison.result.id} comparison={comparison} {...props} />);
+};
+
+/** 측정값의 막대 눈금은 학습 데이터의 최솟값부터 최댓값까지다. 두 기록이 그 밖에 있으면 함께 보이도록 넓힌다. */
+function measuredScale(model: ModelRevision, name: string, values: readonly number[]): ValueScale {
+  const trained = model.runtime.feature_training_profile?.features?.[name];
+  return { log: false, min: Math.min(...values, ...(trained ? [trained.min] : [])), max: Math.max(...values, ...(trained ? [trained.max] : [])) };
 }
 
-function DayComparison({ model, comparison, disabled, onSelectInput }: {
-  model: ModelRevision; comparison: Comparison; disabled: boolean; onSelectInput: (input: ObservationExperiment) => void;
-}) {
+function DayComparison({ comparison, context, disabled, onOpenInput }: RecordViewProps & { comparison: Comparison }) {
+  const { model } = context;
   const { result, events, features, days, usual } = comparison;
   const presentation = modelFeatureContext(model);
   const eventDays = events.map(event => ({ event, date: eventDay(event, days)! }));
@@ -124,17 +130,23 @@ function DayComparison({ model, comparison, disabled, onSelectInput }: {
   }), [days, events, usual]);
   const dayAt = (ratio: number) => Math.min(days.length - 1, Math.floor(ratio * days.length));
 
-  function applyMoment(day: number) {
-    const row = observations[day];
-    const input = row && scoredObservationInput(model, scoringReferenceFor(result), row, comparison.sourceName);
+  // 시각을 옮겨 다음 관측을 읽는 동안에는 직전 시점의 값을 유지한다.
+  const moment = useRef<readonly Moment[] | null>(null);
+  if (observations.every(item => item !== null)) moment.current = observations as Moment[];
+  const pair = moment.current;
+  const sections = useMemo(() => groupFeatures(Object.fromEntries(model.features.map(name => [name, 0])), presentation)
+    .map(item => ({ title: item.title, names: item.entries.map(([name]) => name) })), [model]);
+  const momentTitle = (name: string, row: Moment) => name + " · " + row.observed_at!.slice(11, 16);
+  function open(row: Moment, edited: Record<string, number | null> | null) {
+    const input = recordInput(model, result, row, comparison.sourceName, edited);
     if (!input) return;
-    onSelectInput(input);
+    onOpenInput(input);
     scrollToInput(endRef);
   }
 
-  return <section className="day-comparison" aria-label="하루 기록 비교">
+  return <section className="day-comparison" aria-label="하루 기록 실험">
     <div className="day-comparison-heading">
-      <div><h3>하루 기록 비교</h3><p><strong>{(event ?? latest.event).title}</strong> {(event ?? latest.event).description}</p></div>
+      <div><h3>하루 기록 실험</h3><p><strong>{(event ?? latest.event).title}</strong> {(event ?? latest.event).description}</p></div>
       <div className="day-events" role="group" aria-label={latest.event.title + " 기록"}>
         {eventDays.map(item => <button key={item.event.start} type="button" className="secondary" aria-pressed={item.event === event}
           onClick={() => setDate(item.date)}>{dayLabel(item.date)}</button>)}
@@ -153,14 +165,16 @@ function DayComparison({ model, comparison, disabled, onSelectInput }: {
         rows={rows.map((row, position) => ({ key: row || "score", label: row ? featureLabel(row, presentation) : "이상 점수",
           value: momentValue(row, observation ? row === SCORE ? observation.anomaly_score : observation.features[row]
             : moments.pages[column] ? null : traceValue(series[column][position] ?? [], minute), presentation), trace: series[column][position], axis: axes[position] }))}
-        event={recorded}
-        action={<button type="button" className="secondary" disabled={disabled || !observation} onClick={() => applyMoment(column)}>
-          시점 값 적용 <ArrowRight size={14} aria-hidden="true" /></button>} />;
+        event={recorded} />;
     })}</div>
     <label className="day-time"><span>시각</span>
       <input type="range" min={0} max={DAY_MINUTES - 1} step={1} value={minute} aria-valuetext={clock(minute)}
         onChange={change => setMinute(Number(change.target.value))} />
       <output>{clock(minute)}</output></label>
+    {pair && <div className="day-moment"><RecordExperiment key={pair[1].row_index} context={context} usual={{ title: momentTitle("평소", pair[0]), record: pair[0] }}
+      record={{ title: momentTitle(eventOn(events, dateOf(pair[1].observed_at!))?.title ?? "사건 기록 없음", pair[1]), record: pair[1] }}
+      sections={sections} scale={name => measuredScale(model, name, pair.map(row => Number(row.features[name] ?? 0)))} different={[]}
+      note="막대 범위 · 학습 데이터의 최솟값–최댓값" presentation={presentation} disabled={disabled} onOpenInput={open} /></div>}
     <div className="day-strip">
       <div className="day-strip-heading"><span>날짜별 평균 이상 점수</span>
         <div><button type="button" className="ghost" aria-label="이전 날짜" disabled={index <= 0} onClick={() => setDate(days[index - 1].date)}><ChevronLeft size={16} aria-hidden="true" /></button>
@@ -181,10 +195,10 @@ function momentValue(row: string, value: unknown, presentation?: FeaturePresenta
   return row === SCORE ? value.toFixed(3) : formatFeatureValue(row, value, 3, presentation);
 }
 
-function DayPanel({ tone, title, note, time, minute, onMinute, rows, event, action }: {
+function DayPanel({ tone, title, note, time, minute, onMinute, rows, event }: {
   tone: "usual" | "event"; title: string; note: string; time: string; minute: number; onMinute: (minute: number) => void;
   rows: { key: string; label: string; value: string; trace: Trace | null; axis: ReturnType<typeof sharedAxis> }[];
-  event: MinuteWindow | null; action: ReactNode;
+  event: MinuteWindow | null;
 }) {
   const color = tone === "usual" ? CHART_COLORS.positive : CHART_COLORS.negative;
   return <article className={"day-panel day-panel-" + tone} aria-label={title}>
@@ -201,6 +215,5 @@ function DayPanel({ tone, title, note, time, minute, onMinute, rows, event, acti
     </div>
     <div className="day-hours" aria-hidden="true" style={{ marginLeft: PLOT.left, marginRight: PLOT.right }}>
       {["00", "06", "12", "18", "24"].map(hour => <span key={hour}>{hour}</span>)}</div>
-    <div className="day-panel-action">{action}</div>
   </article>;
 }

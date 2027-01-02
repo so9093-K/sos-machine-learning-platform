@@ -54,7 +54,7 @@ export type ObservationExperiment = {
   interests?: string[];
 } & (
   | { rowIndex: number; observedAt?: string | null; observationGroup?: string | null; datasetReference?:SourceObservation; scoreReference: ScoringReference; originalScore: number; sourceName?: string }
-  | { datasetId: string; datasetVersion: string; sourceName: string; originalScore: null; datasetReference?: SourceObservation }
+  | { datasetId: string; datasetVersion: string; sourceName: string; originalScore: null; datasetReference?: SourceObservation; edited?: boolean }
   | { jobId: string; rowIndex: number; sourceName: string; originalScore: number; job: Job }
 );
 
@@ -71,7 +71,7 @@ function fieldText(value: unknown): string {
 }
 export function sourceLabel(source: ObservationExperiment) {
   return "scoreReference" in source ? `${source.sourceName ?? "분석 결과"} · ${observationContextLabel({observed_at:source.observedAt,observation_group:source.observationGroup,row_index:source.rowIndex},source.scoreReference.score_summary)}`
-    : "datasetId" in source ? `${source.sourceName} · ${source.datasetReference ? "원본 관측값" : "조회 입력값"}` : source.sourceName;
+    : "datasetId" in source ? source.edited ? source.sourceName : `${source.sourceName} · ${source.datasetReference ? "원본 관측값" : "조회 입력값"}` : source.sourceName;
 }
 
 /** 관측값 전체가 선택 모델의 Playground 입력 계약에 맞을 때에만 전달한다. */
@@ -116,6 +116,17 @@ export function scoredObservationInput(model: ModelRevision, reference: ScoringR
     ...(datasetReference?{datasetReference}:{}),
     ...(row.predicted_class===0||row.predicted_class===1?{predictedClass:row.predicted_class}:{}),
     ...(row.label===0||row.label===1?{observedLabel:row.label}:{})};
+}
+
+/** 저장된 기록, 또는 그 기록의 값을 고친 입력. 저장된 점수는 고치기 전 값의 결과이므로 고친 입력에는 넘기지 않는다. */
+export function recordInput(model: ModelRevision, result: ScoringResult, row: ScoringObservations["items"][number],
+  sourceName: string | undefined, edited: Record<string, number | null> | null): ObservationExperiment | null {
+  const original = scoredObservationInput(model, scoringReferenceFor(result), row, sourceName);
+  if (!original || !edited) return original;
+  const changed = model.features.filter(name => edited[name] !== (row.features[name] ?? null));
+  return {id:original.id+":"+changed.map(name=>name+"="+edited[name]).join("&"), modelRevisionId:model.id, fields:asFields(edited),
+    datasetId:result.dataset_id, datasetVersion:result.dataset_version, originalScore:null, edited:true,
+    sourceName:sourceLabel(original)+" · "+changed.length+"개 값 수정"};
 }
 
 /** 현재 편집값이 실제로 성공한 Job에서 제출한 값과 일치하는지 확인한다. */

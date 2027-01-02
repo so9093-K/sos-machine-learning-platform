@@ -1,15 +1,18 @@
-/** 그룹(계정 등)의 평소 하루와 점수가 높은 날의 실제 기록을 비교하고, 고른 날을 실험 입력으로 넘긴다. */
+/** 그룹(계정 등)의 평소 하루와 고른 날의 실제 기록을 나란히 놓고, 고른 날의 값을 고치며 실험한다. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { EChartsCoreOption } from "echarts";
-import { ComparisonLoader, RecordBars, scrollToInput, type ComparedRecord } from "./ComparisonParts";
+import { scrollToInput } from "./ComparisonParts";
 import { CHART_COLORS, DataChart } from "./DataChart";
 import { formatError, request } from "./api";
 import { featureUnit, groupFeatures, modelFeatureContext } from "./feature-presentation";
 import { differingFeatures, groupDays, sharedAxis, typicalObservation, type GroupObservation } from "./observation-days";
 import { analysisReader, completedScores } from "./playground-analyses";
-import { scoredObservationInput, scoringReferenceFor, type ObservationExperiment } from "./playground-input-contract";
+import { recordInput } from "./playground-input-contract";
 import { PLOT, PlotPointer } from "./PlotPointer";
+import { RecordExperiment } from "./RecordExperiment";
+import { linkedTotals } from "./record-experiment";
+import type { RecordFinder, RecordViewProps } from "./RecordPlayground";
 import type { ContextGroup } from "./ScoringContextList";
 import type { ModelRevision, ScoringObservations, ScoringResult, ScoringTimeline } from "./types";
 
@@ -50,17 +53,12 @@ async function loadComparison(model: ModelRevision, signal: AbortSignal, onFound
   return null;
 }
 
-export function GroupDayComparison({ model, disabled, onSelectInput }: {
-  model: ModelRevision; disabled: boolean; onSelectInput: (input: ObservationExperiment) => void;
-}) {
-  return <ComparisonLoader model={model} label="하루 기록 비교" load={loadComparison}>{comparison =>
-    <GroupComparison key={comparison.result.id} model={model} comparison={comparison} disabled={disabled} onSelectInput={onSelectInput} />}
-  </ComparisonLoader>;
-}
+export const findGroupDays: RecordFinder = async (model, signal, onFound) => {
+  const comparison = await loadComparison(model, signal, onFound);
+  return comparison && (props => <GroupComparison key={comparison.result.id} comparison={comparison} {...props} />);
+};
 
-function GroupComparison({ model, comparison, disabled, onSelectInput }: {
-  model: ModelRevision; comparison: Comparison; disabled: boolean; onSelectInput: (input: ObservationExperiment) => void;
-}) {
+function GroupComparison({ comparison, context, disabled, onOpenInput }: RecordViewProps & { comparison: Comparison }) {
   const { result, groups } = comparison;
   const label = result.score_summary.observation_group_label ?? result.score_summary.observation_group_column;
   const [group, setGroup] = useState(groups[0]);
@@ -80,15 +78,15 @@ function GroupComparison({ model, comparison, disabled, onSelectInput }: {
   }, [group.value, retry]);
   const days = useMemo(() => page ? groupDays(page) : null, [page]);
 
-  function apply(observation: ScoringObservations["items"][number], interests: string[]) {
-    const input = scoredObservationInput(model, scoringReferenceFor(result), observation);
+  function open(observation: ScoringObservations["items"][number], edited: Record<string, number | null> | null, interests: string[]) {
+    const input = recordInput(context.model, result, observation, undefined, edited);
     if (!input) return;
-    onSelectInput(interests.length ? { ...input, interests } : input);
+    onOpenInput(interests.length ? { ...input, interests } : input);
     scrollToInput(endRef);
   }
 
-  return <section className="day-comparison" aria-label="하루 기록 비교">
-    <h3>하루 기록 비교</h3>
+  return <section className="day-comparison" aria-label="하루 기록 실험">
+    <h3>하루 기록 실험</h3>
     <div className="group-comparison">
       <div className="group-list" role="group" aria-label={"이상 점수 상위 " + label}>
         <span>이상 점수 상위 {label}</span>
@@ -99,18 +97,19 @@ function GroupComparison({ model, comparison, disabled, onSelectInput }: {
         {error && <p role="alert">기록 조회 실패 · {error}{" "}
           <button type="button" className="ghost" onClick={() => setRetry(value => value + 1)}>다시 조회</button></p>}
         {page && !days && <p className="muted">하루 단위 비교 불가 · 하루에 여러 관측</p>}
-        {page && days && <GroupDays key={group.value} model={model} page={page} days={days} initialDate={group.date}
-          disabled={disabled} onApply={apply} />}
+        {page && days && <GroupDays key={group.value} context={context} page={page} days={days} initialDate={group.date}
+          disabled={disabled} onOpen={open} />}
       </div>
     </div>
     <div ref={endRef} className="day-comparison-end" />
   </section>;
 }
 
-function GroupDays({ model, page, days, initialDate, disabled, onApply }: {
-  model: ModelRevision; page: ScoringTimeline; days: GroupObservation[]; initialDate: string;
-  disabled: boolean; onApply: (observation: ScoringObservations["items"][number], interests: string[]) => void;
+function GroupDays({ context, page, days, initialDate, disabled, onOpen }: {
+  context: RecordViewProps["context"]; page: ScoringTimeline; days: GroupObservation[]; initialDate: string; disabled: boolean;
+  onOpen: (observation: ScoringObservations["items"][number], edited: Record<string, number | null> | null, interests: string[]) => void;
 }) {
+  const { model } = context;
   const presentation = modelFeatureContext(model);
   const usual = useMemo(() => typicalObservation(days, model.features), [days, model]);
   const [index, setIndex] = useState(() => Math.max(0, days.findIndex(day => day.observed_at === initialDate)));
@@ -124,7 +123,7 @@ function GroupDays({ model, page, days, initialDate, disabled, onApply }: {
     Math.abs(position(day) - ratio) < Math.abs(position(days[best]) - ratio) ? at : best, 0);
 
   // 이 그룹이 한 번이라도 기록한 특성을 모두 유지해 날짜를 옮겨도 행의 위치가 바뀌지 않는다.
-  const { totals, sections, max } = useMemo(() => {
+  const { totals, links, sections, max } = useMemo(() => {
     const peak = Object.fromEntries(model.features.map(name => [name, Math.max(0, ...days.map(day => Number(day.features[name] ?? 0)))]));
     const grouped = groupFeatures(peak, presentation).map(item => ({ title: item.title, names: item.entries.map(([name]) => name) }));
     // 단위가 섞인 묶음은 막대 길이로 비교할 수 없어 숫자로만 표시한다.
@@ -132,7 +131,8 @@ function GroupDays({ model, page, days, initialDate, disabled, onApply }: {
     const sections = grouped.filter(item => !mixed(item.names))
       .map(item => ({ ...item, names: item.names.filter(name => peak[name]! > 0).sort((a, b) => peak[b]! - peak[a]!) }))
       .filter(item => item.names.length).sort((a, b) => peak[b.names[0]]! - peak[a.names[0]]!);
-    return { totals: grouped.filter(item => mixed(item.names)).flatMap(item => item.names), sections,
+    const totals = grouped.filter(item => mixed(item.names)).flatMap(item => item.names);
+    return { totals, links: linkedTotals(days.map(day => day.features), totals, model.features.filter(name => !totals.includes(name))), sections,
       max: Math.max(0, ...sections.flatMap(item => item.names.map(name => peak[name]!))) };
   }, [days, model]);
 
@@ -148,8 +148,6 @@ function GroupDays({ model, page, days, initialDate, disabled, onApply }: {
     })) }],
   }), [days, usual, initialDate, low, span]);
 
-  const columns: ComparedRecord[] = [{ tone: "usual", title: "평소 · " + dayLabel(usual.observed_at), record: usual },
-    { tone: "event", title: dayLabel(selected.observed_at), record: selected }];
   const different = differingFeatures(usual, selected, sections.flatMap(item => item.names), INTEREST_LIMIT, true);
   return <>
     <div className="day-strip group-strip">
@@ -163,8 +161,8 @@ function GroupDays({ model, page, days, initialDate, disabled, onApply }: {
           <i className="day-strip-selected" style={{ left: position(selected) * 100 + "%" }} />
         </PlotPointer></div>
     </div>
-    <RecordBars columns={columns} totals={totals} sections={sections} scale={() => max} different={different} note="막대 길이 · 로그 눈금" presentation={presentation}
-      action="하루 값 적용" disabled={disabled}
-      onApply={record => onApply(record, differingFeatures(usual, selected, model.features, INTEREST_LIMIT))} />
+    <RecordExperiment key={selected.row_index} context={context} usual={{ title: "평소 · " + dayLabel(usual.observed_at), record: usual }} record={{ title: dayLabel(selected.observed_at), record: selected }}
+      totals={totals} links={links} sections={sections} scale={() => ({ min: 0, max, log: true })} different={different} note="막대 길이 · 로그 눈금" presentation={presentation}
+      disabled={disabled} onOpenInput={(record, edited) => onOpen(record, edited, differingFeatures(usual, selected, model.features, INTEREST_LIMIT))} />
   </>;
 }

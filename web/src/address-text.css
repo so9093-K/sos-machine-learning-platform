@@ -1,8 +1,0 @@
-.address-text { min-width:0; overflow-wrap:anywhere; color:var(--sos-muted); }
-.address-text b { color:var(--sos-text); font-weight:700; }
-.address-text:has(mark) { color:var(--sos-text); line-height:1.9; }
-.address-text mark { padding-block:3px; color:inherit; background:color-mix(in srgb,var(--sos-chart-negative) var(--strength),transparent); }
-.address-text mark.lowers { background:color-mix(in srgb,var(--sos-chart-positive) var(--strength),transparent); }
-.address-impact-legend { display:flex; flex-wrap:wrap; gap:4px 16px; color:var(--sos-muted); font-size:var(--sos-caption-size); }
-.address-impact-legend i { display:inline-block; width:10px; height:10px; margin-right:6px; border-radius:2px; background:var(--sos-chart-positive); }
-.address-impact-legend i.raises { background:var(--sos-chart-negative); }

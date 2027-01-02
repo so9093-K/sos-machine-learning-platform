@@ -57,7 +57,7 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
   const [currentId, setCurrentId] = useState("");
   // undefined: 첫 결과를 기준으로 설정. null: 사용자가 비교를 해제함.
   const [referenceId, setReferenceId] = useState<string | null>();
-  const [liveEnabled, setLiveEnabled] = useState(false);
+  const [liveEnabled, setLiveEnabled] = useState(true);
   const [busy, setBusy] = useState<Purpose | null>(null);
   const [pendingJob, setPendingJob] = useState<Job | null>(null);
   const [error, setError] = useState("");
@@ -127,10 +127,9 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
   const runDisabled = !!busy || invalid.length > 0 || !canRun || Boolean(current && !editing);
   const calculating = busy === "run" || busy === "live";
 
-  // 사용자가 선택한 경우에만 준비된 온라인 추론으로 편집 결과를 갱신한다.
+  // 온라인 추론이 준비되면 편집이 멈춘 뒤 결과를 바로 갱신한다. 사용자가 끄면 요청할 때만 계산한다.
   // 작업 제출은 자동 계산의 대체 경로가 아니다.
   useEffect(() => {
-    if (!fast && liveEnabled) setLiveEnabled(false);
     if (!liveEnabled || !fast || !canRun || busy || invalid.length || (current && !editing)) return;
     const timeout = window.setTimeout(() => void execute("live"), 450);
     return () => window.clearTimeout(timeout);

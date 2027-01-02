@@ -2180,6 +2180,32 @@ export interface components {
             table_name: string;
         };
         /**
+         * InputContributionsOut
+         * @description 문자열 분류 입력의 기여도. 척도는 확률이 아닌 모델의 선형 출력(log-odds)이다.
+         */
+        InputContributionsOut: {
+            /** Baseline */
+            baseline: number;
+            /**
+             * Characters
+             * @description 정규화 입력의 글자별 기여도. 글자 수와 길이가 같으며 긴 입력에서는 생략한다.
+             */
+            characters?: number[] | null;
+            /** Negative Total */
+            negative_total: number;
+            /** Other Total */
+            other_total: number;
+            /** Positive Total */
+            positive_total: number;
+            /** Scale */
+            scale: string;
+            /**
+             * Terms
+             * @description 영향이 큰 문자 패턴. 영향의 크기 순서다.
+             */
+            terms: components["schemas"]["TermContributionOut"][];
+        };
+        /**
          * InstanceSettingsOut
          * @description 공통 플랫폼의 표시 전용 설정. 인증·배포 환경과 별개의 계약.
          */
@@ -3047,6 +3073,11 @@ export interface components {
         };
         /** PredictionOut */
         PredictionOut: {
+            /**
+             * Contributions
+             * @description 요청한 경우 관측별 입력 기여도. 기여도를 지원하지 않는 모델의 관측은 null이다.
+             */
+            contributions?: (components["schemas"]["InputContributionsOut"] | null)[] | null;
             /** Endpoint Id */
             endpoint_id: string;
             /** Model Revision Id */
@@ -3079,6 +3110,12 @@ export interface components {
              * @description 지정하면 활성 판본이 달라진 경우 계산하지 않습니다.
              */
             expected_model_revision_id?: string | null;
+            /**
+             * Include Contributions
+             * @description 문자열 분류 모델에서 입력이 점수에 준 기여도를 함께 반환한다.
+             * @default false
+             */
+            include_contributions: boolean;
             /**
              * Inputs
              * @description 관측값별 모델 입력 Feature. 이름은 모델 입력 서명과 같아야 하며 null은 결측이다.
@@ -3916,6 +3953,13 @@ export interface components {
             values: {
                 [key: string]: number;
             };
+        };
+        /** TermContributionOut */
+        TermContributionOut: {
+            /** Contribution */
+            contribution: number;
+            /** Term */
+            term: string;
         };
         /** TrainingFeatureProfileOut */
         TrainingFeatureProfileOut: {

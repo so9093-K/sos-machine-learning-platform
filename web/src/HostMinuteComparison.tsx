@@ -1,15 +1,17 @@
-/** 내부 호스트의 평소 1분과 공격이 기록된 1분의 실제 연결을 비교하고, 고른 1분을 실험 입력으로 넘긴다. */
+/** 내부 호스트의 평소 1분과 고른 1분의 실제 연결을 나란히 놓고, 고른 1분의 값을 고치며 실험한다. */
 import { useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { EChartsCoreOption } from "echarts";
 import { CHART_COLORS, DataChart } from "./DataChart";
-import { ComparisonLoader, RecordBars, scrollToInput, useTimelines, type ComparedRecord } from "./ComparisonParts";
+import { scrollToInput, useTimelines } from "./ComparisonParts";
 import { featureLabel, groupFeatures, modelFeatureContext } from "./feature-presentation";
 import { clock, dateOf, differingFeatures, eventWindow, groupMinuteQueries, groupMinutes, minuteOf, sharedAxis,
   typicalObservation, type GroupObservation, type RecordedEvent } from "./observation-days";
 import { analysesWithEvents, analysisReader, timelinePath } from "./playground-analyses";
-import { scoredObservationInput, scoringReferenceFor, type ObservationExperiment } from "./playground-input-contract";
+import { recordInput } from "./playground-input-contract";
 import { PLOT, PlotPointer } from "./PlotPointer";
+import { RecordExperiment } from "./RecordExperiment";
+import type { RecordFinder, RecordViewProps } from "./RecordPlayground";
 import type { ModelRevision, ScoringObservations, ScoringResult, ScoringTimeline } from "./types";
 
 type Attack = RecordedEvent & { group: string };
@@ -42,17 +44,12 @@ async function loadComparison(model: ModelRevision, signal: AbortSignal, onFound
   return null;
 }
 
-export function HostMinuteComparison({ model, disabled, onSelectInput }: {
-  model: ModelRevision; disabled: boolean; onSelectInput: (input: ObservationExperiment) => void;
-}) {
-  return <ComparisonLoader model={model} label="1분 기록 비교" load={loadComparison}>{comparison =>
-    <AttackComparison key={comparison.result.id} model={model} comparison={comparison} disabled={disabled} onSelectInput={onSelectInput} />}
-  </ComparisonLoader>;
-}
+export const findHostMinutes: RecordFinder = async (model, signal, onFound) => {
+  const comparison = await loadComparison(model, signal, onFound);
+  return comparison && (props => <AttackComparison key={comparison.result.id} comparison={comparison} {...props} />);
+};
 
-function AttackComparison({ model, comparison, disabled, onSelectInput }: {
-  model: ModelRevision; comparison: Comparison; disabled: boolean; onSelectInput: (input: ObservationExperiment) => void;
-}) {
+function AttackComparison({ comparison, context, disabled, onOpenInput }: RecordViewProps & { comparison: Comparison }) {
   const { result, attacks, sourceName } = comparison;
   const [attack, setAttack] = useState(attacks[0]);
   const [retry, setRetry] = useState(0);
@@ -63,15 +60,15 @@ function AttackComparison({ model, comparison, disabled, onSelectInput }: {
   const minutes = useMemo(() => loaded ? groupMinutes(pages as ScoringTimeline[]) : null, [loaded, attack.group, date]);
   const dates = [...new Set(attacks.map(item => dateOf(item.start)))];
 
-  function apply(record: ScoringObservations["items"][number], interests: string[]) {
-    const input = scoredObservationInput(model, scoringReferenceFor(result), record, sourceName);
+  function open(record: ScoringObservations["items"][number], edited: Record<string, number | null> | null, interests: string[]) {
+    const input = recordInput(context.model, result, record, sourceName, edited);
     if (!input) return;
-    onSelectInput(interests.length ? { ...input, interests } : input);
+    onOpenInput(interests.length ? { ...input, interests } : input);
     scrollToInput(endRef);
   }
 
-  return <section className="day-comparison" aria-label="1분 기록 비교">
-    <div className="day-comparison-heading"><div><h3>1분 기록 비교</h3>
+  return <section className="day-comparison" aria-label="1분 기록 실험">
+    <div className="day-comparison-heading"><div><h3>1분 기록 실험</h3>
       <p><strong>{attack.title}</strong> {attack.description} · {attack.group}</p></div></div>
     <div className="group-comparison">
       <div className="group-list attack-list" role="group" aria-label="공격 기록">
@@ -85,18 +82,19 @@ function AttackComparison({ model, comparison, disabled, onSelectInput }: {
         {error && <p role="alert">기록 조회 실패 · {error}{" "}
           <button type="button" className="ghost" onClick={() => setRetry(value => value + 1)}>다시 조회</button></p>}
         {loaded && !minutes?.length && <p className="muted">{minutes ? "기기 기록 없음" : "1분 단위 비교 불가 · 1분에 여러 관측"}</p>}
-        {minutes && minutes.length > 0 && <HostMinutes key={attack.start} model={model} minutes={minutes} attack={attack}
-          recorded={attacks.filter(item => item.group === attack.group && dateOf(item.start) === date)} disabled={disabled} onApply={apply} />}
+        {minutes && minutes.length > 0 && <HostMinutes key={attack.start} context={context} minutes={minutes} attack={attack}
+          recorded={attacks.filter(item => item.group === attack.group && dateOf(item.start) === date)} disabled={disabled} onOpen={open} />}
       </div>
     </div>
     <div ref={endRef} className="day-comparison-end" />
   </section>;
 }
 
-function HostMinutes({ model, minutes, attack, recorded, disabled, onApply }: {
-  model: ModelRevision; minutes: GroupObservation[]; attack: Attack; recorded: Attack[]; disabled: boolean;
-  onApply: (record: ScoringObservations["items"][number], interests: string[]) => void;
+function HostMinutes({ context, minutes, attack, recorded, disabled, onOpen }: {
+  context: RecordViewProps["context"]; minutes: GroupObservation[]; attack: Attack; recorded: Attack[]; disabled: boolean;
+  onOpen: (record: ScoringObservations["items"][number], edited: Record<string, number | null> | null, interests: string[]) => void;
 }) {
+  const { model } = context;
   const presentation = modelFeatureContext(model), date = dateOf(attack.start);
   const windows = useMemo(() => recorded.map(item => ({ item, ...eventWindow(item, date)! })), [recorded.map(item => item.start).join()]);
   const attackAt = (row: GroupObservation) => {
@@ -138,9 +136,6 @@ function HostMinutes({ model, minutes, attack, recorded, disabled, onApply }: {
   }), [minutes, windows, usual, attack, low, span]);
 
   const time = (row: GroupObservation) => clock(minuteOf(row.observed_at));
-  const columns: ComparedRecord[] = [
-    ...(usual ? [{ tone: "usual" as const, title: "평소 · " + time(usual), record: usual }] : []),
-    { tone: "event", title: (attackAt(selected)?.title ?? "공격 기록 없음") + " · " + time(selected), record: selected }];
   const different = usual ? differingFeatures(usual, selected, model.features, INTEREST_LIMIT, true) : [];
   const move = (next: number) => setIndex(Math.min(minutes.length - 1, Math.max(0, next)));
   return <>
@@ -155,9 +150,10 @@ function HostMinutes({ model, minutes, attack, recorded, disabled, onApply }: {
           <i className="day-strip-selected" style={{ left: position(selected) * 100 + "%" }} />
         </PlotPointer></div>
     </div>
-    <RecordBars columns={columns} sections={sections} scale={name => peak[name]!} different={different}
+    <RecordExperiment key={selected.row_index} context={context} usual={usual && { title: "평소 · " + time(usual), record: usual }}
+      record={{ title: (attackAt(selected)?.title ?? "공격 기록 없음") + " · " + time(selected), record: selected }}
+      sections={sections} scale={name => ({ min: 0, max: peak[name]!, log: true })} different={different}
       label={(name, section) => labelWithin(featureLabel(name, presentation), section)} note="막대 길이 · 항목별 로그 눈금" presentation={presentation}
-      action="1분 값 적용" disabled={disabled}
-      onApply={record => onApply(record, different.slice(0, INTEREST_LIMIT))} />
+      disabled={disabled} onOpenInput={(record, edited) => onOpen(record, edited, different.slice(0, INTEREST_LIMIT))} />
   </>;
 }

@@ -125,11 +125,14 @@ def test_url_prediction_returns_actual_normalized_input(tmp_path, monkeypatch):
                 "previous_model_revision_id": None, "owner_actor": "local-admin",
                 "created_at": "2026-10-30T00:00:00Z", "updated_at": "2026-10-30T00:00:00Z"}
     desired = application_config(endpoint["id"], model)
-    def predict(_endpoint, _version, rows, _timeout):
+    explained = {"scale": "log_odds", "baseline": -1.0, "positive_total": 3.0, "negative_total": -0.5,
+                 "terms": [{"term": "pat", "contribution": 3.0}], "other_total": -0.5, "characters": [0.1, 0.2]}
+    def predict(_endpoint, _version, rows, _timeout, contributions=False):
         assert rows == [["https://example.org/path"]]
         return {"model_revision_id": model["id"], "digest": desired["args"]["digest"],
                 **BINARY_CLASSIFICATION_OUTPUT.record(),
-                "outputs": [{"positive_score": 0.9, "predicted_class": 1}]}
+                "outputs": [{"positive_score": 0.9, "predicted_class": 1}],
+                **({"contributions": [explained]} if contributions else {})}
     monkeypatch.setattr(ServingClient, "from_env", lambda: SimpleNamespace(predict=predict))
     monkeypatch.setattr(Store, "get_serving_endpoint", lambda *_: endpoint)
     monkeypatch.setattr(Store, "get_model_revision", lambda *_: {**model, "group_archived_at": None})
@@ -139,3 +142,8 @@ def test_url_prediction_returns_actual_normalized_input(tmp_path, monkeypatch):
     assert response.status_code == 200, response.text
     assert response.json()["normalized_inputs"] == [{"url": "https://example.org/path"}]
     assert response.json()["outputs"] == [{"positive_score": 0.9, "predicted_class": 1}]
+    assert "contributions" not in response.json()
+    # 글자별 영향은 요청한 경우에만 계산해 전달한다.
+    response = api.post("/api/serving/endpoints/endpoint-a/predict", json={
+        "inputs": [{"url": "https://example.org/path"}], "include_contributions": True})
+    assert response.json()["contributions"] == [explained]

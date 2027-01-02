@@ -195,8 +195,8 @@ class ServingClient:
                              None, self.timeout)
 
     def predict(self, endpoint_id: str, revision_id: str, rows: list[list[float | str | None]],
-                timeout: float) -> dict:
+                timeout: float, contributions: bool = False) -> dict:
         if not self.inference_url:
             raise ServingUnavailable("inference_url_missing")
         return self._request("POST", self.inference_url + route_prefix(endpoint_id, revision_id),
-                             {"rows": rows}, timeout)
+                             {"rows": rows, **({"contributions": True} if contributions else {})}, timeout)
