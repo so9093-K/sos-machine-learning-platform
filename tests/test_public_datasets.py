@@ -184,6 +184,18 @@ def test_import_accepted_under_other_terms_or_recipe_is_not_run(tmp_path, monkey
     assert caught.value.code == "SOS-PUBLIC-DATA-MISMATCH"
 
 
+def test_recorded_events_point_to_observed_columns_within_the_analysis_period():
+    from datetime import datetime
+
+    from sos_platform.metropt3 import METROPT3_CALIBRATION_END, METROPT3_FEATURES
+
+    events = next(item for item in public_datasets.catalog() if item["id"] == "metropt3")["events"]
+    bounds = [(datetime.fromisoformat(event["start"]), datetime.fromisoformat(event["end"])) for event in events]
+    assert len(events) == 4 and bounds == sorted(bounds)
+    assert all(METROPT3_CALIBRATION_END <= start < end for start, end in bounds)
+    assert all(set(event["features"]) <= set(METROPT3_FEATURES) for event in events)
+
+
 def test_metropt3_preserves_unlabeled_observations_and_later_period(tmp_path):
     from sos_platform.metropt3 import METROPT3_ANALOG_FEATURES, METROPT3_STATE_FEATURES
 

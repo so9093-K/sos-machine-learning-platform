@@ -1309,6 +1309,16 @@ class PublicPartOut(BaseModel):
     )
 
 
+class PublicEventOut(BaseModel):
+    """제공처가 원본과 함께 기록한 사건. 관측별 정답 레이블이 아니다."""
+
+    title: str
+    description: str
+    start: str = Field(description="원본 관측 시각과 같은 시간 축의 시작 시각")
+    end: str
+    features: list[str] = Field(description="사건 전후의 변화가 드러나는 원본 컬럼")
+
+
 class PublicSourceOut(BaseModel):
     """검증한 공개 데이터 원본. 가져오기 전에 이용 조건·인용을 사용자에게 보인다."""
 
@@ -1323,6 +1333,7 @@ class PublicSourceOut(BaseModel):
     terms_version: str = Field(description="가져오기 요청이 확인해야 하는 이용 조건·준비 방법 판본")
     citations: list[str]
     parts: list[PublicPartOut]
+    events: list[PublicEventOut] = Field(description="제공처가 시간 구간으로 기록한 사건")
 
 
 class PublicImportRequest(BaseModel):

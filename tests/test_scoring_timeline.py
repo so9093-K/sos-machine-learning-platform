@@ -41,6 +41,10 @@ def test_timeline_returns_chronological_rows_and_interval_extrema(monkeypatch):
     assert first["score_max"] == pytest.approx(.91)
     assert first["observation"]["row_index"] == 0
     assert (first["feature_min"], first["feature_max"]) == (1.0, 8.0)
+    # 평균은 결측을 제외한 구간 전체에서 계산한다.
+    assert first["score_mean"] == pytest.approx((.91 + .72 + .43 + .91) / 4)
+    assert first["feature_mean"] == pytest.approx((1 + 8 + 3 + 7) / 4)
+    assert last["feature_mean"] is None and last["score_mean"] == pytest.approx(.81)
     assert last["feature_min"] is None and last["observation"]["row_index"] == 3
 
     exact = timeline(start=datetime(2026, 1, 1, 0, 0, 1, tzinfo=UTC),
@@ -49,6 +53,8 @@ def test_timeline_returns_chronological_rows_and_interval_extrema(monkeypatch):
     assert exact["count"] == 4
     assert [item["observation"]["row_index"] for item in exact["items"]] == [1, 2, 0, 4]
     assert [item["feature_min"] for item in exact["items"]] == [8.0, 3.0, 1.0, 7.0]
+    assert all(item["score_mean"] == item["score_min"] and item["feature_mean"] == item["feature_min"]
+               for item in exact["items"])
     # 한쪽 범위만 전체 관측 밖에서 요청하면 비어 있는 결과를 반환한다.
     assert timeline(start=datetime(2026,1,2,tzinfo=UTC))["count"] == 0
     with pytest.raises(InvalidRequestError):

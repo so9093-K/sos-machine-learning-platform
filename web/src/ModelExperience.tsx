@@ -10,6 +10,7 @@ import { formatError, request } from "./api";
 import { formatRecordedAt, modelDisplayName, modelTitle, modelUsageSummary, modelVersionLabel } from "./display-format";
 import { ClassificationPlayground } from "./ClassificationPlayground";
 import { ModelLabPlayground } from "./ModelLabPlayground";
+import { ObservationDayComparison } from "./ObservationDayComparison";
 import { exampleValues, scoredObservationInput, scoringReferenceFor, datasetObservationInput, type DatasetInputDraft, type ObservationExperiment, type LatestPlaygroundRun } from "./playground-input-contract";
 import { ModelApiUsage, servesModel } from "./ModelApiUsage";
 import { canApplyModel, modelAvailableForNewWork, useModelOffering } from "./ModelOffering";
@@ -307,6 +308,8 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
           }}>다른 입력 선택</button>
           {datasetSourceKey && selectedDatasetId && onPrepareData && <button type="button" className="ghost" onClick={()=>onPrepareData(selectedDatasetId,chosen.model.id)}>데이터 준비 →</button>}
         </div>}
+        {canRun && chosen.model.playground_supported && Workbench === ModelLabPlayground &&
+          <ObservationDayComparison model={chosen.model} disabled={experimentBusy} onSelectInput={chooseInput} />}
         {canRun && chosen.model.playground_supported && Workbench && (!sourceKey || sourceState?.value) && <Workbench
           key={chosen.model.id} model={chosen.model}
           canRun={canRun} canCancel={canCancel} canInfer={canInfer} endpoint={endpoint}
