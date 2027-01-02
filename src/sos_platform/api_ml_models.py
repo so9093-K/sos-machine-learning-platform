@@ -1,17 +1,10 @@
-"""SOS 모델 판본 조회와 MLflow Experiment·Run 기록·전송 상태 조회 API."""
+"""SOS 모델 판본 조회·주제 지정과 MLflow 기록 전송 상태 조회 API."""
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException
 
 from .api_access import ResourceAccess
-from .errors import RuntimeConfigurationError
-from .mlflow_config import MLflowSettings
-from .mlflow_errors import MLflowDeliveryError
-from .mlflow_read import read_experiments, read_runs
-from .mlflow_client import MLflowClient
 from .schemas import (
-    MLflowExperimentPageOut,
     MLflowExportStatusOut,
-    MLflowRunPageOut,
     ModelRevisionOut,
     ModelTopicUpdate,
     PublicModelRevisionOut,
@@ -24,21 +17,8 @@ READ_JOB_DEP = Depends(require("job.read"))
 MANAGE_MODEL_DEP = Depends(require("model.manage"))
 
 
-def management_client() -> MLflowClient:
-    """MLflow 관리 연결이 없으면 503으로 거부한다."""
-    try:
-        settings = MLflowSettings.from_env()
-    except RuntimeConfigurationError as exc:
-        raise HTTPException(
-            status_code=503, detail="MLflow 관리 서비스 설정을 확인하세요."
-        ) from exc
-    if settings is None:
-        raise HTTPException(status_code=503, detail="MLflow 관리 서비스를 사용할 수 없습니다.")
-    return MLflowClient(settings)
-
-
 def ml_model_router(store: Store, access: ResourceAccess) -> APIRouter:
-    """모델 판본과 주제 분류는 SOS, Experiment·Run은 MLflow가 정본이다."""
+    """모델 판본과 주제 분류의 정본은 SOS다."""
     router = APIRouter()
 
     @router.get(
@@ -55,43 +35,6 @@ def ml_model_router(store: Store, access: ResourceAccess) -> APIRouter:
             raise HTTPException(status_code=404, detail="ML 작업을 찾을 수 없습니다.")
         status = store.tracking_status(job_id)
         return status or {"job_id": job_id, "state": "Disabled"}
-
-
-    @router.get(
-        "/api/ml/experiments",
-        tags=["Experiments"],
-        summary="MLflow 실험 목록 조회",
-        response_model=MLflowExperimentPageOut,
-    )
-    def list_ml_experiments(
-        page_token: str | None = Query(default=None, max_length=2048),
-        actor: Actor = READ_JOB_DEP,
-    ):
-        try:
-            return read_experiments(management_client(), actor.id, page_token=page_token)
-        except MLflowDeliveryError as exc:
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
-
-    @router.get(
-        "/api/ml/experiments/runs",
-        tags=["Experiments"],
-        summary="MLflow 실행 기록 조회",
-        response_model=MLflowRunPageOut,
-    )
-    def list_ml_runs(
-        experiment_id: str | None = Query(default=None, pattern=r"^[0-9]+$"),
-        page_token: str | None = Query(default=None, max_length=2048),
-        actor: Actor = READ_JOB_DEP,
-    ):
-        try:
-            return read_runs(
-                management_client(), store, actor.id,
-                experiment_id=experiment_id, page_token=page_token,
-            )
-        except MLflowDeliveryError as exc:
-            if str(exc) == "SOS-MLFLOW-EXPERIMENT-NOT-FOUND":
-                raise HTTPException(status_code=404, detail=str(exc)) from exc
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     @router.get(
         "/api/ml/models/{revision_id}",

@@ -542,40 +542,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/ml/experiments": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** MLflow 실험 목록 조회 */
-        get: operations["list_ml_experiments_api_ml_experiments_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/ml/experiments/runs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** MLflow 실행 기록 조회 */
-        get: operations["list_ml_runs_api_ml_experiments_runs_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/ml/explanations/jobs": {
         parameters: {
             query?: never;
@@ -2648,20 +2614,6 @@ export interface components {
             /** Seed */
             seed?: number | null;
         };
-        /** MLflowExperimentOut */
-        MLflowExperimentOut: {
-            /** Id */
-            id: string;
-            /** Name */
-            name: string;
-        };
-        /** MLflowExperimentPageOut */
-        MLflowExperimentPageOut: {
-            /** Items */
-            items: components["schemas"]["MLflowExperimentOut"][];
-            /** Next Page Token */
-            next_page_token?: string | null;
-        };
         /** MLflowExportStatusOut */
         MLflowExportStatusOut: {
             /**
@@ -2682,34 +2634,6 @@ export interface components {
              * @enum {string}
              */
             state: "Disabled" | "Pending" | "Sending" | "Retry" | "Succeeded";
-        };
-        /** MLflowRunOut */
-        MLflowRunOut: {
-            /** Id */
-            id: string;
-            /** Job Id */
-            job_id: string;
-            /** Job Kind */
-            job_kind: string;
-            /** Metrics */
-            metrics: {
-                [key: string]: number;
-            };
-            /** Params */
-            params: {
-                [key: string]: string;
-            };
-            /** Start Time */
-            start_time?: number | null;
-            /** Status */
-            status?: string | null;
-        };
-        /** MLflowRunPageOut */
-        MLflowRunPageOut: {
-            /** Items */
-            items: components["schemas"]["MLflowRunOut"][];
-            /** Next Page Token */
-            next_page_token?: string | null;
         };
         /** ModelArchiveOut */
         ModelArchiveOut: {
@@ -5209,69 +5133,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EvaluationRevisionOut"];
-                };
-            };
-            /** @description Structured API error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemOut"];
-                };
-            };
-        };
-    };
-    list_ml_experiments_api_ml_experiments_get: {
-        parameters: {
-            query?: {
-                page_token?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MLflowExperimentPageOut"];
-                };
-            };
-            /** @description Structured API error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemOut"];
-                };
-            };
-        };
-    };
-    list_ml_runs_api_ml_experiments_runs_get: {
-        parameters: {
-            query?: {
-                experiment_id?: string | null;
-                page_token?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MLflowRunPageOut"];
                 };
             };
             /** @description Structured API error */
