@@ -201,7 +201,7 @@ function GroupDays({ model, page, days, initialDate, disabled, onApply }: {
         </div>)}
       </div>)}
       <div className="day-counts-actions"><small>막대 길이는 로그 눈금</small>
-        {columns.map(column => <button key={column.tone} type="button" className="secondary" disabled={disabled} 
+        {columns.map(column => <button key={column.tone} type="button" className="secondary" disabled={disabled}
           onClick={() => onApply(column.day, differingFeatures(usual, selected, model.features, INTEREST_LIMIT))}>
           이 날 값으로 실험 <ArrowRight size={14} aria-hidden="true" /></button>)}</div>
     </div>
