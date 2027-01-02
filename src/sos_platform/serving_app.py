@@ -13,7 +13,7 @@ import sklearn
 from ray import serve
 from starlette.requests import Request
 
-from .ml_inference import predict_observations
+from .ml_inference import observation_contributions, predict_observations
 from .ml_input import MAX_ONLINE_INFERENCE_ROWS
 from .ml_outputs import revision_output_contract
 from .ml_runtime import load_model_revision
@@ -53,6 +53,8 @@ class ModelServer:
                 or any(not isinstance(row, list) or len(row) != width for row in rows)):
             raise ValueError("Inference rows do not match the model input signature")
         records = predict_observations(self._adapter, self._contract, rows)
+        explained = ({"contributions": observation_contributions(self._adapter, self._contract, rows)}
+                     if body.get("contributions") is True else {})
         return {
             "model_revision_id": self._revision["id"],
             "digest": self._digest,
@@ -60,6 +62,7 @@ class ModelServer:
             "score_direction": self._contract.score_direction,
             "score_scale": self._contract.score_scale,
             "outputs": records,
+            **explained,
             "runtime": self._runtime,
         }
 

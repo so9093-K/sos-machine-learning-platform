@@ -40,3 +40,12 @@ def predict_observations(adapter, contract, rows) -> list[dict]:
     if contract.output_type == BINARY_CLASSIFICATION_V1:
         return adapter.predict_records(rows)
     raise ValueError("Unsupported model output")
+
+
+def observation_contributions(adapter, contract, rows) -> list[dict | None]:
+    """문자열 분류 입력이 모델의 선형 출력에 준 기여도. 이 계산을 지원하지 않는 모델의 관측은 None이다."""
+    from .ml_outputs import BINARY_CLASSIFICATION_V1
+
+    if contract.output_type != BINARY_CLASSIFICATION_V1:
+        return [None] * len(rows)
+    return [adapter.input_contributions(row) for row in rows]

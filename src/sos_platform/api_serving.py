@@ -95,6 +95,26 @@ class PredictionRequest(BaseModel):
         min_length=1, max_length=MAX_ONLINE_INFERENCE_ROWS,
         description="관측값별 모델 입력 Feature. 이름은 모델 입력 서명과 같아야 하며 null은 결측이다.",
     )
+    include_contributions: bool = Field(
+        default=False, description="문자열 분류 모델에서 입력이 점수에 준 기여도를 함께 반환한다.")
+
+
+class TermContributionOut(BaseModel):
+    term: str
+    contribution: float
+
+
+class InputContributionsOut(BaseModel):
+    """문자열 분류 입력의 기여도. 척도는 확률이 아닌 모델의 선형 출력(log-odds)이다."""
+
+    scale: str
+    baseline: float
+    positive_total: float
+    negative_total: float
+    terms: list[TermContributionOut] = Field(description="영향이 큰 문자 패턴. 영향의 크기 순서다.")
+    other_total: float
+    characters: list[float] | None = Field(
+        default=None, description="정규화 입력의 글자별 기여도. 글자 수와 길이가 같으며 긴 입력에서는 생략한다.")
 
 
 class PredictionOut(BaseModel):
@@ -107,6 +127,8 @@ class PredictionOut(BaseModel):
         description="입력 순서대로 관측별 결과. 구조는 output_type이 정한다.")
     normalized_inputs: list[dict[str, str]] | None = Field(
         default=None, description="문자열 모델에서 실제 계산에 사용한 정규화 입력. 숫자 모델에서는 생략한다.")
+    contributions: list[InputContributionsOut | None] | None = Field(
+        default=None, description="요청한 경우 관측별 입력 기여도. 기여도를 지원하지 않는 모델의 관측은 null이다.")
 
 
 def _status_reason(application: dict, status: str) -> str | None:
@@ -392,7 +414,7 @@ def serving_router(store: Store, access: ResourceAccess) -> APIRouter:
             raise PlatformError("SOS-SERVING-UNAVAILABLE")
         desired = application_config(endpoint_id, model)
         try:
-            result = client.predict(endpoint_id, revision_id, rows, timeout)
+            result = client.predict(endpoint_id, revision_id, rows, timeout, body.include_contributions)
         except ServingRequestRejected as exc:
             # 404는 Ray가 재시작돼 애플리케이션이 아직 다시 준비되지 않은 상태다.
             raise PlatformError("SOS-SERVING-NOT-READY" if exc.status == 404
@@ -408,7 +430,9 @@ def serving_router(store: Store, access: ResourceAccess) -> APIRouter:
             {"normalized_inputs": [dict(zip(model["features"], row, strict=True)) for row in rows]}
             if all(isinstance(value, str) for row in rows for value in row) else {}
         )
+        contributions = result.get("contributions") if body.include_contributions else None
         return {"endpoint_id": endpoint_id, "model_revision_id": revision_id,
-                **expected.record(), "outputs": result["outputs"], **normalized}
+                **expected.record(), "outputs": result["outputs"], **normalized,
+                **({"contributions": contributions} if contributions is not None else {})}
 
     return router

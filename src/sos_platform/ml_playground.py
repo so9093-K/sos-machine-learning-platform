@@ -1,8 +1,8 @@
 """소량 관측치를 신뢰된 Worker 자식 프로세스에서 점수화하고 입력·결과를 Job으로 남긴다."""
 
-from .ml_inference import predict_observations
+from .ml_inference import observation_contributions, predict_observations
 from .ml_input import ordered_playground_input
-from .ml_outputs import BINARY_CLASSIFICATION_V1, revision_output_contract
+from .ml_outputs import revision_output_contract
 from .ml_runtime import load_model_revision
 
 
@@ -14,7 +14,7 @@ def run_playground_scoring(store, spec: dict) -> dict:
     values = ordered_playground_input(model, spec["features"])
     adapter = load_model_revision(model, store.home / "cache")
     contract = revision_output_contract(model)
-    explanation = adapter.input_contributions(values) if contract.output_type == BINARY_CLASSIFICATION_V1 else None
+    explanation = observation_contributions(adapter, contract, [values])[0]
     return {
         **({"classification_contributions": explanation} if explanation else {}),
         "model_revision_id": model["id"],

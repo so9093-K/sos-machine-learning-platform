@@ -1,4 +1,4 @@
-/** 주소를 사람이 구별할 수 있는 부분으로 나눈다. 주소에 접속하거나 조회하지 않는다. */
+/** 주소 문자열을 부분으로 나누고 비교한다. 주소에 접속하거나 조회하지 않는다. */
 
 export type AddressParts = { before: string; domain: string; path: string };
 
@@ -23,14 +23,9 @@ export type NamedService = { title: string; word: string; domain: string;
   /** "apple"이 "pineapple"에 들어가듯 다른 낱말과 섞이는 이름은 낱말 단위로만 찾는다. */
   wholeWord?: boolean };
 
-/** 서비스가 소유한 도메인의 주소인지 확인한다. */
-export function belongsToService(parts: AddressParts, service: NamedService): boolean {
-  return parts.domain === service.domain;
-}
-
 /** 다른 도메인의 호스트 이름에 서비스 이름을 넣은 주소인지 확인한다. */
 export function namesService(parts: AddressParts, service: NamedService): boolean {
-  if (belongsToService(parts, service)) return false;
+  if (parts.domain === service.domain) return false;
   const host = (parts.before ? parts.before + "." : "") + parts.domain;
   return service.wholeWord ? new RegExp("(^|[^a-z])" + service.word + "([^a-z]|$)").test(host) : host.includes(service.word);
 }
@@ -51,4 +46,14 @@ export function disguiseOrder(parts: AddressParts, service: NamedService): numbe
 /** 같은 이름을 국가별 도메인·경로·http·https만 바꿔 복제한 주소를 하나로 묶는 기준. */
 export function addressFamily(parts: AddressParts): string {
   return parts.before + "|" + parts.domain.split(".")[0];
+}
+
+/** 분석한 주소의 글자별 기여도를 고치는 중인 주소에 맞춘다. 앞뒤로 같은 글자에만 남기고 고친 글자는 0이다. */
+export function alignImpacts(text: string, analysed: string, characters: readonly number[]): number[] {
+  const now = Array.from(text), before = Array.from(analysed), shared = Math.min(now.length, before.length);
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  let head = 0, tail = 0;
+  while (head < shared && same(now[head], before[head])) head += 1;
+  while (tail < shared - head && same(now[now.length - 1 - tail], before[before.length - 1 - tail])) tail += 1;
+  return now.map((_, at) => characters[at < head ? at : at >= now.length - tail ? at - now.length + before.length : -1] ?? 0);
 }

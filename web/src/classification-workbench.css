@@ -1,23 +1,12 @@
 .classification-workbench{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1px;background:var(--sos-border);border:1px solid var(--sos-border);border-radius:12px;overflow:hidden}
-.classification-input,.classification-output{padding:1.25rem;min-width:0;background:var(--sos-panel)}
 .classification-workbench header{display:flex;flex-direction:row;justify-content:space-between;align-items:center;gap:.8rem;margin-bottom:1.25rem}
 .classification-workbench h3{margin:0}
-.classification-url-label{display:grid;gap:.6rem;margin-top:1.25rem;font-weight:600}
-.classification-url-label textarea{width:100%;resize:vertical;overflow-wrap:anywhere;font:inherit;color:var(--sos-text);background:var(--sos-field);border:1px solid var(--sos-control-border);padding:.85rem;border-radius:8px;box-sizing:border-box}
-.classification-actions{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1rem}
-.classification-primary{display:grid;gap:.4rem;padding:1rem 0 1.25rem}
-.classification-primary>strong{font-size:2rem}
 .classification-reference{display:flex;justify-content:space-between;gap:1rem;padding:.8rem 0;border-top:1px solid var(--sos-border)}
-.classification-parts{margin-top:1rem}
-.classification-parts span{white-space:nowrap;color:var(--sos-muted)}
-.classification-source{margin:.8rem 0;overflow-wrap:anywhere;word-break:break-word}
-.classification-source p{margin:.4rem 0;font-size:.95rem}
 .classification-list{display:grid;gap:.5rem;margin:1rem 0}
 .classification-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:.75rem;text-align:left;align-items:center;border:1px solid var(--sos-border);border-radius:8px;padding:.75rem}
 .classification-row>span:first-child{overflow-wrap:anywhere;min-width:0}
 @media(max-width:760px){.classification-workbench{grid-template-columns:minmax(0,1fr)}.classification-row{grid-template-columns:1fr auto}.classification-row>span:first-child{grid-column:1/-1}}
 
-.classification-url-label textarea:focus-visible{outline:2px solid var(--sos-accent);outline-offset:2px}
 .classification-reference>strong,.classification-reference>code{min-width:0;overflow-wrap:anywhere}
 .classification-reference>strong{text-align:right}
 
@@ -28,24 +17,13 @@
 .classification-axis-zone{position:absolute;top:0;bottom:0;right:0;background:var(--sos-accent-bg);border-radius:0 5px 5px 0}
 .classification-axis-marker{position:absolute;top:-.3rem;bottom:-.3rem;transform:translateX(-50%);width:3px;border-radius:2px}
 .classification-axis-marker.current,.classification-axis-legend i.current{background:var(--sos-accent)}
-.classification-axis-marker.prior,.classification-axis-legend i.prior{background:var(--sos-muted)}
 .classification-axis-marker.threshold,.classification-axis-legend i.threshold{border-left:2px dashed var(--sos-text);width:0}
 .classification-axis-labels,.classification-axis-legend{display:flex;justify-content:space-between;gap:.7rem}
 .classification-axis-legend{flex-wrap:wrap;justify-content:flex-start;font-size:.85rem}
 .classification-axis-legend span{display:flex;align-items:center;gap:.4rem}
 .classification-axis-legend i{width:3px;height:.8rem;display:inline-block}
-.classification-axis-card p,.classification-comparison p{margin:0}
-.classification-comparison{display:grid;gap:.7rem;padding:1.1rem 0}
-.classification-comparison h4,.classification-outcomes h4,.classification-inspector h4,.classification-explorer-heading h4{margin:0 0 .4rem}
-.classification-comparison-row{display:grid;grid-template-columns:auto 1fr;gap:.35rem 1rem;padding:.7rem;border:1px solid var(--sos-border);border-radius:8px;min-width:0}
-.classification-comparison-row strong{text-align:right}
-.classification-comparison-row p{grid-column:1/-1;overflow-wrap:anywhere}
-.classification-contribution{display:grid;grid-template-columns:minmax(2.5rem,auto) minmax(0,1fr) minmax(4.5rem,auto);gap:.8rem;align-items:center;padding:.5rem 0}
-.classification-contribution>div{height:.65rem;position:relative;background:linear-gradient(90deg,transparent calc(50% - 1px),var(--sos-border) calc(50% - 1px),var(--sos-border) calc(50% + 1px),transparent calc(50% + 1px))}
-.classification-contribution i{position:absolute;top:0;bottom:0;border-radius:2px}
-.classification-contribution i.positive{left:50%;background:var(--sos-accent)}
-.classification-contribution i.negative{right:50%;background:var(--sos-muted)}
-.classification-contribution strong{text-align:right;font-variant-numeric:tabular-nums}
+.classification-axis-card p{margin:0}
+.classification-outcomes h4,.classification-inspector h4,.classification-explorer-heading h4{margin:0 0 .4rem}
 .classification-summary{display:grid;grid-template-columns:minmax(0,1fr);gap:1.25rem;margin:1rem 0}
 .classification-summary:has(.classification-outcomes){grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .classification-counts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;margin-bottom:.85rem}
@@ -66,7 +44,7 @@
 .classification-inspector{border:1px solid var(--sos-border);border-radius:8px;padding:1rem;min-width:0;margin-top:1rem}
 .classification-inspector:focus-visible{outline:2px solid var(--sos-accent);outline-offset:2px}
 .classification-selected-url{overflow-wrap:anywhere;font-weight:600}
-.classification-inspector>.observation-source,.classification-output>button{margin-top:1rem}
+.classification-inspector>.observation-source{margin-top:1rem}
 @media(max-width:900px){
  .classification-summary:has(.classification-outcomes),.classification-explorer-grid{grid-template-columns:minmax(0,1fr)}
  .classification-list{max-height:20rem}

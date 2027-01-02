@@ -154,8 +154,3 @@ export function differingFeatures(a: GroupObservation, b: GroupObservation, feat
   const ranked = features.filter(name => difference(name) > 0).sort((x, y) => difference(y) - difference(x));
   return ranked.filter((name, index) => index < limit || ties && difference(name) === difference(ranked[limit - 1]));
 }
-
-/** 1과 수만 회를 한 축에서 읽기 위한 로그 눈금의 막대 길이(0~1). */
-export function countRatio(value: number, max: number): number {
-  return max > 0 ? Math.log1p(Math.max(0, value)) / Math.log1p(max) : 0;
-}

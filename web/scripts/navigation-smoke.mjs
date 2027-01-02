@@ -122,7 +122,7 @@ try {
   assert.equal(playgroundInputMatchesResult({ a: "null", b: "3" }, { a: null, b: 3 }, ["a","b"]), true);
 
   // URL, 선택기, 시간 차트는 동일한 저장 관측 입력을 구성한다.
-  const {scoredObservationInput} = await vite.ssrLoadModule("/src/playground-input-contract.ts");
+  const {recordInput,scoredObservationInput} = await vite.ssrLoadModule("/src/playground-input-contract.ts");
   const scoredModel = {...nullable,id:"model-a"};
   const savedRef = {id:"result-a",model_revision_id:"model-a",dataset_id:"data-a",row_count:1,score_summary:{},feature_names:["a","b"]};
   const savedRow = {row_index:0,anomaly_score:.7,features:{a:1,b:3},observed_at:"2026-01-01T00:00:00.123456+00:00"};
@@ -130,6 +130,11 @@ try {
   assert.equal(savedInput.id,"scoring:result-a:0");
   assert.equal(savedInput.scoreReference.dataset_id,"data-a");
   assert.equal(scoredObservationInput({...scoredModel,id:"other"},savedRef,savedRow),null);
+  // 고친 입력에는 저장된 점수를 넘기지 않는다.
+  assert.equal(recordInput(scoredModel,savedRef,savedRow,undefined,null).originalScore,.7);
+  const editedInput = recordInput(scoredModel,savedRef,savedRow,"기록",{a:1,b:4});
+  assert.deepEqual([editedInput.originalScore,editedInput.fields,"scoreReference" in editedInput],[null,{a:"1",b:"4"},false]);
+  assert.ok(editedInput.sourceName.endsWith(" · 1개 값 수정"));
   const {observationTimeOptions} = await vite.ssrLoadModule("/src/observation-source.ts");
   const timeCandidates = [{name:"ts",dtype:"String"},{name:"naive",dtype:"Datetime(time_unit='us', time_zone=None)"},
     {name:"recorded",dtype:"Datetime(time_unit='us', time_zone='UTC')"}];
@@ -158,24 +163,39 @@ try {
   assert.equal(policyMetrics({ label_coverage: "none", decision_metrics: {} }, { label_column: null }), "레이블 없음");
   // 평소 하루는 사건이 없고 기록이 온전한 날에서만 고르며, 기록이 끊긴 시간은 값으로 채우지 않는다.
   // 등록된 도메인과 그 앞부분을 구별해 공식 주소와 이름만 넣은 주소를 나눈다.
-  const {addressFamily,addressParts,belongsToService,disguiseOrder,domainRange,namesService} = await vite.ssrLoadModule("/src/address-parts.ts");
+  const {addressFamily,addressParts,alignImpacts,disguiseOrder,domainRange,namesService} = await vite.ssrLoadModule("/src/address-parts.ts");
   const split=value=>{const {before,domain,path}=addressParts(value);return [before,domain,path];};
   assert.deepEqual(split("https://www.booking.com-admin.com/sign-in/"),["www.booking","com-admin.com","/sign-in/"]);
   assert.deepEqual(split("https://paypal-login.blogspot.com.br/"),["paypal-login","blogspot.com.br","/"]);
   assert.deepEqual(split("http://192.0.2.7/paypal"),["","192.0.2.7","/paypal"]);
   assert.equal(addressParts("paypal.com"),null);
   const service={title:"Apple",word:"apple",domain:"apple.com",wholeWord:true};
-  const kind=value=>{const parts=addressParts(value);return [belongsToService(parts,service),namesService(parts,service)];};
-  assert.deepEqual(kind("https://support.apple.com/ko-kr"),[true,false]);
-  assert.deepEqual(kind("https://www.apple-com.us/"),[false,true]);
-  assert.deepEqual(kind("https://apple.com.example.org/"),[false,true]);
-  assert.deepEqual(kind("https://pineapple.example.org/apple"),[false,false]);
+  assert.deepEqual(["https://support.apple.com/ko-kr","https://www.apple-com.us/","https://apple.com.example.org/","https://pineapple.example.org/apple"]
+    .map(value=>namesService(addressParts(value),service)),[false,true,true,false]);
   assert.deepEqual(["https://www.apple.com-id.example/","https://apple-id.example.org/","https://apple-id.example/"]
     .map(value=>disguiseOrder(addressParts(value),service)),[0,1,2]);
   const marked=value=>{const range=domainRange(value,addressParts(value));return range&&value.slice(...range);};
   assert.equal(marked("https://example.org.example.org/example.org"),"example.org");
   assert.deepEqual(domainRange("https://example.org.example.org/example.org",addressParts("https://example.org.example.org/")),[20,31]);
   assert.equal(addressFamily(addressParts("http://apple-a.blogspot.com.br/")),addressFamily(addressParts("https://apple-a.blogspot.se/")));
+  // 고치는 중인 주소에는 앞뒤로 같은 글자의 기여도만 남는다.
+  assert.deepEqual(alignImpacts("abXde","abcde",[1,2,3,4,5]),[1,2,0,4,5]);
+  assert.deepEqual(alignImpacts("abde","abcde",[1,2,3,4,5]),[1,2,4,5]);
+  assert.deepEqual(alignImpacts("aaa","aa",[1,2]),[1,2,0]);
+  assert.deepEqual(alignImpacts("","ab",[1,2]),[]);
+  // 막대의 양 끝은 눈금의 끝값이고, 정수형 입력은 정수로 바뀐다.
+  const {editedFeatures,linkedTotals,valueAt,valueRatio} = await vite.ssrLoadModule("/src/record-experiment.ts");
+  const tally={min:0,max:190,log:true}, gauge={min:-.04,max:10.5,log:false};
+  assert.deepEqual([valueAt(0,tally,true),valueAt(1,tally,true),valueRatio(0,tally),valueRatio(190,tally),valueRatio(500,tally)],[0,190,0,1,1]);
+  assert.ok([1,7,59,190].every(value=>valueAt(valueRatio(value,tally),tally,true)===value));
+  assert.equal(valueAt(valueRatio(8.11,gauge),gauge,false),8.11);
+  assert.equal(valueRatio(3,{min:3,max:3,log:false}),0);
+  // 항목에서 정해지는 합계는 항목과 함께 바뀌고, 한 기록이라도 어긋나면 따로 둔다.
+  const logs=[{total:5,kinds:2,other:9,a:3,b:2},{total:4,kinds:1,other:4,a:0,b:4}];
+  const links=linkedTotals(logs,["total","kinds","other"],["a","b"]);
+  assert.deepEqual(links.map(({name,kind})=>[name,kind]),[["total","sum"],["kinds","kinds"]]);
+  assert.deepEqual(editedFeatures(logs[0],{b:0},links),{total:3,kinds:1,other:9,a:3,b:0});
+  assert.deepEqual(linkedTotals(logs.slice(0,1),["total"],["a","b"]),[]);
   const {dailyQuery,dayTrace,eventDay,eventWindow,groupDays,groupMinuteQueries,groupMinutes,nearestObservation,differingFeatures, typicalObservation,usualDay} = await vite.ssrLoadModule("/src/observation-days.ts");
   const leak = {start:"2020-05-29T23:30:00+00:00",end:"2020-05-30T06:00:00+00:00"};
   const daily = [["2020-05-28",8600,.5],["2020-05-29",8600,.52],["2020-05-30",8600,.7],["2020-05-31",300,.51],["2020-06-01",8600,.56],["2020-06-02",8600,.54]]
