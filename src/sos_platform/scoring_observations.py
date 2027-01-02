@@ -43,10 +43,12 @@ class ScoringTimeItem(BaseModel):
     count: int
     score_min: float
     score_max: float
+    score_mean: float
     predicted_positive: int | None = None
     predicted_negative: int | None = None
     feature_min: float | int | None = None
     feature_max: float | int | None = None
+    feature_mean: float | None = None
     observation: ScoringObservationOut
 
 

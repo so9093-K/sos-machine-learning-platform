@@ -19,6 +19,14 @@ METROPT3_STATE_FEATURES = (
     "COMP", "DV_eletric", "Towers", "MPG", "LPS", "Pressure_switch", "Oil_level", "Caudal_impulses",
 )
 METROPT3_FEATURES = (*METROPT3_ANALOG_FEATURES, *METROPT3_STATE_FEATURES)
+# 제공처의 정비 보고에 남은 공기 누출(Air leak, High stress) 구간. 원본 기록 시각과 같은 시간 축이다.
+# https://archive.ics.uci.edu/dataset/791/metropt+3+dataset 의 Failure Information.
+METROPT3_AIR_LEAKS = (
+    (datetime(2020, 4, 18, 0, 0, tzinfo=UTC), datetime(2020, 4, 18, 23, 59, tzinfo=UTC)),
+    (datetime(2020, 5, 29, 23, 30, tzinfo=UTC), datetime(2020, 5, 30, 6, 0, tzinfo=UTC)),
+    (datetime(2020, 6, 5, 10, 0, tzinfo=UTC), datetime(2020, 6, 7, 14, 30, tzinfo=UTC)),
+    (datetime(2020, 7, 15, 14, 30, tzinfo=UTC), datetime(2020, 7, 15, 19, 0, tzinfo=UTC)),
+)
 
 # 원본에는 시간대 정보가 없다. 기록된 벽시계를 변경하지 않는 +00:00 시간 축을
 # 분할·조회에 사용하며, 실제 UTC 수집 시각으로 확인되었다고 주장하지 않는다.

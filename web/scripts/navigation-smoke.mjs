@@ -156,6 +156,22 @@ try {
   assert.equal(policyMetrics(null, labeled), "평가하지 않음");
   assert.equal(policyMetrics(null, { label_column: null }), "레이블 없음");
   assert.equal(policyMetrics({ label_coverage: "none", decision_metrics: {} }, { label_column: null }), "레이블 없음");
+  // 평소 하루는 사건이 없고 기록이 온전한 날에서만 고르며, 기록이 끊긴 시간은 값으로 채우지 않는다.
+  const {dailyQuery,dayTrace,eventDay,eventWindow,nearestObservation,usualDay} = await vite.ssrLoadModule("/src/observation-days.ts");
+  const leak = {start:"2020-05-29T23:30:00+00:00",end:"2020-05-30T06:00:00+00:00"};
+  const daily = [["2020-05-28",8600,.5],["2020-05-29",8600,.52],["2020-05-30",8600,.7],["2020-05-31",300,.51],["2020-06-01",8600,.56],["2020-06-02",8600,.54]]
+    .map(([date,count,score])=>({date,count,score}));
+  assert.equal(eventDay(leak,daily),"2020-05-30");
+  assert.deepEqual(eventWindow(leak,"2020-05-29"),{start:1410,end:1440});
+  assert.equal(eventWindow(leak,"2020-05-31"),null);
+  assert.equal(usualDay(daily,[leak]),"2020-06-02");
+  assert.equal(dailyQuery("2020-04-01T00:00:09+00:00","2020-09-01T03:59:50+00:00").get("limit"),"154");
+  const interval = (time,mean)=>({start:`2020-06-01T${time}:00+00:00`,end:`2020-06-01T${time}:59.999999+00:00`,score_mean:mean,
+    observation:{row_index:0,features:{},anomaly_score:mean,observed_at:`2020-06-01T${time}:30+00:00`}});
+  const broken = {items:[interval("10:00",.5),interval("10:01",.6),interval("12:00",.7)]};
+  assert.deepEqual(dayTrace(broken,false).map(([,value])=>value),[.5,.6,null,.7]);
+  assert.equal(nearestObservation(broken,602).anomaly_score,.6);
+  assert.equal(nearestObservation(broken,660),null);
   console.log("Navigation and input behavior: passed");
 } finally {
   await vite.close();

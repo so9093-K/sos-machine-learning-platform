@@ -14,10 +14,11 @@ def scoring_timeline(
     feature: str | None, limit: int, start_date: date | None = None, end_date: date | None = None,
     group_value: str | None = None, group_missing: bool = False,
 ) -> dict:
-    """실제 관측 또는 구간별 개수·최솟값·최댓값과 최고 점수 관측을 반환한다.
+    """실제 관측 또는 구간별 개수·최솟값·최댓값·평균과 최고 점수 관측을 반환한다.
 
     양쪽 범위 경계는 포함한다. 날짜 기록은 날짜 단위로 집계하고 시각을 생성하지 않는다.
-    그룹 조건을 적용한 구간에서만 점수·특성의 극값 및 분류 건수를 계산한다.
+    그룹 조건을 적용한 구간에서만 점수·특성의 집계 및 분류 건수를 계산한다.
+    평균은 구간 대부분의 상태를, 극값은 짧은 변화를 나타낸다. 특성 평균은 결측을 제외한다.
     """
     field = score_column(scoring["score_direction"])
     score_sql = quoted(field)
@@ -67,8 +68,9 @@ def scoring_timeline(
                 row = dict(zip(names, values, strict=True))
                 item = {
                     "start": display(row["time_coordinate"]), "end": display(row["time_coordinate"]), "count": 1,
-                    "score_min": row[field], "score_max": row[field], "feature_min": row["feature_value"],
-                    "feature_max": row["feature_value"], "observation": row,
+                    "score_min": row[field], "score_max": row[field], "score_mean": row[field],
+                    "feature_min": row["feature_value"], "feature_max": row["feature_value"],
+                    "feature_mean": row["feature_value"], "observation": row,
                 }
                 if classification:
                     item.update(predicted_positive=int(row["predicted_class"]), predicted_negative=1-int(row["predicted_class"]))
@@ -85,8 +87,8 @@ def scoring_timeline(
         aggregates = db.execute(
             f"WITH inputs AS (SELECT *, {extraction} AS feature_value FROM timed), "
             f"binned AS (SELECT (time_coordinate - ?) // ? AS bucket, * FROM inputs WHERE {conditions}) "
-            f"SELECT bucket, count(*), min({score_sql}), max({score_sql}), "
-            "min(feature_value), max(feature_value), "
+            f"SELECT bucket, count(*), min({score_sql}), max({score_sql}), avg({score_sql}), "
+            "min(feature_value), max(feature_value), avg(feature_value), "
             + classification_aggregate +
             f"arg_max(row_index, struct_pack(score := {score_sql}, tie := -row_index)) AS representative "
             "FROM binned GROUP BY bucket ORDER BY bucket",
@@ -99,8 +101,10 @@ def scoring_timeline(
                 for row in [dict(zip(names, values, strict=True))]}
         response["items"] = [{
             "start": display(lower + bucket * width), "end": display(min(upper, lower + (bucket + 1) * width - 1)),
-            "count": size, "score_min": score_min, "score_max": score_max,
-            "feature_min": feature_min, "feature_max": feature_max, "observation": rows[representative],
+            "count": size, "score_min": score_min, "score_max": score_max, "score_mean": score_mean,
+            "feature_min": feature_min, "feature_max": feature_max, "feature_mean": feature_mean,
+            "observation": rows[representative],
             "predicted_positive": positives, "predicted_negative": negatives,
-        } for bucket, size, score_min, score_max, feature_min, feature_max, positives, negatives, representative in aggregates]
+        } for (bucket, size, score_min, score_max, score_mean, feature_min, feature_max, feature_mean,
+               positives, negatives, representative) in aggregates]
         return response

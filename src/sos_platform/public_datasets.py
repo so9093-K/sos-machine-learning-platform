@@ -19,6 +19,7 @@ from tempfile import NamedTemporaryFile, TemporaryDirectory
 from .cic_ids2017 import CIC_RECIPE_VERSION, CIC_SOURCE_ID, prepare_cic_part
 from .errors import PlatformError
 from .metropt3 import (
+    METROPT3_AIR_LEAKS,
     METROPT3_CALIBRATION_END,
     METROPT3_RECIPE_VERSION,
     METROPT3_SOURCE_ID,
@@ -38,6 +39,20 @@ class PublicPart:
     description: str
     member: str
     role: str
+
+
+@dataclass(frozen=True)
+class PublicEvent:
+    """제공처가 원본과 함께 기록한 사건의 시간 구간. 관측별 정답 레이블로 쓰지 않는다.
+
+    시각은 원본 관측의 시간 축을 따른다. features는 사건 전후의 변화가 드러나는 원본 컬럼이다.
+    """
+
+    title: str
+    description: str
+    start: str
+    end: str
+    features: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -66,6 +81,7 @@ class PublicSource:
     parts: tuple[PublicPart, ...]
     prepare: Callable[[Path, str, Path], dict]
     production_example: SourceProductionExample | None = None
+    events: tuple[PublicEvent, ...] = ()
 
     def part(self, part_id: str) -> PublicPart | None:
         return next((item for item in self.parts if item.id == part_id), None)
@@ -140,6 +156,10 @@ _METROPT3 = PublicSource(
     production_example=SourceProductionExample(
         "observations", METROPT3_TRAIN_END.isoformat(), METROPT3_CALIBRATION_END.isoformat(),
     ),
+    events=tuple(PublicEvent(
+        "공기 누출", "평소 2분 안팎이면 끝나던 압축기 가동이 멈추지 않고, 공기를 계속 넣어도 압력이 차오르지 않음",
+        start.isoformat(), end.isoformat(), ("Motor_current", "TP3"),
+    ) for start, end in METROPT3_AIR_LEAKS),
 )
 
 SOURCES: dict[str, PublicSource] = {item.id: item for item in (_CIC, _METROPT3)}
@@ -153,6 +173,8 @@ def catalog() -> list[dict]:
         "terms": item.terms, "terms_version": item.terms_version, "citations": list(item.citations),
         "parts": [{"id": part.id, "title": part.title, "description": part.description, "role": part.role}
                   for part in item.parts],
+        "events": [{"title": event.title, "description": event.description, "start": event.start,
+                    "end": event.end, "features": list(event.features)} for event in item.events],
     } for item in SOURCES.values()]
 
 

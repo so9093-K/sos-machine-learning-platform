@@ -3149,6 +3149,28 @@ export interface components {
              */
             sampling_method: "reservoir" | "full_scan";
         };
+        /**
+         * PublicEventOut
+         * @description 제공처가 원본과 함께 기록한 사건. 관측별 정답 레이블이 아니다.
+         */
+        PublicEventOut: {
+            /** Description */
+            description: string;
+            /** End */
+            end: string;
+            /**
+             * Features
+             * @description 사건 전후의 변화가 드러나는 원본 컬럼
+             */
+            features: string[];
+            /**
+             * Start
+             * @description 원본 관측 시각과 같은 시간 축의 시작 시각
+             */
+            start: string;
+            /** Title */
+            title: string;
+        };
         /** PublicImportRequest */
         PublicImportRequest: {
             /**
@@ -3286,6 +3308,11 @@ export interface components {
         PublicSourceOut: {
             /** Citations */
             citations: string[];
+            /**
+             * Events
+             * @description 제공처가 시간 구간으로 기록한 사건
+             */
+            events: components["schemas"]["PublicEventOut"][];
             /** Id */
             id: string;
             /** Parts */
@@ -3651,6 +3678,8 @@ export interface components {
             end: string;
             /** Feature Max */
             feature_max?: number | null;
+            /** Feature Mean */
+            feature_mean?: number | null;
             /** Feature Min */
             feature_min?: number | null;
             observation: components["schemas"]["ScoringObservationOut"];
@@ -3660,6 +3689,8 @@ export interface components {
             predicted_positive?: number | null;
             /** Score Max */
             score_max: number;
+            /** Score Mean */
+            score_mean: number;
             /** Score Min */
             score_min: number;
             /** Start */
