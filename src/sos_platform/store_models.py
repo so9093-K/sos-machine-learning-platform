@@ -416,7 +416,7 @@ class ModelStoreMixin:
     def withdraw_model_offering(
         self, revision_id: str, *, actor_id: str, actor_type: str, owner_actor: str | None,
     ) -> dict | None:
-        """새 계산에서만 제외한다. 이미 만든 사용자 결과와 제공 기록은 유지한다."""
+        """새 계산에서만 제외한다. 이미 만든 사용자 결과와 제공 기록은 유지하고, 다시 계산할 수 있는 전망은 지운다."""
         with self.connection() as db:
             self._lock_owned_revision(db, revision_id, owner_actor)
             updated = db.execute(text(
@@ -428,6 +428,7 @@ class ModelStoreMixin:
                     db, actor_id=actor_id, actor_type=actor_type,
                     action="model.offer_withdrawn", resource_type="model", resource_id=revision_id,
                 )
+            db.execute(text("DELETE FROM model_offering_outlooks WHERE model_revision_id=:id"), {"id": revision_id})
         return self.get_model_offering(revision_id)
 
     def scoring_observation_parts(self, result_id: str) -> list[dict]:
