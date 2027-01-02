@@ -8,11 +8,13 @@ from dataclasses import dataclass
 
 import math
 from collections.abc import Sequence
+from functools import cached_property
 
 import numpy as np
 from sklearn.ensemble import IsolationForest
 
 from . import ml_if_config
+from .ml_if_contributions import path_trees, score_log2_contributions
 from .ml_if_preprocessing import FittedIFMedianImputer
 
 
@@ -72,6 +74,31 @@ class TrainedIsolationForest:
 
     def score_anomalies(self, features: object) -> tuple[float, ...]:
         """신뢰된 모델 판본에 연결된 전처리를 적용한 뒤 이상 점수를 산출한다."""
+        return normalize_isolation_forest_scores(self.estimator.score_samples(self._prepared(features)).tolist())
+
+    def reference_contributions(self, features: object, reference: object) -> list[dict]:
+        """기준 관측의 점수에서 각 관측의 점수까지의 차이를 특성별로 정확히 나눈다.
+
+        Args:
+            features: Shape (n_rows, n_features)인 대상 관측. 결측은 NaN이다.
+            reference: Shape (n_features,)인 기준 관측. 결측은 NaN이다.
+
+        Returns:
+            list[dict]: 행마다 척도 scale, 기준의 척도값 baseline, 모델 입력 순서의 기여도 features.
+                척도는 log2(이상 점수)이며 baseline과 features의 합은 그 행의 log2(이상 점수)와 같다.
+        """
+        base = self._prepared([reference])
+        baseline = math.log2(normalize_isolation_forest_scores(self.estimator.score_samples(base).tolist())[0])
+        return [{"scale": "log2_score", "baseline": baseline,
+                 "features": score_log2_contributions(self._path_trees, row, base[0]).tolist()}
+                for row in self._prepared(features)]
+
+    @cached_property
+    def _path_trees(self):
+        return path_trees(self.estimator)
+
+    def _prepared(self, features: object) -> np.ndarray:
+        """추정기에 전달하는 행렬. 결측 대체와 로그 변환을 마친 값이다."""
         if self.preprocessing is None:
             # 과거 모델 판본의 숫자형 완전 입력 계약을 그대로 유지한다.
             matrix = _matrix(features, n_features=self.n_features)
@@ -79,9 +106,7 @@ class TrainedIsolationForest:
             matrix = self.preprocessing.transform(
                 features, feature_names=self.preprocessing.feature_names
             )
-        if self.log_scale:
-            matrix = log_scaled(matrix)
-        return normalize_isolation_forest_scores(self.estimator.score_samples(matrix).tolist())
+        return log_scaled(matrix) if self.log_scale else matrix
 
 
 def train_isolation_forest(

@@ -127,7 +127,7 @@ def test_url_prediction_returns_actual_normalized_input(tmp_path, monkeypatch):
     desired = application_config(endpoint["id"], model)
     explained = {"scale": "log_odds", "baseline": -1.0, "positive_total": 3.0, "negative_total": -0.5,
                  "terms": [{"term": "pat", "contribution": 3.0}], "other_total": -0.5, "characters": [0.1, 0.2]}
-    def predict(_endpoint, _version, rows, _timeout, contributions=False):
+    def predict(_endpoint, _version, rows, _timeout, contributions=False, reference=None):
         assert rows == [["https://example.org/path"]]
         return {"model_revision_id": model["id"], "digest": desired["args"]["digest"],
                 **BINARY_CLASSIFICATION_OUTPUT.record(),
@@ -147,3 +147,39 @@ def test_url_prediction_returns_actual_normalized_input(tmp_path, monkeypatch):
     response = api.post("/api/serving/endpoints/endpoint-a/predict", json={
         "inputs": [{"url": "https://example.org/path"}], "include_contributions": True})
     assert response.json()["contributions"] == [explained]
+
+
+def test_numeric_prediction_returns_named_contributions_against_reference(tmp_path, monkeypatch):
+    """기준 관측도 입력과 같은 서명으로 정렬·검증하고, 기여도는 특성 이름으로 돌려준다."""
+    model = {**revision_row(), "features": ["x", "y"],
+             "runtime": {"feature_dtypes": ["Float64", "Int64"], "output": ISOLATION_FOREST_OUTPUT.record()}}
+    endpoint = {"id": "endpoint-a", "name": "numeric", "desired_state": "serving",
+                "active_model_revision_id": model["id"], "pending_model_revision_id": None,
+                "previous_model_revision_id": None, "owner_actor": "local-admin",
+                "created_at": "2026-10-30T00:00:00Z", "updated_at": "2026-10-30T00:00:00Z"}
+    desired = application_config(endpoint["id"], model)
+    received = []
+    def predict(_endpoint, _version, rows, _timeout, contributions=False, reference=None):
+        received.append((rows, contributions, reference))
+        explained = {"scale": "log2_score", "baseline": -1.0, "features": [0.25, 0.0]} if reference else None
+        return {"model_revision_id": model["id"], "digest": desired["args"]["digest"],
+                **ISOLATION_FOREST_OUTPUT.record(), "outputs": [{"anomaly_score": 0.6}],
+                **({"contributions": [explained]} if contributions else {})}
+    monkeypatch.setattr(ServingClient, "from_env", lambda: SimpleNamespace(predict=predict))
+    monkeypatch.setattr(Store, "get_serving_endpoint", lambda *_: endpoint)
+    monkeypatch.setattr(Store, "get_model_revision", lambda *_: {**model, "group_archived_at": None})
+    api = TestClient(create_app(tmp_path, identity=IdentitySettings("development", {})))
+    path, inputs = "/api/serving/endpoints/endpoint-a/predict", [{"y": 2, "x": 1.5}]
+    response = api.post(path, json={"inputs": inputs, "include_contributions": True,
+                                    "contribution_reference": {"y": 1, "x": None}})
+    assert response.status_code == 200, response.text
+    assert received[-1] == ([[1.5, 2.0]], True, [None, 1.0])
+    assert response.json()["contributions"] == [{"scale": "log2_score", "baseline": -1.0, "features": {"x": 0.25, "y": 0.0}}]
+    # 기준이 없으면 계산할 수 없으므로 null이고, 기여도를 요청하지 않으면 기준을 전달하지 않는다.
+    assert api.post(path, json={"inputs": inputs, "include_contributions": True}).json()["contributions"] == [None]
+    assert "contributions" not in api.post(path, json={"inputs": inputs, "contribution_reference": inputs[0]}).json()
+    assert received[-1][2] is None
+    calls = len(received)
+    response = api.post(path, json={"inputs": inputs, "include_contributions": True, "contribution_reference": {"x": 1.0}})
+    assert response.status_code == 422 and "기여도의 기준 관측값" in response.json()["detail"]
+    assert len(received) == calls
