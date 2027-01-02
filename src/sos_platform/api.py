@@ -78,7 +78,7 @@ OPENAPI_TAGS = [
     {"name": "Data Preparation", "description": "Feature 변환과 분석용 입력 데이터 준비"},
     {"name": "Features", "description": "Feast 등록 Feature와 Point-in-Time Historical Retrieval"},
     {"name": "Iceberg", "description": "Iceberg 데이터 적재·연결 및 Snapshot 조회"},
-    {"name": "Experiments", "description": "MLflow Experiment·Run 조회 및 외부 기록 상태"},
+    {"name": "Experiments", "description": "MLflow 기록 전송 상태"},
     {"name": "Training", "description": "독립 ML 학습과 Fork 제출. 진행 조회·취소는 Jobs"},
     {"name": "Models", "description": "SOS 모델 판본 조회·MLflow 모델 버전 연결·제공·보관·모델 그룹·삭제"},
     {"name": "Analysis Topics", "description": "분석 목적·분류 및 선택적인 기본 생산 예시"},

@@ -320,31 +320,6 @@ class MLPolicyRequest(BaseModel):
         return self
 
 
-class MLflowExperimentOut(BaseModel):
-    id: str
-    name: str
-
-
-class MLflowExperimentPageOut(BaseModel):
-    items: list[MLflowExperimentOut]
-    next_page_token: str | None = None
-
-
-class MLflowRunOut(BaseModel):
-    id: str
-    job_id: str
-    job_kind: str
-    status: str | None = None
-    start_time: int | None = None
-    params: dict[str, str]
-    metrics: dict[str, float]
-
-
-class MLflowRunPageOut(BaseModel):
-    items: list[MLflowRunOut]
-    next_page_token: str | None = None
-
-
 # 그룹 이름은 앞뒤 공백을 제거한 뒤 길이를 검사한다. 공백만 있는 이름은 받지 않는다.
 ModelGroupTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 
