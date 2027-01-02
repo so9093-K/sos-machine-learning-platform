@@ -74,8 +74,8 @@ function AttackComparison({ model, comparison, disabled, onSelectInput }: {
     <div className="day-comparison-heading"><div><h3>1분 기록 비교</h3>
       <p><strong>{attack.title}</strong> {attack.description} · {attack.group}</p></div></div>
     <div className="group-comparison">
-      <div className="group-list attack-list" role="group" aria-label="기록된 공격">
-        <span>기록된 공격 · 시작 시각</span>
+      <div className="group-list attack-list" role="group" aria-label="공격 기록">
+        <span>공격 기록 · 시작 시각</span>
         <div>{dates.map(day => <div key={day}><small>{dayLabel(day)}</small>
           {attacks.filter(item => dateOf(item.start) === day).map(item => <button key={item.start} type="button" className="ghost"
             aria-pressed={item === attack} onClick={() => setAttack(item)}>
@@ -84,7 +84,7 @@ function AttackComparison({ model, comparison, disabled, onSelectInput }: {
       <div className="group-days">
         {error && <p role="alert">기록 조회 실패 · {error}{" "}
           <button type="button" className="ghost" onClick={() => setRetry(value => value + 1)}>다시 조회</button></p>}
-        {loaded && !minutes?.length && <p className="muted">{minutes ? "이 기기의 기록 없음" : "한 분에 여러 관측이 기록되어 1분 단위로 비교할 수 없음"}</p>}
+        {loaded && !minutes?.length && <p className="muted">{minutes ? "기기 기록 없음" : "1분 단위 비교 불가 · 1분에 여러 관측"}</p>}
         {minutes && minutes.length > 0 && <HostMinutes key={attack.start} model={model} minutes={minutes} attack={attack}
           recorded={attacks.filter(item => item.group === attack.group && dateOf(item.start) === date)} disabled={disabled} onApply={apply} />}
       </div>
@@ -140,24 +140,24 @@ function HostMinutes({ model, minutes, attack, recorded, disabled, onApply }: {
   const time = (row: GroupObservation) => clock(minuteOf(row.observed_at));
   const columns: ComparedRecord[] = [
     ...(usual ? [{ tone: "usual" as const, title: "평소 · " + time(usual), record: usual }] : []),
-    { tone: "event", title: (attackAt(selected)?.title ?? "기록된 공격 없음") + " · " + time(selected), record: selected }];
+    { tone: "event", title: (attackAt(selected)?.title ?? "공격 기록 없음") + " · " + time(selected), record: selected }];
   const different = usual ? differingFeatures(usual, selected, model.features, INTEREST_LIMIT, true) : [];
   const move = (next: number) => setIndex(Math.min(minutes.length - 1, Math.max(0, next)));
   return <>
     <div className="day-strip group-strip">
-      <div className="day-strip-heading"><span>1분마다의 이상 점수 · UTC</span>
+      <div className="day-strip-heading"><span>1분 단위 이상 점수 · UTC</span>
         <div><button type="button" className="ghost" aria-label="이전 1분" disabled={index <= 0} onClick={() => move(index - 1)}><ChevronLeft size={16} aria-hidden="true" /></button>
           <strong>{time(pointed)} · {pointed.anomaly_score?.toFixed(3) ?? "—"}</strong>
           <button type="button" className="ghost" aria-label="다음 1분" disabled={index >= minutes.length - 1} onClick={() => move(index + 1)}><ChevronRight size={16} aria-hidden="true" /></button></div>
       </div>
-      <div className="day-strip-plot"><DataChart option={strip} ariaLabel="1분마다의 이상 점수" />
+      <div className="day-strip-plot"><DataChart option={strip} ariaLabel="1분 단위 이상 점수" />
         <PlotPointer label="시각 선택" onMove={ratio => setIndex(nearest(ratio))} onHover={ratio => setHovered(ratio === null ? null : nearest(ratio))}>
           <i className="day-strip-selected" style={{ left: position(selected) * 100 + "%" }} />
         </PlotPointer></div>
     </div>
     <RecordBars columns={columns} sections={sections} scale={name => peak[name]!} different={different}
-      label={(name, section) => labelWithin(featureLabel(name, presentation), section)} note="막대 길이는 항목별 로그 눈금" presentation={presentation}
-      action="이 1분 값으로 실험" disabled={disabled}
+      label={(name, section) => labelWithin(featureLabel(name, presentation), section)} note="막대 길이 · 항목별 로그 눈금" presentation={presentation}
+      action="1분 값 적용" disabled={disabled}
       onApply={record => onApply(record, different.slice(0, INTEREST_LIMIT))} />
   </>;
 }

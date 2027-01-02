@@ -5,8 +5,14 @@ import pytest
 
 from sos_platform import ml_playground
 from sos_platform.errors import InvalidRequestError
+from sos_platform.ml_classifier_runtime import BinaryClassifier
 from sos_platform.ml_input import ordered_playground_input
-from sos_platform.ml_model_package import package_runtime_fields, package_url_classifier, read_manifest, restore_package
+from sos_platform.ml_model_package import (
+    package_runtime_fields,
+    package_url_classifier,
+    read_manifest,
+    restore_package,
+)
 from sos_platform.ml_outputs import response_matches, revision_output_contract
 from sos_platform.ml_url_training import inputs, make_estimator
 from sos_platform.model_artifacts import SAFE_LOADING, SKOPS
@@ -50,3 +56,17 @@ def test_classification_package_and_playground_use_same_output(tmp_path, monkeyp
     assert response_matches(contract, {**contract.record(), "outputs": [{
         "positive_score": response["positive_score"], "predicted_class": response["predicted_class"]}]}, 1)
     assert "anomaly_score" not in response
+
+
+def test_character_contributions_keep_the_total_and_point_at_the_deciding_part():
+    """글자별 기여도의 합은 모델 출력과 일치하고, 두 클래스를 가르는 부분에 모인다."""
+    urls = ["https://example.org/docs", "https://example.net/news"] * 12
+    estimator = make_estimator("logistic_regression").fit(inputs("logistic_regression", urls), [0, 1] * 12)
+    classifier = BinaryClassifier(estimator, "url_text_v1", {"labels": ["class A", "class B"], "threshold": 0.5})
+    url = "https://example.net/docs"
+    result = classifier.input_contributions([url + "?private=ignored"])
+    characters = np.asarray(result["characters"])
+    assert len(characters) == len(url)
+    assert np.isclose(characters.sum() + result["baseline"], estimator.decision_function([url])[0])
+    assert characters[url.index("net")] > 0 > characters[url.index("docs")]
+    assert "characters" not in classifier.input_contributions(["https://example.net/" + "a" * 3000])

@@ -90,15 +90,15 @@ function GroupComparison({ model, comparison, disabled, onSelectInput }: {
   return <section className="day-comparison" aria-label="하루 기록 비교">
     <h3>하루 기록 비교</h3>
     <div className="group-comparison">
-      <div className="group-list" role="group" aria-label={"점수가 높은 " + label}>
-        <span>점수가 높은 {label}</span>
+      <div className="group-list" role="group" aria-label={"이상 점수 상위 " + label}>
+        <span>이상 점수 상위 {label}</span>
         <div>{groups.map(item => <button key={item.value} type="button" className="ghost" aria-pressed={item === group} onClick={() => setGroup(item)}>
           <strong>{item.value}</strong><small>{dayLabel(item.date)} · {item.score.toFixed(3)}</small></button>)}</div>
       </div>
       <div className="group-days">
         {error && <p role="alert">기록 조회 실패 · {error}{" "}
           <button type="button" className="ghost" onClick={() => setRetry(value => value + 1)}>다시 조회</button></p>}
-        {page && !days && <p className="muted">하루에 여러 관측이 기록되어 하루 단위로 비교할 수 없음</p>}
+        {page && !days && <p className="muted">하루 단위 비교 불가 · 하루에 여러 관측</p>}
         {page && days && <GroupDays key={group.value} model={model} page={page} days={days} initialDate={group.date}
           disabled={disabled} onApply={apply} />}
       </div>
@@ -163,8 +163,8 @@ function GroupDays({ model, page, days, initialDate, disabled, onApply }: {
           <i className="day-strip-selected" style={{ left: position(selected) * 100 + "%" }} />
         </PlotPointer></div>
     </div>
-    <RecordBars columns={columns} totals={totals} sections={sections} scale={() => max} different={different} note="막대 길이는 로그 눈금" presentation={presentation}
-      action="이 날 값으로 실험" disabled={disabled}
+    <RecordBars columns={columns} totals={totals} sections={sections} scale={() => max} different={different} note="막대 길이 · 로그 눈금" presentation={presentation}
+      action="하루 값 적용" disabled={disabled}
       onApply={record => onApply(record, differingFeatures(usual, selected, model.features, INTEREST_LIMIT))} />
   </>;
 }

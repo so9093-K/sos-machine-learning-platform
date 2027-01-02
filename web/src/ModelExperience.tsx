@@ -13,6 +13,7 @@ import { ModelLabPlayground } from "./ModelLabPlayground";
 import { ObservationDayComparison } from "./ObservationDayComparison";
 import { GroupDayComparison } from "./GroupDayComparison";
 import { HostMinuteComparison } from "./HostMinuteComparison";
+import { AddressComparison } from "./AddressComparison";
 import { exampleValues, scoredObservationInput, scoringReferenceFor, datasetObservationInput, type DatasetInputDraft, type ObservationExperiment, type LatestPlaygroundRun } from "./playground-input-contract";
 import { ModelApiUsage, servesModel } from "./ModelApiUsage";
 import { canApplyModel, modelAvailableForNewWork, useModelOffering } from "./ModelOffering";
@@ -314,6 +315,8 @@ export function ModelExperience({ topicId, preferredModelId, onSelectModel, isAd
           <ObservationDayComparison model={chosen.model} disabled={experimentBusy} onSelectInput={chooseInput} />
           <GroupDayComparison model={chosen.model} disabled={experimentBusy} onSelectInput={chooseInput} />
           <HostMinuteComparison model={chosen.model} disabled={experimentBusy} onSelectInput={chooseInput} /></>}
+        {canRun && chosen.model.playground_supported && Workbench === ClassificationPlayground &&
+          <AddressComparison model={chosen.model} disabled={experimentBusy} onSelectInput={chooseInput} />}
         {canRun && chosen.model.playground_supported && Workbench && (!sourceKey || sourceState?.value) && <Workbench
           key={chosen.model.id} model={chosen.model}
           canRun={canRun} canCancel={canCancel} canInfer={canInfer} endpoint={endpoint}

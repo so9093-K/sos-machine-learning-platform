@@ -8,6 +8,8 @@
 .classification-primary{display:grid;gap:.4rem;padding:1rem 0 1.25rem}
 .classification-primary>strong{font-size:2rem}
 .classification-reference{display:flex;justify-content:space-between;gap:1rem;padding:.8rem 0;border-top:1px solid var(--sos-border)}
+.classification-parts{margin-top:1rem}
+.classification-parts span{white-space:nowrap;color:var(--sos-muted)}
 .classification-source{margin:.8rem 0;overflow-wrap:anywhere;word-break:break-word}
 .classification-source p{margin:.4rem 0;font-size:.95rem}
 .classification-list{display:grid;gap:.5rem;margin:1rem 0}

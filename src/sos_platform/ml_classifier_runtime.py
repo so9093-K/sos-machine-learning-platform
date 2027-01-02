@@ -22,6 +22,8 @@ from .ml_url import (
 from .model_artifacts import SAFE_LOADING, SKOPS
 
 CLASSIFIER_SCHEMA = "binary_classifier_skops_v1"
+# 글자별 기여도는 화면에서 읽을 수 있는 길이의 입력에만 남긴다.
+CHARACTER_CONTRIBUTION_MAX_LENGTH = 2048
 CLASSIFIER_MODES = {
     "logistic_regression": URL_TEXT_PREPROCESSING,
     "hist_gradient_boosting": URL_STRUCTURE_PREPROCESSING,
@@ -80,6 +82,36 @@ def load_estimator(path: Path, algorithm: str):
     return estimator
 
 
+def character_contributions(text: str, vectorizer: TfidfVectorizer, weights: dict[int, float]) -> list[float] | None:
+    """문자 n-gram의 기여도를 그 n-gram이 나타난 글자에 고르게 나눈다.
+
+    Args:
+        text: 모델 입력 문자열.
+        vectorizer: 학습에 사용한 문자 n-gram 변환기.
+        weights: 어휘 번호별 log-odds 기여도.
+
+    Returns:
+        글자 수와 길이가 같은 기여도. 합은 모든 n-gram 기여도의 합과 같다. 변환기가 바꾼 글자를
+        원래 글자와 일대일로 맞출 수 없거나 입력이 길면 None.
+    """
+    lowered = text.lower()
+    if (len(text) > CHARACTER_CONTRIBUTION_MAX_LENGTH or len(lowered) != len(text)
+            or vectorizer.build_preprocessor()(text) != lowered or any(c.isspace() for c in text)):
+        return None
+    shortest, longest = vectorizer.ngram_range
+    positions: dict[int, list[tuple[int, int]]] = {}
+    for size in range(shortest, min(longest, len(lowered)) + 1):
+        for start in range(len(lowered) - size + 1):
+            index = vectorizer.vocabulary_.get(lowered[start:start + size])
+            if index in weights:
+                positions.setdefault(index, []).append((start, size))
+    values = np.zeros(len(text))
+    for index, places in positions.items():
+        for start, size in places:
+            values[start:start + size] += weights[index] / (len(places) * size)
+    return values.tolist()
+
+
 class BinaryClassifier:
     def __init__(self, estimator, mode: str, classification: dict):
         self.estimator = estimator
@@ -98,12 +130,15 @@ class BinaryClassifier:
         terms = sorted(zip(encoded.indices.tolist(), weights.tolist(), strict=True),
                        key=lambda item: abs(item[1]), reverse=True)
         shown = terms[:12]
+        characters = character_contributions(
+            model_url(row[0]), vectorizer, dict(zip(encoded.indices.tolist(), weights.tolist(), strict=True)))
         return {
             "scale": "log_odds", "baseline": float(classifier.intercept_[0]),
             "positive_total": float(sum(value for _, value in terms if value > 0)),
             "negative_total": float(sum(value for _, value in terms if value < 0)),
             "terms": [{"term": str(names[index]), "contribution": float(value)} for index, value in shown],
             "other_total": float(sum(value for _, value in terms[len(shown):])),
+            **({"characters": characters} if characters is not None else {}),
         }
 
     def predict_records(self, rows) -> list[dict]:
