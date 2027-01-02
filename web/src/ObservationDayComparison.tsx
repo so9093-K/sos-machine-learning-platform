@@ -146,7 +146,7 @@ function DayComparison({ model, comparison, disabled, onSelectInput }: {
       const recorded = column === 1 && event ? eventWindow(event, day) : null;
       const observation = observations[column];
       return <DayPanel key={column} tone={column ? "event" : "usual"}
-        title={(column === 0 ? "평소" : event?.title ?? "기록된 사건 없음") + " · " + dayLabel(day)}
+        title={(column === 0 ? "평소" : event?.title ?? "사건 기록 없음") + " · " + dayLabel(day)}
         note={recorded ? "기록 " + clock(recorded.start) + "–" + clock(recorded.end) : ""}
         time={observation?.observed_at?.slice(11, 19) ?? (moments.pages[column] ? "기록 없음" : clock(minute))}
         minute={minute} onMinute={setMinute}
@@ -155,7 +155,7 @@ function DayComparison({ model, comparison, disabled, onSelectInput }: {
             : moments.pages[column] ? null : traceValue(series[column][position] ?? [], minute), presentation), trace: series[column][position], axis: axes[position] }))}
         event={recorded}
         action={<button type="button" className="secondary" disabled={disabled || !observation} onClick={() => applyMoment(column)}>
-          이 시점 값으로 실험 <ArrowRight size={14} aria-hidden="true" /></button>} />;
+          시점 값 적용 <ArrowRight size={14} aria-hidden="true" /></button>} />;
     })}</div>
     <label className="day-time"><span>시각</span>
       <input type="range" min={0} max={DAY_MINUTES - 1} step={1} value={minute} aria-valuetext={clock(minute)}

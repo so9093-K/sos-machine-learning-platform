@@ -157,6 +157,25 @@ try {
   assert.equal(policyMetrics(null, { label_column: null }), "레이블 없음");
   assert.equal(policyMetrics({ label_coverage: "none", decision_metrics: {} }, { label_column: null }), "레이블 없음");
   // 평소 하루는 사건이 없고 기록이 온전한 날에서만 고르며, 기록이 끊긴 시간은 값으로 채우지 않는다.
+  // 등록된 도메인과 그 앞부분을 구별해 공식 주소와 이름만 넣은 주소를 나눈다.
+  const {addressFamily,addressParts,belongsToService,disguiseOrder,domainRange,namesService} = await vite.ssrLoadModule("/src/address-parts.ts");
+  const split=value=>{const {before,domain,path}=addressParts(value);return [before,domain,path];};
+  assert.deepEqual(split("https://www.booking.com-admin.com/sign-in/"),["www.booking","com-admin.com","/sign-in/"]);
+  assert.deepEqual(split("https://paypal-login.blogspot.com.br/"),["paypal-login","blogspot.com.br","/"]);
+  assert.deepEqual(split("http://192.0.2.7/paypal"),["","192.0.2.7","/paypal"]);
+  assert.equal(addressParts("paypal.com"),null);
+  const service={title:"Apple",word:"apple",domain:"apple.com",wholeWord:true};
+  const kind=value=>{const parts=addressParts(value);return [belongsToService(parts,service),namesService(parts,service)];};
+  assert.deepEqual(kind("https://support.apple.com/ko-kr"),[true,false]);
+  assert.deepEqual(kind("https://www.apple-com.us/"),[false,true]);
+  assert.deepEqual(kind("https://apple.com.example.org/"),[false,true]);
+  assert.deepEqual(kind("https://pineapple.example.org/apple"),[false,false]);
+  assert.deepEqual(["https://www.apple.com-id.example/","https://apple-id.example.org/","https://apple-id.example/"]
+    .map(value=>disguiseOrder(addressParts(value),service)),[0,1,2]);
+  const marked=value=>{const range=domainRange(value,addressParts(value));return range&&value.slice(...range);};
+  assert.equal(marked("https://example.org.example.org/example.org"),"example.org");
+  assert.deepEqual(domainRange("https://example.org.example.org/example.org",addressParts("https://example.org.example.org/")),[20,31]);
+  assert.equal(addressFamily(addressParts("http://apple-a.blogspot.com.br/")),addressFamily(addressParts("https://apple-a.blogspot.se/")));
   const {dailyQuery,dayTrace,eventDay,eventWindow,groupDays,groupMinuteQueries,groupMinutes,nearestObservation,differingFeatures, typicalObservation,usualDay} = await vite.ssrLoadModule("/src/observation-days.ts");
   const leak = {start:"2020-05-29T23:30:00+00:00",end:"2020-05-30T06:00:00+00:00"};
   const daily = [["2020-05-28",8600,.5],["2020-05-29",8600,.52],["2020-05-30",8600,.7],["2020-05-31",300,.51],["2020-06-01",8600,.56],["2020-06-02",8600,.54]]

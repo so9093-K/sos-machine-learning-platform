@@ -1,4 +1,6 @@
 .scoring-timeline { min-width:0; display:grid; gap:12px; padding:16px; border:1px solid var(--sos-border); border-radius:12px; }
+/* 창이 좁아질 때 그래프가 이전 너비로 칸을 밀어내지 않게 한다. */
+.scoring-timeline,.timeline-detail { grid-template-columns:minmax(0,1fr); }
 .timeline-heading,.timeline-range,.timeline-summary,.timeline-details-row { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
 .timeline-heading { flex-direction:row; justify-content:space-between; }
 .timeline-heading h4,.scoring-timeline h5 { margin:0; }

@@ -11,8 +11,10 @@ type Loaded<T> = { modelId: string; state: "found" | "done"; comparison?: T | nu
 
 /** 모델에 맞는 비교 기록을 찾아 표시한다. 비교할 기록이 없는 모델에서는 아무것도 표시하지 않는다.
  *  load는 분석을 찾은 즉시 onFound를 호출한다. 기록을 읽는 동안 아래 입력 영역이 밀리지 않게 자리를 먼저 잡는다. */
-export function ComparisonLoader<T>({ model, label, load, children }: {
+export function ComparisonLoader<T>({ model, label, height = 760, load, children }: {
   model: ModelRevision; label: string;
+  /** 기록을 읽은 뒤의 높이(px). 읽는 동안 같은 자리를 잡아 아래 입력 영역의 이동을 줄인다. */
+  height?: number;
   load: (model: ModelRevision, signal: AbortSignal, onFound: () => void) => Promise<T | null>;
   children: (comparison: T) => ReactNode;
 }) {
@@ -27,8 +29,8 @@ export function ComparisonLoader<T>({ model, label, load, children }: {
     return () => abort.abort();
   }, [model.id, retry]);
   if (loaded?.modelId !== model.id) return null;
-  if (loaded.state === "found") return <section className="day-comparison day-comparison-loading" aria-label={label}>
-    <p role="status" className="muted">기록 불러오는 중</p></section>;
+  if (loaded.state === "found") return <section className="day-comparison day-comparison-loading" aria-label={label} style={{ minHeight: height }}>
+    <p role="status" className="muted">기록 조회 중</p></section>;
   if (loaded.error) return <p role="alert" className="day-comparison-error">{label} 조회 실패 · {loaded.error}{" "}
     <button type="button" className="ghost" onClick={() => setRetry(value => value + 1)}>다시 조회</button></p>;
   return loaded.comparison ? <>{children(loaded.comparison)}</> : null;
@@ -99,7 +101,7 @@ export function RecordBars({ columns, totals = [], sections, scale, label, diffe
         })}
       </div>)}
     </div>)}
-    <div className="day-counts-actions"><small>{different.length > 0 && <>진한 항목은 차이가 큰 값<br /></>}{note}</small>
+    <div className="day-counts-actions"><small>{different.length > 0 && <>진한 항목 · 큰 차이<br /></>}{note}</small>
       {columns.map(column => <button key={column.tone} type="button" className="secondary" disabled={disabled}
         onClick={() => onApply(column.record)}>{action} <ArrowRight size={14} aria-hidden="true" /></button>)}</div>
   </div>;

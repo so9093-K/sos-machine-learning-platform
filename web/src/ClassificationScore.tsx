@@ -23,6 +23,6 @@ export function ClassificationScore({score,threshold,target,prior,priorLabel="�
       {hasThreshold&&<span title={String(threshold)}><i className="threshold"/> 모델 기준 {thresholdText}</span>}
     </div>
     {inRange&&<p className="muted">기준 대비 <strong title={String(distance)}>{distance>0?"+":""}{scoreText(distance)}</strong></p>}
-    {hasThreshold&&threshold>1&&<p className="muted">현재 모델 기준은 점수 범위보다 높습니다.</p>}
+    {hasThreshold&&threshold>1&&<p className="muted">모델 기준 · 점수 범위 초과</p>}
   </div>;
 }
