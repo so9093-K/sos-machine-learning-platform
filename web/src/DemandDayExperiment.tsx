@@ -3,25 +3,16 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { RotateCcw } from "lucide-react";
 import type { EChartsCoreOption } from "echarts";
 import { CHART_COLORS, DataChart } from "./DataChart";
-import { changedDay, DAY_KINDS, dayKind, HOURS, peakHour, total, type DayKind, type DemandDay, type HourResult } from "./demand-day";
-import { inferenceStatus, useDayPrediction } from "./demand-prediction";
+import { changedDay, DAY_KINDS, dayKind, HOURS, inRegion, peakHour, regionNames, total, type DayKind, type DemandDay, type HourResult } from "./demand-day";
+import { inferenceStatus, useDayPrediction, useRegionPrediction } from "./demand-prediction";
+import { quantity, signed } from "./demand-quantity";
+import { DemandRegions } from "./DemandRegions";
 import type { DirectScoringContext } from "./direct-scoring";
 import { sharedAxis } from "./observation-days";
 import type { LatestPlaygroundRun } from "./playground-input-contract";
 import { PLOT, PlotPointer } from "./PlotPointer";
-import type { ModelRevision } from "./types";
 
 const SHIFT_LIMIT = 10;
-const signed = (value: number, text: string) => (value < 0 ? "\u2212" : "+") + text;
-
-/** 예측 대상의 표시 단위. 한 시간 전력량은 1,000MWh를 1GWh로 읽고, 다른 단위는 기록한 그대로 표시한다. */
-export function quantity(model: ModelRevision) {
-  const { target } = model.runtime.regression!, gwh = target.unit === "MWh";
-  const scaled = (value: number) => gwh ? value / 1000 : value;
-  return { label: target.label, unit: gwh ? "GWh" : target.unit, scaled,
-    hourly: (value: number) => scaled(value).toLocaleString("ko-KR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
-    daily: (value: number) => Math.round(scaled(value)).toLocaleString("ko-KR") };
-}
 
 const CURVE_HOURS = { type: "value", min: 0, max: HOURS, interval: 6, axisTick: { show: false }, splitLine: { show: true },
   axisLabel: { formatter: (value: number) => String(value).padStart(2, "0"), showMinLabel: true, showMaxLabel: true } };
@@ -32,30 +23,41 @@ const BAR_HOURS = { type: "category", data: Array.from({ length: HOURS }, (_, ho
 const groupColors = () => [CHART_COLORS.threshold, CHART_COLORS.third, CHART_COLORS.positive, CHART_COLORS.negative];
 
 type Change = { date: string; shift: number; kind: DayKind | null; hour: number | null };
+/** 지역별 예측을 계산한 하루. values는 바꾸기 전 조건의 [지역][시각] 예측값이며 계산하기 전에는 null이다. */
+export type RegionalDay = { region: number; values: number[][] | null; onSelect: (region: number) => void };
+const NO_DAYS: Record<string, number>[][] = [];
 
 /** source는 바꾸기 전 입력의 출처, bounds는 함께 비교할 모든 날짜의 최소·최대 예측값이다.
  *  adjustable이 아니면 다른 버전의 기록이므로 저장된 실제값과 예측만 표시한다. */
-export function DemandDayExperiment({ context, day, source, bounds, adjustable = true, disabled, onLatestRun }: {
-  context: DirectScoringContext; day: DemandDay; source: "예보" | "기록"; bounds: readonly [number, number]; adjustable?: boolean;
+export function DemandDayExperiment({ context, day, source, bounds, regional, adjustable = true, disabled, onLatestRun }: {
+  context: DirectScoringContext; day: DemandDay; source: "예보" | "기록"; bounds: readonly [number, number]; regional?: RegionalDay; adjustable?: boolean;
   disabled: boolean; onLatestRun?: (run: LatestPlaygroundRun) => void;
 }) {
   const { model } = context, { records } = day;
   const { contribution_groups: groups } = model.runtime.regression!;
-  const { label, unit, scaled, hourly, daily } = quantity(model);
+  const names = regional ? regionNames(model) : [], region = regional?.region ?? 0;
+  const { label, unit, scaled, hourly, daily } = quantity(model, bounds[1]);
   // 날짜를 옮기면 바꾼 조건을 이어 쓰지 않는다.
   const [change, setChange] = useState<Change | null>(null);
   const own: Change = change?.date === day.date ? change : { date: day.date, shift: 0, kind: null, hour: null };
   const update = (next: Partial<Change>) => setChange({ ...own, ...next });
   const recordedKind = dayKind(records[0].features), kind = own.kind ?? recordedKind, { shift } = own;
   const changed = shift !== 0 || kind !== recordedKind;
-  const inputs = useMemo(() => changedDay(records, shift, kind), [records, shift, kind]);
+  const conditions = useMemo(() => changedDay(records, shift, kind), [records, shift, kind]);
+  const inputs = useMemo(() => region ? inRegion(conditions, region) : conditions, [conditions, region]);
   const scoring = useDayPrediction(adjustable ? context : { ...context, endpoint: null }, inputs);
-  const shown = useRef<{ records: typeof records; values: HourResult[] } | null>(null);
-  if (scoring.current) shown.current = { records, values: scoring.current };
-  const latest = shown.current?.records === records ? shown.current.values : null;
+  const shown = useRef<{ records: typeof records; region: number; values: HourResult[] } | null>(null);
+  if (scoring.current) shown.current = { records, region, values: scoring.current };
+  const latest = shown.current?.records === records && shown.current.region === region ? shown.current.values : null;
+  const changedDays = useMemo(() => changed ? [conditions] : NO_DAYS, [changed, conditions]);
+  const everywhere = useRegionPrediction(context, changedDays, names.length);
+  const shownRegions = useRef<{ records: typeof records; values: number[][] } | null>(null);
+  if (everywhere?.days === changedDays) shownRegions.current = { records, values: everywhere.values[0] };
+  const alteredRegions = changed && shownRegions.current?.records === records ? shownRegions.current.values : null;
 
-  const actual = records.map(record => record.actual), observed = actual.some(value => value !== null);
-  const recorded = records.map(record => record.predicted);
+  // 실제값은 전국에만 있다.
+  const actual = records.map(record => region ? null : record.actual), observed = actual.some(value => value !== null);
+  const recorded = region && regional?.values ? regional.values[region] : records.map(record => record.predicted);
   const altered = changed && latest ? latest.map(item => item.value) : null;
   const explained = latest?.every(item => item.explanation) ? latest.map(item => item.explanation!) : null;
   const hour = own.hour ?? peakHour(recorded);
@@ -72,7 +74,7 @@ export function DemandDayExperiment({ context, day, source, bounds, adjustable =
       yAxis: { type: "value", ...axis, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { fontSize: 11 } },
       series: [line(actual, CHART_COLORS.label, 2, altered ? .55 : 1, "dashed"), line(recorded, CHART_COLORS.positive, 2, altered ? .55 : 1),
         ...(altered ? [line(altered, CHART_COLORS.negative, 2.5, 1)] : [])] };
-  }, [records, latest, changed, axis.min, axis.max]);
+  }, [records, recorded[0], latest, changed, axis.min, axis.max]);
   const explanation = useMemo<EChartsCoreOption | null>(() => {
     if (!explained) return null;
     // 기여도가 작은 날에도 눈금이 지나치게 커지지 않게 수요 변동 폭의 일부를 항상 포함한다.
@@ -111,6 +113,7 @@ export function DemandDayExperiment({ context, day, source, bounds, adjustable =
         aria-pressed={item === kind} disabled={controls} onClick={() => update({ kind: item })}>{item}</button>)}</div>
       <button type="button" className="ghost" disabled={!changed} onClick={() => update({ shift: 0, kind: null })}><RotateCcw size={14} aria-hidden="true" /> {source} 복원</button>
     </div>}
+    {regional && names.length > 0 && <DemandRegions model={model} names={names} values={regional.values} altered={alteredRegions} region={region} onSelect={regional.onSelect} />}
     <div className="demand-body">
       <div className="demand-plots">
         <div className="demand-plot"><DataChart option={curve} ariaLabel={"시각별 " + label} />{pointer}</div>

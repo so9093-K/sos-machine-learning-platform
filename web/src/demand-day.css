@@ -16,6 +16,7 @@
 .demand-values { width:100%; min-width:0; border-collapse:collapse; font-variant-numeric:tabular-nums; }
 .demand-values th,.demand-values td { padding:7px 0; border:0; background:none; text-align:right; font-weight:400; white-space:nowrap; }
 .demand-values th:first-child { text-align:left; }
+.demand-values tbody td { min-width:64px; }
 .demand-values thead th { color:var(--sos-muted); font-size:var(--sos-caption-size); }
 .demand-values tbody th { color:var(--sos-text); font-size:var(--sos-caption-size); }
 .demand-values tbody td { font-size:16px; font-weight:650; }
@@ -41,6 +42,13 @@
 .demand-loading { min-height:480px; margin:0; }
 .demand-loading p { margin:0; }
 .demand-day h4 { margin:4px 0 -4px; font-size:16px; }
+.demand-regions { min-width:0; display:grid; grid-template-columns:minmax(0,1fr); gap:4px; }
+.demand-regions p { margin:0; color:var(--sos-muted); font-size:var(--sos-caption-size); }
+.demand-regions > div { display:grid; grid-template-columns:repeat(auto-fit,minmax(88px,1fr)); gap:4px; }
+.demand-regions button.ghost { min-width:0; display:grid; justify-items:center; gap:2px; padding:8px 2px 4px; border:1px solid transparent; border-radius:8px; color:var(--sos-muted); font-size:var(--sos-caption-size); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.demand-regions button.ghost[aria-pressed="true"] { background:var(--sos-accent-bg); color:var(--sos-text); }
+.demand-regions strong { color:var(--sos-text); font-size:16px; }
+.demand-regions small { min-height:1.5em; font-weight:400; }
 .demand-week { min-width:0; display:grid; grid-template-columns:minmax(0,1fr); gap:2px; }
 .demand-week p { margin:0; color:var(--sos-muted); font-size:var(--sos-caption-size); }
 /* 그래프의 날짜 칸과 같은 폭. 좌우 여백은 PlotPointer의 PLOT과 같다. */
@@ -62,6 +70,10 @@
   .demand-week-days { grid-template-columns:repeat(var(--days),minmax(0,1fr)); margin:0; }
   .demand-week-days > div { display:none; }
   .demand-week-days button.ghost { border-radius:8px; }
+  .demand-regions button.ghost { grid-template-columns:auto auto; justify-content:center; align-items:baseline; column-gap:4px; padding:6px 2px; font-size:12px; }
+  .demand-regions span { grid-column:1 / -1; }
+  .demand-regions strong { font-size:14px; }
+  .demand-regions small { min-height:0; }
   .demand-week-days strong { font-size:14px; }
   .demand-week-days small,.demand-week p span { display:none; }
   .demand-week-days button.ghost { padding:6px 0; font-size:12px; }

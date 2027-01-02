@@ -16,6 +16,10 @@ export function predictsDemandDay(model: ModelRevision): boolean {
   return model.output_type === "value_prediction_v1" && Boolean(model.runtime.regression) && REQUIRED.every(name => model.features.includes(name));
 }
 
+/** 지역 입력의 이름. 첫 값은 전국이다. 지역을 나누지 않는 모델은 빈 목록이다. */
+export const regionNames = (model: ModelRevision): readonly string[] => model.runtime.regression?.input_labels?.region ?? [];
+export const inRegion = (inputs: readonly Record<string, number>[], region: number) => inputs.map(features => ({ ...features, region }));
+
 /** 0시부터 23시까지 한 시간에 하나씩 모두 있는 기록. 빠지거나 겹친 시간이 있으면 null. */
 export function demandDay(items: ScoringTimeline["items"]): HourRecord[] | null {
   const records = items.flatMap(({ count, observation }) => {

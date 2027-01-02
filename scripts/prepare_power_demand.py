@@ -1,7 +1,7 @@
-"""전국 시간별 전력수요와 날씨·달력을 모델 입력으로 준비한다.
+"""전국·지역별 시간별 전력수요와 날씨·달력을 모델 입력으로 준비한다.
 
-전력수요는 한국전력거래소의 공개 파일(공공데이터포털 15065266, 이용허락범위 제한 없음), 날씨는 Open-Meteo의
-과거 기상 추정값(CC BY 4.0), 공휴일은 `dagster` 의존성 그룹의 `holidays` 패키지를 쓴다.
+전국 수요는 한국전력거래소(공공데이터포털 15065266), 지역별 사용량은 한국전력공사(15151157)의 공개 파일(이용허락범위
+제한 없음), 날씨는 Open-Meteo의 과거 기상 추정값(CC BY 4.0), 공휴일은 `dagster` 의존성 그룹의 `holidays` 패키지를 쓴다.
 
     uv run --locked --group dagster python scripts/prepare_power_demand.py --output dagster/inputs/power-demand
 """
@@ -20,7 +20,7 @@ from urllib.request import HTTPCookieProcessor, build_opener
 
 import polars as pl
 
-from sos_platform.ml_demand import DEMAND_INPUTS
+from sos_platform.ml_demand import DEMAND_INPUTS, DEMAND_REGIONS
 from sos_platform.ml_demand_inputs import (
     CITIES,
     TIME_METADATA,
@@ -44,6 +44,13 @@ DEMAND_FILES = {
     2024: ("FILE_000000003092319", "3106d02f8fb7fd4779ca01a30f8b84352f74c166472e11c73abc830478273a0f"),
     2025: ("FILE_000000007776742", "1806c6db4d52ed5818716b84538923a2bcef0ca4ae9e0bac5876b1ee0c4ac903"),
 }
+REGION_PAGE = "https://www.data.go.kr/data/15151157/fileData.do"
+# 2022~2024년 한국전력 지역본부별 사용량.
+REGION_FILE = ("FILE_000000003516715", "d6ee8b70b1c49f6b4f0bdd198992e81b783a0d070447a4153e3101863ee89df1")
+REGION_OFFICES = dict(zip(DEMAND_REGIONS, (
+    ("서울본부", "남서울본부"), ("인천본부", "경기본부", "경기북부본부"), ("강원본부",), ("충북본부",), ("대전세종충남본부",),
+    ("전북본부",), ("광주전남본부",), ("대구본부", "경북본부"), ("부산울산본부", "경남본부"), ("제주본부",),
+), strict=True))
 EVALUATION_START = date(2025, 1, 1)
 
 
@@ -64,23 +71,47 @@ def read_demand(raw: bytes) -> pl.DataFrame:
     ).with_columns(pl.col("day").str.to_date("%Y-%m-%d"))
 
 
+def read_regions(raw: bytes) -> pl.DataFrame:
+    """본부마다 한 행인 원본을 `ts`와 지역별 사용량(MWh)의 한 시간 한 행으로 바꾼다. 원본의 1시는 0~1시다."""
+    offices = [office for group in REGION_OFFICES.values() for office in group]
+    usage = pl.read_csv(raw, schema_overrides={"기준시": pl.Int64, "전력사용량": pl.Float64}).pivot(
+        on="본부명", index=["기준일자", "기준시"], values="전력사용량")
+    if set(usage.columns) != {"기준일자", "기준시", *offices} or usage.select(offices).null_count().sum_horizontal().item():
+        raise SystemExit("지역별 사용량의 본부 구성이 다르거나 빠진 시간이 있습니다.")
+    return usage.select(
+        (pl.col("기준일자").str.to_datetime("%Y-%m-%d", time_unit="us", time_zone="UTC")
+         + pl.duration(hours=pl.col("기준시") - 1)).alias(DEMAND_TIME),
+        *[pl.sum_horizontal(group).alias(region) for region, group in REGION_OFFICES.items()],
+    ).sort(DEMAND_TIME)
+
+
+def download(page: str, file_id: str, digest: str) -> bytes:
+    """공공데이터포털의 파일. 고정한 판본과 내용이 다르면 중단한다."""
+    opener = build_opener(HTTPCookieProcessor(CookieJar()))
+    opener.addheaders = [("User-Agent", "Mozilla/5.0"), ("Referer", page)]
+    read_url(opener.open, page)
+    raw = read_url(opener.open, DEMAND_DOWNLOAD + "?" + urlencode({"atchFileId": file_id, "fileDetailSn": 1, "insertDataPrcus": "N"}))
+    if hashlib.sha256(raw).hexdigest() != digest:
+        raise SystemExit(f"{page}: 원본 SHA-256이 고정한 판본과 다릅니다.")
+    return raw
+
+
 def demand_history() -> pl.DataFrame:
     """고정한 원본 판본의 시간별 전국 전력수요."""
-    opener = build_opener(HTTPCookieProcessor(CookieJar()))
-    opener.addheaders = [("User-Agent", "Mozilla/5.0"), ("Referer", DEMAND_PAGE)]
-    read_url(opener.open, DEMAND_PAGE)
-    years = []
-    for year, (file_id, digest) in DEMAND_FILES.items():
-        raw = read_url(opener.open, DEMAND_DOWNLOAD + "?" + urlencode({"atchFileId": file_id, "fileDetailSn": 1, "insertDataPrcus": "N"}))
-        if hashlib.sha256(raw).hexdigest() != digest:
-            raise SystemExit(f"{year}년 전력수요: 원본 SHA-256이 고정한 판본과 다릅니다.")
-        years.append(read_demand(raw).filter(pl.col("day").dt.year() == year))
-    return pl.concat(years).sort("day", "hour")
+    return pl.concat([
+        read_demand(download(DEMAND_PAGE, *source)).filter(pl.col("day").dt.year() == year)
+        for year, source in DEMAND_FILES.items()
+    ]).sort("day", "hour")
+
+
+def _record(path: Path, frame: pl.DataFrame) -> dict:
+    return {"file": path.name, "rows": frame.height, "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            "observed_start": frame[DEMAND_TIME].min().isoformat(), "observed_end": frame[DEMAND_TIME].max().isoformat()}
 
 
 def prepare(output: Path) -> dict:
-    """학습 기간과 이후 1년을 나누어 저장하고 출처·입력 의미를 manifest에 남긴다."""
-    demand = demand_history()
+    """학습 기간과 이후 1년, 지역별 사용량을 나누어 저장하고 출처·입력 의미를 manifest에 남긴다."""
+    demand, regions = demand_history(), read_regions(download(REGION_PAGE, *REGION_FILE))
     start, end = demand["day"].min(), demand["day"].max()
     inputs = demand_inputs(calendar_days(start, end), weather_hours(WEATHER_HISTORY_API, start, end))
     frame = inputs.join(demand.select(
@@ -96,15 +127,19 @@ def prepare(output: Path) -> dict:
             name = f"power-demand-{role}.parquet"
             pending = Path(temporary) / name
             materialize_observation_ids(part.lazy(), pending, column="sos_observation_id")
-            prepared[role] = {
-                "file": name, "rows": part.height, "sha256": hashlib.sha256(pending.read_bytes()).hexdigest(),
-                "observed_start": part[DEMAND_TIME].min().isoformat(), "observed_end": part[DEMAND_TIME].max().isoformat(),
-            }
+            prepared[role] = _record(pending, part)
             pending.replace(output / name)
+        name = "power-demand-regions.parquet"
+        pending = Path(temporary) / name
+        regions.write_parquet(pending)
+        prepared["regions"] = _record(pending, regions)
+        pending.replace(output / name)
     manifest = {
         "sources": [
             {"title": "한국전력거래소 시간별 전국 전력수요량", "url": DEMAND_PAGE, "terms": "이용허락범위 제한 없음",
              "files": {str(year): digest for year, (_, digest) in DEMAND_FILES.items()}},
+            {"title": "한국전력공사 시간별 전력사용량", "url": REGION_PAGE, "terms": "이용허락범위 제한 없음",
+             "files": {"2022-2024": REGION_FILE[1]}, "offices": REGION_OFFICES},
             {"title": "Open-Meteo Historical Weather API", "url": "https://open-meteo.com/en/docs/historical-weather-api",
              "terms": "CC BY 4.0", "cities": list(CITIES)},
         ],

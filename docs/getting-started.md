@@ -162,13 +162,15 @@ ops:
 
 ### 전력수요 예측 모델 생산
 
-한국전력거래소의 [시간별 전국 전력수요량](https://www.data.go.kr/data/15065266/fileData.do)(이용허락범위 제한 없음)에 [Open-Meteo](https://open-meteo.com/)의 여섯 도시 시간별 날씨(CC BY 4.0, 무료 API는 비상업 용도)와 공휴일을 붙인다. 전력수요 파일은 고정한 SHA-256으로 확인한다.
+한국전력거래소의 [시간별 전국 전력수요량](https://www.data.go.kr/data/15065266/fileData.do)과 한국전력공사의 [지역본부별 시간별 전력사용량](https://www.data.go.kr/data/15151157/fileData.do)(모두 이용허락범위 제한 없음)에 [Open-Meteo](https://open-meteo.com/)의 여섯 도시 시간별 날씨(CC BY 4.0, 무료 API는 비상업 용도)와 공휴일을 붙인다. 전력수요 파일은 고정한 SHA-256으로 확인한다.
 
 ```bash
 uv run --locked --group dagster python scripts/prepare_power_demand.py --output dagster/inputs/power-demand
 ```
 
-2020~2024년의 학습 파일과 2025년의 분석 파일, 컬럼 의미를 담은 `manifest.json`이 생성된다. 시각은 한국 표준시이며 비교용 +00:00 시간 축으로 표기한다. Dagster의 `power_demand_production`은 `evaluation_start` 이전 기록으로 학습하고 이후 기록으로 예측 오차를 계산한다. `refit: true`는 오차를 계산한 뒤 이후 기록까지 넣어 다시 학습하는 설정이며, 앞으로의 날짜를 예측하는 모델에 사용한다.
+2020~2024년의 학습 파일과 2025년의 분석 파일, 2022~2024년의 지역별 사용량 파일, 컬럼 의미를 담은 `manifest.json`이 생성된다. 시각은 한국 표준시이며 비교용 +00:00 시간 축으로 표기한다. Dagster의 `power_demand_production`은 `evaluation_start` 이전 기록으로 학습하고 이후 기록으로 예측 오차를 계산한다. `refit: true`는 오차를 계산한 뒤 이후 기록까지 넣어 다시 학습하는 설정이며, 앞으로의 날짜를 예측하는 모델에 사용한다.
+
+지역별 사용량은 지역본부가 계량한 값만 합한 것이라 전국 수요보다 적고 그 차이도 해마다 다르다. 모델은 지역별 비중만 학습해 전국 예측을 나누므로 지역의 합은 전국 예측과 같다. 지역본부의 관할이 시·도 경계를 넘는 곳은 묶어 10개 지역으로 구분한다. 학습 기록의 `region_shares`는 마지막 해를 빼고 학습해 그해의 비중과 비교한 오차이며, 2024년에 비중이 크게 바뀐 광주·전남과 충북의 오차가 다른 지역보다 크다.
 
 ```yaml
 ops:
@@ -177,6 +179,7 @@ ops:
       data_paths:
         - /data/inputs/power-demand/power-demand-train.parquet
         - /data/inputs/power-demand/power-demand-analysis.parquet
+      regions_path: /data/inputs/power-demand/power-demand-regions.parquet
       evaluation_start: "2025-01-01"
       connect_to_sos: true
 ```

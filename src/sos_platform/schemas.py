@@ -1,7 +1,7 @@
 """API와 실행기가 공유하는 Data Workspace 입력 계약."""
 
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NotRequired
 from unicodedata import category
 
 from pydantic import (
@@ -785,10 +785,11 @@ class RegressionGroupOut(TypedDict):
 
 
 class RegressionOut(TypedDict):
-    """예측 대상, 정해진 값만 받는 입력의 범위, 예측 설명이 비교하는 기준 조건."""
+    """예측 대상, 정해진 값만 받는 입력의 범위와 값의 이름, 예측 설명이 비교하는 기준 조건."""
 
     target: RegressionTargetOut
     input_ranges: dict[str, list[float]]
+    input_labels: NotRequired[dict[str, list[str]]]
     contribution_groups: list[RegressionGroupOut]
 
 

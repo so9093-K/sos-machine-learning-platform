@@ -8,7 +8,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from sos_platform.ml_demand import DEMAND_DTYPES, DEMAND_FEATURES
+from sos_platform.ml_demand import DEMAND_DTYPES, DEMAND_FEATURES, DEMAND_REGIONS
 from sos_platform.ml_demand_training import DEMAND_PARAMS, demand_regression_record, train_demand
 from sos_platform.ml_model_package import (
     ESTIMATOR_FILE,
@@ -34,17 +34,26 @@ def _records() -> pl.DataFrame:
         "humidity": rng.uniform(20, 95, len(times)), "solar_radiation": rng.uniform(0, 900, len(times)),
         "precipitation": rng.exponential(.2, len(times)),
         "day_of_year": np.array([item.timetuple().tm_yday for item in times]),
+        "region": np.zeros(len(times), dtype=int),
     }
     demand = 50_000 + 600 * np.abs(temperature - 18) - 9_000 * off - 4_000 * columns["holiday_kind"] + 500 * hour
     return pl.DataFrame({"ts": times, **columns, "demand": demand + rng.normal(0, 300, len(times))},
                         schema_overrides=dict(zip(DEMAND_FEATURES, map(pl.__dict__.get, DEMAND_DTYPES), strict=True)))
 
 
+def _regions(frame: pl.DataFrame) -> pl.DataFrame:
+    """지역마다 크기와 기온 반응이 다른 가상 사용량."""
+    return frame.select("ts", *[
+        (100.0 * (index + 1) + (index % 3) * (pl.col("temperature") - 18).abs()).alias(name)
+        for index, name in enumerate(DEMAND_REGIONS)
+    ])
+
+
 def test_restored_model_keeps_predictions_and_contributions_add_up(tmp_path):
     from sos_platform.ml_regression_runtime import ValuePredictor
 
     frame = _records()
-    estimator, report = train_demand(frame, evaluation_start=date(2024, 1, 15))
+    estimator, report = train_demand(frame, _regions(frame), evaluation_start=date(2024, 1, 15))
     record = demand_regression_record()
     files = package_demand_model(estimator, params=DEMAND_PARAMS, regression=record)
     (tmp_path / ESTIMATOR_FILE).write_bytes(files[ESTIMATOR_FILE])
@@ -57,6 +66,14 @@ def test_restored_model_keeps_predictions_and_contributions_add_up(tmp_path):
     assert report["test"]["mean_absolute_error"] == pytest.approx(np.abs(predicted - later["demand"].to_numpy()).mean())
     for value, item in zip(predicted[:48], restored.value_contributions(rows[:48]), strict=True):
         assert item["baseline"] + sum(group["contribution"] for group in item["groups"]) == pytest.approx(value, abs=1e-6)
+
+    # 지역별 예측을 모두 더하면 전국 예측이다.
+    region, parts = DEMAND_FEATURES.index("region"), []
+    for code in range(1, len(DEMAND_REGIONS) + 1):
+        rows[:, region] = code
+        parts.append(restored.predict_values(rows))
+    np.testing.assert_allclose(np.sum(parts, axis=0), predicted, rtol=1e-9)
+    assert parts[0][0] < parts[-1][0]
 
 
 def test_value_errors_match_every_recorded_row(tmp_path):

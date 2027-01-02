@@ -4,9 +4,10 @@ import type { EChartsCoreOption } from "echarts";
 import "./demand-day.css";
 import { useTimelines } from "./ComparisonParts";
 import { CHART_COLORS, DataChart } from "./DataChart";
-import { demandDay, HOURS, outlookDays, predictsDemandDay, recentDays, type DemandDay, type OutlookDay, type PastDay } from "./demand-day";
-import { DemandDayExperiment, quantity } from "./DemandDayExperiment";
-import { inferenceStatus, useDaysPrediction } from "./demand-prediction";
+import { demandDay, HOURS, outlookDays, predictsDemandDay, recentDays, regionNames, type DemandDay, type OutlookDay, type PastDay } from "./demand-day";
+import { DemandDayExperiment } from "./DemandDayExperiment";
+import { inferenceStatus, useDaysPrediction, useRegionPrediction } from "./demand-prediction";
+import { quantity } from "./demand-quantity";
 import { formatRecordedAt } from "./display-format";
 import { dailyQuery, dateOf, dayQuery, sharedAxis } from "./observation-days";
 import { publishedRecords, recordReader, timelinePath, unlessMissing } from "./playground-records";
@@ -73,6 +74,7 @@ function OutlookDays({ outlook, ...props }: ViewProps & { outlook: Outlook }) {
   const { label } = quantity(props.context.model);
   const inputs = useMemo(() => outlook.days.map(day => day.inputs), [outlook]);
   const { live, results, error, retry } = useDaysPrediction(props.context, inputs);
+  const regions = useRegionPrediction(props.context, inputs, regionNames(props.context.model).length);
   const days = useMemo(() => results?.map((day, index): DemandDay => ({ date: outlook.days[index].date,
     records: day.map(({ value }, hour) => ({ hour, features: inputs[index][hour], predicted: value, actual: outlook.days[index].actual[hour] })) })), [results]);
   const first = outlook.days[0].date, last = outlook.days[outlook.days.length - 1].date;
@@ -80,19 +82,27 @@ function OutlookDays({ outlook, ...props }: ViewProps & { outlook: Outlook }) {
     <div className="day-comparison-heading"><div>
       <h3>{monthDay(first)}~{first.slice(0, 7) === last.slice(0, 7) ? Number(last.slice(8)) + "일" : monthDay(last)} {label} 전망</h3>
       <p>{outlook.source} · {formatRecordedAt(outlook.publishedAt)}</p></div></div>
-    {days ? <OutlookWeek days={days} recent={outlook.recent} today={outlook.days.find(day => day.started)?.date} {...props} /> : <div className="muted demand-loading">
+    {days ? <OutlookWeek days={days} regions={regions?.values ?? null} recent={outlook.recent} today={outlook.days.find(day => day.started)?.date} {...props} /> : <div className="muted demand-loading">
       {error ? <p role="alert">전망 계산 실패 · {error} <button type="button" className="ghost" onClick={retry}>다시 계산</button></p>
         : <p role="status">{live ? "전망 계산 중" : inferenceStatus(props.context)}</p>}</div>}
   </>;
 }
 
-function OutlookWeek({ days, recent, today, context, disabled, onLatestRun }: ViewProps & { days: DemandDay[]; recent: PastDay[]; today?: string }) {
+/** regions는 [날짜][지역][시각]의 예측값이다. */
+function OutlookWeek({ days, regions, recent, today, context, disabled, onLatestRun }: ViewProps & {
+  days: DemandDay[]; regions: number[][][] | null; recent: PastDay[]; today?: string;
+}) {
   const { label, unit, scaled, hourly } = quantity(context.model);
   const highest = useMemo(() => days.reduce((best, day) => Math.max(...values(day)) > Math.max(...values(best)) ? day : best), [days]);
   const [date, setDate] = useState(highest.date);
+  const [region, setRegion] = useState(0);
   const index = Math.max(0, days.findIndex(day => day.date === date)), day = days[index];
   const actual = useMemo(() => [...recent.map(item => item.actual), ...days.map(item => item.records.map(record => record.actual))].flat(), [days, recent]);
   const bounds = useMemo(() => { const all = [...days.flatMap(values), ...actual.flatMap(value => value ?? [])]; return [Math.min(...all), Math.max(...all)] as const; }, [days, actual]);
+  const regionBounds = useMemo(() => {
+    const all = region && regions ? regions.flatMap(item => item[region]) : null;
+    return all ? [Math.min(...all), Math.max(...all)] as const : bounds;
+  }, [region, regions, bounds]);
   const count = recent.length + days.length, start = recent.length * HOURS;
   const week = useMemo<EChartsCoreOption>(() => ({
     animation: false, grid: { ...PLOT, top: 8, bottom: 8 }, tooltip: { show: false },
@@ -118,10 +128,11 @@ function OutlookWeek({ days, recent, today, context, disabled, onLatestRun }: Vi
       <div className="demand-plot"><DataChart option={week} ariaLabel={"시간별 " + label + " 전망"} />
         <PlotPointer label="날짜 선택" onMove={ratio => setDate(days[Math.min(days.length - 1, Math.max(0, Math.floor(ratio * count) - recent.length))].date)}>
           <i className="demand-week-selected" style={{ left: (past + index / count) * 100 + "%", width: 100 / count + "%" }} /></PlotPointer></div>
-      <p>{actual.some(value => value !== null) && <><i data-line="actual" aria-hidden="true" />실제 <i data-line="predicted" aria-hidden="true" />예측 · </>}날짜별 최대 {label}({unit})<span> · 최저 / 최고 기온</span></p>
+      <p>{actual.some(value => value !== null) && <><i data-line="actual" aria-hidden="true" />실제 <i data-line="predicted" aria-hidden="true" />예측 · </>}{regionNames(context.model)[0]} 날짜별 최대 {label}({unit})<span> · 최저 / 최고 기온</span></p>
     </div>
     <h4>{monthDay(day.date)} {weekday(day)}요일</h4>
-    <DemandDayExperiment context={context} day={day} source="예보" bounds={bounds} disabled={disabled} onLatestRun={onLatestRun} />
+    <DemandDayExperiment context={context} day={day} source="예보" bounds={regionBounds} disabled={disabled} onLatestRun={onLatestRun}
+      regional={{ region, values: regions?.[index] ?? null, onSelect: setRegion }} />
   </>;
 }
 
