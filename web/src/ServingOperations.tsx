@@ -3,6 +3,7 @@ import { formatError, request } from "./api";
 import { formatRecordedAt } from "./display-format";
 import { isLocalOperatorHost, rayServeApplicationUrl } from "./operator-tools";
 import type { MLResourceKind } from "./PlatformNavigation";
+import { deploymentFailed } from "./serving-status";
 import type { ServingApplication, ServingEndpoint } from "./types";
 
 type Action = "rollback" | "cancel" | "stop" | "resume" | "delete";
@@ -16,7 +17,6 @@ const runtimeLabels: Record<string, string> = {
   // 배포 설정과 실제 추론 준비 상태는 별도로 표시한다.
   OUT_OF_SYNC: "배포 설정 불일치",
 };
-const FAILED = new Set(["DEPLOY_FAILED", "UNHEALTHY"]);
 
 /** 실제 실행 상태를 운영자가 바로 판단할 수 있는 문장으로 바꾼다. */
 function endpointStatus(endpoint: ServingEndpoint): { label: string; tone: "ready" | "pending" | "failed" | "idle" } {
@@ -24,7 +24,7 @@ function endpointStatus(endpoint: ServingEndpoint): { label: string; tone: "read
   if (endpoint.desired_state === "stopped") return { label: "중단됨", tone: "idle" };
   if (!runtime.reachable) return { label: endpoint.ready
     ? "모델 준비 완료 · 운영 상태 조회 실패" : "모델 준비 전 · 운영 상태 조회 실패", tone: "failed" };
-  const pendingFailed = FAILED.has(runtime.pending?.status ?? "");
+  const pendingFailed = deploymentFailed(runtime.pending?.status);
   if (!endpoint.active_model_revision_id) return pendingFailed
     ? { label: "첫 배포 실패", tone: "failed" } : { label: "첫 배포 준비 중", tone: "pending" };
   if (!endpoint.ready) return { label: "활성 버전 복구 중", tone: "pending" };
@@ -107,7 +107,7 @@ export function ServingOperations({ onOpenResource, canOpenOperatorTools }: {
         {detail && <span className="muted"> · {runtimeLabels[detail.status] ?? detail.status}</span>}
         {detail && localTools && <a className="serving-runtime-link" href={rayServeApplicationUrl(detail.runtime_application)}
           target="_blank" rel="noopener noreferrer">복제본·로그 ↗</a>}
-        {detail?.status_reason && <span className={FAILED.has(detail.status)
+        {detail?.status_reason && <span className={deploymentFailed(detail.status)
           ? "serving-reason serving-failure" : "serving-reason serving-waiting"} role="note">{detail.status_reason}</span>}
       </dd>
     </div> : null;

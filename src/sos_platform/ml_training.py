@@ -23,6 +23,26 @@ from .ml_temporal_split import split_training_source
 from .schemas import MLTemporalSplitSpec, MLTrainingInputPolicy
 
 
+def _training_source(
+    source: pl.LazyFrame, features: list[str], temporal_split: MLTemporalSplitSpec | None
+) -> tuple[pl.LazyFrame, pl.Schema, dict | None]:
+    """시간 경계를 적용하고 학습 입력 컬럼을 확인한 원본, 그 스키마와 시간 분할 근거."""
+    evidence = None
+    if temporal_split is not None:
+        source, evidence = split_training_source(
+            source,
+            timestamp_column=temporal_split.timestamp_column,
+            train_end=temporal_split.train_end,
+            calibration_end=temporal_split.calibration_end,
+        )
+    schema = source.collect_schema()
+    if any(name not in schema for name in features):
+        raise ValueError("Unknown training feature")
+    if any(schema[name] not in NUMERIC for name in features):
+        raise ValueError("Only numeric training features are supported")
+    return source, schema, evidence
+
+
 def training_matrix(
     store,
     dataset: dict,
@@ -82,20 +102,8 @@ def training_matrix(
     source_rows = 0
     rng = np.random.default_rng(input_policy.seed)
 
-    temporal_evidence = None
     with pinned_scan_dataset(store, dataset) as source:
-        if temporal_split is not None:
-            source, temporal_evidence = split_training_source(
-                source,
-                timestamp_column=temporal_split.timestamp_column,
-                train_end=temporal_split.train_end,
-                calibration_end=temporal_split.calibration_end,
-            )
-        schema = source.collect_schema()
-        if any(name not in schema for name in features):
-            raise ValueError("Unknown training feature")
-        if any(schema[name] not in NUMERIC for name in features):
-            raise ValueError("Only numeric training features are supported")
+        source, schema, temporal_evidence = _training_source(source, features, temporal_split)
         scan = source.select(features)
         frames = canonical_sorted_batches(
             scan, features, schema, chunk_rows=chunk_rows, budget_mib=budget_mib
@@ -193,19 +201,7 @@ def staged_all_training_matrix(
     with TemporaryDirectory(prefix="all-input-", dir=root) as directory:
         stage = Path(directory)
         with pinned_scan_dataset(store, dataset) as source:
-            evidence = None
-            if temporal_split is not None:
-                source, evidence = split_training_source(
-                    source,
-                    timestamp_column=temporal_split.timestamp_column,
-                    train_end=temporal_split.train_end,
-                    calibration_end=temporal_split.calibration_end,
-                )
-            schema = source.collect_schema()
-            if any(name not in schema for name in features):
-                raise ValueError("Unknown training feature")
-            if any(schema[name] not in NUMERIC for name in features):
-                raise ValueError("Only numeric training features are supported")
+            source, _, evidence = _training_source(source, features, temporal_split)
             raw_path = stage / "input.float64"
             raw = write_feature_matrix(
                 source, features, raw_path, missing_policy=missing_policy,

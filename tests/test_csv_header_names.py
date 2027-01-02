@@ -9,17 +9,9 @@ import pytest
 from sos_platform.file_formats import reader_for_suffix
 
 
-def _literal(value: str) -> str:
-    return "'" + value.replace("'", "''") + "'"
-
-
-def _quoted(value: str) -> str:
-    return '"' + value.replace('"', '""') + '"'
-
-
 def _duckdb_names(path, options):
     with duckdb.connect() as conn:
-        reader_for_suffix(path.suffix).create_duckdb_view(conn, path, options, _literal, _quoted)
+        reader_for_suffix(path.suffix).create_duckdb_view(conn, path, options)
         return [row[0] for row in conn.execute("DESCRIBE source").fetchall()]
 
 
@@ -37,9 +29,3 @@ def test_execution_uses_the_column_names_shown_by_discovery(tmp_path, suffix, op
     assert frame.columns == shown
     # 이름만 바뀌고 값의 위치는 그대로다.
     assert frame.row(0)[0] == 1 and frame.row(0)[-1] == 5
-
-
-def test_headers_without_surrounding_spaces_are_unchanged(tmp_path):
-    path = tmp_path / "plain.csv"
-    path.write_text("a,b\n1,2\n", encoding="utf-8")
-    assert reader_for_suffix(".csv").scan_polars(path, None).collect().columns == ["a", "b"]

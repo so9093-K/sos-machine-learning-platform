@@ -1,6 +1,6 @@
 /** 주소 문자열을 부분으로 나누고 비교한다. 주소에 접속하거나 조회하지 않는다. */
 
-export type AddressParts = { before: string; domain: string; path: string };
+type AddressParts = { before: string; domain: string; path: string };
 
 /** "com.br", "co.uk"처럼 국가 도메인 앞에 쓰여 등록 단위가 한 칸 앞으로 밀리는 이름. */
 const SHARED_SECOND_LEVEL = new Set(["ac", "co", "com", "edu", "go", "gob", "gov", "ne", "net", "or", "org"]);

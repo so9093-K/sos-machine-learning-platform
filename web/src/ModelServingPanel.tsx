@@ -2,9 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { formatError, jsonPost, request } from "./api";
 import { formatRecordedAt } from "./display-format";
 import { modelAvailableForNewWork } from "./ModelOffering";
+import { deploymentFailed } from "./serving-status";
 import type { ModelRevision, ServingEndpoint } from "./types";
-
-const FAILED = new Set(["DEPLOY_FAILED", "UNHEALTHY"]);
 
 /** 선택 판본과 Endpoint 활성·전환 판본을 대조한다. 다른 판본의 ready를 재사용하지 않는다. */
 function modelServingStatus(endpoint: ServingEndpoint, modelId: string): string {
@@ -14,7 +13,7 @@ function modelServingStatus(endpoint: ServingEndpoint, modelId: string): string 
   if (active && endpoint.ready) return endpoint.runtime.reachable
     ? "모델 실행 준비 완료" : "모델 준비 완료 · 운영 상태 조회 실패";
   const application = active ? endpoint.runtime.active : pending ? endpoint.runtime.pending : null;
-  if (FAILED.has(application?.status ?? "")) return "이 버전 배포 실패";
+  if (deploymentFailed(application?.status)) return "이 버전 배포 실패";
   if (!endpoint.runtime.reachable) return "모델 준비 전 · 운영 상태 조회 실패";
   return pending ? "새 버전 배포 준비 중" : active ? "모델 복구 중" : "서비스 연결 확인 중";
 }
@@ -23,8 +22,8 @@ function modelServingStatus(endpoint: ServingEndpoint, modelId: string): string 
 function modelServingPollMs(items: ServingEndpoint[]): number {
   const delays = items.filter(item => item.desired_state === "serving").flatMap(item => {
     if (!item.runtime.reachable) return [10000];
-    const pendingFailed = FAILED.has(item.runtime.pending?.status ?? "");
-    const activeFailed = FAILED.has(item.runtime.active?.status ?? "");
+    const pendingFailed = deploymentFailed(item.runtime.pending?.status);
+    const activeFailed = deploymentFailed(item.runtime.active?.status);
     if (item.pending_model_revision_id && !pendingFailed) return [5000];
     if (pendingFailed || activeFailed) return [30000];
     return item.ready ? [] : [5000];

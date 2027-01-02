@@ -26,6 +26,7 @@ export type Exploration = components["schemas"]["ExplorationOut"];
 export type ExplorationRequest = components["schemas"]["ExplorationRequest"];
 
 export type ModelRevision = components["schemas"]["ModelRevisionOut"] | components["schemas"]["PublicModelRevisionOut"];
+export type BrandingSettings = components["schemas"]["BrandingSettingsOut"];
 export type ModelOffering = components["schemas"]["ModelOfferingOut"];
 export type ModelOfferingPage = components["schemas"]["ModelOfferingPageOut"];
 export type ModelOfferingState = components["schemas"]["ModelOfferingStateOut"];

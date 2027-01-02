@@ -9,7 +9,7 @@
 .address-field { display:grid; border:1px solid var(--sos-control-border); border-radius:10px; background:var(--sos-field); }
 .address-field:focus-within { outline:2px solid var(--sos-accent); outline-offset:1px; }
 .address-field[data-invalid] { border-color:var(--sos-chart-negative); }
-.address-field > * { grid-area:1 / 1; min-width:0; width:100%; margin:0; padding:16px 18px; box-sizing:border-box; border:0; font:500 22px/1.6 var(--sos-font,inherit); font-family:inherit; letter-spacing:0; white-space:pre-wrap; word-break:break-all; }
+.address-field > * { grid-area:1 / 1; min-width:0; width:100%; margin:0; padding:16px 18px; box-sizing:border-box; border:0; font:inherit; letter-spacing:0; white-space:pre-wrap; word-break:break-all; }
 .address-field textarea { resize:none; overflow:hidden; outline:none; color:transparent; caret-color:var(--sos-text); background:transparent; }
 .address-field-marks { color:var(--sos-text); pointer-events:none; }
 .address-field [data-dim] { opacity:.3; }

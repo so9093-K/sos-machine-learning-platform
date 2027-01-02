@@ -4,20 +4,17 @@
 복제본은 DB에 접근하지 않고 그 기록이 가리키는 S3 아티팩트만 복원한다.
 """
 
-import platform
 import tempfile
 from pathlib import Path
 
-import numpy as np
-import sklearn
 from ray import serve
 from starlette.requests import Request
 
 from .ml_inference import observation_contributions, predict_observations
 from .ml_input import MAX_ONLINE_INFERENCE_ROWS
+from .ml_library_versions import library_versions
 from .ml_outputs import revision_output_contract
 from .ml_runtime import load_model_revision
-
 
 
 @serve.deployment(name="model")
@@ -34,8 +31,7 @@ class ModelServer:
         # 내려받은 아티팩트는 복원 뒤 필요 없다. 복제본이 재시작·교체돼도 임시 파일이 쌓이지 않는다.
         with tempfile.TemporaryDirectory(prefix="sos-serving-") as scratch:
             self._adapter = load_model_revision(revision, Path(scratch))
-        self._runtime = {"python": platform.python_version(), "numpy": np.__version__,
-                         "scikit_learn": sklearn.__version__}
+        self._runtime = library_versions()
 
     async def __call__(self, request: Request) -> dict:
         """POST는 SOS API가 검증·정렬한 입력 행(결측은 null)을 계산한다.

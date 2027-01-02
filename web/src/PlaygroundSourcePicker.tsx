@@ -6,7 +6,7 @@ import { Database, History, ChartNoAxesCombined } from "lucide-react";
 import { playgroundSummaryNames } from "./playground-presentation";
 import { WorkbenchSelect } from "./WorkbenchSelect";
 import { formatError, request } from "./api";
-import { datasetObservationInput, observationInputForPlayground, scoredObservationInput, scoringReferenceFor, type ObservationExperiment } from "./playground-input-contract";
+import { datasetObservationInput, observationInputForPlayground, outputScore, scoredObservationInput, scoringReferenceFor, type ObservationExperiment } from "./playground-input-contract";
 import { formatRecordedAt } from "./display-format";
 import type { DatasetModelPreview } from "./types";
 import { checkModelDatasetInput, ModelDatasetCompatibility } from "./ModelDatasetCompatibility";
@@ -18,9 +18,9 @@ import type { Dataset, JobSummary, JobPage, ModelRevision, ScoringObservations, 
 /** 저장 실험을 URL과 입력 선택기 양쪽에서 동일한 계약으로 복원한다. */
 export async function loadPlaygroundExperiment(model: ModelRevision, jobId: string): Promise<ObservationExperiment> {
   const detail = await readJob(jobId);
-  const score = model.output_type === "binary_classification_v1" ? detail.result?.positive_score : detail.result?.anomaly_score;
+  const score = outputScore(model, detail.result);
   if (detail.kind !== "ml_playground" || detail.status !== "Succeeded" ||
-      detail.spec.model_revision_id !== model.id || typeof score !== "number" || !Number.isFinite(score))
+      detail.spec.model_revision_id !== model.id || score === null)
     throw new Error("이 모델의 완료된 입력을 확인하지 못했습니다.");
   const values = detail.spec.features;
   if (!values || typeof values !== "object" || Array.isArray(values)) throw new Error("저장된 입력 정보가 없습니다.");

@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { formatError, request } from "./api";
 import type { components } from "./api.generated";
+import type { BrandingSettings } from "./types";
 
 type InstanceSettings = components["schemas"]["InstanceSettingsOut"];
-export type BrandingSettings = components["schemas"]["BrandingSettingsOut"];
 
 type Props = {
   canEdit: boolean;

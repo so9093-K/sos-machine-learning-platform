@@ -5,6 +5,7 @@ from pathlib import Path
 
 import polars as pl
 
+from .ml_observation_identity import OBSERVATION_ID_COLUMN
 from .observation_preparation import materialize_observation_ids
 
 METROPT3_SOURCE_ID = "metropt3"
@@ -98,7 +99,7 @@ def prepare_metropt3_part(source: Path, role: str, output: Path) -> dict:
     prepared = prepared.with_columns(pl.col(name).cast(pl.Int8) for name in METROPT3_STATE_FEATURES)
     if role == "analysis":
         prepared = prepared.filter(pl.col("ts") >= METROPT3_CALIBRATION_END)
-    identity = materialize_observation_ids(prepared, output, column="sos_observation_id")
+    identity = materialize_observation_ids(prepared, output, column=OBSERVATION_ID_COLUMN)
     stats = pl.scan_parquet(output).select(
         pl.len().alias("rows"), pl.col("ts").min().alias("start"), pl.col("ts").max().alias("end"),
     ).collect(engine="streaming").row(0, named=True)

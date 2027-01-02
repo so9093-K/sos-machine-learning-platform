@@ -16,7 +16,7 @@ export function schemaColumns(schema: Record<string, string>): Columns {
 
 /** 데이터 준비로 맞출 수 있지만 아직 변환 목록에 없는 단계. 이름 변경을 먼저 두어,
  *  이름과 자료형이 모두 다른 컬럼은 바꾼 이름으로 실수형 변환한다. */
-export function pendingInputSteps(model: InputModel, columns: Columns, steps: FeatureStep[], report: ModelInputReport): FeatureStep[] {
+function pendingInputSteps(model: InputModel, columns: Columns, steps: FeatureStep[], report: ModelInputReport): FeatureStep[] {
   const input = checkModelDatasetInput(model, columns, report);
   const hasCast = (column: string) => steps.some(step => step.op === "cast" && step.column === column &&
     step.dtype === PREPARATION_CAST_DTYPE);

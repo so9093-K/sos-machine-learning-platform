@@ -18,7 +18,7 @@ export function exampleValues(model: ModelRevision): Record<string, string> | nu
   }));
 }
 
-export function playgroundNumberValid(raw: string, dtype: string): boolean {
+function playgroundNumberValid(raw: string, dtype: string): boolean {
   if (!raw.trim()) return false;
   const value = Number(raw);
   if (!Number.isFinite(value)) return false;
@@ -101,11 +101,17 @@ export function datasetObservationInput(model: ModelRevision, dataset: Pick<Data
     fields:prepared.fields,originalScore:null,...(ref?{datasetReference:ref}:{})};
 }
 
+/** 모델의 출력 형식이 정한 점수. 분류 모델은 대상 클래스 점수, 나머지는 이상 점수이며 계산되지 않은 값은 null이다. */
+export function outputScore(model: ModelRevision, output: object | null | undefined): number | null {
+  const score = (output as Record<string, unknown> | null | undefined)?.[model.output_type === "binary_classification_v1" ? "positive_score" : "anomaly_score"];
+  return typeof score === "number" && Number.isFinite(score) ? score : null;
+}
+
 /** URL·선택기·시간 탐색에서 같은 저장 관측을 같은 입력으로 사용한다. */
 export function scoredObservationInput(model: ModelRevision, reference: ScoringReference,
   row: ScoringObservations["items"][number], sourceName?: string): ObservationExperiment | null {
-  const score = model.output_type === "binary_classification_v1" ? row.positive_score : row.anomaly_score;
-  if (reference.model_revision_id !== model.id || typeof score !== "number" || !Number.isFinite(score)) return null;
+  const score = outputScore(model, row);
+  if (reference.model_revision_id !== model.id || score === null) return null;
   const prepared = observationInputForPlayground(model, row.features);
   if (!prepared.fields) return null;
   const datasetReference=sourceObservation(reference,row);

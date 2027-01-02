@@ -1,6 +1,5 @@
 /** 평소 하루와 고른 날의 실제 관측을 같은 시각으로 나란히 놓고, 고른 시점의 값을 고치며 실험한다. */
 import { useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { EChartsCoreOption } from "echarts";
 import { scrollToInput, useTimelines } from "./ComparisonParts";
 import { CHART_COLORS, DataChart } from "./DataChart";
@@ -13,6 +12,7 @@ import { PLOT, PlotPointer } from "./PlotPointer";
 import { RecordExperiment } from "./RecordExperiment";
 import type { ValueScale } from "./record-experiment";
 import type { RecordFinder, RecordViewProps } from "./RecordPlayground";
+import { ScoreStrip } from "./ScoreStrip";
 import type { ModelRevision, ScoringObservations, ScoringResult, ScoringTimeline } from "./types";
 
 type Trace = [number, number | null][];
@@ -88,7 +88,6 @@ function DayComparison({ comparison, context, disabled, onOpenInput }: RecordVie
     const window = eventWindow(latest.event, latest.date)!;
     return Math.round((window.start + window.end) / 2);
   });
-  const [hovered, setHovered] = useState<number | null>(null);
   const [retry, setRetry] = useState(0);
   const endRef = useRef<HTMLDivElement>(null);
   const shown = [usual, date];
@@ -117,7 +116,6 @@ function DayComparison({ comparison, context, disabled, onOpenInput }: RecordVie
   const observations = moments.pages.map(page => page ? nearestObservation(page, minute) : null);
 
   const index = days.findIndex(day => day.date === date);
-  const pointed = days[hovered ?? index];
   const strip = useMemo<EChartsCoreOption>(() => ({
     animation: false, grid: { ...PLOT, top: 6, bottom: 22 }, tooltip: { show: false },
     xAxis: { type: "category", data: days.map(day => day.date), axisTick: { show: false },
@@ -175,17 +173,8 @@ function DayComparison({ comparison, context, disabled, onOpenInput }: RecordVie
       record={{ title: momentTitle(eventOn(events, dateOf(pair[1].observed_at!))?.title ?? "사건 기록 없음", pair[1]), record: pair[1] }}
       sections={sections} scale={name => measuredScale(model, name, pair.map(row => Number(row.features[name] ?? 0)))} different={[]}
       note="막대 범위 · 학습 데이터의 최솟값–최댓값" presentation={presentation} disabled={disabled} onOpenInput={open} /></div>}
-    <div className="day-strip">
-      <div className="day-strip-heading"><span>날짜별 평균 이상 점수</span>
-        <div><button type="button" className="ghost" aria-label="이전 날짜" disabled={index <= 0} onClick={() => setDate(days[index - 1].date)}><ChevronLeft size={16} aria-hidden="true" /></button>
-          <strong>{dayLabel(pointed.date)} · {pointed.score.toFixed(3)}</strong>
-          <button type="button" className="ghost" aria-label="다음 날짜" disabled={index >= days.length - 1} onClick={() => setDate(days[index + 1].date)}><ChevronRight size={16} aria-hidden="true" /></button></div>
-      </div>
-      <div className="day-strip-plot"><DataChart option={strip} ariaLabel="날짜별 평균 이상 점수" />
-        <PlotPointer label="날짜 선택" onMove={ratio => setDate(days[dayAt(ratio)].date)} onHover={ratio => setHovered(ratio === null ? null : dayAt(ratio))}>
-          <i className="day-strip-selected" style={{ left: (index + .5) / days.length * 100 + "%" }} />
-        </PlotPointer></div>
-    </div>
+    <ScoreStrip title="날짜별 평균 이상 점수" step="날짜" target="날짜" option={strip} index={index} count={days.length} position={(index + .5) / days.length} nearest={dayAt}
+      label={at => dayLabel(days[at].date) + " · " + days[at].score.toFixed(3)} onSelect={at => setDate(days[at].date)} />
     <div ref={endRef} className="day-comparison-end" />
   </section>;
 }

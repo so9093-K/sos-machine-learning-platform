@@ -16,6 +16,7 @@ from typing import BinaryIO
 
 import polars as pl
 
+from .ml_observation_identity import OBSERVATION_ID_COLUMN
 from .observation_preparation import materialize_observation_ids
 
 SOURCE_ID = "clue-lds"
@@ -41,7 +42,6 @@ KNOWN_GAP_DAYS = {date(2021, 4, 22), date(2021, 8, 20), date(2021, 9, 5)}
 ACCOUNT_COLUMN = "uid"
 TIME_COLUMN = "ts"
 ACTIVITY_DATE_COLUMN = "activity_date"
-IDENTITY_COLUMN = "sos_observation_id"
 CONTEXT_COLUMNS = [ACCOUNT_COLUMN, ACTIVITY_DATE_COLUMN, TIME_COLUMN, "collection_gap"]
 DATASET_FILE = "clue-lds-activity-days.parquet"
 ANALYSIS_FILE = "clue-lds-analysis-days.parquet"
@@ -286,7 +286,7 @@ def prepare_archive(
     }
     with TemporaryDirectory(dir=output) as temporary:
         stage = Path(temporary)
-        identity = materialize_observation_ids(frame.lazy(), stage / DATASET_FILE, column=IDENTITY_COLUMN)
+        identity = materialize_observation_ids(frame.lazy(), stage / DATASET_FILE, column=OBSERVATION_ID_COLUMN)
         # 동일한 관측치의 ID와 입력값을 그대로 이어서 후속 분석에서 사용한다.
         pl.scan_parquet(stage / DATASET_FILE).filter(
             pl.col(TIME_COLUMN) >= datetime.fromisoformat(calibration_iso)
@@ -302,7 +302,7 @@ def prepare_archive(
             "observation": {
                 "unit": "active_named_account_utc_day", "description": TIME_DESCRIPTION,
                 "start": start.isoformat(), "end_exclusive": end.isoformat(),
-                "identity_column": IDENTITY_COLUMN, "group_column": ACCOUNT_COLUMN, "time_column": ACTIVITY_DATE_COLUMN,
+                "identity_column": OBSERVATION_ID_COLUMN, "group_column": ACCOUNT_COLUMN, "time_column": ACTIVITY_DATE_COLUMN,
                 "context_columns": CONTEXT_COLUMNS, "label_column": None,
                 "known_gap_dates": sorted(day.isoformat() for day in KNOWN_GAP_DAYS),
             },
@@ -312,7 +312,7 @@ def prepare_archive(
             "production_example": production,
             "scoring_example": {
                 "data_file": ANALYSIS_FILE,
-                "observation_id_column": IDENTITY_COLUMN,
+                "observation_id_column": OBSERVATION_ID_COLUMN,
                 "observation_time_column": ACTIVITY_DATE_COLUMN,
                 "observation_group_column": ACCOUNT_COLUMN,
                 "label_column": None,

@@ -38,4 +38,4 @@ help:
 		'  make status     컨테이너 상태 조회' \
 		'  make logs       API·Worker·서빙·Web·Dagster 로그' \
 		'  make doctor     Compose 설정 및 상태 확인' \
-		'  make validate   현재 구성된 제품 검증 실행'
+		'  make validate   서버 테스트 실행'

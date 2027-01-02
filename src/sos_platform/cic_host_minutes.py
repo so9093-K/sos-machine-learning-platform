@@ -11,6 +11,7 @@ from pathlib import Path
 import polars as pl
 
 from .cic_ids2017 import NOT_ATTEMPTED
+from .ml_observation_identity import OBSERVATION_ID_COLUMN
 from .observation_preparation import materialize_observation_ids
 
 HOST_MINUTE_SOURCE_ID = "cic-ids2017-host-minutes"
@@ -20,7 +21,6 @@ HOST_COLUMN = "host"
 _INTERNAL_PREFIX = "192.168.10."
 _BROADCAST = "192.168.10.255"
 _BENIGN = "BENIGN"
-_OBSERVATION_ID = "sos_observation_id"
 _FORWARD_BYTES, _BACKWARD_BYTES = "Total Length of Fwd Packet", "Total Length of Bwd Packet"
 _FORWARD_PACKETS, _BACKWARD_PACKETS = "Total Fwd Packet", "Total Bwd packets"
 # 집계에 쓰는 컬럼만 정해진 자료형으로 읽는다. 전체 파일을 훑어 자료형을 추정하지 않는다.
@@ -180,7 +180,7 @@ def prepare_host_minutes(sources: Sequence[Path], role: str, output: Path) -> di
         pl.col("attack").is_not_null().cast(pl.Int8).alias("label"), pl.col("attack").fill_null(_BENIGN),
     ]
     prepared = kept.select("ts", HOST_COLUMN, *labels, *HOST_MINUTE_FEATURES)
-    identity = materialize_observation_ids(prepared.lazy(), output, column=_OBSERVATION_ID)
+    identity = materialize_observation_ids(prepared.lazy(), output, column=OBSERVATION_ID_COLUMN)
     return {
         "rows": prepared.height,
         "column_metadata": {name: dict(item) for name, item in _COLUMN_METADATA.items()},

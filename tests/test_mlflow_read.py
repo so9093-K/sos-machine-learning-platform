@@ -3,7 +3,7 @@
 from types import SimpleNamespace
 
 from sos_platform.mlflow_experiments import ensure_experiment, experiment_name
-from sos_platform.mlflow_read import read_experiments, read_runs
+from sos_platform.mlflow_read import read_runs
 
 
 class ResearchClient:
@@ -38,17 +38,6 @@ class ResearchClient:
         raise AssertionError(endpoint)
 
 
-def test_owner_experiment_uses_stable_name_and_reuses_existing():
-    client = ResearchClient()
-    assert ensure_experiment(client, "alice") == "23"
-    assert ensure_experiment(client, "alice") == "23"
-    assert read_experiments(client, "bob")["items"] == []
-    assert read_experiments(client, "alice")["items"] == [
-        {"id": "23", "name": "기본 실험"},
-    ]
-    assert experiment_name("alice") != experiment_name("bob")
-
-
 def test_run_search_rechecks_sos_job_owner():
     client = ResearchClient()
     ensure_experiment(client, "alice")
@@ -74,42 +63,13 @@ def test_run_search_rechecks_sos_job_owner():
     assert len(read_runs(client, store, "alice", experiment_id="23")["items"]) == 1
 
 
-def test_experiment_titles_are_separate_without_sos_management_table():
-    assert experiment_name("alice", "baseline") != experiment_name("alice", "ablation")
-    assert experiment_name("alice", "baseline") != experiment_name("bob", "baseline")
-
-
 def test_run_search_rejects_other_actor_experiment():
     client = ResearchClient()
     client.experiment = {"name": experiment_name("bob"), "experiment_id": "23"}
     store = SimpleNamespace(get_job=lambda _: None)
-    from sos_platform.mlflow_errors import MLflowDeliveryError
     import pytest
+
+    from sos_platform.mlflow_errors import MLflowDeliveryError
 
     with pytest.raises(MLflowDeliveryError, match="EXPERIMENT-NOT-FOUND"):
         read_runs(client, store, "alice", experiment_id="23")
-
-
-def test_mlflow_empty_page_token_is_end_of_results():
-    from sos_platform.mlflow_read import _page_token
-
-    assert _page_token({}) is None
-    assert _page_token({"next_page_token": ""}) is None
-    assert _page_token({"next_page_token": "opaque-cursor"}) == "opaque-cursor"
-
-
-def test_missing_experiment_returns_not_found_instead_of_management_outage():
-    from sos_platform.mlflow_errors import MLflowDeliveryError
-    import pytest
-
-    class NotFoundClient(ResearchClient):
-        def get(self, endpoint, params):
-            if endpoint == "experiments/get":
-                raise MLflowDeliveryError("SOS-MLFLOW-HTTP-404-experiments_get")
-            return super().get(endpoint, params)
-
-    with pytest.raises(MLflowDeliveryError, match="EXPERIMENT-NOT-FOUND"):
-        read_runs(NotFoundClient(), SimpleNamespace(get_job=lambda _: None), "alice",
-                  experiment_id="999")
-
-

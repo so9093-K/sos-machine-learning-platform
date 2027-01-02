@@ -83,7 +83,7 @@ make down      # 컨테이너 종료, 데이터 볼륨 보존
 
 이 Compose 구성은 로컬 개발 환경이다. 외부 공개용 TLS·OIDC, 비신뢰 코드 샌드박스, 강한 물리적 자원 격리는 제공하지 않는다. 자원·격리는 [Runtimes](runtimes.md), 저장소 권한과 Snapshot 보존은 [Contracts](contracts.md#iceberg-테이블-쓰기-권한)를 따른다.
 
-호스트에서 검증을 실행하려면 Python 3.12·uv·Node.js 24를 준비하고 `make validate`와 `cd web && npm run test:navigation`을 사용한다. 범위는 [Testing & CI](testing.md)를 따른다.
+호스트에서 검증을 실행하려면 Python 3.12·uv·Node.js 24를 준비하고 `make validate`와 `npm --prefix web test`를 사용한다. 범위는 [Testing & CI](testing.md)를 따른다.
 
 <a name="wiki-supply"></a>
 

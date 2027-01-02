@@ -12,6 +12,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import average_precision_score, roc_auc_score
 from sklearn.pipeline import Pipeline
 
+from .ml_observation_identity import OBSERVATION_ID_COLUMN
 from .ml_url import model_url, url_matrix
 
 ALGORITHMS = ("logistic_regression", "hist_gradient_boosting")
@@ -67,7 +68,7 @@ def analysis_dataset(train_path: Path, test_path: Path) -> pl.DataFrame:
     return result.with_columns(
         pl.Series("hostname", hostnames, dtype=pl.String),
         pl.Series("hostname_seen_in_prior_data", [host in hosts for host in hostnames], dtype=pl.Boolean),
-        pl.Series("sos_observation_id", [str(uuid4()) for _ in range(result.height)], dtype=pl.String),
+        pl.Series(OBSERVATION_ID_COLUMN, [str(uuid4()) for _ in range(result.height)], dtype=pl.String),
     )
 
 

@@ -1,20 +1,17 @@
 """표준화한 PCA 재구성 오차 모델. 모델 패키지와 실제 실행의 복원 경계."""
 
 import math
-import platform
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-import sklearn
 from sklearn.decomposition import PCA
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
-from .errors import PlatformError
-from .ml_if_preprocessing import FittedIFMedianImputer
-from .ml_if_preprocessing import PREPROCESSING_MODE
+from .ml_if_preprocessing import PREPROCESSING_MODE, FittedIFMedianImputer
 from .ml_input import NUMERIC_DTYPE_NAMES
+from .ml_library_versions import assert_library_versions
 from .ml_outputs import PCA_ALGORITHM, PCA_RECONSTRUCTION_OUTPUT, revision_output_contract
 from .model_artifacts import SAFE_LOADING, SKOPS
 
@@ -90,10 +87,7 @@ def assert_runtime_compatible(revision: dict) -> None:
             or not isinstance(medians, list)):
         raise ValueError("Unsupported PCA runtime")
     FittedIFMedianImputer(tuple(features), tuple(medians))
-    if (runtime.get("python", "").split(".")[:2] != list(platform.python_version_tuple()[:2])
-            or runtime.get("numpy") != np.__version__
-            or runtime.get("scikit_learn") != sklearn.__version__):
-        raise PlatformError("SOS-ML-MODEL-RUNTIME-INCOMPATIBLE")
+    assert_library_versions(runtime)
 
 
 def restore_estimator(path: Path, features: list[str], medians: list[float], params: dict) -> TrainedPCA:

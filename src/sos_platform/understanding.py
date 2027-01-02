@@ -12,11 +12,11 @@ from .discovery import (
     _numeric_type,
     _profile_number,
     _records,
-    quoted,
     sampled_source,
     sampling_policy,
     source_connection,
 )
+from .duckdb_spill import quoted
 from .errors import InvalidRequestError
 from .store import Store
 

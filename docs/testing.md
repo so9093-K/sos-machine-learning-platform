@@ -16,14 +16,15 @@
 
 <a name="wiki-risk"></a>
 <a name="검증-선택"></a>
-
 <a name="82-검증-선택"></a>
+<a name="wiki-coverage"></a>
+<a name="ci-범위와-추가-검증"></a>
 
-## 8.2 검증 선택 기준
+## 8.2 테스트 범위
 
-검증은 빠른 수정과 피드백을 지원한다. 변경 위험에 맞는 집중 검사를 우선하고, 권한 위반, 데이터 손상, 안전하지 않은 실행을 검출하는 테스트를 유지한다. 문구·CSS 클래스·HTML 순서나 스키마·인덱스 선언을 그대로 반복하는 검사는 유지하지 않는다. 문구·스타일·배치 변경마다 전체 테스트·브라우저·Compose 실행을 반복하지 않는다.
+테스트는 권한 위반, 데이터 손상·유실, 안전하지 않은 실행, 점수 계산 오류처럼 화면으로 알아채기 어려운 결함만 다룬다. 기능 추가의 필수 산출물이 아니며, 문구·배치·입력 오류의 경우의 수·내부 구현을 고정하지 않는다. 유지 비용이 발견할 결함보다 크면 제거한다.
 
-Python은 pytest, 웹은 npm 명령을 직접 사용한다. 별도 Suite 실행기·테스트 등록부·결과 재판정 계층을 두지 않으며 로컬과 CI는 같은 명령을 실행한다.
+CI는 아래 명령을 그대로 실행한다. 실제 브라우저·Worker·저장소·MLflow를 연결한 실행은 포함하지 않으므로, 그 연결을 바꾼 변경은 로컬 스택에서 확인한다.
 
 <a name="wiki-commands"></a>
 <a name="실행-명령"></a>
@@ -31,31 +32,18 @@ Python은 pytest, 웹은 npm 명령을 직접 사용한다. 별도 Suite 실행�
 ## 8.3 실행 명령
 
 ```bash
-# 변경한 기능의 테스트 파일을 선택한다.
-uv run --locked pytest -q tests/test_api_reference_contract.py
-# Python 전체: CI 또는 전체 실행이 필요한 변경에서 사용한다. make validate도 같은 명령이다.
+# 서버: 권한·데이터·실행 안전성·점수 계산. make validate도 같은 명령이다.
 uv run --locked pytest -q tests
-# 웹의 데이터 문맥·결과 연결·입력 동작
-npm --prefix web run test:navigation
-# TypeScript·Vite 빌드
+# 웹: 입력 단위·결과 연결·기여도 계산
+npm --prefix web test
+# 웹: TypeScript·Vite 빌드
 npm --prefix web run build
 ```
-
-<a name="wiki-coverage"></a>
-<a name="ci-범위와-추가-검증"></a>
-
-## 8.4 CI 범위와 추가 검증
-
-CI는 기본 Python 테스트와 웹 동작 검사·빌드를 실행한다. 선택적 Feast SDK 테스트는 기본 수집 범위 밖에서 실행한다. 자동 검증에는 실제 브라우저·API·Worker·저장소·MLflow를 연결한 통합 실행이 포함되지 않는다. CI 성공은 전체 제품 계약의 검증 완료를 뜻하지 않는다.
-
-Feast SDK 동작을 변경한 경우 필요에 따라 `uv run --locked --group dev --group feast pytest -q integration_tests/test_feast_live.py`를 실행한다. 실제 Runtime 연결을 바꾼 경우에만 필요한 서비스를 별도 Compose 프로젝트로 기동하고 결과를 PR에 남긴다. 일회성 서비스 기동 시나리오는 제품 테스트 코드로 보관하지 않는다.
-
-검증을 추가할 때는 발견하려는 구체적 실패와 유지 비용을 판단한다. 새 테스트·증거·관리 계층을 기본 산출물로 요구하지 않는다. 미실행을 성공으로 표현하지 않으며 실행한 범위와 남은 위험을 PR에 명시한다.
 
 <a name="wiki-maintenance"></a>
 <a name="설계-문서-관리"></a>
 
-## 8.5 설계 문서 관리
+## 8.4 설계 문서 관리
 
 - **사용자 경험**에는 목적과 사용자가 구분해야 할 상태를 남긴다. 세부 조작과 화면 배치는 구현에서 관리한다.
 - **공통 계약**에는 구성요소가 지켜야 할 입력·결과·권한·무결성 조건을 둔다. 복구 순서와 재시도 제한은 운영 절차에서 구체적으로 설명한다.

@@ -17,13 +17,8 @@ from .score_files import quantile_threshold_file, summarize_scores
 
 
 @contextmanager
-def _verified_scoring(store, scoring: dict, stage_owner: Path) -> Iterator[tuple[Path, SpillBudget]]:
-    """해시를 검증한 Scoring Parquet과 이 Attempt Stage의 Spill 예산을 제공한다.
-
-    행 수·필수 컬럼·행 순서는 배치로 순회하며 확인한다. 점수를 메모리에 모으지 않으며, Policy·Evaluation은
-    파일 계산(`score_files`)으로 같은 결과를 만든다. 내려받은 결과와 외부 정렬 Spill은 Attempt Stage에
-    두어 Worker의 Stage 한도 검사와 회수 대상이 된다.
-    """
+def _scoring_file(scoring: dict, stage_owner: Path) -> Iterator[tuple[Path, Path]]:
+    """불변 위치·SHA-256·행 수를 확인한 Scoring Parquet과 그 Stage 디렉터리. Stage는 사용이 끝나면 지운다."""
     storage = ObjectStore()
     expected = f"results/{scoring['job_id']}/{scoring['attempt_id']}.scores.parquet"
     if scoring["location"] != storage.location(expected):
@@ -31,9 +26,21 @@ def _verified_scoring(store, scoring: dict, stage_owner: Path) -> Iterator[tuple
     with result_stage(stage_owner) as directory:
         path = directory / "scores.parquet"
         storage.get(expected, path, expected_sha256=scoring["sha256"])
+        if pq.read_metadata(path).num_rows != scoring["row_count"]:
+            raise ValueError("Scoring artifact row count does not match the revision")
+        yield path, directory
+
+
+@contextmanager
+def _verified_scoring(store, scoring: dict, stage_owner: Path) -> Iterator[tuple[Path, SpillBudget]]:
+    """해시를 검증한 Scoring Parquet과 이 Attempt Stage의 Spill 예산을 제공한다.
+
+    행 수·필수 컬럼·행 순서는 배치로 순회하며 확인한다. 점수를 메모리에 모으지 않으며, Policy·Evaluation은
+    파일 계산(`score_files`)으로 같은 결과를 만든다. 내려받은 결과와 외부 정렬 Spill은 Attempt Stage에
+    두어 Worker의 Stage 한도 검사와 회수 대상이 된다.
+    """
+    with _scoring_file(scoring, stage_owner) as (path, directory):
         with pq.ParquetFile(path) as parquet:
-            if parquet.metadata.num_rows != scoring["row_count"]:
-                raise ValueError("Scoring artifact row count does not match the revision")
             if not {"row_index", score_column(scoring["score_direction"])}.issubset(parquet.schema_arrow.names):
                 raise ValueError("Invalid Scoring artifact columns")
             position = 0
@@ -71,16 +78,8 @@ def _verified_scoring_row(store, scoring: dict, row_index: int, stage_owner: Pat
     """
     if type(row_index) is not int or not 0 <= row_index < scoring["row_count"]:
         raise ValueError("Explanation row_index is out of bounds")
-    storage = ObjectStore()
-    expected = f"results/{scoring['job_id']}/{scoring['attempt_id']}.scores.parquet"
-    if scoring["location"] != storage.location(expected):
-        raise ValueError("Scoring artifact is outside its immutable Attempt location")
-    with result_stage(stage_owner) as directory:
-        path = directory / "scores.parquet"
-        storage.get(expected, path, expected_sha256=scoring["sha256"])
+    with _scoring_file(scoring, stage_owner) as (path, _):
         with pq.ParquetFile(path) as parquet:
-            if parquet.metadata.num_rows != scoring["row_count"]:
-                raise ValueError("Scoring artifact row count does not match the revision")
             required = {"row_index", "anomaly_score", "features"}
             if not required.issubset(parquet.schema_arrow.names):
                 raise ValueError("Invalid Scoring artifact columns")

@@ -34,9 +34,9 @@ jobs:
       - name: Install web dependencies
         working-directory: web
         run: npm ci --no-audit
-      - name: Check web navigation and input behavior
+      - name: Run web core checks
         working-directory: web
-        run: npm run test:navigation
+        run: npm test
       - name: Build web TypeScript and Vite
         working-directory: web
         run: npm run build

@@ -36,8 +36,7 @@ export function RecordExperiment({ context, usual, record, sections, totals = []
   const features = useMemo(() => editedFeatures(original, edits, links), [original, edits, links]);
   const changed = Object.keys(edits).length > 0;
   // 평소 기록이 있으면 고치기 전에도 기록 점수의 예측 설명을 계산한다.
-  const explained = typical !== null && model.algorithm === "isolation_forest";
-  const scoring = useDirectScoring(context, changed || explained ? features : null, explained ? typical : null);
+  const scoring = useDirectScoring(context, changed || typical ? features : null, typical);
   const recorded = record.record.anomaly_score ?? null, usualScore = usual?.record.anomaly_score ?? null;
   // 새 점수가 오기 전에는 마지막 점수를 유지해 막대를 끄는 동안 숫자가 사라지지 않게 한다.
   const edited = changed ? scoring.current?.score ?? (scoring.live && !scoring.error ? scoring.latest?.score ?? recorded : null) : null;
@@ -57,7 +56,8 @@ export function RecordExperiment({ context, usual, record, sections, totals = []
   const at = track && score !== null ? Math.min(1, Math.max(0, (score - track.from) / (track.to - track.from))) : null;
 
   const contributions = scoring.current?.contributions ?? (scoring.error ? undefined : scoring.latest?.contributions);
-  const shown = explained && scoring.live;
+  // 기여도를 지원하지 않는 모델은 응답에 값이 없다.
+  const shown = typical !== null && scoring.live && !(scoring.current && !scoring.current.contributions);
   const walk = contributions && contributionSteps(contributions.baseline, contributions.features,
     [...new Set([...totals, ...sections.flatMap(section => section.names), ...model.features])]);
   // 기록 점수까지를 항상 포함해 값을 고치는 동안 눈금이 움직이지 않게 한다.

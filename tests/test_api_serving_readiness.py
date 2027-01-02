@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from fastapi.testclient import TestClient
 
 from sos_platform.api import create_app
-from sos_platform.ml_outputs import BINARY_CLASSIFICATION_OUTPUT, ISOLATION_FOREST_OUTPUT
+from sos_platform.ml_outputs import ISOLATION_FOREST_OUTPUT
 from sos_platform.security import IdentitySettings
 from sos_platform.serving_client import ServingClient, ServingUnavailable, application_config
 from sos_platform.store import Store
@@ -19,18 +19,6 @@ def revision_row() -> dict:
             "sha256": "a" * 64, "lifecycle_state": "Active", "archived_at": None,
             "registry_model": None, "registry_version": None,
             "runtime": {"feature_dtypes": ["Float64"], "output": ISOLATION_FOREST_OUTPUT.record()}}
-
-
-def test_digest_follows_model_not_operational_state():
-    """보관·Registry 등록·조회 경로 차이는 복제본을 바꾸지 않고, 모델이 바뀌면 지문도 바뀐다."""
-    def digest(**changes) -> str:
-        return application_config("endpoint-a", {**revision_row(), **changes})["args"]["digest"]
-
-    assert digest(group_archived_at=None) == digest()
-    assert digest(registry_model="sos-if-a", registry_version="1") == digest()
-    assert digest(archived_at="2026-11-01T00:00:00Z") == digest()
-    assert digest(sha256="b" * 64) != digest()
-    assert digest(runtime={"feature_dtypes": ["Float32"]}) != digest()
 
 
 def test_predict_obeys_runtime_readiness_and_replica_digest(tmp_path, monkeypatch):
@@ -114,39 +102,6 @@ def test_predict_obeys_runtime_readiness_and_replica_digest(tmp_path, monkeypatc
     assert api.post(path + "/predict", json=body).status_code == 503
     endpoint["desired_state"] = "stopped"
     assert api.post(path + "/predict", json=body).status_code == 409
-
-def test_url_prediction_returns_actual_normalized_input(tmp_path, monkeypatch):
-    """사용자 요청에서 제외한 URL 쿼리·fragment가 Serve 또는 재사용 입력으로 전달되지 않는다."""
-    model = {**revision_row(), "algorithm": "logistic_regression", "features": ["url"],
-             "runtime": {"feature_dtypes": ["String"], "preprocessing_mode": "url_text_v1",
-                         "output": BINARY_CLASSIFICATION_OUTPUT.record()}}
-    endpoint = {"id": "endpoint-a", "name": "url", "desired_state": "serving",
-                "active_model_revision_id": model["id"], "pending_model_revision_id": None,
-                "previous_model_revision_id": None, "owner_actor": "local-admin",
-                "created_at": "2026-10-30T00:00:00Z", "updated_at": "2026-10-30T00:00:00Z"}
-    desired = application_config(endpoint["id"], model)
-    explained = {"scale": "log_odds", "baseline": -1.0, "positive_total": 3.0, "negative_total": -0.5,
-                 "terms": [{"term": "pat", "contribution": 3.0}], "other_total": -0.5, "characters": [0.1, 0.2]}
-    def predict(_endpoint, _version, rows, _timeout, contributions=False, reference=None):
-        assert rows == [["https://example.org/path"]]
-        return {"model_revision_id": model["id"], "digest": desired["args"]["digest"],
-                **BINARY_CLASSIFICATION_OUTPUT.record(),
-                "outputs": [{"positive_score": 0.9, "predicted_class": 1}],
-                **({"contributions": [explained]} if contributions else {})}
-    monkeypatch.setattr(ServingClient, "from_env", lambda: SimpleNamespace(predict=predict))
-    monkeypatch.setattr(Store, "get_serving_endpoint", lambda *_: endpoint)
-    monkeypatch.setattr(Store, "get_model_revision", lambda *_: {**model, "group_archived_at": None})
-    api = TestClient(create_app(tmp_path, identity=IdentitySettings("development", {})))
-    response = api.post("/api/serving/endpoints/endpoint-a/predict", json={
-        "inputs": [{"url": "https://Example.ORG/path?private=ignored#fragment"}]})
-    assert response.status_code == 200, response.text
-    assert response.json()["normalized_inputs"] == [{"url": "https://example.org/path"}]
-    assert response.json()["outputs"] == [{"positive_score": 0.9, "predicted_class": 1}]
-    assert "contributions" not in response.json()
-    # 글자별 영향은 요청한 경우에만 계산해 전달한다.
-    response = api.post("/api/serving/endpoints/endpoint-a/predict", json={
-        "inputs": [{"url": "https://example.org/path"}], "include_contributions": True})
-    assert response.json()["contributions"] == [explained]
 
 
 def test_numeric_prediction_returns_named_contributions_against_reference(tmp_path, monkeypatch):

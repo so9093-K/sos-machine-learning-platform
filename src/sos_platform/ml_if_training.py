@@ -1,7 +1,6 @@
 """실제 Isolation Forest 전처리·적합·학습 근거 및 내부 모델 번들 작성."""
 
 import os
-import platform
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -9,13 +8,13 @@ from tempfile import TemporaryDirectory
 import joblib
 import numpy as np
 import polars as pl
-import sklearn
 
 from .duckdb_spill import SpillBudget, directory_bytes
 from .ml_if_config import IsolationForestConfig
 from .ml_if_preprocessing import PREPROCESSING_MODE, fit_if_median_imputer
 from .ml_if_runtime import IF_BUNDLE_SCHEMA
 from .ml_isolation_forest import TrainedIsolationForest, train_isolation_forest
+from .ml_library_versions import library_versions
 from .ml_outputs import ISOLATION_FOREST_OUTPUT
 from .ml_staged_matrix import fit_staged_medians, staged_model_input
 from .ml_training_evidence import feature_training_profile, training_score_summary
@@ -77,9 +76,7 @@ def fit_isolation_forest_bundle(matrix: np.ndarray, features: list[str], config:
             "feature_reference_medians": list(preprocessing.medians),
             "feature_training_profile": fitted.feature_profile,
             "preprocessing_mode": PREPROCESSING_MODE,
-            "python": platform.python_version(),
-            "numpy": np.__version__,
-            "scikit_learn": sklearn.__version__,
+            **library_versions(),
             "polars": pl.__version__,
         },
     }

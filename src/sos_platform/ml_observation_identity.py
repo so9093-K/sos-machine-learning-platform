@@ -7,6 +7,8 @@
 
 import polars as pl
 
+# 데이터 준비가 발급하는 관측 식별자의 열 이름. 모델·Feature 입력으로 쓰지 않는다.
+OBSERVATION_ID_COLUMN = "sos_observation_id"
 OPAQUE_UUID4_PATTERN = (
     r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
 )

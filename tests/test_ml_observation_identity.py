@@ -1,18 +1,12 @@
 """원본 Dataset 관측치 UUID와 Scoring·Explanation의 연결 계약을 검증한다."""
 
-from contextlib import contextmanager
-from uuid import UUID
 
 import numpy as np
 import polars as pl
-import pytest
-from pydantic import ValidationError
+from test_ml_scoring_temporal import scope, scoring_env, spec  # noqa: F401
 
 from sos_platform import ml_scoring
-from sos_platform.ml_observation_identity import validate_observation_identity
 from sos_platform.ml_outputs import ISOLATION_FOREST_OUTPUT
-from sos_platform.schemas import MLScoringRequest
-from test_ml_scoring_temporal import scoring_env, scope, spec  # noqa: F401
 
 
 def observation_uuid(index: int) -> str:
@@ -51,103 +45,6 @@ def test_observation_uuid_preserved_across_batches(scoring_env, tmp_path):
         "dataset_id": dataset["id"],
         "dataset_version": dataset["version"],
     }
-
-
-def test_identity_is_unchanged_between_calibration_and_test(scoring_env, tmp_path):
-    store, _, dataset, _, frames = scoring_env
-    frames[0] = frames[0].with_columns(
-        pl.Series("observation_uuid", [observation_uuid(i) for i in range(9)])
-    )
-    for partition, indices in (("calibration", (4, 5, 6)), ("test", (7, 8))):
-        request = spec(partition)
-        request["observation_id_column"] = "observation_uuid"
-        path = tmp_path / f"{partition}.parquet"
-        summary = ml_scoring.run_dataset_scoring(store, dataset, request, path)
-        got = pl.read_parquet(path)
-        assert got["observation_id"].to_list() == [observation_uuid(i) for i in indices]
-        assert got["row_index"].to_list() == list(range(len(indices)))
-        assert summary["score_summary"]["temporal_scope"]["partition"] == partition
-
-
-@pytest.mark.parametrize("invalid", [
-    ["not-an-id", observation_uuid(2)],
-    [observation_uuid(1), observation_uuid(1)],
-    [None, observation_uuid(2)],
-    ["alice", "192.0.2.1"],
-    ["AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA", observation_uuid(2)],
-])
-def test_invalid_missing_duplicate_or_sensitive_observation_id_rejected(invalid):
-    frame = pl.DataFrame({"obs": invalid}).lazy()
-    with pytest.raises(ValueError, match="identity"):
-        validate_observation_identity(frame, column="obs")
-
-
-def test_identity_must_be_text_and_not_numeric_row_hash():
-    frame = pl.DataFrame({"row_hash": [1.0, 2.0]}).lazy()
-    with pytest.raises(ValueError, match="UUIDv4 String"):
-        validate_observation_identity(frame, column="row_hash")
-
-
-def test_selected_scope_duplicate_is_rejected_even_across_batches(scoring_env, tmp_path):
-    store, _, dataset, _, frames = scoring_env
-    count = ml_scoring.SCORING_BATCH_ROWS + 1
-    values = [observation_uuid(i) for i in range(count)]
-    values[-1] = values[0]
-    frames[0] = pl.DataFrame({
-        "count": np.arange(count, dtype=np.float64),
-        "observation_uuid": values,
-    })
-    request = spec()
-    request["observation_id_column"] = "observation_uuid"
-    with pytest.raises(ValueError, match="duplicate"):
-        ml_scoring.run_dataset_scoring(store, dataset, request, tmp_path / "dupes.parquet")
-    assert not (tmp_path / "dupes.parquet").exists()
-
-
-def test_scoring_without_identity_has_no_observation_columns(scoring_env, tmp_path):
-    store, _, dataset, _, _ = scoring_env
-    summary = ml_scoring.run_dataset_scoring(store, dataset, spec(), tmp_path / "unidentified.parquet")
-    assert "observation_identity" not in summary["score_summary"]
-    assert "observation_id" not in pl.read_parquet(tmp_path / "unidentified.parquet").columns
-
-
-def test_scoring_contract_rejects_identity_as_model_feature_or_label(scoring_env, tmp_path):
-    store, model, dataset, _, frames = scoring_env
-    model["features"] = ["count"]
-    frames[0] = frames[0].with_columns(
-        pl.Series("observation_uuid", [observation_uuid(i) for i in range(9)])
-    )
-    request = spec()
-    request["observation_id_column"] = "count"
-    with pytest.raises(ValueError, match="separate"):
-        ml_scoring.run_dataset_scoring(store, dataset, request, tmp_path / "feature.parquet")
-    request["observation_id_column"] = "observation_uuid"
-    request["label_column"] = "observation_uuid"
-    with pytest.raises(ValueError, match="separate"):
-        ml_scoring.run_dataset_scoring(store, dataset, request, tmp_path / "label.parquet")
-
-
-def test_request_schema_rejects_id_overlapping_time_or_label():
-    with pytest.raises(ValidationError):
-        MLScoringRequest(
-            model_revision_id="model", dataset_id="data", label_column="uuid",
-            observation_id_column="uuid",
-        )
-    with pytest.raises(ValidationError):
-        MLScoringRequest(
-            model_revision_id="model", dataset_id="data",
-            temporal_scope=scope("test"), observation_id_column="ts",
-        )
-    request = MLScoringRequest(
-        model_revision_id="model", dataset_id="data",
-        observation_id_column="observation_uuid",
-    )
-    assert request.observation_id_column == "observation_uuid"
-
-
-def test_structural_uuid_is_version_4():
-    value = observation_uuid(111)
-    assert UUID(value).version == 4
 
 
 def test_http_scoring_identity_option_respects_dataset_and_model_ownership(

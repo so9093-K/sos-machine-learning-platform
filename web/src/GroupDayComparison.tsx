@@ -1,18 +1,18 @@
 /** 그룹(계정 등)의 평소 하루와 고른 날의 실제 기록을 나란히 놓고, 고른 날의 값을 고치며 실험한다. */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { EChartsCoreOption } from "echarts";
 import { scrollToInput } from "./ComparisonParts";
-import { CHART_COLORS, DataChart } from "./DataChart";
+import { CHART_COLORS } from "./DataChart";
 import { formatError, request } from "./api";
 import { featureUnit, groupFeatures, modelFeatureContext } from "./feature-presentation";
-import { differingFeatures, groupDays, sharedAxis, typicalObservation, type GroupObservation } from "./observation-days";
+import { DAY_MS, INTEREST_LIMIT, differingFeatures, groupDays, sharedAxis, typicalObservation, type GroupObservation } from "./observation-days";
 import { analysisReader, completedScores } from "./playground-analyses";
 import { recordInput } from "./playground-input-contract";
-import { PLOT, PlotPointer } from "./PlotPointer";
+import { PLOT } from "./PlotPointer";
 import { RecordExperiment } from "./RecordExperiment";
 import { linkedTotals } from "./record-experiment";
 import type { RecordFinder, RecordViewProps } from "./RecordPlayground";
+import { ScoreStrip } from "./ScoreStrip";
 import type { ContextGroup } from "./ScoringContextList";
 import type { ModelRevision, ScoringObservations, ScoringResult, ScoringTimeline } from "./types";
 
@@ -22,8 +22,6 @@ type Comparison = { result: ScoringResult; groups: RankedGroup[]; first: Scoring
 const GROUP_LIMIT = 8;
 /** 평소 하루를 정할 수 있는 최소 기록 일수. */
 const MINIMUM_DAYS = 10;
-const INTEREST_LIMIT = 6;
-const DAY_MS = 86_400_000;
 const dayLabel = (date: string) => Number(date.slice(5, 7)) + "월 " + Number(date.slice(8)) + "일";
 const resultPath = (id: string) => "/api/ml/scoring/results/" + encodeURIComponent(id);
 const groupPath = (id: string, group: string) =>
@@ -113,8 +111,7 @@ function GroupDays({ context, page, days, initialDate, disabled, onOpen }: {
   const presentation = modelFeatureContext(model);
   const usual = useMemo(() => typicalObservation(days, model.features), [days, model]);
   const [index, setIndex] = useState(() => Math.max(0, days.findIndex(day => day.observed_at === initialDate)));
-  const [hovered, setHovered] = useState<number | null>(null);
-  const selected = days[index], pointed = days[hovered ?? index];
+  const selected = days[index];
   const first = Date.parse(page.range_start ?? days[0].observed_at), last = Date.parse(page.range_end ?? days[days.length - 1].observed_at);
   // 양 끝 날짜의 점이 잘리지 않게 반나절씩 넓힌다.
   const low = first - DAY_MS / 2, span = last - first + DAY_MS;
@@ -150,17 +147,8 @@ function GroupDays({ context, page, days, initialDate, disabled, onOpen }: {
 
   const different = differingFeatures(usual, selected, sections.flatMap(item => item.names), INTEREST_LIMIT, true);
   return <>
-    <div className="day-strip group-strip">
-      <div className="day-strip-heading"><span>날짜별 이상 점수</span>
-        <div><button type="button" className="ghost" aria-label="이전 날짜" disabled={index <= 0} onClick={() => setIndex(index - 1)}><ChevronLeft size={16} aria-hidden="true" /></button>
-          <strong>{dayLabel(pointed.observed_at)} · {pointed.anomaly_score?.toFixed(3) ?? "—"}</strong>
-          <button type="button" className="ghost" aria-label="다음 날짜" disabled={index >= days.length - 1} onClick={() => setIndex(index + 1)}><ChevronRight size={16} aria-hidden="true" /></button></div>
-      </div>
-      <div className="day-strip-plot"><DataChart option={strip} ariaLabel="날짜별 이상 점수" />
-        <PlotPointer label="날짜 선택" onMove={ratio => setIndex(nearest(ratio))} onHover={ratio => setHovered(ratio === null ? null : nearest(ratio))}>
-          <i className="day-strip-selected" style={{ left: position(selected) * 100 + "%" }} />
-        </PlotPointer></div>
-    </div>
+    <ScoreStrip leading title="날짜별 이상 점수" step="날짜" target="날짜" option={strip} index={Math.max(0, index)} count={days.length} position={position(selected)} nearest={nearest}
+      label={at => dayLabel(days[at].observed_at) + " · " + (days[at].anomaly_score?.toFixed(3) ?? "—")} onSelect={setIndex} />
     <RecordExperiment key={selected.row_index} context={context} usual={{ title: "평소 · " + dayLabel(usual.observed_at), record: usual }} record={{ title: dayLabel(selected.observed_at), record: selected }}
       totals={totals} links={links} sections={sections} scale={() => ({ min: 0, max, log: true })} different={different} note="막대 길이 · 로그 눈금" presentation={presentation}
       disabled={disabled} onOpenInput={(record, edited) => onOpen(record, edited, differingFeatures(usual, selected, model.features, INTEREST_LIMIT))} />

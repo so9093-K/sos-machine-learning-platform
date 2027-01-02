@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, formatError, request, submitJob } from "./api";
 import { cancelJob, isTerminalJobStatus, latestJobSnapshot, pollJob } from "./job-client";
 import { servesModel } from "./ModelApiUsage";
+import { outputScore } from "./playground-input-contract";
 import type { Job, ModelRevision, Prediction, ServingEndpoint } from "./types";
 
 const SETTLE_MS = 160;
@@ -36,9 +37,9 @@ function explanationOf(contributions: unknown): { explanation?: ScoreContributio
     return { contributions: { baseline, features: features as Record<string, number> } };
   return scale === "log_odds" && typeof baseline === "number" && Array.isArray(characters) ? { explanation: { baseline, characters } } : {};
 }
-function scoreOf(model: ModelRevision, output: { anomaly_score?: unknown; positive_score?: unknown; predicted_class?: unknown } | null | undefined) {
-  const score = model.output_type === "binary_classification_v1" ? output?.positive_score : output?.anomaly_score;
-  if (typeof score !== "number" || !Number.isFinite(score)) throw new Error("모델의 점수를 확인하지 못했습니다.");
+function scoreOf(model: ModelRevision, output: { predicted_class?: unknown } | null | undefined) {
+  const score = outputScore(model, output);
+  if (score === null) throw new Error("모델의 점수를 확인하지 못했습니다.");
   return { score, ...(typeof output?.predicted_class === "number" ? { predicted: output.predicted_class } : {}) };
 }
 
