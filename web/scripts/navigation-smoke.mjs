@@ -190,7 +190,7 @@ try {
   const folded=segmentsOf("http://a.b.c",3,[0,0,0,0,0,0,0,.1,0,-.2,0,5]);
   assert.deepEqual([folded.segments.map(item=>item.text),folded.rest.count,Number(folded.rest.value.toFixed(6))],[["b.","c"],2,.1]);
   // 막대의 양 끝은 눈금의 끝값이고, 정수형 입력은 정수로 바뀐다.
-  const {editedFeatures,linkedTotals,valueAt,valueRatio} = await vite.ssrLoadModule("/src/record-experiment.ts");
+  const {contributionSteps,editedFeatures,linkedTotals,valueAt,valueRatio} = await vite.ssrLoadModule("/src/record-experiment.ts");
   const tally={min:0,max:190,log:true}, gauge={min:-.04,max:10.5,log:false};
   assert.deepEqual([valueAt(0,tally,true),valueAt(1,tally,true),valueRatio(0,tally),valueRatio(190,tally),valueRatio(500,tally)],[0,190,0,1,1]);
   assert.ok([1,7,59,190].every(value=>valueAt(valueRatio(value,tally),tally,true)===value));
@@ -202,6 +202,10 @@ try {
   assert.deepEqual(links.map(({name,kind})=>[name,kind]),[["total","sum"],["kinds","kinds"]]);
   assert.deepEqual(editedFeatures(logs[0],{b:0},links),{total:3,kinds:1,other:9,a:3,b:0});
   assert.deepEqual(linkedTotals(logs.slice(0,1),["total"],["a","b"]),[]);
+  // 기여 구간은 행 순서대로 끊기지 않고 이어져 지금 점수에서 끝난다.
+  const walk=contributionSteps(-2,{a:.5,b:-.25,c:1},["c","a","none","b"]);
+  assert.deepEqual([walk.steps.c,walk.steps.a,walk.steps.none,walk.steps.b,walk.end],
+    [{start:-2,end:-1},{start:-1,end:-.5},{start:-.5,end:-.5},{start:-.5,end:-.75},-.75]);
   const {dailyQuery,dayTrace,eventDay,eventWindow,groupDays,groupMinuteQueries,groupMinutes,nearestObservation,differingFeatures, typicalObservation,usualDay} = await vite.ssrLoadModule("/src/observation-days.ts");
   const leak = {start:"2020-05-29T23:30:00+00:00",end:"2020-05-30T06:00:00+00:00"};
   const daily = [["2020-05-28",8600,.5],["2020-05-29",8600,.52],["2020-05-30",8600,.7],["2020-05-31",300,.51],["2020-06-01",8600,.56],["2020-06-02",8600,.54]]

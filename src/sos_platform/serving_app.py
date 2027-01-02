@@ -52,8 +52,11 @@ class ModelServer:
         if (not isinstance(rows, list) or not 1 <= len(rows) <= MAX_ONLINE_INFERENCE_ROWS
                 or any(not isinstance(row, list) or len(row) != width for row in rows)):
             raise ValueError("Inference rows do not match the model input signature")
+        reference = body.get("contribution_reference")
+        if reference is not None and (not isinstance(reference, list) or len(reference) != width):
+            raise ValueError("Contribution reference does not match the model input signature")
         records = predict_observations(self._adapter, self._contract, rows)
-        explained = ({"contributions": observation_contributions(self._adapter, self._contract, rows)}
+        explained = ({"contributions": observation_contributions(self._adapter, self._contract, rows, reference)}
                      if body.get("contributions") is True else {})
         return {
             "model_revision_id": self._revision["id"],

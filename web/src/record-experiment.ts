@@ -44,3 +44,15 @@ export function editedFeatures(record: NumericFeatures, edits: Record<string, nu
     ? items.reduce((total, item) => total + (features[item] ?? 0), 0) : items.filter(item => (features[item] ?? 0) > 0).length;
   return features;
 }
+
+/** baseline에서 시작해 이름의 순서대로 이어지는 기여 구간. 마지막 구간의 끝은 지금 입력의 log2(점수)다. */
+export function contributionSteps(baseline: number, contributions: Record<string, number>, names: readonly string[]) {
+  let end = baseline;
+  const steps: Record<string, { start: number; end: number }> = {};
+  for (const name of names) {
+    const start = end;
+    end += contributions[name] ?? 0;
+    steps[name] = { start, end };
+  }
+  return { steps, end };
+}

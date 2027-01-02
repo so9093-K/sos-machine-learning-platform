@@ -96,7 +96,11 @@ class PredictionRequest(BaseModel):
         description="관측값별 모델 입력 Feature. 이름은 모델 입력 서명과 같아야 하며 null은 결측이다.",
     )
     include_contributions: bool = Field(
-        default=False, description="문자열 분류 모델에서 입력이 점수에 준 기여도를 함께 반환한다.")
+        default=False, description="입력이 점수에 준 기여도를 함께 반환한다. Isolation Forest 모델은 "
+        "contribution_reference가 필요하며, 지원하지 않는 모델의 관측은 null이다.")
+    contribution_reference: dict[str, StrictFloat | StrictInt | StrictStr | None] | None = Field(
+        default=None, description="기여도를 구할 때 비교할 기준 관측값. inputs와 같은 입력 서명을 따른다. "
+        "문자열 분류 모델은 모델의 기본값을 기준으로 하므로 사용하지 않는다.")
 
 
 class TermContributionOut(BaseModel):
@@ -107,7 +111,7 @@ class TermContributionOut(BaseModel):
 class InputContributionsOut(BaseModel):
     """문자열 분류 입력의 기여도. 척도는 확률이 아닌 모델의 선형 출력(log-odds)이다."""
 
-    scale: str
+    scale: Literal["log_odds"]
     baseline: float
     positive_total: float
     negative_total: float
@@ -115,6 +119,15 @@ class InputContributionsOut(BaseModel):
     other_total: float
     characters: list[float] | None = Field(
         default=None, description="정규화 입력의 글자별 기여도. 글자 수와 길이가 같으며 긴 입력에서는 생략한다.")
+
+
+class FeatureContributionsOut(BaseModel):
+    """기준 관측과 점수가 달라진 만큼의 특성별 기여도. baseline과 모든 기여도의 합은 log2(이상 점수)와 같다."""
+
+    scale: Literal["log2_score"]
+    baseline: float = Field(description="기준 관측의 log2(이상 점수).")
+    features: dict[str, float] = Field(
+        description="특성별 기여도. 2의 거듭제곱으로 바꾸면 그 특성이 점수에 곱한 배수다. 기준과 값이 같으면 0이다.")
 
 
 class PredictionOut(BaseModel):
@@ -127,8 +140,19 @@ class PredictionOut(BaseModel):
         description="입력 순서대로 관측별 결과. 구조는 output_type이 정한다.")
     normalized_inputs: list[dict[str, str]] | None = Field(
         default=None, description="문자열 모델에서 실제 계산에 사용한 정규화 입력. 숫자 모델에서는 생략한다.")
-    contributions: list[InputContributionsOut | None] | None = Field(
+    contributions: list[InputContributionsOut | FeatureContributionsOut | None] | None = Field(
         default=None, description="요청한 경우 관측별 입력 기여도. 기여도를 지원하지 않는 모델의 관측은 null이다.")
+
+
+def _inference_row(model: dict, values: dict, label: str) -> list[float | str | None]:
+    """입력 서명을 확인한 순서 있는 행. JSON은 NaN을 담지 못하므로 결측은 null로 전달하고 서빙 Runtime이 되돌린다."""
+    try:
+        ordered = ordered_playground_input(model, values)
+    except InvalidRequestError as exc:
+        raise InvalidRequestError(f"{label} · {exc}") from exc
+    except ValueError as exc:
+        raise InvalidRequestError(f"{label}이 모델의 입력 Feature 이름·자료형·결측 조건과 맞지 않습니다.") from exc
+    return [None if isinstance(value, float) and math.isnan(value) else value for value in ordered]
 
 
 def _status_reason(application: dict, status: str) -> str | None:
@@ -398,23 +422,14 @@ def serving_router(store: Store, access: ResourceAccess) -> APIRouter:
         blocked = use_blocked(model)
         if blocked:
             raise PlatformError(blocked)
-        rows = []
-        for index, values in enumerate(body.inputs, start=1):
-            try:
-                ordered = ordered_playground_input(model, values)
-            except InvalidRequestError as exc:
-                raise InvalidRequestError(f"{index}번째 관측값 · {exc}") from exc
-            except ValueError as exc:
-                raise InvalidRequestError(
-                    f"{index}번째 관측값이 모델의 입력 Feature 이름·자료형·결측 조건과 맞지 않습니다."
-                ) from exc
-            # JSON은 NaN을 담지 못하므로 결측은 null로 전달하고 서빙 Runtime이 되돌린다.
-            rows.append([None if isinstance(value, float) and math.isnan(value) else value for value in ordered])
+        rows = [_inference_row(model, values, f"{index}번째 관측값") for index, values in enumerate(body.inputs, start=1)]
+        reference = (_inference_row(model, body.contribution_reference, "기여도의 기준 관측값")
+                     if body.include_contributions and body.contribution_reference is not None else None)
         if client is None:
             raise PlatformError("SOS-SERVING-UNAVAILABLE")
         desired = application_config(endpoint_id, model)
         try:
-            result = client.predict(endpoint_id, revision_id, rows, timeout, body.include_contributions)
+            result = client.predict(endpoint_id, revision_id, rows, timeout, body.include_contributions, reference)
         except ServingRequestRejected as exc:
             # 404는 Ray가 재시작돼 애플리케이션이 아직 다시 준비되지 않은 상태다.
             raise PlatformError("SOS-SERVING-NOT-READY" if exc.status == 404
@@ -430,7 +445,10 @@ def serving_router(store: Store, access: ResourceAccess) -> APIRouter:
             {"normalized_inputs": [dict(zip(model["features"], row, strict=True)) for row in rows]}
             if all(isinstance(value, str) for row in rows for value in row) else {}
         )
-        contributions = result.get("contributions") if body.include_contributions else None
+        contributions = [
+            {**item, "features": dict(zip(model["features"], item["features"], strict=True))}
+            if item and "features" in item else item for item in result["contributions"]
+        ] if body.include_contributions and result.get("contributions") is not None else None
         return {"endpoint_id": endpoint_id, "model_revision_id": revision_id,
                 **expected.record(), "outputs": result["outputs"], **normalized,
                 **({"contributions": contributions} if contributions is not None else {})}

@@ -2001,6 +2001,29 @@ export interface components {
             metric: "count" | "null_count" | "mean" | "min" | "max";
         };
         /**
+         * FeatureContributionsOut
+         * @description 기준 관측과 점수가 달라진 만큼의 특성별 기여도. baseline과 모든 기여도의 합은 log2(이상 점수)와 같다.
+         */
+        FeatureContributionsOut: {
+            /**
+             * Baseline
+             * @description 기준 관측의 log2(이상 점수).
+             */
+            baseline: number;
+            /**
+             * Features
+             * @description 특성별 기여도. 2의 거듭제곱으로 바꾸면 그 특성이 점수에 곱한 배수다. 기준과 값이 같으면 0이다.
+             */
+            features: {
+                [key: string]: number;
+            };
+            /**
+             * Scale
+             * @constant
+             */
+            scale: "log2_score";
+        };
+        /**
          * FeatureDefinitionRequest
          * @description 안정적인 Source 판본에 고정되는 Feast Feature Service 정의.
          */
@@ -2197,8 +2220,11 @@ export interface components {
             other_total: number;
             /** Positive Total */
             positive_total: number;
-            /** Scale */
-            scale: string;
+            /**
+             * Scale
+             * @constant
+             */
+            scale: "log_odds";
             /**
              * Terms
              * @description 영향이 큰 문자 패턴. 영향의 크기 순서다.
@@ -3077,7 +3103,7 @@ export interface components {
              * Contributions
              * @description 요청한 경우 관측별 입력 기여도. 기여도를 지원하지 않는 모델의 관측은 null이다.
              */
-            contributions?: (components["schemas"]["InputContributionsOut"] | null)[] | null;
+            contributions?: (components["schemas"]["InputContributionsOut"] | components["schemas"]["FeatureContributionsOut"] | null)[] | null;
             /** Endpoint Id */
             endpoint_id: string;
             /** Model Revision Id */
@@ -3106,13 +3132,20 @@ export interface components {
         /** PredictionRequest */
         PredictionRequest: {
             /**
+             * Contribution Reference
+             * @description 기여도를 구할 때 비교할 기준 관측값. inputs와 같은 입력 서명을 따른다. 문자열 분류 모델은 모델의 기본값을 기준으로 하므로 사용하지 않는다.
+             */
+            contribution_reference?: {
+                [key: string]: number | string | null;
+            } | null;
+            /**
              * Expected Model Revision Id
              * @description 지정하면 활성 판본이 달라진 경우 계산하지 않습니다.
              */
             expected_model_revision_id?: string | null;
             /**
              * Include Contributions
-             * @description 문자열 분류 모델에서 입력이 점수에 준 기여도를 함께 반환한다.
+             * @description 입력이 점수에 준 기여도를 함께 반환한다. Isolation Forest 모델은 contribution_reference가 필요하며, 지원하지 않는 모델의 관측은 null이다.
              * @default false
              */
             include_contributions: boolean;
