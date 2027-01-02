@@ -83,8 +83,8 @@ function GroupComparison({ comparison, context, disabled, onOpenInput }: RecordV
     scrollToInput(endRef);
   }
 
-  return <section className="day-comparison" aria-label="하루 기록 실험">
-    <h3>하루 기록 실험</h3>
+  return <section className="day-comparison" aria-label="계정별 활동 비교">
+    <h3>계정별 활동 비교</h3>
     <div className="group-comparison">
       <div className="group-list" role="group" aria-label={"이상 점수 상위 " + label}>
         <span>이상 점수 상위 {label}</span>

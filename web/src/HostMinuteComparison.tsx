@@ -66,9 +66,10 @@ function AttackComparison({ comparison, context, disabled, onOpenInput }: Record
     scrollToInput(endRef);
   }
 
-  return <section className="day-comparison" aria-label="1분 기록 실험">
-    <div className="day-comparison-heading"><div><h3>1분 기록 실험</h3>
-      <p><strong>{attack.title}</strong> {attack.description} · {attack.group}</p></div></div>
+  const title = "평소와 " + attack.title + " 비교";
+  return <section className="day-comparison" aria-label={title}>
+    <div className="day-comparison-heading"><div><h3>{title}</h3>
+      <p>{attack.description} · {attack.group}</p></div></div>
     <div className="group-comparison">
       <div className="group-list attack-list" role="group" aria-label="공격 기록">
         <span>공격 기록 · 시작 시각</span>

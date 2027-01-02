@@ -42,5 +42,5 @@ export function RecordPlayground({ onState, ...props }: RecordViewProps & { onSt
   if (loaded.error) return <p role="alert" className="day-comparison-error">기록 조회 실패 · {loaded.error}{" "}
     <button type="button" className="ghost" onClick={() => setRetry(value => value + 1)}>다시 조회</button></p>;
   return loaded.view ? <>{loaded.view(props)}</>
-    : <section className="day-comparison day-comparison-loading" aria-label="기록 실험"><p role="status" className="muted">기록 조회 중</p></section>;
+    : <section className="day-comparison day-comparison-loading" aria-label="기록 비교"><p role="status" className="muted">기록 조회 중</p></section>;
 }
