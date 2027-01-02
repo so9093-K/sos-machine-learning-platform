@@ -163,7 +163,7 @@ try {
   assert.equal(policyMetrics({ label_coverage: "none", decision_metrics: {} }, { label_column: null }), "레이블 없음");
   // 평소 하루는 사건이 없고 기록이 온전한 날에서만 고르며, 기록이 끊긴 시간은 값으로 채우지 않는다.
   // 등록된 도메인과 그 앞부분을 구별해 공식 주소와 이름만 넣은 주소를 나눈다.
-  const {addressFamily,addressParts,alignImpacts,disguiseOrder,domainRange,namesService} = await vite.ssrLoadModule("/src/address-parts.ts");
+  const {addressFamily,addressParts,addressSegments,alignImpacts,disguiseOrder,domainRange,namesService} = await vite.ssrLoadModule("/src/address-parts.ts");
   const split=value=>{const {before,domain,path}=addressParts(value);return [before,domain,path];};
   assert.deepEqual(split("https://www.booking.com-admin.com/sign-in/"),["www.booking","com-admin.com","/sign-in/"]);
   assert.deepEqual(split("https://paypal-login.blogspot.com.br/"),["paypal-login","blogspot.com.br","/"]);
@@ -183,6 +183,12 @@ try {
   assert.deepEqual(alignImpacts("abde","abcde",[1,2,3,4,5]),[1,2,4,5]);
   assert.deepEqual(alignImpacts("aaa","aa",[1,2]),[1,2,0]);
   assert.deepEqual(alignImpacts("","ab",[1,2]),[]);
+  // 구간은 모든 글자를 한 번씩만 담아 기여도의 합을 유지하고, 많으면 작은 구간을 하나로 합친다.
+  const segmentsOf=(text,limit=99,characters=Array.from(text,()=>1))=>addressSegments(text,characters,limit);
+  assert.deepEqual(segmentsOf("https://www.paypal-login.com/a_b/").segments.map(item=>item.text),["https://","www.","paypal-","login.","com/","a_","b/"]);
+  assert.deepEqual(segmentsOf("http://가나.한국/𝒂b").segments.map(({text,from,to,value})=>[text,from,to,value]),[["http://",0,7,7],["가나.",7,10,3],["한국/",10,13,3],["𝒂b",13,15,2]]);
+  const folded=segmentsOf("http://a.b.c",3,[0,0,0,0,0,0,0,.1,0,-.2,0,5]);
+  assert.deepEqual([folded.segments.map(item=>item.text),folded.rest.count,Number(folded.rest.value.toFixed(6))],[["b.","c"],2,.1]);
   // 막대의 양 끝은 눈금의 끝값이고, 정수형 입력은 정수로 바뀐다.
   const {editedFeatures,linkedTotals,valueAt,valueRatio} = await vite.ssrLoadModule("/src/record-experiment.ts");
   const tally={min:0,max:190,log:true}, gauge={min:-.04,max:10.5,log:false};

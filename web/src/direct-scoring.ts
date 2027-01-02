@@ -8,11 +8,13 @@ import type { Job, ModelRevision, Prediction, ServingEndpoint } from "./types";
 
 const SETTLE_MS = 160;
 export type DirectValues = Record<string, number | string | null>;
+/** baseline에 글자별 기여도를 모두 더하면 모델 점수의 log-odds가 된다. */
+export type ScoreContributions = { baseline: number; characters: number[] };
 export type DirectResult = {
   key: string; features: DirectValues; score: number;
   predicted?: number;
-  /** 정규화 입력의 글자별 기여도. 문자열 분류 모델만 제공한다. */
-  characters?: number[];
+  /** 정규화 입력이 점수에 준 기여도(log-odds). 문자열 분류 모델만 제공한다. */
+  explanation?: ScoreContributions;
   job?: Job;
   /** 지난 분석에서 가져온 점수. 온라인 추론이 준비되면 글자별 기여도까지 다시 계산한다. */
   stored?: boolean;
@@ -24,9 +26,9 @@ export type DirectScoringContext = {
 
 export const valuesKey = (model: ModelRevision, values: DirectValues) => JSON.stringify(model.features.map(name => values[name] ?? null));
 
-function charactersOf(contributions: unknown): number[] | undefined {
-  const characters = contributions && typeof contributions === "object" && "characters" in contributions ? contributions.characters : null;
-  return Array.isArray(characters) ? characters as number[] : undefined;
+function explanationOf(contributions: unknown): { explanation?: ScoreContributions } {
+  const { scale, baseline, characters } = (contributions ?? {}) as { scale?: unknown; baseline?: unknown; characters?: unknown };
+  return scale === "log_odds" && typeof baseline === "number" && Array.isArray(characters) ? { explanation: { baseline, characters } } : {};
 }
 function scoreOf(model: ModelRevision, output: { anomaly_score?: unknown; positive_score?: unknown; predicted_class?: unknown } | null | undefined) {
   const score = model.output_type === "binary_classification_v1" ? output?.positive_score : output?.anomaly_score;
@@ -58,8 +60,7 @@ export function useDirectScoring({ model, endpoint, canInfer, canRun, canCancel,
     }).then(response => {
       if (abort.signal.aborted) return;
       if (response.model_revision_id !== model.id) throw new Error("선택한 모델과 계산 결과가 일치하지 않습니다.");
-      const characters = charactersOf(response.contributions?.[0]);
-      remember({ key, features: response.normalized_inputs?.[0] ?? values, ...scoreOf(model, response.outputs[0]), ...(characters ? { characters } : {}) });
+      remember({ key, features: response.normalized_inputs?.[0] ?? values, ...scoreOf(model, response.outputs[0]), ...explanationOf(response.contributions?.[0]) });
       setFailure(null);
     }).catch(cause => {
       if (abort.signal.aborted) return;
@@ -83,8 +84,8 @@ export function useDirectScoring({ model, endpoint, canInfer, canRun, canCancel,
         onSnapshot: snapshot => setJob(previous => latestJobSnapshot(previous, snapshot)), onReadError: () => true });
       if (abort.signal.aborted) return;
       if (next.status !== "Succeeded") throw new Error(next.error ?? "계산이 완료되지 않았습니다.");
-      const characters = charactersOf((next.result as Record<string, unknown> | null)?.classification_contributions);
-      remember({ key, features: (next.spec.features as DirectValues | undefined) ?? values, ...scoreOf(model, next.result), ...(characters ? { characters } : {}), job: next });
+      remember({ key, features: (next.spec.features as DirectValues | undefined) ?? values, ...scoreOf(model, next.result),
+        ...explanationOf((next.result as Record<string, unknown> | null)?.classification_contributions), job: next });
     } catch (cause) { if (!abort.signal.aborted) setFailure({ key, message: formatError(cause) }); }
     finally { if (working.current === abort) working.current = null; if (!abort.signal.aborted) { setJob(null); onBusyChange(false); } }
   }

@@ -15,19 +15,21 @@ export function AddressText({ value }: { value: string }) {
 }
 
 /** 입력하는 글자 뒤에 점수 영향을 색으로 깔아 둔 주소 입력칸.
- *  impacts는 글자별 기여도이고 scale은 가장 진한 색에 해당하는 크기다. */
-export function AddressField({ value, impacts, scale, invalid, disabled, onChange, onSubmit }: {
-  value: string; impacts: readonly number[]; scale: number; invalid: boolean; disabled: boolean;
+ *  impacts는 글자별 기여도이고 scale은 가장 진한 색에 해당하는 크기다. focus가 있으면 그 구간만 남기고 흐리게 한다. */
+export function AddressField({ value, impacts, scale, focus, invalid, disabled, onChange, onSubmit }: {
+  value: string; impacts: readonly number[]; scale: number; focus: readonly [number, number] | null; invalid: boolean; disabled: boolean;
   onChange: (value: string) => void; onSubmit?: () => void;
 }) {
   const id = useId(), letters = Array.from(value), runs: ReactNode[] = [];
   const level = (at: number) => Math.round(Math.max(-1, Math.min(1, (impacts[at] ?? 0) / scale)) * LEVELS);
+  const dimmed = (at: number) => focus !== null && (at < focus[0] || at >= focus[1]);
   for (let from = 0; from < letters.length;) {
     let to = from + 1;
-    while (to < letters.length && level(to) === level(from)) to += 1;
+    while (to < letters.length && level(to) === level(from) && dimmed(to) === dimmed(from)) to += 1;
     const text = letters.slice(from, to).join(""), strength = level(from);
-    runs.push(strength ? <mark key={from} className={strength > 0 ? "raises" : "lowers"}
-      style={{ "--strength": Math.abs(strength) / LEVELS * 75 + "%" } as CSSProperties}>{text}</mark> : text);
+    const dim = dimmed(from) ? "" : undefined;
+    runs.push(strength ? <mark key={from} className={strength > 0 ? "raises" : "lowers"} data-dim={dim}
+      style={{ "--strength": Math.abs(strength) / LEVELS * 75 + "%" } as CSSProperties}>{text}</mark> : <span key={from} data-dim={dim}>{text}</span>);
     from = to;
   }
   return <div className="address-field" data-invalid={invalid || undefined}>
