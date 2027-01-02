@@ -108,3 +108,34 @@ export function traceValue(trace: readonly (readonly [number, number | null])[],
   for (const point of trace) if (!best || Math.abs(point[0] - minute) < Math.abs(best[0] - minute)) best = point;
   return best && Math.abs(best[0] - minute) <= NEAREST_MINUTES ? best[1] : null;
 }
+
+export type GroupObservation = ScoringTimeline["items"][number]["observation"] & { observed_at: string };
+
+/** 한 그룹의 하루가 관측 하나인 기록만 비교한다. 하루에 여러 관측이 있으면 대표 하나로 줄이지 않고 null을 반환한다. */
+export function groupDays(page: ScoringTimeline): GroupObservation[] | null {
+  const days = page.items.flatMap(item => item.count === 1 && item.observation.observed_at
+    ? [item.observation as GroupObservation] : []);
+  return days.length === page.items.length && days.length ? days : null;
+}
+
+/** 특성별 중앙값에 가장 가까운 실제 하루. 횟수는 규모가 크게 다르므로 로그에 가까운 척도로 거리를 잰다. */
+export function typicalObservation(days: readonly GroupObservation[], features: readonly string[]): GroupObservation {
+  const value = (day: GroupObservation, name: string) => Math.asinh(Number(day.features[name] ?? 0));
+  const centers = features.map(name => {
+    const sorted = days.map(day => value(day, name)).sort((a, b) => a - b), middle = sorted.length >> 1;
+    return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+  });
+  const distance = (day: GroupObservation) => features.reduce((sum, name, index) => sum + Math.abs(value(day, name) - centers[index]), 0);
+  return days.reduce((best, day) => distance(day) < distance(best) ? day : best);
+}
+
+/** 두 날의 차이가 큰 순서의 특성. */
+export function differingFeatures(a: GroupObservation, b: GroupObservation, features: readonly string[], limit: number): string[] {
+  const difference = (name: string) => Math.abs(Math.asinh(Number(a.features[name] ?? 0)) - Math.asinh(Number(b.features[name] ?? 0)));
+  return features.filter(name => difference(name) > 0).sort((x, y) => difference(y) - difference(x)).slice(0, limit);
+}
+
+/** 1과 수만 회를 한 축에서 읽기 위한 로그 눈금의 막대 길이(0~1). */
+export function countRatio(value: number, max: number): number {
+  return max > 0 ? Math.log1p(Math.max(0, value)) / Math.log1p(max) : 0;
+}

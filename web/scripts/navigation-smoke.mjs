@@ -157,7 +157,7 @@ try {
   assert.equal(policyMetrics(null, { label_column: null }), "레이블 없음");
   assert.equal(policyMetrics({ label_coverage: "none", decision_metrics: {} }, { label_column: null }), "레이블 없음");
   // 평소 하루는 사건이 없고 기록이 온전한 날에서만 고르며, 기록이 끊긴 시간은 값으로 채우지 않는다.
-  const {dailyQuery,dayTrace,eventDay,eventWindow,nearestObservation,usualDay} = await vite.ssrLoadModule("/src/observation-days.ts");
+  const {dailyQuery,dayTrace,eventDay,eventWindow,groupDays,nearestObservation,typicalObservation,usualDay} = await vite.ssrLoadModule("/src/observation-days.ts");
   const leak = {start:"2020-05-29T23:30:00+00:00",end:"2020-05-30T06:00:00+00:00"};
   const daily = [["2020-05-28",8600,.5],["2020-05-29",8600,.52],["2020-05-30",8600,.7],["2020-05-31",300,.51],["2020-06-01",8600,.56],["2020-06-02",8600,.54]]
     .map(([date,count,score])=>({date,count,score}));
@@ -172,6 +172,11 @@ try {
   assert.deepEqual(dayTrace(broken,false).map(([,value])=>value),[.5,.6,null,.7]);
   assert.equal(nearestObservation(broken,602).anomaly_score,.6);
   assert.equal(nearestObservation(broken,660),null);
+  // 그룹의 평소 하루는 집계한 값이 아니라 중앙값에 가장 가까운 실제 기록이다. 하루에 관측이 여럿이면 비교하지 않는다.
+  const active = (date,files,logins,count=1)=>({count,observation:{row_index:0,anomaly_score:.3,observed_at:date,features:{files,logins}}});
+  const accountDays = groupDays({items:[active("2022-04-01",0,2),active("2022-04-02",1,2),active("2022-04-03",24003,11),active("2022-04-04",2,40),active("2022-04-05",1,3)]});
+  assert.equal(typicalObservation(accountDays,["files","logins"]).observed_at,"2022-04-05");
+  assert.equal(groupDays({items:[active("2022-04-01",0,2),active("2022-04-02",1,2,3)]}),null);
   console.log("Navigation and input behavior: passed");
 } finally {
   await vite.close();
