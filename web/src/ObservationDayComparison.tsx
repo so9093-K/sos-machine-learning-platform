@@ -1,23 +1,23 @@
 /** 평소 하루와 사건이 기록된 날의 실제 관측을 같은 시각으로 비교하고, 고른 시점을 실험 입력으로 넘긴다. */
-import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import type { EChartsCoreOption } from "echarts";
 import "./observation-day-comparison.css";
 import { CHART_COLORS, DataChart } from "./DataChart";
-import { ApiError, formatError, request } from "./api";
+import { formatError, request } from "./api";
 import { featureLabel, formatFeatureValue, modelFeatureContext, type FeaturePresentationContext } from "./feature-presentation";
 import { DAY_MINUTES, dailyQuery, dayQuery, dayTrace, eventDay, eventOn, eventWindow, nearestObservation,
   observationDays, sharedAxis, traceValue, usualDay, type MinuteWindow, type ObservationDay, type RecordedEvent } from "./observation-days";
+import { analysisReader, completedScores } from "./playground-analyses";
 import { scoredObservationInput, scoringReferenceFor, type ObservationExperiment } from "./playground-input-contract";
-import type { Dataset, Job, JobPage, ModelRevision, PublicSource, ScoringResult, ScoringTimeline } from "./types";
+import { PLOT, PlotPointer } from "./PlotPointer";
+import type { Dataset, Job, ModelRevision, PublicSource, ScoringResult, ScoringTimeline } from "./types";
 
 type Trace = [number, number | null][];
 type Comparison = {
   result: ScoringResult; sourceName: string; events: RecordedEvent[]; features: string[];
   days: ObservationDay[]; usual: string;
 };
-/** 그래프 안쪽 좌우 여백. 시각 표시선·눈금과 같은 값을 사용한다. */
-const PLOT = { left: 42, right: 10 };
 const SCORE = "";
 const MOMENT_DELAY_MS = 150;
 
@@ -30,28 +30,20 @@ const dayLabel = (date: string) => Number(date.slice(5, 7)) + "월 " + Number(da
 /** 이 모델로 계산한 분석 중 제공처의 사건 기록이 있는 원본을 찾는다. 없으면 null.
  *  onFound는 분석을 찾은 즉시 호출한다. 기록을 읽는 동안 아래 입력 영역이 밀리지 않게 자리를 먼저 잡는다. */
 async function loadComparison(model: ModelRevision, signal: AbortSignal, onFound: () => void): Promise<Comparison | null> {
-  const read = <T,>(path: string) => request<T>(path, { signal });
-  // 삭제했거나 권한이 없는 지난 자원은 건너뛰고 다음 분석을 찾는다.
-  const readExisting = <T,>(path: string) => read<T>(path).catch((cause: unknown) => {
-    if (cause instanceof ApiError && (cause.status === 403 || cause.status === 404)) return null;
-    throw cause;
-  });
+  const { read, readExisting } = analysisReader(signal);
   const sources = (await read<PublicSource[]>("/api/public-datasets"))
     .filter(source => source.topic === model.topic_id && source.events.length);
   if (!sources.length) return null;
-  const jobs = await read<JobPage>("/api/jobs?kind=ml_score&status=Succeeded&limit=20&model_revision_id=" + encodeURIComponent(model.id));
   const checked = new Map<string, { name: string; source?: PublicSource }>();
-  for (const job of jobs.items) {
-    const resultId = job.result?.scoring_result_id;
-    if (typeof resultId !== "string" || !job.dataset_id) continue;
-    let origin = checked.get(job.dataset_id);
+  for (const { resultId, datasetId } of await completedScores(model, read)) {
+    let origin = checked.get(datasetId);
     if (!origin) {
-      const dataset = await readExisting<Dataset>("/api/datasets/" + encodeURIComponent(job.dataset_id));
+      const dataset = await readExisting<Dataset>("/api/datasets/" + encodeURIComponent(datasetId));
       const producer = dataset?.source_job_id
         ? await readExisting<Job>("/api/jobs/" + encodeURIComponent(dataset.source_job_id)) : null;
       const provenance = producer?.result?.public_source as { id?: unknown } | undefined;
       origin = { name: dataset?.name ?? "", source: sources.find(source => source.id === provenance?.id) };
-      checked.set(job.dataset_id, origin);
+      checked.set(datasetId, origin);
     }
     if (!origin.source) continue;
     const result = await readExisting<ScoringResult>("/api/ml/scoring/results/" + encodeURIComponent(resultId));
@@ -91,20 +83,6 @@ function useTimelines(paths: readonly string[], retry: number, delay = 0) {
     return () => { window.clearTimeout(timer); abort.abort(); };
   }, [key, retry]);
   return { pages: paths.map(path => cache.current.get(path)), error };
-}
-
-/** 그래프 위의 위치를 0~1 비율로 읽는다. 누른 채 움직이는 동안 이어서 전달한다. */
-function PlotPointer({ label, onMove, onHover, children }: {
-  label: string; onMove: (ratio: number) => void; onHover?: (ratio: number | null) => void; children?: ReactNode;
-}) {
-  function ratio(event: PointerEvent<HTMLDivElement>) {
-    const box = event.currentTarget.getBoundingClientRect();
-    return Math.min(1, Math.max(0, (event.clientX - box.left) / box.width));
-  }
-  return <div className="day-plot-pointer" title={label} style={{ left: PLOT.left, right: PLOT.right }}
-    onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); onMove(ratio(event)); }}
-    onPointerMove={event => { const at = ratio(event); onHover?.(at); if (event.buttons) onMove(at); }}
-    onPointerLeave={() => onHover?.(null)}>{children}</div>;
 }
 
 function traceOption(trace: Trace, axis: NonNullable<ReturnType<typeof sharedAxis>>, color: string, event: MinuteWindow | null): EChartsCoreOption {

@@ -50,6 +50,8 @@ export type ObservationExperiment = {
   /** 저장된 실제 클래스와 선택적 관측 레이블. 점수로 다시 추정하지 않는다. */
   predictedClass?: 0|1;
   observedLabel?: 0|1;
+  /** 이 입력을 고른 비교 화면에서 차이가 컸던 특성. 사용자가 관심 특성을 바꾸기 전에만 먼저 표시한다. */
+  interests?: string[];
 } & (
   | { rowIndex: number; observedAt?: string | null; observationGroup?: string | null; datasetReference?:SourceObservation; scoreReference: ScoringReference; originalScore: number; sourceName?: string }
   | { datasetId: string; datasetVersion: string; sourceName: string; originalScore: null; datasetReference?: SourceObservation }

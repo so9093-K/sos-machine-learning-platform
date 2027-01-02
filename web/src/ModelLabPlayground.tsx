@@ -43,8 +43,9 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
   const presentation=modelFeatureContext(model);
   const suggestedInterests=playgroundSummaryNames(model);
   const [interests,setInterests]=useState(suggestedInterests);
+  const proposedInterests=useRef(suggestedInterests);
   const [profileFocus,setProfileFocus]=useState<string>();
-  useEffect(()=>{setInterests(suggestedInterests);setProfileFocus(undefined);},[model.id]);
+  useEffect(()=>{setInterests(suggestedInterests);proposedInterests.current=suggestedInterests;setProfileFocus(undefined);},[model.id]);
   const [fields, setFields] = useState(defaultFields);
   const [baseline, setBaseline] = useState(defaultFields);
   const [inputName, setInputName] = useState("");
@@ -79,6 +80,12 @@ export function ModelLabPlayground({ model, canRun, canCancel, canInfer, endpoin
     setBusy(null); setPendingJob(null);
     setFields(initial); setBaseline(initial); setInputName(label); setOrigin(source ?? null);
     setFocusFeature(undefined); setError(""); setNotice(""); setExplainId("");
+    // 사용자가 직접 고른 관심 특성은 입력을 바꿔도 유지한다.
+    const proposed = source?.interests, previousProposal = proposedInterests.current;
+    if (proposed) {
+      proposedInterests.current = proposed; setProfileFocus(undefined);
+      setInterests(previous => previous.join("\n") === previousProposal.join("\n") ? proposed : previous);
+    }
     // 새 입력값이 정해진 뒤 숫자 칸을 다시 만들어 표시 단위를 그 값에 맞춘다.
     setRestoreSequence(value => value + 1);
     const saved = source?.originalScore != null ? {
