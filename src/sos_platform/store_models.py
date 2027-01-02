@@ -120,6 +120,40 @@ def published_evaluation(row: Mapping) -> dict:
     }
 
 
+# 공개 기록에 포함하는 분석 요약. 원본 Dataset 식별자가 든 항목과 새 내부 항목은 자동 공개하지 않는다.
+PUBLISHED_SUMMARY_FIELDS = (
+    "score_count", "score_mean", "score_min", "score_max", "score_scale", "histogram",
+    "observation_time_column", "observation_time_description", "observation_time_kind",
+    "observation_group_column", "observation_group_label", "predicted_positive", "predicted_negative",
+    "threshold", "mean_absolute_error", "mean_absolute_percentage_error",
+)
+
+
+def check_publishable_record(row: Mapping | None, actor_id: str, privileged: bool) -> None:
+    """공개할 수 있는 분석: 이 판본이나 같은 모델 그룹의 판본으로 만들었고, 요청 계정이 열람할 수 있어야 한다."""
+    if row is None or not row["same_group"]:
+        raise InvalidRequestError("이 모델 그룹의 판본으로 만든 분석만 공개할 수 있습니다.")
+    if not privileged and row["owner_actor"] != actor_id:
+        raise InvalidRequestError("이 계정이 만든 분석만 공개할 수 있습니다.")
+
+
+def published_record(row: Mapping, actor_id: str, privileged: bool) -> dict:
+    """모델 이용자에게 보이는 공개 기록. 원본 Dataset·실행 기록의 식별자는 포함하지 않는다."""
+    summary = json.loads(row["score_summary"])
+    return {
+        "note": row["note"],
+        "published_at": row["published_at"],
+        "public_source_id": row["public_source_id"],
+        "can_open_analysis": privileged or row["owner_actor"] == actor_id,
+        "result": {
+            **{key: row[key] for key in ("id", "model_revision_id", "row_count", "score_direction",
+                                         "label_column", "created_at")},
+            "feature_names": json.loads(row["feature_names"]),
+            "score_summary": {key: summary[key] for key in PUBLISHED_SUMMARY_FIELDS if key in summary},
+        },
+    }
+
+
 class ModelStoreMixin:
     """모델 및 점수 결과 게시 자체는 Job 종료 트랜잭션이 수행한다."""
 
@@ -248,12 +282,7 @@ class ModelStoreMixin:
         owner_actor가 주어지면 그 Actor가 소유한 판본만 바꾼다. 관리자는 None을 전달한다.
         """
         with self.connection() as db:
-            model = db.execute(
-                text("SELECT owner_actor FROM model_revisions WHERE id=:id FOR UPDATE"),
-                {"id": revision_id},
-            ).mappings().first()
-            if model is None or (owner_actor is not None and model["owner_actor"] != owner_actor):
-                raise LookupError(revision_id)
+            self._lock_owned_revision(db, revision_id, owner_actor)
             for item in items:
                 row = db.execute(text(
                     "SELECT e.owner_actor, s.model_revision_id FROM evaluation_revisions e "
@@ -290,17 +319,102 @@ class ModelStoreMixin:
             ), {"id": revision_id}).mappings().all()
         return [published_evaluation(row) for row in rows]
 
+    @staticmethod
+    def _lock_owned_revision(db, revision_id: str, owner_actor: str | None) -> None:
+        """제공 정보를 바꾸는 동안 모델 행을 잠근다. owner_actor가 None이면 관리자다."""
+        model = db.execute(
+            text("SELECT owner_actor FROM model_revisions WHERE id=:id FOR UPDATE"), {"id": revision_id},
+        ).mappings().first()
+        if model is None or (owner_actor is not None and model["owner_actor"] != owner_actor):
+            raise LookupError(revision_id)
+
+    def set_offering_records(
+        self, revision_id: str, items: list[dict], *, actor_id: str, actor_type: str,
+        owner_actor: str | None, privileged: bool,
+    ) -> None:
+        """모델과 함께 공개할 분석 목록을 통째로 바꾼다. owner_actor가 주어지면 그 Actor가 소유한 판본만 바꾼다."""
+        with self.connection() as db:
+            self._lock_owned_revision(db, revision_id, owner_actor)
+            for item in items:
+                row = db.execute(text(
+                    "SELECT s.owner_actor, (m.owner_actor IS NOT DISTINCT FROM t.owner_actor "
+                    "AND m.registry_key=t.registry_key) AS same_group FROM scoring_results s "
+                    "JOIN model_revisions m ON m.id=s.model_revision_id "
+                    "JOIN model_revisions t ON t.id=:model WHERE s.id=:id"
+                ), {"id": item["scoring_result_id"], "model": revision_id}).mappings().first()
+                check_publishable_record(row, actor_id, privileged)
+            db.execute(text("DELETE FROM model_offering_records WHERE model_revision_id=:id"), {"id": revision_id})
+            at = now()
+            for position, item in enumerate(items):
+                db.execute(text(
+                    "INSERT INTO model_offering_records(model_revision_id,scoring_result_id,note,position,"
+                    "published_by,published_at) VALUES(:id,:result,:note,:position,:actor,:at)"
+                ), {"id": revision_id, "result": item["scoring_result_id"], "note": item["note"],
+                    "position": position, "actor": actor_id, "at": at})
+            self._audit(
+                db, actor_id=actor_id, actor_type=actor_type, action="model.offer_records",
+                resource_type="model", resource_id=revision_id,
+                reason="results=" + ",".join(item["scoring_result_id"] for item in items),
+            )
+
+    def list_offering_records(self, revision_id: str, *, actor_id: str, privileged: bool) -> list[dict]:
+        """제공자가 공개한 분석을 정한 순서대로 반환한다."""
+        with self.connection() as db:
+            rows = db.execute(text(
+                "SELECT r.note, r.published_at, s.owner_actor, s.id, s.model_revision_id, s.row_count, s.score_direction, "
+                "s.label_column, s.created_at, s.feature_names, s.score_summary, "
+                "j.result::jsonb->'public_source'->>'id' AS public_source_id "
+                "FROM model_offering_records r JOIN scoring_results s ON s.id=r.scoring_result_id "
+                "JOIN datasets d ON d.id=s.dataset_id LEFT JOIN jobs j ON j.id=d.source_job_id "
+                "WHERE r.model_revision_id=:id ORDER BY r.position"
+            ), {"id": revision_id}).mappings().all()
+        return [published_record(row, actor_id, privileged) for row in rows]
+
+    def is_published_result(self, result_id: str) -> bool:
+        """지금 제공 중인 모델과 함께 공개한 분석인지 여부. 제공을 중단하면 공개도 멈춘다."""
+        with self.connection() as db:
+            return bool(db.execute(text(
+                "SELECT EXISTS(SELECT 1 FROM model_offering_records r JOIN model_offerings o "
+                "ON o.model_revision_id=r.model_revision_id "
+                "WHERE r.scoring_result_id=:id AND o.withdrawn_at IS NULL)"
+            ), {"id": result_id}).scalar_one())
+
+    def set_offering_outlook(
+        self, revision_id: str, *, source: str, inputs: list[dict], actor_id: str, actor_type: str,
+        owner_actor: str | None,
+    ) -> None:
+        """제공 모델의 전망 입력을 새 값으로 교체한다. 이전 전망은 남기지 않는다."""
+        with self.connection() as db:
+            self._lock_owned_revision(db, revision_id, owner_actor)
+            offered = db.execute(text(
+                "SELECT 1 FROM model_offerings WHERE model_revision_id=:id AND withdrawn_at IS NULL"
+            ), {"id": revision_id}).scalar_one_or_none()
+            if offered is None:
+                raise ModelOfferingUnavailable("제공 중인 모델에만 전망을 등록할 수 있습니다.")
+            db.execute(text(
+                "INSERT INTO model_offering_outlooks(model_revision_id,source,inputs,published_by,published_at) "
+                "VALUES(:id,:source,:inputs,:actor,:at) ON CONFLICT (model_revision_id) DO UPDATE SET "
+                "source=:source,inputs=:inputs,published_by=:actor,published_at=:at"
+            ), {"id": revision_id, "source": source, "inputs": json.dumps(inputs, ensure_ascii=False),
+                "actor": actor_id, "at": now()})
+            self._audit(
+                db, actor_id=actor_id, actor_type=actor_type, action="model.offer_outlook",
+                resource_type="model", resource_id=revision_id, reason=f"inputs={len(inputs)}",
+            )
+
+    def get_offering_outlook(self, revision_id: str) -> dict | None:
+        with self.connection() as db:
+            row = db.execute(text(
+                "SELECT source, inputs, published_at FROM model_offering_outlooks WHERE model_revision_id=:id"
+            ), {"id": revision_id}).mappings().first()
+        return None if row is None else {**row, "inputs": json.loads(row["inputs"])}
+
     def withdraw_model_offering(
         self, revision_id: str, *, actor_id: str, actor_type: str, owner_actor: str | None,
     ) -> dict | None:
         """새 계산에서만 제외한다. 이미 만든 사용자 결과와 제공 기록은 유지한다."""
         with self.connection() as db:
-            model = db.execute(
-                text("SELECT owner_actor FROM model_revisions WHERE id=:id FOR UPDATE"),
-                {"id": revision_id},
-            ).mappings().first()
-            if model is None or (owner_actor is not None and model["owner_actor"] != owner_actor):
-                raise LookupError(revision_id)
+            self._lock_owned_revision(db, revision_id, owner_actor)
             updated = db.execute(text(
                 "UPDATE model_offerings SET withdrawn_by=:actor,withdrawn_at=:at "
                 "WHERE model_revision_id=:id AND withdrawn_at IS NULL"

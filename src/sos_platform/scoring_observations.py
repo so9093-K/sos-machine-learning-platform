@@ -199,10 +199,7 @@ def scoring_observations_router(store: Store, access: ResourceAccess) -> APIRout
         group_missing: bool = False,
         actor: Actor = READ_JOB,
     ):
-        scoring = store.get_scoring_result(result_id)
-        if scoring is None:
-            raise HTTPException(status_code=404, detail="점수 결과를 찾을 수 없습니다.")
-        access.check_ownership(actor, scoring["owner_actor"], "scoring_result", result_id)
+        scoring = access.scoring_result(result_id, actor, published=True)
         clauses, args = context_predicates(scoring, start=start, end=end, start_date=start_date,
             end_date=end_date, group_value=group_value, group_missing=group_missing)
         if search is not None or predicted_class is not None or observed_label is not None:
@@ -247,10 +244,7 @@ def scoring_observations_router(store: Store, access: ResourceAccess) -> APIRout
         limit: int = Query(default=240, ge=2, le=500),
         actor: Actor = READ_JOB,
     ):
-        scoring = store.get_scoring_result(result_id)
-        if scoring is None:
-            raise HTTPException(status_code=404, detail="점수 결과를 찾을 수 없습니다.")
-        access.check_ownership(actor, scoring["owner_actor"], "scoring_result", result_id)
+        scoring = access.scoring_result(result_id, actor, published=True)
         return scoring_timeline(store, scoring, start=start, end=end, feature=feature, limit=limit,
             start_date=start_date, end_date=end_date, group_value=group_value, group_missing=group_missing)
 
@@ -258,10 +252,7 @@ def scoring_observations_router(store: Store, access: ResourceAccess) -> APIRout
                 summary="저장 관측 그룹 조회", response_model=ObservationGroupPageOut)
     def list_groups(result_id: str, search: str | None = Query(default=None, min_length=1, max_length=256),
                     limit: int = Query(default=25, ge=1, le=100), actor: Actor = READ_JOB):
-        scoring = store.get_scoring_result(result_id)
-        if scoring is None:
-            raise HTTPException(status_code=404, detail="점수 결과를 찾을 수 없습니다.")
-        access.check_ownership(actor, scoring["owner_actor"], "scoring_result", result_id)
+        scoring = access.scoring_result(result_id, actor, published=True)
         return observation_groups(store, scoring, search, limit)
 
     return router

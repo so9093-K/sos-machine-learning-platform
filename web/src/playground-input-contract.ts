@@ -1,5 +1,6 @@
 /** 모델 입력값과 계산 스냅샷의 변환. 화면·작업 실행에 의존하지 않는다. */
-import type { Job, ModelRevision, ScoringObservations, ScoringResult } from "./types";
+import type { RecordedResult } from "./playground-analyses";
+import type { Job, ModelRevision, ScoringObservations } from "./types";
 import { observationContextLabel } from "./observation-context";
 import { datasetObservationRef, sourceObservation, type SourceObservation } from "./observation-source";
 import type { Dataset } from "./types";
@@ -36,9 +37,9 @@ function playgroundNumberValid(raw: string, dtype: string): boolean {
 }
 
 /** 분석 입력 선택에서 이미 조회한 불변 결과의 집계만 함께 보존한다. */
-export type ScoringReference = Pick<ScoringResult,"id"|"model_revision_id"|"dataset_id"|"dataset_version"|"row_count"|"score_summary"|"feature_names">;
-export function scoringReferenceFor(result: ScoringResult): ScoringReference {
-  return {id:result.id,model_revision_id:result.model_revision_id,dataset_id:result.dataset_id,dataset_version:result.dataset_version,row_count:result.row_count,score_summary:result.score_summary,feature_names:result.feature_names};
+export type ScoringReference = Pick<RecordedResult,"id"|"model_revision_id"|"dataset_id"|"dataset_version"|"row_count"|"score_summary"|"feature_names"|"recordsOnly">;
+export function scoringReferenceFor(result: RecordedResult): ScoringReference {
+  return {recordsOnly:result.recordsOnly,id:result.id,model_revision_id:result.model_revision_id,dataset_id:result.dataset_id,dataset_version:result.dataset_version,row_count:result.row_count,score_summary:result.score_summary,feature_names:result.feature_names};
 }
 
 export type DatasetInputDraft = {token:string;dataset:Pick<Dataset,"id"|"version"|"name">;values:Record<string,unknown>};
@@ -54,7 +55,7 @@ export type ObservationExperiment = {
   interests?: string[];
 } & (
   | { rowIndex: number; observedAt?: string | null; observationGroup?: string | null; datasetReference?:SourceObservation; scoreReference: ScoringReference; originalScore: number; sourceName?: string }
-  | { datasetId: string; datasetVersion: string; sourceName: string; originalScore: null; datasetReference?: SourceObservation; edited?: boolean }
+  | { datasetId: string | undefined; datasetVersion: string | undefined; sourceName: string; originalScore: null; datasetReference?: SourceObservation; edited?: boolean }
   | { jobId: string; rowIndex: number; sourceName: string; originalScore: number; job: Job }
 );
 
@@ -126,7 +127,7 @@ export function scoredObservationInput(model: ModelRevision, reference: ScoringR
 }
 
 /** 저장된 기록, 또는 그 기록의 값을 고친 입력. 저장된 점수는 고치기 전 값의 결과이므로 고친 입력에는 넘기지 않는다. */
-export function recordInput(model: ModelRevision, result: ScoringResult, row: ScoringObservations["items"][number],
+export function recordInput(model: ModelRevision, result: RecordedResult, row: ScoringObservations["items"][number],
   sourceName: string | undefined, edited: Record<string, number | null> | null): ObservationExperiment | null {
   const original = scoredObservationInput(model, scoringReferenceFor(result), row, sourceName);
   if (!original || !edited) return original;

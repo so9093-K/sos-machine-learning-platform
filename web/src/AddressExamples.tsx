@@ -3,8 +3,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { formatError } from "./api";
 import { addressFamily, addressParts, disguiseOrder, namesService, type NamedService } from "./address-parts";
 import { AddressText } from "./AddressText";
-import { analysisReader, completedScores } from "./playground-analyses";
-import type { ModelRevision, ScoringObservations, ScoringResult } from "./types";
+import { analysisReader, recordedAnalyses } from "./playground-analyses";
+import type { ModelRevision, ScoringObservations } from "./types";
 
 /** 이름이 자주 도용되는 서비스와 그 서비스가 소유한 도메인. */
 const SERVICES: readonly NamedService[] = [
@@ -47,13 +47,11 @@ export function AddressExamples({ model, selected, disabled, onPick, children }:
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   useEffect(() => {
-    const abort = new AbortController(), { read, readExisting } = analysisReader(abort.signal);
+    const abort = new AbortController(), reader = analysisReader(abort.signal);
     setError("");
     void (async () => {
-      for (const score of await completedScores(model, read)) {
-        const result = await readExisting<ScoringResult>("/api/ml/scoring/results/" + encodeURIComponent(score.resultId));
-        if (result?.model_revision_id === model.id && result.label_column) return result.id;
-      }
+      for await (const { result } of recordedAnalyses(model, reader))
+        if (result.model_revision_id === model.id && result.label_column) return result.id;
       return null;
     })().then(id => { if (!abort.signal.aborted) setResultId(id); })
       .catch(cause => { if (!abort.signal.aborted) setError(formatError(cause)); });

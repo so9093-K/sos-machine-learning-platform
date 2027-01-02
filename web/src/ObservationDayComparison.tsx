@@ -6,19 +6,19 @@ import { CHART_COLORS, DataChart } from "./DataChart";
 import { featureLabel, formatFeatureValue, groupFeatures, modelFeatureContext, type FeaturePresentationContext } from "./feature-presentation";
 import { DAY_MINUTES, clock, dailyQuery, dateOf, dayQuery, dayTrace, eventDay, eventOn, eventWindow, nearestObservation,
   observationDays, sharedAxis, traceValue, usualDay, type MinuteWindow, type ObservationDay, type RecordedEvent } from "./observation-days";
-import { analysesWithEvents, analysisReader, timelinePath } from "./playground-analyses";
+import { analysesWithEvents, analysisReader, timelinePath, type RecordedResult } from "./playground-analyses";
 import { recordInput } from "./playground-input-contract";
 import { PLOT, PlotPointer } from "./PlotPointer";
 import { RecordExperiment } from "./RecordExperiment";
 import type { ValueScale } from "./record-experiment";
 import type { RecordFinder, RecordViewProps } from "./RecordPlayground";
 import { ScoreStrip } from "./ScoreStrip";
-import type { ModelRevision, ScoringObservations, ScoringResult, ScoringTimeline } from "./types";
+import type { ModelRevision, ScoringObservations, ScoringTimeline } from "./types";
 
 type Trace = [number, number | null][];
 type Moment = ScoringObservations["items"][number];
 type Comparison = {
-  result: ScoringResult; sourceName: string; events: RecordedEvent[]; features: string[];
+  result: RecordedResult; sourceName: string; events: RecordedEvent[]; features: string[];
   days: ObservationDay[]; usual: string;
 };
 const SCORE = "";

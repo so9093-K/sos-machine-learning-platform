@@ -251,6 +251,30 @@ model_offerings = Table(
     Index("ix_model_offerings_withdrawn_offered", "withdrawn_at", "offered_at"),
 )
 
+# 제공자가 모델과 함께 공개한 분석 결과. 원본 Dataset의 접근 권한은 포함하지 않는다.
+model_offering_records = Table(
+    "model_offering_records",
+    metadata,
+    Column("model_revision_id", String(36), ForeignKey("model_revisions.id"), primary_key=True),
+    Column("scoring_result_id", String(36), ForeignKey("scoring_results.id"), primary_key=True),
+    Column("note", Text, nullable=False),
+    Column("position", Integer, nullable=False),
+    Column("published_by", Text, nullable=False),
+    Column("published_at", Text, nullable=False),
+    Index("ix_model_offering_records_result", "scoring_result_id"),
+)
+
+# 앞으로의 시각에 대한 최신 모델 입력. 판본마다 한 건이며 새 전망이 이전 전망을 교체한다.
+model_offering_outlooks = Table(
+    "model_offering_outlooks",
+    metadata,
+    Column("model_revision_id", String(36), ForeignKey("model_revisions.id"), primary_key=True),
+    Column("source", Text, nullable=False),
+    Column("inputs", Text, nullable=False),
+    Column("published_by", Text, nullable=False),
+    Column("published_at", Text, nullable=False),
+)
+
 # 온라인 서빙의 배포 의도. 실제 실행 상태는 Ray Serve가 정본이므로 저장하지 않는다.
 # Endpoint는 외부 소비자의 안정 식별자이고, 판본 전환은 준비가 확인된 뒤 활성 판본을 바꾼다.
 serving_endpoints = Table(

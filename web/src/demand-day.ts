@@ -1,6 +1,5 @@
 /** 하루 24시간의 전력수요 입력과 결과 계산. 화면과 요청에 의존하지 않는다. */
-import { dateOf } from "./observation-days";
-import type { ModelRevision, Prediction, ScoringTimeline } from "./types";
+import type { ModelOutlook, ModelRevision, Prediction, ScoringTimeline } from "./types";
 
 export type HourRecord = { hour: number; features: Record<string, number>; predicted: number; actual: number | null };
 export type DemandDay = { date: string; records: HourRecord[] };
@@ -25,12 +24,16 @@ export function demandDay(items: ScoringTimeline["items"]): HourRecord[] | null 
   return records.length === HOURS && items.length === HOURS && records.every((record, hour) => record.hour === hour) ? records : null;
 }
 
-/** 여러 날의 시간별 기록에서 24시간이 온전한 날짜만 순서대로 나눈다. */
-export function demandDays(page: ScoringTimeline): DemandDay[] {
-  const dates = [...new Set(page.items.map(item => dateOf(item.start)))].sort();
+export type OutlookDay = { date: string; inputs: Record<string, number>[] };
+/** 전망 입력을 날짜별 24시간으로 나눈다. 이미 지난 날짜와 24시간이 온전하지 않은 날짜는 제외한다. */
+export function outlookDays(outlook: ModelOutlook, now: number): OutlookDay[] {
+  // 입력의 시각에는 현지 시간대가 있어 앞의 열 글자가 현지 날짜다.
+  const dates = [...new Set(outlook.inputs.map(item => item.at.slice(0, 10)))].sort();
   return dates.flatMap(date => {
-    const records = demandDay(page.items.filter(item => dateOf(item.start) === date));
-    return records ? [{ date, records }] : [];
+    const hours = outlook.inputs.filter(item => item.at.slice(0, 10) === date);
+    const complete = hours.length === HOURS && hours.every(({ features }, hour) =>
+      features.hour === hour && Object.values(features).every(value => typeof value === "number"));
+    return complete && Date.parse(hours[HOURS - 1].at) > now ? [{ date, inputs: hours.map(item => item.features as Record<string, number>) }] : [];
   });
 }
 

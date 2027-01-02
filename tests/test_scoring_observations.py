@@ -71,7 +71,8 @@ def test_scoring_observation_api_respects_actor_and_ownership(tmp_path, monkeypa
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from sos_platform.security import CURRENT_ACTOR_DEP, Actor, resource_allowed
+    from sos_platform.api_access import ResourceAccess
+    from sos_platform.security import CURRENT_ACTOR_DEP, Actor
 
     opened = []
     indexed, _ = _indexed(tmp_path, monkeypatch, "score-1", [
@@ -82,10 +83,11 @@ def test_scoring_observation_api_respects_actor_and_ownership(tmp_path, monkeypa
         get_scoring_result=lambda result_id: {
             "id": result_id, "owner_actor": "alice", "row_count": 1,
         } if result_id == "score-1" else None,
+        is_published_result=lambda _id: False, record_audit=lambda **_: None,
     )
     app = FastAPI()
     app.include_router(scoring_observations.scoring_observations_router(
-        store, SimpleNamespace(check_ownership=lambda actor, owner, _kind, _id: resource_allowed(actor, owner)),
+        store, ResourceAccess(store, "token"),
     ))
     actor = Actor("alice", "human", frozenset({"viewer"}))
     app.dependency_overrides[CURRENT_ACTOR_DEP.dependency] = lambda: actor

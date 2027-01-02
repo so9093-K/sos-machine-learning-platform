@@ -13,7 +13,8 @@ def test_timeline_api_reads_saved_parquet_only_for_owner(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 
     from sos_platform import discovery, scoring_observations
-    from sos_platform.security import CURRENT_ACTOR_DEP, Actor, resource_allowed
+    from sos_platform.api_access import ResourceAccess
+    from sos_platform.security import CURRENT_ACTOR_DEP, Actor
 
     path = tmp_path / "scores.parquet"
     pq.write_table(pa.Table.from_pylist([
@@ -34,10 +35,11 @@ def test_timeline_api_reads_saved_parquet_only_for_owner(tmp_path, monkeypatch):
     monkeypatch.setattr(discovery, "discovery_slot", lambda *_: nullcontext())
     result = {"id": "r", "score_direction": "higher_is_more_anomalous", "owner_actor": "alice", "row_count": 2, "feature_names": ["pressure"],
               "location": "saved", "sha256": "0" * 64}
-    store = SimpleNamespace(home=Path(tmp_path), get_scoring_result=lambda rid: result if rid == "r" else None)
+    store = SimpleNamespace(home=Path(tmp_path), get_scoring_result=lambda rid: result if rid == "r" else None,
+                            is_published_result=lambda _id: False, record_audit=lambda **_: None)
     app = FastAPI()
     app.include_router(scoring_observations.scoring_observations_router(
-        store, SimpleNamespace(check_ownership=lambda actor, owner, _kind, _id: resource_allowed(actor, owner)),
+        store, ResourceAccess(store, "token"),
     ))
     actor = Actor("bob", "human", frozenset({"viewer"}))
     app.dependency_overrides[CURRENT_ACTOR_DEP.dependency] = lambda: actor

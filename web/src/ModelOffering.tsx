@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { formatError, request } from "./api";
 import { formatRecordedAt } from "./display-format";
 import { PublishedEvaluationsEditor } from "./PublishedEvaluations";
+import { PublishedRecordsEditor } from "./PublishedRecords";
 import type { ModelOfferingState, ModelRevision } from "./types";
 
 /** 모델 판본의 제공 상태를 조회한다. 제공한 적이 없으면 offered=false로 응답한다. */
@@ -153,6 +154,7 @@ export function ModelOfferingPanel({ model, offering, error, loading, canManage,
   onOpenCatalog: () => void;
 }) {
   const [evaluationEditorLoaded, setEvaluationEditorLoaded] = useState(false);
+  const [recordEditorLoaded, setRecordEditorLoaded] = useState(false);
   if (!offering && error) return <section className="md-offering" role="alert">
     <h3>모델 제공</h3><p>제공 상태 조회 실패 · {error}</p>
     <button type="button" className="secondary" onClick={onRetry}>다시 조회</button>
@@ -173,6 +175,10 @@ export function ModelOfferingPanel({ model, offering, error, loading, canManage,
     {editable && <details className="md-disclosure" onToggle={event => { if (event.currentTarget.open) setEvaluationEditorLoaded(true); }}>
       <summary>모델 평가 공유 설정 · {offering.published_evaluations?.length ?? 0}건</summary>
       {evaluationEditorLoaded && <PublishedEvaluationsEditor key={model.id} modelId={model.id} offering={offering} onSaved={onSaved}/>}
+    </details>}
+    {editable && <details className="md-disclosure" onToggle={event => { if (event.currentTarget.open) setRecordEditorLoaded(true); }}>
+      <summary>Playground 공개 기록 설정 · {offering.published_records?.length ?? 0}건</summary>
+      {recordEditorLoaded && <PublishedRecordsEditor key={model.id} modelId={model.id} offering={offering} onSaved={onSaved}/>}
     </details>}
     {offering.offered && !loading && !error && <button type="button" className="secondary md-fit" onClick={onOpenCatalog}>모델 목록 →</button>}
   </section>;

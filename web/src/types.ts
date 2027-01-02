@@ -30,6 +30,8 @@ export type BrandingSettings = components["schemas"]["BrandingSettingsOut"];
 export type ModelOffering = components["schemas"]["ModelOfferingOut"];
 export type ModelOfferingPage = components["schemas"]["ModelOfferingPageOut"];
 export type ModelOfferingState = components["schemas"]["ModelOfferingStateOut"];
+export type PublishedRecord = components["schemas"]["PublishedRecordOut"];
+export type ModelOutlook = components["schemas"]["ModelOutlookOut"];
 export type PublishedEvaluation = components["schemas"]["PublishedEvaluationOut"];
 
 export type ScoringObservations = components["schemas"]["ScoringObservationsOut"];

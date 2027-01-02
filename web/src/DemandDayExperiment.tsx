@@ -2,17 +2,15 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { RotateCcw } from "lucide-react";
 import type { EChartsCoreOption } from "echarts";
-import { ApiError, formatError, request } from "./api";
 import { CHART_COLORS, DataChart } from "./DataChart";
-import { changedDay, DAY_KINDS, dayKind, HOURS, hourResults, peakHour, total, type DayKind, type DemandDay, type HourResult } from "./demand-day";
+import { changedDay, DAY_KINDS, dayKind, HOURS, peakHour, total, type DayKind, type DemandDay, type HourResult } from "./demand-day";
+import { inferenceStatus, useDayPrediction } from "./demand-prediction";
 import type { DirectScoringContext } from "./direct-scoring";
-import { servesModel } from "./ModelApiUsage";
 import { sharedAxis } from "./observation-days";
 import type { LatestPlaygroundRun } from "./playground-input-contract";
 import { PLOT, PlotPointer } from "./PlotPointer";
-import type { ModelRevision, Prediction } from "./types";
+import type { ModelRevision } from "./types";
 
-const SETTLE_MS = 80;
 const SHIFT_LIMIT = 10;
 const signed = (value: number, text: string) => (value < 0 ? "\u2212" : "+") + text;
 
@@ -25,34 +23,6 @@ export function quantity(model: ModelRevision) {
     daily: (value: number) => Math.round(scaled(value)).toLocaleString("ko-KR") };
 }
 
-/** 하루 24시간을 한 번의 요청으로 계산한다. 새 결과가 오기 전에는 마지막 결과를 유지한다. */
-function useDayPrediction({ model, endpoint, canInfer, onRecheckEndpoint }: DirectScoringContext, inputs: Record<string, number>[]) {
-  const results = useRef(new Map<string, HourResult[]>());
-  const [, setVersion] = useState(0);
-  const [failure, setFailure] = useState<{ key: string; message: string } | null>(null);
-  const live = canInfer && servesModel(endpoint, model.id);
-  const key = model.id + JSON.stringify(inputs);
-  useEffect(() => {
-    if (!live || !endpoint || results.current.has(key)) return;
-    const abort = new AbortController();
-    const timer = window.setTimeout(() => void request<Prediction>("/api/serving/endpoints/" + encodeURIComponent(endpoint.id) + "/predict", {
-      method: "POST", headers: { "Content-Type": "application/json" }, signal: abort.signal,
-      body: JSON.stringify({ expected_model_revision_id: model.id, inputs, include_contributions: true }),
-    }).then(response => {
-      if (abort.signal.aborted) return;
-      if (response.model_revision_id !== model.id || response.outputs.length !== inputs.length) throw new Error("선택한 모델과 계산 결과가 일치하지 않습니다.");
-      results.current.set(key, hourResults(response));
-      setFailure(null); setVersion(value => value + 1);
-    }).catch(cause => {
-      if (abort.signal.aborted) return;
-      if (cause instanceof ApiError && ["SOS-SERVING-NOT-READY", "SOS-SERVING-UNAVAILABLE"].includes(cause.code ?? "")) onRecheckEndpoint();
-      setFailure({ key, message: formatError(cause) });
-    }), SETTLE_MS);
-    return () => { window.clearTimeout(timer); abort.abort(); };
-  }, [key, live, endpoint?.id]);
-  return { live, current: results.current.get(key) ?? null, error: failure?.key === key ? failure.message : "" };
-}
-
 const CURVE_HOURS = { type: "value", min: 0, max: HOURS, interval: 6, axisTick: { show: false }, splitLine: { show: true },
   axisLabel: { formatter: (value: number) => String(value).padStart(2, "0"), showMinLabel: true, showMaxLabel: true } };
 // 수치 축은 막대 폭만큼 양 끝을 넓혀 위 곡선과 시각이 어긋난다. 24칸의 범주 축으로 같은 위치를 유지한다.
@@ -63,9 +33,10 @@ const groupColors = () => [CHART_COLORS.threshold, CHART_COLORS.third, CHART_COL
 
 type Change = { date: string; shift: number; kind: DayKind | null; hour: number | null };
 
-/** source는 바꾸기 전 입력의 출처, bounds는 함께 비교할 모든 날짜의 최소·최대 예측값이다. */
-export function DemandDayExperiment({ context, day, source, bounds, disabled, onLatestRun }: {
-  context: DirectScoringContext; day: DemandDay; source: "예보" | "기록"; bounds: readonly [number, number];
+/** source는 바꾸기 전 입력의 출처, bounds는 함께 비교할 모든 날짜의 최소·최대 예측값이다.
+ *  adjustable이 아니면 다른 버전의 기록이므로 저장된 실제값과 예측만 표시한다. */
+export function DemandDayExperiment({ context, day, source, bounds, adjustable = true, disabled, onLatestRun }: {
+  context: DirectScoringContext; day: DemandDay; source: "예보" | "기록"; bounds: readonly [number, number]; adjustable?: boolean;
   disabled: boolean; onLatestRun?: (run: LatestPlaygroundRun) => void;
 }) {
   const { model } = context, { records } = day;
@@ -78,7 +49,7 @@ export function DemandDayExperiment({ context, day, source, bounds, disabled, on
   const recordedKind = dayKind(records[0].features), kind = own.kind ?? recordedKind, { shift } = own;
   const changed = shift !== 0 || kind !== recordedKind;
   const inputs = useMemo(() => changedDay(records, shift, kind), [records, shift, kind]);
-  const scoring = useDayPrediction(context, inputs);
+  const scoring = useDayPrediction(adjustable ? context : { ...context, endpoint: null }, inputs);
   const shown = useRef<{ records: typeof records; values: HourResult[] } | null>(null);
   if (scoring.current) shown.current = { records, values: scoring.current };
   const latest = shown.current?.records === records ? shown.current.values : null;
@@ -131,7 +102,7 @@ export function DemandDayExperiment({ context, day, source, bounds, disabled, on
     <i className="day-cursor" style={cursor} /></PlotPointer>;
 
   return <>
-    <div className="demand-controls" role="group" aria-label="예측 조건">
+    {adjustable && <div className="demand-controls" role="group" aria-label="예측 조건">
       <label><span>기온</span>
         <input type="range" min={-SHIFT_LIMIT} max={SHIFT_LIMIT} step={1} value={shift} disabled={controls}
           aria-valuetext={shift ? signed(shift, Math.abs(shift) + "도") : source + " 그대로"} onChange={event => update({ shift: Number(event.target.value) })} />
@@ -139,7 +110,7 @@ export function DemandDayExperiment({ context, day, source, bounds, disabled, on
       <div className="demand-kinds" role="group" aria-label="요일 구분">{DAY_KINDS.map(item => <button key={item} type="button" className="secondary"
         aria-pressed={item === kind} disabled={controls} onClick={() => update({ kind: item })}>{item}</button>)}</div>
       <button type="button" className="ghost" disabled={!changed} onClick={() => update({ shift: 0, kind: null })}><RotateCcw size={14} aria-hidden="true" /> {source} 복원</button>
-    </div>
+    </div>}
     <div className="demand-body">
       <div className="demand-plots">
         <div className="demand-plot"><DataChart option={curve} ariaLabel={"시각별 " + label} />{pointer}</div>
@@ -147,13 +118,13 @@ export function DemandDayExperiment({ context, day, source, bounds, disabled, on
       </div>
       <table className="demand-values"><thead><tr><th scope="col"><small>{unit}</small></th><th scope="col">{String(hour).padStart(2, "0")}–{String(hour + 1).padStart(2, "0")}시</th><th scope="col">하루</th></tr></thead>
         <tbody>{observed && row("실제", actual, "actual")}{row("예측", recorded, "predicted")}
-          {row("조건 변경", altered, "altered")}</tbody>
+          {adjustable && row("조건 변경", altered, "altered")}</tbody>
         {(explained || scoring.live) && <tbody className="demand-explained"><tr><th scope="rowgroup" colSpan={3}>{changed ? "조건 변경 예측 설명" : "예측 설명"}</th></tr>
           {row("기준 (" + reference + ")", explained?.map(item => item.baseline) ?? null, "")}
           {groups.map((group, index) => row(group.label, explained?.map(item => item.groups[index].contribution) ?? null, "group-" + index, true))}</tbody>}
       </table>
     </div>
-    {(scoring.error || !scoring.live) && <p className="demand-notice" role={scoring.error ? "alert" : "status"}>{scoring.error ? "예측 실패 · " + scoring.error
-      : (!context.canInfer ? "온라인 추론 권한 없음" : context.endpoint ? "온라인 추론 준비 중" : "온라인 추론 미연결") + " · 저장된 예측 표시"}</p>}
+    {adjustable && (scoring.error || !scoring.live) && <p className="demand-notice" role={scoring.error ? "alert" : "status"}>{scoring.error ? "예측 실패 · " + scoring.error
+      : inferenceStatus(context) + " · 저장된 예측 표시"}</p>}
   </>;
 }

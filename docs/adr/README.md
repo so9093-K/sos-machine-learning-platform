@@ -58,6 +58,7 @@
 - [0027 — 제공 모델의 공개 평가 근거](0027-published-evaluation-evidence.md) · Accepted
 - [0029 — 분석 목적과 모델 계약의 분리](0029-explicit-model-topic.md) · Accepted (0021 결정 1·3 대체)
 - [0030 — 모델 실행 계약과 선택 학습 정보의 분리](0030-model-connection-execution-contract.md) · Accepted (0024 결정 4·6의 학습 근거 및 검증 표본 필수 조건 대체)
+- [0031 — 제공 모델의 공개 기록과 전망](0031-published-model-records.md) · Accepted
 
 <a name="wiki-serving"></a>
 <a name="온라인-서빙"></a>

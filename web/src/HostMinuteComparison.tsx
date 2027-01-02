@@ -6,16 +6,16 @@ import { scrollToInput, useTimelines } from "./ComparisonParts";
 import { featureLabel, groupFeatures, modelFeatureContext } from "./feature-presentation";
 import { INTEREST_LIMIT, clock, dateOf, differingFeatures, eventWindow, groupMinuteQueries, groupMinutes, minuteOf, sharedAxis,
   typicalObservation, type GroupObservation, type RecordedEvent } from "./observation-days";
-import { analysesWithEvents, analysisReader, timelinePath } from "./playground-analyses";
+import { analysesWithEvents, analysisReader, timelinePath, type RecordedResult } from "./playground-analyses";
 import { recordInput } from "./playground-input-contract";
 import { PLOT } from "./PlotPointer";
 import { RecordExperiment } from "./RecordExperiment";
 import type { RecordFinder, RecordViewProps } from "./RecordPlayground";
 import { ScoreStrip } from "./ScoreStrip";
-import type { ModelRevision, ScoringObservations, ScoringResult, ScoringTimeline } from "./types";
+import type { ModelRevision, ScoringObservations, ScoringTimeline } from "./types";
 
 type Attack = RecordedEvent & { group: string };
-type Comparison = { result: ScoringResult; sourceName: string; attacks: Attack[] };
+type Comparison = { result: RecordedResult; sourceName: string; attacks: Attack[] };
 
 const dayLabel = (date: string) => Number(date.slice(5, 7)) + "월 " + Number(date.slice(8)) + "일";
 
