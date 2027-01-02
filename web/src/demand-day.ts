@@ -7,6 +7,8 @@ export type HourExplanation = { baseline: number; groups: { label: string; contr
 export type HourResult = { value: number; explanation: HourExplanation | null };
 
 export const HOURS = 24;
+const DAY = HOURS * 3600_000;
+const dateText = (at: number) => new Date(at).toISOString().slice(0, 10);
 const REQUIRED = ["hour", "weekday", "holiday_kind", "day_after_off", "day_before_off", "temperature", "temperature_24h"];
 
 /** 시간별 달력·기온 입력으로 값을 예측하는 모델. 이 입력이 있어야 하루의 기온과 휴일을 바꿀 수 있다. */
@@ -24,7 +26,10 @@ export function demandDay(items: ScoringTimeline["items"]): HourRecord[] | null 
   return records.length === HOURS && items.length === HOURS && records.every((record, hour) => record.hour === hour) ? records : null;
 }
 
-export type OutlookDay = { date: string; inputs: Record<string, number>[] };
+/** started는 이미 시작한 날짜, 곧 오늘이다. */
+export type OutlookDay = { date: string; started: boolean; inputs: Record<string, number>[]; actual: (number | null)[] };
+/** 전망 앞에 잇는 지난 하루의 실제값. 기록이 없는 시각은 null이다. */
+export type PastDay = { date: string; actual: (number | null)[] };
 /** 전망 입력을 날짜별 24시간으로 나눈다. 이미 지난 날짜와 24시간이 온전하지 않은 날짜는 제외한다. */
 export function outlookDays(outlook: ModelOutlook, now: number): OutlookDay[] {
   // 입력의 시각에는 현지 시간대가 있어 앞의 열 글자가 현지 날짜다.
@@ -33,8 +38,23 @@ export function outlookDays(outlook: ModelOutlook, now: number): OutlookDay[] {
     const hours = outlook.inputs.filter(item => item.at.slice(0, 10) === date);
     const complete = hours.length === HOURS && hours.every(({ features }, hour) =>
       features.hour === hour && Object.values(features).every(value => typeof value === "number"));
-    return complete && Date.parse(hours[HOURS - 1].at) > now ? [{ date, inputs: hours.map(item => item.features as Record<string, number>) }] : [];
+    return complete && Date.parse(hours[HOURS - 1].at) > now
+      ? [{ date, started: Date.parse(hours[0].at) <= now, inputs: hours.map(item => item.features as Record<string, number>), actual: recordedHours(outlook, date) }] : [];
   });
+}
+
+function recordedHours(outlook: ModelOutlook, date: string): (number | null)[] {
+  const values = new Map(outlook.recent.filter(item => item.at.slice(0, 10) === date).map(item => [Number(item.at.slice(11, 13)), item.value]));
+  return Array.from({ length: HOURS }, (_, hour) => values.get(hour) ?? null);
+}
+
+/** 전망의 첫 날짜보다 앞선 실제값. 전망과 끊기지 않게 마지막 날짜부터 이어진 날짜만 사용한다. */
+export function recentDays(outlook: ModelOutlook, first: string): PastDay[] {
+  const recorded = new Set(outlook.recent.map(item => item.at.slice(0, 10)));
+  const days: PastDay[] = [];
+  for (let at = Date.parse(first) - DAY; recorded.has(dateText(at)); at -= DAY)
+    days.unshift({ date: dateText(at), actual: recordedHours(outlook, dateText(at)) });
+  return days;
 }
 
 export const DAY_KINDS = ["평일", "토요일", "일요일", "공휴일", "설·추석"] as const;

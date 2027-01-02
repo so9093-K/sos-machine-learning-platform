@@ -163,7 +163,7 @@ def model_offering_router(store: Store, access: ResourceAccess) -> APIRouter:
         "/api/ml/models/{revision_id}/offering/outlook",
         tags=["Models"],
         summary="제공 모델의 전망 입력 조회",
-        description="앞으로의 시각에 대한 최신 모델 입력을 반환합니다. 예측은 온라인 추론으로 계산합니다.",
+        description="앞으로의 시각에 대한 최신 모델 입력과 그 직전까지의 실제값을 반환합니다. 예측은 온라인 추론으로 계산합니다.",
         response_model=ModelOutlookOut,
     )
     def get_model_outlook(revision_id: str, actor: Actor = READ_JOB):
@@ -177,7 +177,7 @@ def model_offering_router(store: Store, access: ResourceAccess) -> APIRouter:
         "/api/ml/models/{revision_id}/offering/outlook",
         tags=["Models"],
         summary="제공 모델의 전망 입력 교체",
-        description="모델을 소유한 자동화 계정이 앞으로의 시각에 대한 모델 입력을 등록합니다. 판본마다 한 건이며 "
+        description="모델을 소유한 자동화 계정이 앞으로의 시각에 대한 모델 입력과 최근 실제값을 등록합니다. 판본마다 한 건이며 "
         "이전 전망을 교체합니다. Dataset과 분석 결과는 만들지 않습니다.",
         response_model=ModelOutlookOut,
     )
@@ -191,6 +191,7 @@ def model_offering_router(store: Store, access: ResourceAccess) -> APIRouter:
         try:
             store.set_offering_outlook(
                 revision_id, source=body.source, inputs=[item.model_dump(mode="json") for item in body.inputs],
+                recent=[item.model_dump(mode="json") for item in body.recent],
                 actor_id=actor.id, actor_type=actor.kind, owner_actor=None if actor.privileged else actor.id,
             )
         except LookupError as exc:

@@ -12,6 +12,7 @@ import math
 import os
 import time
 from datetime import UTC, date, datetime, timedelta
+from datetime import time as clock
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.error import HTTPError
@@ -38,10 +39,12 @@ from sos_platform.duckdb_spill import SpillBudget, order_statistics
 from sos_platform.ml_demand_inputs import (
     DEMAND_TIMEZONE,
     DEMAND_TOPIC,
+    RECENT_DEMAND_SOURCE,
     WEATHER_FORECAST_API,
     WEATHER_FORECAST_SOURCE,
     calendar_days,
     demand_inputs,
+    recent_demand,
     weather_hours,
 )
 from sos_platform.ml_demand_training import DEMAND_PARAMS, demand_regression_record, train_demand
@@ -599,10 +602,11 @@ def power_demand_production():
 
 
 class DemandOutlookConfig(Config):
-    days: int = Field(default=7, ge=1, le=14, description="내일부터 전망할 날짜 수")
+    days: int = Field(default=7, ge=1, le=14, description="오늘 다음에 전망할 날짜 수")
+    recent_days: int = Field(default=7, ge=1, le=14, description="전망 앞에 이을 지난 날짜 수")
 
 
-@op(description="일기예보로 내일부터의 모델 입력을 만들어 제공 모델의 전망을 교체합니다.")
+@op(description="일기예보로 오늘부터의 모델 입력을 만들고 최근 실제 수요를 이어 제공 모델의 전망을 교체합니다.")
 def publish_power_demand_outlook(context: OpExecutionContext, config: DemandOutlookConfig) -> None:
     token = os.getenv("SOS_SUPPLY_TOKEN")
     if not os.getenv("SOS_API_URL") or not token:
@@ -613,8 +617,8 @@ def publish_power_demand_outlook(context: OpExecutionContext, config: DemandOutl
     if not owned:
         raise Failure(f"이 자동화 계정이 제공 중인 모델이 없습니다: {DEMAND_TOPIC}")
     zone = ZoneInfo(DEMAND_TIMEZONE)
-    start = datetime.now(zone).date() + timedelta(days=1)
-    end = start + timedelta(days=config.days - 1)
+    start = datetime.now(zone).date()
+    end = start + timedelta(days=config.days)
     try:
         frame = demand_inputs(calendar_days(start, end), weather_hours(WEATHER_FORECAST_API, start, end))
     except (OSError, ValueError) as exc:
@@ -622,11 +626,21 @@ def publish_power_demand_outlook(context: OpExecutionContext, config: DemandOutl
     # 입력 표의 시각은 한국 표준시를 +00:00으로 적은 값이다. 전망에는 실제 시간대를 붙인다.
     inputs = [{"at": row.pop(TIMESTAMP).replace(tzinfo=zone).isoformat(), "features": row}
               for row in frame.to_dicts()]
+    outlook = {"source": WEATHER_FORECAST_SOURCE, "inputs": inputs, "recent": []}
+    try:
+        recent = recent_demand(start - timedelta(days=config.recent_days), start)
+        outlook["recent"] = [{"at": datetime.combine(day, clock(hour), zone).isoformat(), "value": value}
+                             for day, hour, value in recent.select("day", "hour", "demand").iter_rows()]
+        outlook["source"] = f"{RECENT_DEMAND_SOURCE} · {WEATHER_FORECAST_SOURCE}"
+    except (OSError, ValueError) as exc:
+        # 지난 수요를 받지 못해도 전망은 그대로 계산할 수 있다.
+        context.log.warning("최근 수요 조회 실패: %s", exc)
     for model in owned:
-        _sos("PUT", f"/api/ml/models/{model}/offering/outlook", token, {"source": WEATHER_FORECAST_SOURCE, "inputs": inputs})
+        _sos("PUT", f"/api/ml/models/{model}/offering/outlook", token, outlook)
     context.log_event(AssetMaterialization(
         asset_key="power_demand_outlook",
-        metadata={"model_revision_ids": ", ".join(owned), "first_day": str(start), "last_day": str(end), "hours": len(inputs)},
+        metadata={"model_revision_ids": ", ".join(owned), "first_day": str(start), "last_day": str(end), "hours": len(inputs),
+                  "recent_hours": len(outlook["recent"])},
     ))
 
 
@@ -636,9 +650,10 @@ def power_demand_outlook():
 
 
 # 모델을 제공한 설치에서 켠다. 처음에는 꺼져 있다.
-power_demand_outlook_daily = ScheduleDefinition(
-    name="power_demand_outlook_daily", job=power_demand_outlook,
-    cron_schedule="30 6 * * *", execution_timezone=DEMAND_TIMEZONE,
+power_demand_outlook_schedule = ScheduleDefinition(
+    name="power_demand_outlook_schedule", job=power_demand_outlook,
+    # 오늘의 실제 수요가 전망과 이어지도록 세 시간마다 교체한다.
+    cron_schedule="10 */3 * * *", execution_timezone=DEMAND_TIMEZONE,
 )
 
 
@@ -678,4 +693,4 @@ def prepared_model_supply():
 defs = Definitions(jobs=[
     anomaly_production, url_classification_production, power_demand_production, power_demand_outlook,
     prepared_model_supply,
-], schedules=[power_demand_outlook_daily])
+], schedules=[power_demand_outlook_schedule])

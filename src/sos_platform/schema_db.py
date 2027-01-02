@@ -264,13 +264,14 @@ model_offering_records = Table(
     Index("ix_model_offering_records_result", "scoring_result_id"),
 )
 
-# 앞으로의 시각에 대한 최신 모델 입력. 판본마다 한 건이며 새 전망이 이전 전망을 교체한다.
+# 앞으로의 시각에 대한 최신 모델 입력과 그 직전까지의 실제값. 판본마다 한 건이며 새 전망이 이전 전망을 교체한다.
 model_offering_outlooks = Table(
     "model_offering_outlooks",
     metadata,
     Column("model_revision_id", String(36), ForeignKey("model_revisions.id"), primary_key=True),
     Column("source", Text, nullable=False),
     Column("inputs", Text, nullable=False),
+    Column("recent", Text, nullable=False, server_default="[]"),
     Column("published_by", Text, nullable=False),
     Column("published_at", Text, nullable=False),
 )
