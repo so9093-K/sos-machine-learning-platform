@@ -142,9 +142,11 @@ function DayComparison({ comparison, context, disabled, onOpenInput }: RecordVie
     scrollToInput(endRef);
   }
 
-  return <section className="day-comparison" aria-label="하루 기록 실험">
+  const title = "평소와 " + (event?.title ?? dayLabel(date)) + " 비교";
+  return <section className="day-comparison" aria-label={title}>
     <div className="day-comparison-heading">
-      <div><h3>하루 기록 실험</h3><p><strong>{(event ?? latest.event).title}</strong> {(event ?? latest.event).description}</p></div>
+      {/* 사건이 없는 날에는 설명을 숨기되 자리를 남겨, 날짜를 옮기는 동안 아래 화면이 움직이지 않게 한다. */}
+      <div><h3>{title}</h3><p style={{ visibility: event ? "visible" : "hidden" }}>{(event ?? latest.event).description}</p></div>
       <div className="day-events" role="group" aria-label={latest.event.title + " 기록"}>
         {eventDays.map(item => <button key={item.event.start} type="button" className="secondary" aria-pressed={item.event === event}
           onClick={() => setDate(item.date)}>{dayLabel(item.date)}</button>)}
