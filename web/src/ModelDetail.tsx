@@ -89,7 +89,7 @@ function ModelIO({ model, compact = false }: {
       <div className="md-io-label"><Braces size={17} aria-hidden="true" /><span>출력</span></div>
       <strong className="md-io-value">{modelOutputLabel(model.output_type)}</strong>
       <p>{modelOutputSummary(model)}</p>
-      {!compact && <code>{anomaly ? "anomaly_score: number" : "예측 클래스 · 대상 클래스 점수"}</code>}
+      {!compact && <code>{anomaly ? "anomaly_score: number" : model.runtime.regression ? "predicted_value: number" : "예측 클래스 · 대상 클래스 점수"}</code>}
     </article>
   </div>;
 }
@@ -155,8 +155,10 @@ export function ModelDetail({ model, topics, offeringState, datasetName, canRun,
   const title = modelTitle(model);
   const usage = model.usage_description?.trim();
   const published = offering?.published_evaluations ?? [];
+  // 평가는 판정 기준을 적용한 결과다. 값 예측 모델의 오차는 모델 정보와 분석 결과에 표시한다.
+  const evaluationTab: [DetailView,string][] = model.runtime.regression ? [] : [["evaluation", "평가"]];
   const tabs: ReadonlyArray<[DetailView,string]> = [
-    ["overview", "개요"], ["io", "입출력"], ["evaluation", "평가"], ["information", "모델 정보"],
+    ["overview", "개요"], ["io", "입출력"], ...evaluationTab, ["information", "모델 정보"],
     ["service", manage ? "연동 및 관리" : "서비스 연동"],
   ];
   const lifecycle = model.new_work_block_reason ? modelLifecycleLabel(model) : null;

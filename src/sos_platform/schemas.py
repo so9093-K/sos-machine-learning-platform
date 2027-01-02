@@ -542,7 +542,10 @@ class MLPlaygroundRequest(BaseModel):
 class MLScoringRequest(BaseModel):
     model_revision_id: str
     dataset_id: str
-    label_column: str | None = Field(default=None, min_length=1, max_length=256)
+    label_column: str | None = Field(
+        default=None, min_length=1, max_length=256,
+        description="평가에 쓰는 관측 컬럼. 이상 탐지·분류는 0/1 레이블, 값 예측은 실제값이다",
+    )
     temporal_scope: MLScoringTemporalScope | None = None
     observation_id_column: str | None = Field(default=None, min_length=1, max_length=256)
     observation_time_column: str | None = Field(default=None, min_length=1, max_length=256)
@@ -600,6 +603,8 @@ class ScoreSummaryOut(TypedDict, total=False):
     predicted_positive: int | None
     predicted_negative: int | None
     threshold: float | None
+    mean_absolute_error: float
+    mean_absolute_percentage_error: float | None
 
 
 class ScoringResultOut(BaseModel):
@@ -768,6 +773,24 @@ class BinaryClassificationOut(TypedDict):
     threshold: float
 
 
+class RegressionTargetOut(TypedDict):
+    label: str
+    unit: str
+
+
+class RegressionGroupOut(TypedDict):
+    label: str
+    reference: dict[str, float]
+
+
+class RegressionOut(TypedDict):
+    """예측 대상, 정해진 값만 받는 입력의 범위, 예측 설명이 비교하는 기준 조건."""
+
+    target: RegressionTargetOut
+    input_ranges: dict[str, list[float]]
+    contribution_groups: list[RegressionGroupOut]
+
+
 class ModelRuntimeOut(TypedDict, total=False):
     """사용 화면과 실행이 공유하는 입력·출력 기록. 생산별 상세 기록은 별도로 보존한다."""
     __pydantic_config__ = ConfigDict(extra="allow")
@@ -777,6 +800,7 @@ class ModelRuntimeOut(TypedDict, total=False):
     output: ModelOutputRecord
     preprocessing_mode: str
     classification: BinaryClassificationOut
+    regression: RegressionOut
     model_format: str
     artifact_schema: str
     loading: str
@@ -1254,6 +1278,7 @@ class JobResultOut(TypedDict, total=False):
     anomaly_score: float
     positive_score: float
     predicted_class: int
+    predicted_value: float
     row_count: int
 
 

@@ -36,11 +36,16 @@ def score_observations(adapter: AnomalyScorer, rows: Sequence[Sequence[float | N
 
 def predict_observations(adapter, contract, rows) -> list[dict]:
     """출력 계약에 맞는 실제 관측 결과. Worker와 Serve가 공유한다."""
-    from .ml_outputs import ANOMALY_SCORE_V1, BINARY_CLASSIFICATION_V1, output_records
+    from .ml_outputs import (
+        ANOMALY_SCORE_V1,
+        BINARY_CLASSIFICATION_V1,
+        VALUE_PREDICTION_V1,
+        output_records,
+    )
 
     if contract.output_type == ANOMALY_SCORE_V1:
         return output_records(contract, score_observations(adapter, rows))
-    if contract.output_type == BINARY_CLASSIFICATION_V1:
+    if contract.output_type in {BINARY_CLASSIFICATION_V1, VALUE_PREDICTION_V1}:
         return adapter.predict_records(rows)
     raise ValueError("Unsupported model output")
 
@@ -48,12 +53,15 @@ def predict_observations(adapter, contract, rows) -> list[dict]:
 def observation_contributions(adapter, contract, rows, reference=None) -> list[dict | None]:
     """입력이 모델 점수에 준 기여도. 이 계산을 지원하지 않는 관측은 None이다.
 
-    문자열 분류는 모델의 기본값을, Isolation Forest는 reference 행을 기준으로 한다.
+    문자열 분류는 모델의 기본값을, 값 예측은 판본에 기록한 기준 조건을, Isolation Forest는 reference 행을
+    기준으로 한다.
     """
-    from .ml_outputs import BINARY_CLASSIFICATION_V1, ISOLATION_FOREST_OUTPUT
+    from .ml_outputs import BINARY_CLASSIFICATION_V1, ISOLATION_FOREST_OUTPUT, VALUE_PREDICTION_V1
 
     if contract.output_type == BINARY_CLASSIFICATION_V1:
         return [adapter.input_contributions(row) for row in rows]
+    if contract.output_type == VALUE_PREDICTION_V1:
+        return adapter.value_contributions(rows)
     if contract == ISOLATION_FOREST_OUTPUT and reference is not None:
         return adapter.reference_contributions(_numeric_rows(rows), _numeric_rows([reference])[0])
     return [None] * len(rows)

@@ -60,6 +60,7 @@
 .md-schema-scroll table,.md-eval-table { font-size:13px; min-width:100%; font-variant-numeric:tabular-nums; }
 .md-schema-scroll table td,.md-eval-table td { padding:12px; white-space:normal; overflow-wrap:anywhere; }
 .md-schema-scroll table td:first-child { color:var(--sos-muted); }
+.md-schema-scroll td small { display:block; margin-top:4px; }
 .md-schema-scroll code,.md-facts-grid code { overflow-wrap:anywhere; white-space:normal; }
 .md-eval-list,.md-model-evaluations,.md-record,.md-record-section,.md-offering,.md-eval-detail { display:grid; gap:15px; min-width:0; }
 .md-eval-table td { vertical-align:top; }

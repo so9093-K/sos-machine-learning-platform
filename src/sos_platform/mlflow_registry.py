@@ -8,7 +8,7 @@ SOS 학습 판본과 MLflow에서 연결한 판본은 소유자의 SOS 모델 �
 import hashlib
 import re
 
-from .ml_outputs import PCA_ALGORITHM
+from .ml_outputs import PCA_ALGORITHM, REGRESSION_ALGORITHM
 from .mlflow_errors import MLflowDeliveryError
 
 REGISTRY_PREFIXES = {
@@ -16,6 +16,7 @@ REGISTRY_PREFIXES = {
     PCA_ALGORITHM: "sos-pca-",
     "logistic_regression": "sos-clf-",
     "hist_gradient_boosting": "sos-clf-",
+    REGRESSION_ALGORITHM: "sos-reg-",
 }
 
 

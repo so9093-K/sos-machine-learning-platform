@@ -33,7 +33,13 @@ function evaluationPolicyId(selection: string, loadedId: string | undefined, loa
 }
 
 /** Scoring Result를 변경하지 않고 정책·평가·개별 점수 설명을 재실행한다. */
-export function MLDecisionPanel({ scoring, view, canRun, canCancel, onOpenResult, initialFraction, initialPolicyId, onEvaluatePolicy, onHistoryRefresh }: Props) {
+export function MLDecisionPanel(props: Props) {
+  // 예측값에는 임계값으로 나누는 판정이 없다.
+  return props.scoring.score_direction === "predicted_quantity"
+    ? <p className="muted">값 예측 결과에는 판정 기준과 평가를 적용하지 않습니다.</p> : <DecisionPanel {...props} />;
+}
+
+function DecisionPanel({ scoring, view, canRun, canCancel, onOpenResult, initialFraction, initialPolicyId, onEvaluatePolicy, onHistoryRefresh }: Props) {
   // produced는 모델 생산 기록의 임계값을 고정 임계값으로 제출하는 선택이다.
   const modelThreshold = scoring.score_direction === "higher_is_more_positive" ? scoring.score_summary.threshold : null;
   const defaultCriterion = typeof modelThreshold === "number" ? {threshold:modelThreshold, condition:"모델 분류 기준"} : null;

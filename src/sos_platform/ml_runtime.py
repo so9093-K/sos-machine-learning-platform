@@ -3,7 +3,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .ml_outputs import PCA_ALGORITHM
+from .ml_outputs import PCA_ALGORITHM, REGRESSION_ALGORITHM
 from .model_artifacts import revision_artifact_key
 from .object_store import ObjectStore
 
@@ -16,6 +16,9 @@ def _runtime(revision: dict):
     if revision.get("algorithm") == PCA_ALGORITHM:
         from . import ml_pca_runtime
         return ml_pca_runtime
+    if revision.get("algorithm") == REGRESSION_ALGORITHM:
+        from . import ml_regression_runtime
+        return ml_regression_runtime
     from .ml_classifier_runtime import CLASSIFIER_MODES
     if revision.get("algorithm") in CLASSIFIER_MODES:
         from . import ml_classifier_runtime

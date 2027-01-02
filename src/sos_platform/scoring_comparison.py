@@ -8,7 +8,7 @@ from uuid import UUID
 from .discovery import source_connection
 from .duckdb_spill import quoted
 from .errors import InvalidRequestError
-from .ml_outputs import BINARY_CLASSIFICATION_OUTPUT, score_column
+from .ml_outputs import BINARY_CLASSIFICATION_OUTPUT, VALUE_PREDICTION_OUTPUT, score_column
 from .store import Store
 
 ComparisonFilter = Literal["all", "different", "both", "left", "right", "neither"]
@@ -38,6 +38,8 @@ def comparison_scope(store: Store, left: dict, right: dict) -> bool:
         "dataset_id", "dataset_version", "row_count", "score_direction", "label_column",
     )) or scope_of(left) != scope_of(right):
         raise InvalidRequestError("같은 데이터 판본·분석 구간·출력 및 레이블 조건을 선택하세요.")
+    if left["score_direction"] == VALUE_PREDICTION_OUTPUT.score_direction:
+        raise InvalidRequestError("검토할 관측의 비교는 이상 탐지와 분류 결과에서 지원합니다.")
     classification = left["score_direction"] == BINARY_CLASSIFICATION_OUTPUT.score_direction
     if classification:
         models = [store.get_model_revision(item["model_revision_id"]) for item in (left, right)]

@@ -876,6 +876,18 @@ wheels = [
 ]
 
 [[package]]
+name = "holidays"
+version = "0.111"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "python-dateutil" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/cf/78/36a8a5913b8db1c61e6de5e804f224aef9913646749bc03dbcc8aba1898c/holidays-0.111.tar.gz", hash = "sha256:6e1708204b0abe0c919e6c71472f36abbcbb7aa2afbe895c31ecb041c2278b18", size = 1319357, upload-time = "2026-12-15T20:09:39.529Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/4a/64/629403e1a1916d0ecb5e65ee54c60c7f585618d07148143255fe85598aaf/holidays-0.111-py3-none-any.whl", hash = "sha256:5c3efd8f343c786df333e65b38d98661d584207349ebaaa75426131067ebb504", size = 2121271, upload-time = "2026-12-15T20:09:37.124Z" },
+]
+
+[[package]]
 name = "httpcore"
 version = "1.0.9"
 source = { registry = "https://pypi.org/simple" }
@@ -2245,6 +2257,7 @@ dagster = [
     { name = "dagster-graphql" },
     { name = "dagster-postgres" },
     { name = "dagster-webserver" },
+    { name = "holidays" },
 ]
 dev = [
     { name = "httpx" },
@@ -2299,6 +2312,7 @@ dagster = [
     { name = "dagster-graphql", specifier = "==1.13.26" },
     { name = "dagster-postgres", specifier = "==0.29.26" },
     { name = "dagster-webserver", specifier = "==1.13.26" },
+    { name = "holidays", specifier = "==0.111" },
 ]
 dev = [
     { name = "httpx", specifier = ">=0.27,<1" },

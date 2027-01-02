@@ -23,6 +23,7 @@ from .ml_observation_identity import validate_observation_identity
 from .ml_outputs import (
     ANOMALY_SCORE_V1,
     BINARY_CLASSIFICATION_V1,
+    VALUE_PREDICTION_V1,
     revision_output_contract,
     score_column,
 )
@@ -31,7 +32,12 @@ from .ml_score_statistics import score_statistics
 from .ml_temporal_split import select_temporal_partition, utc_observation_time
 from .result_staging import result_parts_dir, result_stage, result_stage_bytes
 from .schemas import MLScoringTemporalScope
-from .score_files import ranking_metrics_file, score_histogram_file, summarize_scores
+from .score_files import (
+    ranking_metrics_file,
+    score_histogram_file,
+    summarize_scores,
+    value_errors,
+)
 from .scoring_index import build_observation_index
 
 SCORING_BATCH_ROWS = 10_000
@@ -89,7 +95,8 @@ def run_dataset_scoring(store, dataset: dict, spec: dict, pending: Path) -> dict
         raise ValueError("Model ownership changed")
     contract = revision_output_contract(model)
     classification = contract.output_type == BINARY_CLASSIFICATION_V1
-    if contract.output_type not in {ANOMALY_SCORE_V1, BINARY_CLASSIFICATION_V1}:
+    regression = contract.output_type == VALUE_PREDICTION_V1
+    if contract.output_type not in {ANOMALY_SCORE_V1, BINARY_CLASSIFICATION_V1, VALUE_PREDICTION_V1}:
         raise ValueError("Unsupported scoring output")
     score_field = score_column(contract.score_direction)
     features = model["features"]
@@ -190,6 +197,9 @@ def run_dataset_scoring(store, dataset: dict, spec: dict, pending: Path) -> dict
                         records = predict_observations(model_adapter, contract, frame.select(features).rows())
                         scores = [row["positive_score"] for row in records]
                         predicted = [row["predicted_class"] for row in records]
+                    elif regression:
+                        scores = model_adapter.predict_values(
+                            feature_matrix(frame, features, missing_policy="reject")).tolist()
                     else:
                         matrix = feature_matrix(frame, features,
                                                 missing_policy="train_median" if supports_missing else "reject")
@@ -220,7 +230,12 @@ def run_dataset_scoring(store, dataset: dict, spec: dict, pending: Path) -> dict
                         result = result.with_columns(timestamp.alias("observed_at"))
                     if group_column is not None:
                         result = result.with_columns(frame[group_column].cast(pl.String).alias("observation_group"))
-                    if label is not None:
+                    if label is not None and regression:
+                        actual = frame[label]
+                        if not actual.dtype.is_numeric() or not actual.cast(pl.Float64).is_finite().fill_null(False).all():
+                            raise ValueError("Actual values must be complete finite numbers")
+                        result = result.with_columns(actual.cast(pl.Float64).alias("actual_value"))
+                    elif label is not None:
                         if frame[label].null_count():
                             raise ValueError("Labeled scoring requires complete binary labels")
                         labels = frame[label].to_list()
@@ -258,6 +273,8 @@ def run_dataset_scoring(store, dataset: dict, spec: dict, pending: Path) -> dict
             score_summary.update(summarize_scores(pending, threshold=threshold, labeled=label is not None,
                                                  score_field=score_field, direction=contract.score_direction))
             score_summary["predicted_negative"] = count - score_summary["predicted_positive"]
+        if regression and label is not None:
+            score_summary.update(value_errors(pending))
         score_summary["scope"] = "scoring_dataset"
         if timestamp_column:
             score_summary["observation_time_column"] = timestamp_column
@@ -299,7 +316,7 @@ def run_dataset_scoring(store, dataset: dict, spec: dict, pending: Path) -> dict
         # 점수순 관측값 탐색이 페이지마다 결과 전체를 다시 정렬하지 않도록 색인을 한 번 만든다.
         build_observation_index(pending, result_parts_dir(pending), budget, score_field=score_field)
         ranked_metrics = None
-        if label is not None:
+        if label is not None and not regression:
             # 순위 지표는 게시할 결과 파일을 외부 정렬해 계산한다. 점수·레이블을 메모리에 모으지 않는다.
             average_precision, roc_auc = ranking_metrics_file(
                 pending, budget, positives=positives, negatives=count - positives, score_field=score_field,

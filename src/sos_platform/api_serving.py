@@ -100,7 +100,7 @@ class PredictionRequest(BaseModel):
         "contribution_reference가 필요하며, 지원하지 않는 모델의 관측은 null이다.")
     contribution_reference: dict[str, StrictFloat | StrictInt | StrictStr | None] | None = Field(
         default=None, description="기여도를 구할 때 비교할 기준 관측값. inputs와 같은 입력 서명을 따른다. "
-        "문자열 분류 모델은 모델의 기본값을 기준으로 하므로 사용하지 않는다.")
+        "문자열 분류 모델은 모델의 기본값을, 값 예측 모델은 판본에 기록한 기준 조건을 쓰므로 사용하지 않는다.")
 
 
 class TermContributionOut(BaseModel):
@@ -130,6 +130,19 @@ class FeatureContributionsOut(BaseModel):
         description="특성별 기여도. 2의 거듭제곱으로 바꾸면 그 특성이 점수에 곱한 배수다. 기준과 값이 같으면 0이다.")
 
 
+class GroupContributionOut(BaseModel):
+    label: str
+    contribution: float
+
+
+class ValueContributionsOut(BaseModel):
+    """판본에 기록한 기준 조건과 예측값이 달라진 만큼의 입력 묶음별 기여도. 모두 더하면 예측값이다."""
+
+    scale: Literal["target_unit"]
+    baseline: float = Field(description="모든 묶음이 기준 조건일 때의 예측값. 나머지 입력은 관측값과 같다.")
+    groups: list[GroupContributionOut]
+
+
 class PredictionOut(BaseModel):
     endpoint_id: str
     model_revision_id: str
@@ -140,7 +153,7 @@ class PredictionOut(BaseModel):
         description="입력 순서대로 관측별 결과. 구조는 output_type이 정한다.")
     normalized_inputs: list[dict[str, str]] | None = Field(
         default=None, description="문자열 모델에서 실제 계산에 사용한 정규화 입력. 숫자 모델에서는 생략한다.")
-    contributions: list[InputContributionsOut | FeatureContributionsOut | None] | None = Field(
+    contributions: list[InputContributionsOut | FeatureContributionsOut | ValueContributionsOut | None] | None = Field(
         default=None, description="요청한 경우 관측별 입력 기여도. 기여도를 지원하지 않는 모델의 관측은 null이다.")
 
 
@@ -151,7 +164,7 @@ def _inference_row(model: dict, values: dict, label: str) -> list[float | str | 
     except InvalidRequestError as exc:
         raise InvalidRequestError(f"{label} · {exc}") from exc
     except ValueError as exc:
-        raise InvalidRequestError(f"{label}이 모델의 입력 Feature 이름·자료형·결측 조건과 맞지 않습니다.") from exc
+        raise InvalidRequestError(f"{label}이 모델의 입력 Feature 이름·자료형·결측·값 범위 조건과 맞지 않습니다.") from exc
     return [None if isinstance(value, float) and math.isnan(value) else value for value in ordered]
 
 

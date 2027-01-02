@@ -27,7 +27,7 @@ type TopicInput = {
 };
 
 const learningTypeGuides: Record<string, Guide> = {
-  supervised: {summary:"관측과 레이블의 관계를 학습하여 새로운 입력을 예측합니다.", uses:[{title:"예측과 활용",text:"학습된 모델로 새로운 관측값의 분류 결과를 탐색합니다."}]},
+  supervised: {summary:"관측과 레이블의 관계를 학습하여 새로운 입력을 예측합니다.", uses:[{title:"예측과 활용",text:"학습된 모델로 새로운 관측의 분류 결과나 예측값을 탐색합니다."}]},
   unsupervised: {
     summary: "데이터의 반복 패턴, 유사 관측 그룹 및 이례적인 관측 탐색",
     uses: [
@@ -40,6 +40,7 @@ const learningTypeGuides: Record<string, Guide> = {
 
 const taskGuides: Record<string, Guide> = {
   classification: {summary:"관측을 학습된 클래스별로 분류합니다.", uses:[{title:"분류 결과 탐색",text:"개별 입력의 예측 결과와 전체 데이터의 분포를 비교합니다."}]},
+  regression: {summary:"관측의 조건에서 수량을 예측합니다.", uses:[{title:"조건별 예측",text:"입력 조건을 바꾸어 예측값과 예측 설명의 변화를 비교합니다."}]},
   anomaly_detection: {
     summary: "평소와 다른 관측이나 변화를 탐색하고 조사 대상을 선별하는 분석 과제",
     uses: [
@@ -76,6 +77,25 @@ export const topicGuides: Record<string, TopicGuide> = {
       terms: "CC BY 4.0, 피싱 방어 연구 목적",
       url: "https://huggingface.co/datasets/phreshphish/phreshphish",
       script: "scripts/prepare_phreshphish.py",
+    },
+  },
+  power_demand: {
+    summary: "날짜와 일기예보로 앞으로의 시간별 전국 전력수요를 예측합니다.",
+    analysisExample: "앞으로 7일의 시간별 전력수요, 지난 기록의 실제와 예측 비교",
+    uses: [
+      { title: "7일 전망", text: "일기예보로 계산한 시간별 수요에서 최대 수요의 날짜와 시각을 확인합니다." },
+      { title: "기온과 휴일의 영향", text: "기온을 올리거나 공휴일로 바꾸어 하루 전체의 수요 변화를 비교합니다." },
+      { title: "예측 설명", text: "기온과 휴일이 예측에 더하거나 뺀 전력량을 시각별로 확인합니다." },
+    ],
+    input: {
+      summary: "한 시간 단위의 날짜·요일·공휴일 구분과 여섯 도시 평균 기온·습도·일사량·강수량. 과거 전력수요는 입력으로 쓰지 않습니다.",
+    },
+    publicData: {
+      title: "시간별 전국 전력수요량",
+      text: "한국전력거래소의 2020~2025년 시간별 전력수요 52,608시간. 같은 시각의 날씨와 공휴일을 붙여 사용합니다.",
+      terms: "이용허락범위 제한 없음(전력수요), CC BY 4.0(Open-Meteo 날씨)",
+      url: "https://www.data.go.kr/data/15065266/fileData.do",
+      script: "scripts/prepare_power_demand.py",
     },
   },
   activity_anomaly: {

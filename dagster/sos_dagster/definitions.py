@@ -1,4 +1,4 @@
-"""이상 탐지 분석 주제의 모델 생산 Pipeline. Dagster가 학습·평가·MLflow 등록을 직접 실행한다.
+"""분석 주제별 모델 생산 Pipeline. Dagster가 학습·평가·MLflow 등록을 직접 실행한다.
 
 SOS DB·저장소·Job에 접근하지 않는다. 생산한 모델은 MLflow 모델 버전으로 등록하고, 연결 설정이
 있으면 SOS API에 그 고정 버전의 연결을 요청한다. 전처리·학습·학습 근거 계산과 모델 패키지는 SOS와
@@ -11,11 +11,13 @@ import json
 import math
 import os
 import time
+import uuid
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+from zoneinfo import ZoneInfo
 
 import polars as pl
 from pydantic import Field
@@ -27,12 +29,22 @@ from dagster import (
     Failure,
     MetadataValue,
     OpExecutionContext,
+    ScheduleDefinition,
     in_process_executor,
     job,
     op,
 )
 from sos_platform.analysis_topics import topic as analysis_topic
 from sos_platform.duckdb_spill import SpillBudget, order_statistics
+from sos_platform.ml_demand import DEMAND_INPUTS
+from sos_platform.ml_demand_inputs import (
+    TIME_METADATA,
+    WEATHER_FORECAST_API,
+    calendar_days,
+    demand_inputs,
+    weather_hours,
+)
+from sos_platform.ml_demand_training import DEMAND_PARAMS, demand_regression_record, train_demand
 from sos_platform.ml_if_config import (
     DEFAULT_IF_CONFIG,
     IF_MAX_ESTIMATORS,
@@ -47,12 +59,13 @@ from sos_platform.ml_model_package import (
     MANIFEST_FILE,
     MAX_ESTIMATOR_BYTES,
     MAX_MANIFEST_BYTES,
+    package_demand_model,
     package_numeric_anomaly_model,
     package_url_classifier,
     read_manifest,
 )
 from sos_platform.ml_numeric_matrix import feature_matrix
-from sos_platform.ml_outputs import ANOMALY_SCORE_V1, PCA_ALGORITHM
+from sos_platform.ml_outputs import ANOMALY_SCORE_V1, PCA_ALGORITHM, REGRESSION_ALGORITHM
 from sos_platform.ml_pca_runtime import fit_pca
 from sos_platform.ml_staged_matrix import (
     fit_staged_medians,
@@ -426,19 +439,32 @@ def register_in_mlflow(context: OpExecutionContext, produced: dict) -> dict:
 
 
 def _sos(method: str, path: str, token: str, body: dict | None = None,
-         key: str | None = None) -> dict:
-    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+         key: str | None = None, form: tuple[str, bytes] | None = None) -> dict:
+    """SOS API 호출. form은 (Content-Type, 본문)으로 JSON 대신 보낸다."""
+    content_type, data = form or ("application/json", json.dumps(body).encode() if body is not None else None)
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": content_type}
     if key:
         headers["Idempotency-Key"] = key
-    request = Request(
-        os.environ["SOS_API_URL"].rstrip("/") + path, method=method, headers=headers,
-        data=json.dumps(body).encode() if body is not None else None,
-    )
+    request = Request(os.environ["SOS_API_URL"].rstrip("/") + path, method=method, headers=headers, data=data)
     try:
         with urlopen(request, timeout=30) as response:
             return json.loads(response.read())
     except HTTPError as exc:
         raise Failure(f"SOS API {path} 실패: HTTP {exc.code} {exc.read()[:300].decode(errors='replace')}") from exc
+
+
+def _finished(item: dict, token: str, label: str) -> dict:
+    """SOS Job이 끝날 때까지 기다린다. Dagster Run을 종료하면 대기 중인 Job도 취소를 요청하며 실제 중단은 SOS가 확정한다."""
+    try:
+        while item["status"] in ("Queued", "Running"):
+            time.sleep(2)
+            item = _sos("GET", f"/api/jobs/{item['id']}", token)
+    finally:
+        if item["status"] in ("Queued", "Running"):
+            _sos("POST", f"/api/jobs/{item['id']}/cancel", token)
+    if item["status"] != "Succeeded":
+        raise Failure(f"{label} {item['status']}: {item.get('error_code')} {item.get('error')}")
+    return item
 
 
 @op(description="등록한 MLflow 모델 버전을 SOS에 연결하도록 요청하고, SOS가 패키지를 검증해 Model Revision을 게시할 때까지 기다립니다.")
@@ -453,23 +479,13 @@ def connect_to_sos(context: OpExecutionContext, registered: dict) -> None:
             "SOS 연결에는 SOS_API_URL과 SOS_SUPPLY_TOKEN(automation 서비스 계정)이 필요합니다. "
             f"MLflow 등록은 완료됐습니다: {label}"
         )
-    item = _sos("POST", "/api/ml/models/imports", token, {
+    item = _finished(_sos("POST", "/api/ml/models/imports", token, {
         "mlflow_model": registered["registered_model"],
         "mlflow_version": registered["version"],
         "registry_key": registered["registry_key"],
         "topic_id": registered["topic"],
         "algorithm": registered.get("algorithm", "isolation_forest"),
-    }, key=f"dagster-{registered['run_id']}")
-    try:
-        while item["status"] in ("Queued", "Running"):
-            time.sleep(2)
-            item = _sos("GET", f"/api/jobs/{item['id']}", token)
-    finally:
-        # Dagster Run을 종료하면 대기 중인 SOS 연결도 취소를 요청한다. 실제 중단은 SOS가 확정한다.
-        if item["status"] in ("Queued", "Running"):
-            _sos("POST", f"/api/jobs/{item['id']}/cancel", token)
-    if item["status"] != "Succeeded":
-        raise Failure(f"SOS 모델 연결 {item['status']}: {item.get('error_code')} {item.get('error')}")
+    }, key=f"dagster-{registered['run_id']}"), token, "SOS 모델 연결")
     context.log_event(AssetMaterialization(
         asset_key="sos_model_revision",
         metadata={"model_revision_id": item["result"]["model_revision_id"],
@@ -536,6 +552,106 @@ def url_classification_production():
     connect_to_sos(register_in_mlflow(train_url_classifier()))
 
 
+class DemandProductionConfig(Config):
+    data_paths: list[str] = Field(description="준비한 전력수요 Parquet 경로. 학습 기간과 평가 기간을 함께 지정한다")
+    evaluation_start: str = Field(description="평가 기간의 첫 날짜(YYYY-MM-DD). 이전 기록으로만 학습한다")
+    refit: bool = Field(default=False, description="평가를 마친 뒤 평가 기간까지 넣어 다시 학습한다. 앞으로의 수요를 전망하는 모델에 쓴다")
+    registered_model: str = "power-demand-regression"
+    registry_key: str = "power-demand"
+    connect_to_sos: bool = False
+
+
+@op(description="전력수요 모델을 평가 시작일 이전 기록으로 학습하고 이후 기록으로 평가합니다.")
+def train_power_demand(context: OpExecutionContext, config: DemandProductionConfig) -> dict:
+    with TemporaryDirectory() as directory:
+        pinned = []
+        for index, path in enumerate(config.data_paths):
+            stage = Path(directory) / str(index)
+            stage.mkdir()
+            pinned.append(_pin_input(path, stage))
+        try:
+            frame = pl.concat([pl.read_parquet(path) for path, _ in pinned]).sort(TIMESTAMP)
+            estimator, report = train_demand(frame, evaluation_start=date.fromisoformat(config.evaluation_start),
+                                            refit=config.refit)
+        except (ValueError, pl.exceptions.PolarsError) as exc:
+            raise Failure(f"전력수요 학습: {exc}") from exc
+    context.log.info("평가 %d시간 · 평균 절대 백분율 오차 %.4f",
+                     report["test"]["rows"], report["test"]["mean_absolute_percentage_error"])
+    return {
+        "topic": "power_demand", "algorithm": REGRESSION_ALGORITHM,
+        "files": package_demand_model(
+            estimator, params=DEMAND_PARAMS, regression=demand_regression_record(),
+            training={"producer": "dagster:power_demand_production", "rows": report["rows"],
+                      "data_reference": ", ".join(config.data_paths),
+                      "data_sha256": ", ".join(digest for _, digest in pinned), "evaluation": report}),
+        "params": {"algorithm": REGRESSION_ALGORITHM, "evaluation_start": config.evaluation_start,
+                   "refit": config.refit, **DEMAND_PARAMS},
+        "metrics": {f"test_{key}": value for key, value in report["test"].items()},
+        "registered_model": config.registered_model, "connect_to_sos": config.connect_to_sos,
+        "registry_key": config.registry_key,
+    }
+
+
+@job(executor_def=in_process_executor, description="전력수요 예측 모델 생산·MLflow 등록·선택적 SOS 연결")
+def power_demand_production():
+    connect_to_sos(register_in_mlflow(train_power_demand()))
+
+
+class DemandOutlookConfig(Config):
+    topic: str = Field(default="power_demand", description="전망에 쓸 모델을 제공하는 분석 주제")
+    days: int = Field(default=7, ge=1, le=14, description="내일부터 전망할 날짜 수")
+
+
+@op(description="일기예보로 내일부터의 모델 입력을 만들어 SOS Dataset으로 등록하고 시간별 전력수요를 계산합니다.")
+def publish_power_demand_outlook(context: OpExecutionContext, config: DemandOutlookConfig) -> None:
+    token = os.getenv("SOS_SUPPLY_TOKEN")
+    if not os.getenv("SOS_API_URL") or not token:
+        raise Failure("전망에는 SOS_API_URL과 SOS_SUPPLY_TOKEN(automation 서비스 계정)이 필요합니다.")
+    # 자동화 계정은 다른 계정의 Endpoint를 이름으로 찾을 수 없다. 모든 계정이 볼 수 있는 제공 모델을 쓴다.
+    offered = _sos("GET", f"/api/ml/offered-models?topic_id={config.topic}", token)["items"]
+    if len(offered) != 1:
+        raise Failure(f"전망에는 주제에서 제공 중인 모델 하나가 필요합니다: {config.topic} {len(offered)}개")
+    revision = offered[0]["model"]["id"]
+    start = datetime.now(ZoneInfo("Asia/Seoul")).date() + timedelta(days=1)
+    end = start + timedelta(days=config.days - 1)
+    try:
+        frame = demand_inputs(calendar_days(start, end), weather_hours(WEATHER_FORECAST_API, start, end))
+    except (OSError, ValueError) as exc:
+        raise Failure(f"일기예보 입력: {exc}") from exc
+    with TemporaryDirectory() as directory:
+        path = Path(directory) / "outlook.parquet"
+        frame.write_parquet(path)
+        boundary = uuid.uuid4().hex
+        metadata = json.dumps({**DEMAND_INPUTS, TIMESTAMP: TIME_METADATA}, ensure_ascii=False)
+        body = b"".join((
+            f'--{boundary}\r\nContent-Disposition: form-data; name="column_metadata"\r\n\r\n{metadata}\r\n'.encode(),
+            (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="전력수요 전망 {start}.parquet"\r\n'
+             "Content-Type: application/octet-stream\r\n\r\n").encode(),
+            path.read_bytes(), f"\r\n--{boundary}--\r\n".encode(),
+        ))
+    dataset = _sos("POST", "/api/datasets/files", token, form=(f"multipart/form-data; boundary={boundary}", body))
+    item = _finished(_sos("POST", "/api/ml/scoring/jobs", token, {
+        "model_revision_id": revision, "dataset_id": dataset["id"], "observation_time_column": TIMESTAMP,
+    }, key=f"dagster-{context.run_id}"), token, "전력수요 전망")
+    context.log_event(AssetMaterialization(
+        asset_key="power_demand_outlook",
+        metadata={"model_revision_id": revision, "dataset_id": dataset["id"], "first_day": str(start), "last_day": str(end),
+                  "scoring_result_id": item["result"]["scoring_result_id"]},
+    ))
+
+
+@job(executor_def=in_process_executor, description="일기예보로 계산하는 전력수요 전망")
+def power_demand_outlook():
+    publish_power_demand_outlook()
+
+
+# 모델을 제공한 설치에서 켠다. 처음에는 꺼져 있다.
+power_demand_outlook_daily = ScheduleDefinition(
+    name="power_demand_outlook_daily", job=power_demand_outlook,
+    cron_schedule="30 6 * * *", execution_timezone="Asia/Seoul",
+)
+
+
 class PreparedPackageConfig(Config):
     topic: str = Field(description="연결할 모델의 분석 주제")
     package_dir: str = Field(description="이미 생산한 sos_model.json 및 estimator.skops의 디렉터리")
@@ -569,4 +685,7 @@ def prepared_model_supply():
     connect_to_sos(register_in_mlflow(read_prepared_model_package()))
 
 
-defs = Definitions(jobs=[anomaly_production, url_classification_production, prepared_model_supply])
+defs = Definitions(jobs=[
+    anomaly_production, url_classification_production, power_demand_production, power_demand_outlook,
+    prepared_model_supply,
+], schedules=[power_demand_outlook_daily])

@@ -40,6 +40,8 @@ dagster = [
   "dagster-webserver==1.13.26",
   "dagster-graphql==1.13.26",
   "dagster-postgres==0.29.26",
+  # 전력수요 전망의 공휴일 입력.
+  "holidays==0.111",
 ]
 # 온라인 추론 Runtime. 모델을 학습한 Worker와 같은 ML 의존성 판본으로 모델을 복원한다.
 serving = [

@@ -83,6 +83,8 @@ def ordered_playground_input(model: dict, values: dict) -> list[float | str]:
     if not 1 <= len(features) <= MAX_PLAYGROUND_FEATURES or set(values) != set(features):
         raise ValueError("Playground input must exactly match model features")
     ordered = []
+    regression = model["runtime"].get("regression")
+    ranges = regression["input_ranges"] if regression else {}
     expected_dtypes = model["runtime"].get("feature_dtypes")
     if not isinstance(expected_dtypes, list) or len(expected_dtypes) != len(features):
         raise ValueError("Playground Model Feature dtypes are missing")
@@ -97,6 +99,10 @@ def ordered_playground_input(model: dict, values: dict) -> list[float | str]:
             continue
         if dtype not in NUMERIC_DTYPE_NAMES:
             raise ValueError("Unsupported Playground Feature dtype")
+        if name in ranges and type(value) in (float, int) and not ranges[name][0] <= value <= ranges[name][1]:
+            raise ValueError("Playground Feature is outside its defined values")
+        if value is None and regression:
+            raise ValueError("Regression input must be complete")
         if value is None:
             # 결측은 판본의 학습 중앙값 전처리가 채운다.
             ordered.append(float("nan"))

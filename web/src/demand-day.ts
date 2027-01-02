@@ -1,0 +1,70 @@
+/** 하루 24시간의 전력수요 입력과 결과 계산. 화면과 요청에 의존하지 않는다. */
+import { dateOf } from "./observation-days";
+import type { ModelRevision, Prediction, ScoringTimeline } from "./types";
+
+export type HourRecord = { hour: number; features: Record<string, number>; predicted: number; actual: number | null };
+export type DemandDay = { date: string; records: HourRecord[] };
+export type HourExplanation = { baseline: number; groups: { label: string; contribution: number }[] };
+export type HourResult = { value: number; explanation: HourExplanation | null };
+
+export const HOURS = 24;
+const REQUIRED = ["hour", "weekday", "holiday_kind", "day_after_off", "day_before_off", "temperature", "temperature_24h"];
+
+/** 시간별 달력·기온 입력으로 값을 예측하는 모델. 이 입력이 있어야 하루의 기온과 휴일을 바꿀 수 있다. */
+export function predictsDemandDay(model: ModelRevision): boolean {
+  return model.output_type === "value_prediction_v1" && Boolean(model.runtime.regression) && REQUIRED.every(name => model.features.includes(name));
+}
+
+/** 0시부터 23시까지 한 시간에 하나씩 모두 있는 기록. 빠지거나 겹친 시간이 있으면 null. */
+export function demandDay(items: ScoringTimeline["items"]): HourRecord[] | null {
+  const records = items.flatMap(({ count, observation }) => {
+    const { features, predicted_value: predicted, actual_value: actual } = observation;
+    return count === 1 && typeof predicted === "number" && Object.values(features).every(value => typeof value === "number")
+      ? [{ hour: Number(features.hour), features: features as Record<string, number>, predicted, actual: actual ?? null }] : [];
+  }).sort((a, b) => a.hour - b.hour);
+  return records.length === HOURS && items.length === HOURS && records.every((record, hour) => record.hour === hour) ? records : null;
+}
+
+/** 여러 날의 시간별 기록에서 24시간이 온전한 날짜만 순서대로 나눈다. */
+export function demandDays(page: ScoringTimeline): DemandDay[] {
+  const dates = [...new Set(page.items.map(item => dateOf(item.start)))].sort();
+  return dates.flatMap(date => {
+    const records = demandDay(page.items.filter(item => dateOf(item.start) === date));
+    return records ? [{ date, records }] : [];
+  });
+}
+
+export const DAY_KINDS = ["평일", "토요일", "일요일", "공휴일", "설·추석"] as const;
+export type DayKind = typeof DAY_KINDS[number];
+
+export function dayKind({ weekday, holiday_kind }: Record<string, number>): DayKind {
+  return holiday_kind === 2 ? "설·추석" : holiday_kind === 1 ? "공휴일" : weekday === 6 ? "일요일" : weekday === 5 ? "토요일" : "평일";
+}
+
+/** 기록된 하루의 기온을 모든 시각에서 같은 폭으로 옮기고 요일 구분을 바꾼 입력. 나머지 값은 기록 그대로다. */
+export function changedDay(records: readonly HourRecord[], shift: number, kind: DayKind): Record<string, number>[] {
+  const calendar = (features: Record<string, number>): Record<string, number> => {
+    if (kind === dayKind(features)) return {};
+    // 주말을 평일이나 공휴일로 바꿀 때는 주중의 가운데인 수요일로 둔다.
+    const weekday = features.weekday < 5 ? features.weekday : 2;
+    return kind === "평일" ? { weekday, holiday_kind: 0, day_after_off: 0, day_before_off: 0 }
+      : kind === "토요일" ? { weekday: 5, holiday_kind: 0, day_after_off: 0, day_before_off: 1 }
+      : kind === "일요일" ? { weekday: 6, holiday_kind: 0, day_after_off: 1, day_before_off: 0 }
+      : kind === "공휴일" ? { weekday, holiday_kind: 1 }
+      : { weekday, holiday_kind: 2, day_after_off: 1, day_before_off: 1 };
+  };
+  return records.map(({ features }) => ({ ...features, ...calendar(features),
+    temperature: features.temperature + shift, temperature_24h: features.temperature_24h + shift }));
+}
+
+/** 온라인 추론 응답을 시각별 예측값과 예측 설명으로 읽는다. */
+export function hourResults(response: Prediction): HourResult[] {
+  return response.outputs.map((output, index) => {
+    const value = output.predicted_value, explained = response.contributions?.[index];
+    if (typeof value !== "number") throw new Error("모델의 예측값을 확인하지 못했습니다.");
+    return { value, explanation: explained && "groups" in explained ? { baseline: explained.baseline, groups: explained.groups } : null };
+  });
+}
+
+export const total = (values: readonly number[]) => values.reduce((sum, value) => sum + value, 0);
+export const peakHour = (values: readonly number[]) => values.reduce((best, value, hour) => value > values[best] ? hour : best, 0);

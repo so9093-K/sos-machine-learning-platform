@@ -39,8 +39,8 @@ export function ContextGroupPicker({resultId,label,selected,onSelect}:{resultId:
   </section>;
 }
 
-export function ScoringContextList({resultId,query,onSelect,timeKind,classification,groupLabel,disabled=false,selectLabel}:
- {resultId:string;query:string;onSelect?:(row:Row)=>void|string;timeKind?:ObservationTimeKind;classification:boolean;groupLabel?:string;disabled?:boolean;selectLabel:string}){
+export function ScoringContextList({resultId,query,onSelect,timeKind,classification,groupLabel,disabled=false,selectLabel,scoreTitle}:
+ {resultId:string;query:string;onSelect?:(row:Row)=>void|string;timeKind?:ObservationTimeKind;classification:boolean;groupLabel?:string;disabled?:boolean;selectLabel:string;scoreTitle?:string}){
   const [page,setPage]=useState<ScoringObservations|null>(null);
   const [error,setError]=useState("");
   const [selectionError,setSelectionError]=useState("");
@@ -63,7 +63,7 @@ export function ScoringContextList({resultId,query,onSelect,timeKind,classificat
     }catch(cause){setError(formatError(cause));}finally{setLoading(false);}
   }
   return <section className="timeline-detail">
-    <h5>선택 범위 관측값 · 점수순</h5>
+    <h5>선택 범위 관측값 · {scoreTitle?"예측값 순":"점수순"}</h5>
     {error&&<p role="alert">{error} <button type="button" className="ghost" onClick={()=>setRetry(n=>n+1)}>다시 조회</button></p>}
     {loading&&!page&&<p role="status">관측 조회 중</p>}
     {page&&page.items.length===0&&<p>관측값 없음</p>}
@@ -71,7 +71,7 @@ export function ScoringContextList({resultId,query,onSelect,timeKind,classificat
       {page?.items.map(row=><div key={row.row_index} className="timeline-details-row">
         <div><strong>{row.observed_at?formatObservedAt(row.observed_at,timeKind):"결과 행 #"+row.row_index}</strong>
           {groupLabel&&<span>{groupLabel} · {row.observation_group??"결측"}</span>}</div>
-        <div><span>{classification?"대상 클래스 점수":"이상 점수"}</span><strong>{scoreText(row.positive_score??row.anomaly_score??NaN)}</strong></div>
+        <div><span>{scoreTitle??(classification?"대상 클래스 점수":"이상 점수")}</span><strong>{row.predicted_value!=null?row.predicted_value.toLocaleString("ko-KR",{maximumFractionDigits:1}):scoreText(row.positive_score??row.anomaly_score??NaN)}</strong></div>
         {onSelect&&<button type="button" className="secondary" disabled={disabled} onClick={()=>setSelectionError(onSelect(row)??"")}>{selectLabel}</button>}
       </div>)}
     </div>

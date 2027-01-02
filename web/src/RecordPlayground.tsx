@@ -3,23 +3,27 @@ import { useEffect, useState, type ReactNode } from "react";
 import "./observation-day-comparison.css";
 import { formatError } from "./api";
 import type { DirectScoringContext } from "./direct-scoring";
+import { findDemandDays } from "./DemandDayPlayground";
 import { findGroupDays } from "./GroupDayComparison";
 import { findHostMinutes } from "./HostMinuteComparison";
 import { findObservationDays } from "./ObservationDayComparison";
-import type { ObservationExperiment } from "./playground-input-contract";
+import type { LatestPlaygroundRun, ObservationExperiment } from "./playground-input-contract";
 import type { ModelRevision } from "./types";
 
 export type RecordViewProps = {
   context: DirectScoringContext; disabled: boolean;
   /** 기록이나 고친 값을 모든 특성을 편집하는 입력으로 넘긴다. */
   onOpenInput: (input: ObservationExperiment) => void;
+  /** 마지막으로 계산한 입력. API 요청 예시에 사용한다. */
+  onLatestRun?: (run: LatestPlaygroundRun) => void;
 };
 export type RecordView = (props: RecordViewProps) => ReactNode;
 /** 분석을 찾은 즉시 onFound를 호출한다. 기록을 읽는 동안 아래 영역이 밀리지 않게 자리를 먼저 잡는다. */
 export type RecordFinder = (model: ModelRevision, signal: AbortSignal, onFound: () => void) => Promise<RecordView | null>;
 export type RecordState = "searching" | "found" | "none";
 
-const FINDERS: readonly RecordFinder[] = [findObservationDays, findGroupDays, findHostMinutes];
+const SCORE_FINDERS: readonly RecordFinder[] = [findObservationDays, findGroupDays, findHostMinutes];
+const VALUE_FINDERS: readonly RecordFinder[] = [findDemandDays];
 
 export function RecordPlayground({ onState, ...props }: RecordViewProps & { onState: (modelId: string, state: RecordState) => void }) {
   const { model } = props.context;
@@ -28,7 +32,8 @@ export function RecordPlayground({ onState, ...props }: RecordViewProps & { onSt
   useEffect(() => {
     const abort = new AbortController(), modelId = model.id;
     setLoaded(null); onState(modelId, "searching");
-    void Promise.allSettled(FINDERS.map(find => find(model, abort.signal, () => { if (!abort.signal.aborted) setLoaded(previous => previous ?? { modelId }); })))
+    const finders = model.output_type === "value_prediction_v1" ? VALUE_FINDERS : SCORE_FINDERS;
+    void Promise.allSettled(finders.map(find => find(model, abort.signal, () => { if (!abort.signal.aborted) setLoaded(previous => previous ?? { modelId }); })))
       .then(results => {
         if (abort.signal.aborted) return;
         const view = results.map(result => result.status === "fulfilled" ? result.value : null).find(found => found !== null);

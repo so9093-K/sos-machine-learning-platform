@@ -139,7 +139,7 @@ export function PlatformShell({ actor, section, pageTitle, onNavigate, onSignOut
           </Popover.Root>
         </div>
       </header>
-      {isModelsArea(section) && (!modelResource || modelResource.kind === "scoring") && <ModelAreaNavigation active={section}
+      {isModelsArea(section) && !modelResource && <ModelAreaNavigation active={section}
         context={modelContext} resource={modelResource} onNavigate={onNavigate} onOpenScoring={onOpenScoring} />}
       {children}
     </main>

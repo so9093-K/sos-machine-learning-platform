@@ -182,7 +182,7 @@ export function MLScoringPanel({
       const data = await uploadFile<Dataset>("/api/datasets/files", file,
         (loaded, total) => setUploadProgress({ loaded, total, phase: "transferring" }),
         () => setUploadProgress(previous => previous ? { ...previous, phase: "registering" } : null));
-      // 201 등록 성공 후 화면 목록을 업데이트하며, 점수 계산은 사용자가 명시적으로 시작한다.
+      // 201 등록 성공 후 화면 목록을 업데이트하며, 분석은 사용자가 명시적으로 시작한다.
       onDatasetRegistered(data);
       chooseDataset(data.id);
     } catch (cause) { setUploadError(formatError(cause)); }
@@ -254,6 +254,8 @@ export function MLScoringPanel({
   }, [onResultViewChange, visibleResult !== null]);
 
   const classification=model.runtime.classification;
+  const target=model.runtime.regression?.target;
+  const output=classification?"분류 결과":target?"예측값":"이상 점수";
   const visibleHistogram=visibleResult?scoreHistogram(visibleResult.score_summary,visibleResult.row_count):null;
   const available = history.filter(job =>
     job.spec.model_revision_id === model.id);
@@ -270,7 +272,7 @@ export function MLScoringPanel({
     </div>}
     {jobReadError && <p role="status" className="hint">작업 상태 연결 오류 · 재조회 중</p>}
     {error && <div role="alert" className="notice-blocked">
-      <strong>모델 점수 계산 또는 상태 확인에 문제가 생겼습니다.</strong>
+      <strong>분석 또는 상태 확인에 문제가 생겼습니다.</strong>
       <details><summary>요청 오류와 복구 정보</summary><p>{error}</p></details>
     </div>}
     {selectedJob && <div className="result scoring-result-first" ref={resultRef}>
@@ -282,10 +284,10 @@ export function MLScoringPanel({
       {canCancel && ["Queued", "Running"].includes(selectedJob.status) &&
         !selectedJob.cancel_requested &&
         <button type="button" className="secondary scoring-cancel" onClick={() => void cancel()}>
-          점수 계산 취소 요청</button>}
+          분석 취소 요청</button>}
       {selectedJob.cancel_requested && selectedJob.status === "Running" &&
         <p className="hint">취소가 요청됐습니다. 종료가 확인될 때까지 기다립니다.</p>}
-      {selectedJob.status === "Failed" && <p role="alert">점수 계산 실패 · {selectedJob.error ?? "실행 오류"}
+      {selectedJob.status === "Failed" && <p role="alert">분석 실패 · {selectedJob.error ?? "실행 오류"}
         {selectedJob.error_code && <small> ({selectedJob.error_code})</small>}</p>}
       {/* 구조는 맞아도 값 때문에 실패할 수 있다. 무한값처럼 데이터 준비로 고칠 수 있는 원인을 안내한다. */}
       {selectedJob.status === "Failed" && selectedJob.error_code === "SOS-ML-INPUT-INVALID" && <div className="notice-blocked">
@@ -299,10 +301,10 @@ export function MLScoringPanel({
       </div>}
       {selectedJob.status === "Succeeded" &&
         !hasResultReference &&
-        <p role="alert">점수 계산은 완료됐지만 결과 참조가 없습니다. 작업 이력에서 실행 기록를 확인해 주세요.</p>}
+        <p role="alert">분석은 완료됐지만 결과 참조가 없습니다. 작업 이력에서 실행 기록을 확인해 주세요.</p>}
       {selectedJob.status === "Succeeded" && hasResultReference &&
         resultError && <div role="alert" className="notice-blocked">
-          <p>점수 계산은 완료됐지만 결과를 불러오지 못했습니다: {resultError}</p>
+          <p>분석은 완료됐지만 결과를 불러오지 못했습니다: {resultError}</p>
           <button type="button" className="secondary"
             onClick={() => setResultRetry(current => current + 1)}>결과만 다시 조회</button>
         </div>}
@@ -314,7 +316,7 @@ export function MLScoringPanel({
           <p className="hint">동일 학습 데이터</p>}
         <div className="analysis-complete-summary">
           <CheckCircle2 size={26} aria-hidden="true" />
-          <div><strong>분석 완료</strong><p>{visibleResult.row_count.toLocaleString("ko-KR")}개 관측값 · {classification?"분류 결과":"이상 점수"}</p></div>
+          <div><strong>분석 완료</strong><p>{visibleResult.row_count.toLocaleString("ko-KR")}개 관측값 · {output}</p></div>
           <button type="button" onClick={() => onOpenResult(visibleResult.id)}>분석 결과 상세</button>
         </div>
         {classification&&<div className="classification-counts">
@@ -322,7 +324,7 @@ export function MLScoringPanel({
           <div className="classification-count"><span>{classification.labels[1]}</span><strong>{value(visibleResult.score_summary.predicted_positive)}건</strong></div>
         </div>}
         {visibleHistogram&&<ScoreDistribution histogram={visibleHistogram}
-          label={classification?"대상 클래스 점수 분포":"이상 점수 분포"} axisLabel={classification?"클래스 점수":"이상 점수"}
+          label={classification?"대상 클래스 점수 분포":output+" 분포"} axisLabel={classification?"클래스 점수":target?.unit??output}
           markers={classification&&classification.threshold<=1?[{label:"모델 기준",score:classification.threshold,kind:"threshold"}]:[]}/>}
         {classification&&<p className="muted">모델 기준 {classification.threshold>1?"1 초과":scoreText(classification.threshold)}</p>}
         {(typeof visibleResult.ranking_metrics?.average_precision === "number" ||
@@ -378,7 +380,7 @@ export function MLScoringPanel({
       </label>
     </div>
     <details className="scoring-optional-settings">
-      <summary>관측 정보 및 평가 설정{identityColumn ? " · 원본 연결" : ""}{labelColumn ? " · 평가 레이블" : ""}</summary>
+      <summary>관측 정보 및 평가 설정{identityColumn ? " · 원본 연결" : ""}{labelColumn ? target ? " · 실제값" : " · 평가 레이블" : ""}</summary>
       {checkedColumns&&<div className="scoring-observation-options">
         <label>원본 관측 연결
           <WorkbenchSelect label="원본 관측 ID" value={identityColumn} disabled={submitted || uploading}
@@ -389,12 +391,12 @@ export function MLScoringPanel({
         {!identityColumn&&onPrepareInput&&<button type="button" className="ghost" onClick={()=>onPrepareInput(datasetId,"observation")}>관측 ID 준비 →</button>}
       </div>}
       <div className="form-row">
-      <label>평가 레이블 (선택 · 0/1 숫자형)
-        <select aria-label="평가 레이블" value={labelColumn}
+      <label>{target ? "실제값 (선택 · 숫자형)" : "평가 레이블 (선택 · 0/1 숫자형)"}
+        <select aria-label={target ? "실제값" : "평가 레이블"} value={labelColumn}
           disabled={submitted || uploading}
           onChange={e => setLabelColumn(e.target.value)}>
-          <option value="">레이블 없음</option>
-          {/* 서버는 결측 없는 0/1 숫자형 레이블만 받는다. 문자열·시간 컬럼은 후보가 아니다. */}
+          <option value="">{target ? "미지정" : "레이블 없음"}</option>
+          {/* 서버는 결측 없는 숫자형만 받으며, 분류·이상 탐지의 레이블은 0/1이어야 한다. 문자열·시간 컬럼은 후보가 아니다. */}
           {columns.filter(col => !model.features.includes(col.name) &&
             /^(?:U?Int(?:8|16|32|64)|Float(?:32|64))$/.test(col.dtype)).map(col =>
             <option key={col.name} value={col.name}>{col.name} ({formatDtype(col.dtype)})</option>)}
@@ -439,13 +441,13 @@ export function MLScoringPanel({
     {datasetId && !inputReady && columnStatus === "loading" && <p className="scoring-action-hint">입력 구조 확인 중</p>}
     {!canRun && <p className="scoring-action-hint">조회 전용</p>}
     <button className="primary-action" disabled={!canRun || submitted || uploading || !inputReady} onClick={() => void create()}>
-      {submitted ? "점수 계산 요청 중…" : "분석 실행 →"}
+      {submitted ? "분석 요청 중…" : "분석 실행 →"}
     </button>
     {datasets.length > 0 && fileInput}
     <details className="scoring-input-guidance">
       <summary>입력 조건과 결과 해석 안내</summary>
       <p className="hint">모델 학습 때의 특성 이름·자료형이 일치해야 합니다. 값의 유효성은 계산 시 확인합니다.
-        평가 레이블: 순위 지표 산정. 관측 시간: 원본 시각 또는 날짜. 그룹: 선택한 원본 컬럼의 실제 값. 시간 분할과 독립 평가는 별도 설정.</p>
+        {target ? "실제값: 예측 오차 산정." : "평가 레이블: 순위 지표 산정."} 관측 시간: 원본 시각 또는 날짜. 그룹: 선택한 원본 컬럼의 실제 값. 시간 분할과 독립 평가는 별도 설정.</p>
     </details>
     <details className="scoring-history" onToggle={event => {
       setHistoryOpen(event.currentTarget.open);
@@ -453,9 +455,9 @@ export function MLScoringPanel({
         setHistoryError("");
         void refresh().catch(cause => setHistoryError(formatError(cause)));
       }
-    }}><summary>이 모델의 이전 점수 계산</summary>
+    }}><summary>이 모델의 이전 분석</summary>
     <div className="steps">
-      {historyError && <p role="alert">이전 점수 계산 이력을 확인하지 못했습니다: {historyError}</p>}
+      {historyError && <p role="alert">이전 분석 이력을 확인하지 못했습니다: {historyError}</p>}
       {available.map(item => <button key={item.id} className="secondary analysis-history-entry"
         type="button" disabled={submitted || uploading}
         aria-pressed={selectedJob?.id === item.id}
@@ -467,10 +469,10 @@ export function MLScoringPanel({
         {jobStatusLabel(item.status)}
         {loadingHistoryId === item.id ? " · 결과 조회 중…" : selectedJob?.id === item.id ? " · 선택됨" : " · 결과 확인"}
       </button>)}
-      {available.length === 0 && <p className="hint">현재 조회한 이력에 이 모델의 점수 계산 기록이 없습니다.</p>}
+      {available.length === 0 && <p className="hint">현재 조회한 이력에 이 모델의 분석 기록이 없습니다.</p>}
       {nextCursor && <button className="secondary"
         onClick={() => void loadMore().catch(e => setHistoryError(formatError(e)))}>
-        이전 점수 계산 조회
+        이전 분석 조회
       </button>}
     </div>
     </details>

@@ -3,8 +3,8 @@
 모델 생산(학습·평가·MLflow 등록)은 SOS 밖의 Pipeline이 맡는다. 생산 측은 MLflow 모델 버전의
 아티팩트 위치(`source`)에 다음 두 파일을 둔다.
 
-- `estimator.skops`: 허용한 타입만 복원되는 scikit-learn IsolationForest.
-- `sos_model.json`: 입력 서명, 학습 중앙값 전처리, 매개변수, 출력 및 생산 Runtime. 학습 통계와 기록은 선택 정보.
+- `estimator.skops`: 허용한 타입만 복원되는 scikit-learn 모델.
+- `sos_model.json`: 입력 서명, 전처리, 매개변수, 출력 및 생산 Runtime. 학습 통계와 기록은 선택 정보.
 
 SOS는 패키지의 코드를 실행하지 않는다. 허용 타입의 모델과 실제 실행에 필요한 계약으로 복원한다.
 """
@@ -25,6 +25,7 @@ from .ml_classifier_runtime import (
     classification_config,
     load_estimator,
 )
+from .ml_demand import DEMAND_DTYPES, DEMAND_FEATURES, DEMAND_INPUTS, DEMAND_PREPROCESSING
 from .ml_if_config import IsolationForestConfig
 from .ml_if_preprocessing import (
     LOG_PREPROCESSING_MODE,
@@ -41,6 +42,8 @@ from .ml_outputs import (
     ISOLATION_FOREST_OUTPUT,
     PCA_ALGORITHM,
     PCA_RECONSTRUCTION_OUTPUT,
+    REGRESSION_ALGORITHM,
+    VALUE_PREDICTION_OUTPUT,
     OutputContract,
 )
 from .ml_pca_runtime import (
@@ -49,6 +52,8 @@ from .ml_pca_runtime import (
     restore_estimator,
     variance_fraction,
 )
+from .ml_regression_runtime import REGRESSION_SCHEMA, ValuePredictor, regression_config
+from .ml_regression_runtime import load_estimator as load_regression_estimator
 from .schemas import ScoreSummaryOut, TrainingFeatureProfileOut
 
 MANIFEST_FILE = "sos_model.json"
@@ -61,7 +66,7 @@ _REQUIRED_FIELDS = {
     "schema", "algorithm", "features", "feature_dtypes", "preprocessing", "params",
     "runtime", "output",
 }
-_OPTIONAL_FIELDS = {"feature_metadata", "training_score_summary", "feature_training_profile", "training", "classification"}
+_OPTIONAL_FIELDS = {"feature_metadata", "training_score_summary", "feature_training_profile", "training", "classification", "regression"}
 
 
 def _number(value: object) -> bool:
@@ -177,6 +182,12 @@ def read_manifest(raw: bytes) -> dict:
             if not isinstance(params, dict) or set(params) != {"variance_fraction"} or len(features) < 2:
                 raise ValueError("PCA package parameters are invalid")
             variance_fraction(params["variance_fraction"])
+    elif algorithm == REGRESSION_ALGORITHM:
+        if (manifest_output_contract(manifest) != VALUE_PREDICTION_OUTPUT
+                or features != list(DEMAND_FEATURES) or manifest["feature_dtypes"] != list(DEMAND_DTYPES)
+                or preprocessing != {"mode": DEMAND_PREPROCESSING} or not isinstance(params, dict)):
+            raise ValueError("Invalid regression package")
+        manifest["regression"] = regression_config(manifest.get("regression") or {}, features)
     elif algorithm in CLASSIFIER_MODES:
         if (manifest_output_contract(manifest) != BINARY_CLASSIFICATION_OUTPUT
                 or len(features) != 1 or manifest["feature_dtypes"] != ["String"]
@@ -298,6 +309,8 @@ def restore_package(manifest: dict, estimator_path: Path):
     if manifest["algorithm"] in CLASSIFIER_MODES:
         return BinaryClassifier(load_estimator(estimator_path, manifest["algorithm"]),
                                 manifest["preprocessing"]["mode"], manifest["classification"])
+    if manifest["algorithm"] == REGRESSION_ALGORITHM:
+        return ValuePredictor(load_regression_estimator(estimator_path), manifest["regression"])
     if manifest["algorithm"] == PCA_ALGORITHM:
         return restore_estimator(estimator_path, manifest["features"],
                                  manifest["preprocessing"]["medians"], manifest["params"])
@@ -340,8 +353,34 @@ def package_url_classifier(estimator, algorithm: str, *, feature: str, labels: l
     return {MANIFEST_FILE: raw, ESTIMATOR_FILE: blob}
 
 
+def package_demand_model(estimator: dict, *, params: dict, regression: dict,
+                         training: dict | None = None) -> dict[str, bytes]:
+    """외부 생산한 전력수요 모델의 실행 계약과 안전한 모델 파일."""
+    import skops
+    import skops.io as sio
+
+    manifest = {
+        "schema": MANIFEST_SCHEMA, "algorithm": REGRESSION_ALGORITHM,
+        "features": list(DEMAND_FEATURES), "feature_dtypes": list(DEMAND_DTYPES),
+        "feature_metadata": DEMAND_INPUTS, "preprocessing": {"mode": DEMAND_PREPROCESSING},
+        "regression": regression, "output": VALUE_PREDICTION_OUTPUT.record(), "params": params,
+        "runtime": {**library_versions(), "skops": skops.__version__},
+        **({"training": training} if training else {}),
+    }
+    raw = json.dumps(manifest, allow_nan=False, ensure_ascii=False).encode("utf-8")
+    read_manifest(raw)
+    blob = sio.dumps(estimator)
+    if len(blob) > MAX_ESTIMATOR_BYTES:
+        raise ValueError("Model package estimator is too large")
+    return {MANIFEST_FILE: raw, ESTIMATOR_FILE: blob}
+
+
 def package_runtime_fields(manifest: dict) -> dict:
     """공급 모델의 실제 알고리즘별 복원 계약을 판본에 기록한다."""
+    if manifest["algorithm"] == REGRESSION_ALGORITHM:
+        return {"artifact_schema": REGRESSION_SCHEMA,
+                "preprocessing_mode": manifest["preprocessing"]["mode"],
+                "regression": manifest["regression"]}
     if manifest["algorithm"] in CLASSIFIER_MODES:
         return {"artifact_schema": CLASSIFIER_SCHEMA,
                 "preprocessing_mode": manifest["preprocessing"]["mode"],
