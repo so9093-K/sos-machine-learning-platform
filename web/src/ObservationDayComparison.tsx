@@ -132,6 +132,10 @@ function DayComparison({ comparison, context, disabled, onOpenInput }: RecordVie
   const moment = useRef<readonly Moment[] | null>(null);
   if (observations.every(item => item !== null)) moment.current = observations as Moment[];
   const pair = moment.current;
+  // 읽기가 끝났는데 그 시각의 기록이 없으면 직전 시점의 값을 지금 고른 시각의 값처럼 보이지 않는다.
+  const missing = shown.filter((_, column) => moments.pages[column] && !observations[column]);
+  const unavailable = moments.error ? "기록 조회 실패"
+    : missing.length ? missing.map(dayLabel).join("·") + " " + clock(minute) + " 기록 없음" : "";
   const sections = useMemo(() => groupFeatures(Object.fromEntries(model.features.map(name => [name, 0])), presentation)
     .map(item => ({ title: item.title, names: item.entries.map(([name]) => name) })), [model]);
   const momentTitle = (name: string, row: Moment) => name + " · " + row.observed_at!.slice(11, 16);
@@ -171,10 +175,12 @@ function DayComparison({ comparison, context, disabled, onOpenInput }: RecordVie
       <input type="range" min={0} max={DAY_MINUTES - 1} step={1} value={minute} aria-valuetext={clock(minute)}
         onChange={change => setMinute(Number(change.target.value))} />
       <output>{clock(minute)}</output></label>
-    {pair && <div className="day-moment"><RecordExperiment key={pair[1].row_index} context={context} usual={{ title: momentTitle("평소", pair[0]), record: pair[0] }}
+    {(pair || unavailable) && <div className="day-moment" data-unavailable={unavailable ? "" : undefined}>
+      {unavailable && <p role="status">{unavailable}</p>}
+      {pair && <RecordExperiment key={pair[1].row_index} context={context} usual={{ title: momentTitle("평소", pair[0]), record: pair[0] }}
       record={{ title: momentTitle(eventOn(events, dateOf(pair[1].observed_at!))?.title ?? "사건 기록 없음", pair[1]), record: pair[1] }}
       sections={sections} scale={name => measuredScale(model, name, pair.map(row => Number(row.features[name] ?? 0)))} different={[]}
-      note="막대 범위 · 학습 데이터의 최솟값–최댓값" presentation={presentation} disabled={disabled} onOpenInput={open} /></div>}
+      note="막대 범위 · 학습 데이터의 최솟값–최댓값" presentation={presentation} disabled={disabled} onOpenInput={open} />}</div>}
     <ScoreStrip title="날짜별 평균 이상 점수" step="날짜" target="날짜" option={strip} index={index} count={days.length} position={(index + .5) / days.length} nearest={dayAt}
       label={at => dayLabel(days[at].date) + " · " + days[at].score.toFixed(3)} onSelect={at => setDate(days[at].date)} />
     <div ref={endRef} className="day-comparison-end" />
